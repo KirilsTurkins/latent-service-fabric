@@ -42,6 +42,7 @@ async fn real_nats_idle_256_triggers_keep_two_connections_and_zero_guest_stores(
         (2, 254)
     );
     assert_eq!(f.backend.resource_snapshot().stores_created, 0);
+    assert_eq!(f.triggers.monitor().snapshot().backend_starts, 0);
     assert_eq!(f.pools.snapshot().unwrap().connections, 2);
     f.close().await;
 }

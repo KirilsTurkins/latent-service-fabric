@@ -1,25 +1,10 @@
-# Engineering records
+# Engineering references
 
-These records support maintainer decisions and explain what was tested at a
-particular revision. To start contributing, use [Contribute to LSF](../contribute/index.md).
-For current runtime behavior, use [the architecture overview](../architecture/overview.md).
-
-## Current acceptance and publication
-
-- [Integration gate](../phase-3-gate-review.md): implementation, qualification and final publication requirements.
-- [Guide review checklist](phase3-guide-review.md): the maintainer's completed review and delegated developer-workflow additions.
-- [Native release gate](native-release-gate.md): installation and release qualification.
-- [Website publication](website-publication.md): building and deploying the reviewed site.
-- [Roadmap](../roadmap.md): planned work and dependency order.
-
-## Historical reports
-
-- [Initial feasibility gate](../phase-0-completion.md).
-- [Standalone runtime acceptance](../phase-1-completion.md).
-- [Performance extension](../phase-1-extension-completion.md).
-- [Package delivery acceptance](../phase-2-completion.md).
-
-The reports retain their original measurements, limitations and source identities.
-Old reproduction commands require their recorded source revision. They do not
-describe commands to run from the current checkout or require obsolete code to
-remain supported.
+| Task | Where to start |
+| --- | --- |
+| Understand execution and ownership | [Architecture](../architecture/overview.md) and [runtime invariants](../testing/invariants.md) |
+| Develop and test a change | [Contributor guide](../contribute/index.md), [toolchain](toolchain.md) and [local tests](local-tests.md) |
+| Choose a supported guest API | [Runtime matrix](../component-development/runtime-capabilities.md) and [compatibility catalogue](../compatibility-catalogue/README.md) |
+| Operate a node | [Provider installation](../reference/standalone-providers.md) and [transaction recovery](../operations/transaction-recovery.md) |
+| Maintain a release | [Native release checks](native-release-gate.md) and [website publication](website-publication.md) |
+| Evaluate planned features | [Roadmap](../roadmap.md) |

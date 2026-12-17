@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "profile": "npm-12.2.3-lsf-consumer-compat-v1",
+  "name": "npm",
+  "version": "12.2.3",
+  "upstreamIntegrity": "sha512-ovmNRRe76Jvcp1E6iOePQ6H9Zr4XMOrqgfaeGNhtRvP3XSl2Lo/a9C1N5/jRlLLrsqCem/omgGdZHpZ5a6yn1Q==",
+  "files": [
+    {
+      "path": "node_modules/pacote/lib/dir.js",
+      "beforeSha256": "8ac1c50bdb3a74d6c3e3730185b681fe3f474b3e907cc0614b905338c3b55339",
+      "edits": [
+        {
+          "before": "const source = tar.c(options, files)",
+          "after": "const source = require('node:stream').Readable.fromWeb(tar.c(options, files))",
+          "count": 1
+        }
+      ],
+      "afterSha256": "c455a04663d3f1f66447c8f28d4dbf51ddd57ea089d2eeeb81bb43192364b802"
+    },
+    {
+      "path": "node_modules/pacote/lib/fetcher.js",
+      "beforeSha256": "b7d5a642322323017f778d113729a87dd340d4155bab90c44089b8b0ffced486",
+      "edits": [
+        {
+          "before": "  #extract (dest, tarball) {\n    const extractor = tar.x(this.#tarxOptions({ cwd: dest }))\n    const p = new Promise((resolve, reject) => {\n      extractor.on('end', () => {\n        resolve({\n          resolved: this.resolved,\n          integrity: this.integrity && String(this.integrity),\n          from: this.from,\n        })\n      })\n\n      extractor.on('error', er => {\n        log.warn('tar', er.message)\n        log.silly('tar', er)\n        reject(er)\n      })\n\n      tarball.on('error', er => reject(er))\n    })\n\n    tarball.pipe(extractor)\n    return p\n  }",
+          "after": "  async #extract (dest, tarball) {\n    try {\n      await tar.x({ ...this.#tarxOptions({ cwd: dest }), input: tarball })\n    } catch (er) {\n      log.warn('tar', er.message)\n      log.silly('tar', er)\n      throw er\n    }\n    return {\n      resolved: this.resolved,\n      integrity: this.integrity && String(this.integrity),\n      from: this.from,\n    }\n  }",
+          "count": 1
+        }
+      ],
+      "afterSha256": "1092d9c4ed0b4f2d8579c5b1cb24b29c3306dec922e77f547a09fc7176a2b34c"
+    },
+    {
+      "path": "lib/utils/tar.js",
+      "beforeSha256": "4e2b3f4dd2d35e3eb31fe27c91ca89798e832aa813db946c8773fffab50ceae6",
+      "edits": [
+        {
+          "before": "const stream = tar.t({",
+          "after": "await tar.t({\n    input: tarball,",
+          "count": 1
+        },
+        {
+          "before": "  stream.end(tarball)\n\n  co",
+          "after": "\n  co",
+          "count": 1
+        }
+      ],
+      "afterSha256": "be17a5924b7d8098aeca01e61da78c299cc8047d736fd8e21d553f4569ba773b"
+    },
+    {
+      "path": "lib/commands/stage/download.js",
+      "beforeSha256": "2db24308b3221cb1a0260c654961727c648c4490d8910c0c10c1f4c24e0546c5",
+      "edits": [
+        {
+          "before": "    const stream = tar.t({\n      onentry (entry) {\n        if (entry.path === 'package/package.json') {\n          const chunks = []\n          entry.on('data', c => chunks.push(c))\n          entry.on('end', () => {\n            manifestJson = JSON.parse(Buffer.concat(chunks).toString())\n          })\n        } else {\n          entry.resume()\n        }\n      },\n    })\n    // node-tar uses Minipass which processes synchronously on .end()\n    stream.end(tarballData)\n",
+          "after": "    await tar.t({\n      input: tarballData,\n      async onEntry (entry) {\n        if (entry.path === 'package/package.json') {\n          manifestJson = JSON.parse(await entry.text())\n        }\n      },\n    })\n",
+          "count": 1
+        }
+      ],
+      "afterSha256": "1b5a4b525216e3a731c9d9b44ccaabe736fd65abddf1895f724199793bee0a9f"
+    },
+    {
+      "path": "node_modules/node-gyp/lib/install.js",
+      "beforeSha256": "f0a0017fec48692a8eb8922b6eaff8d12f4a4eb1af4e42f23efa3e8797dff2c3",
+      "edits": [
+        {
+          "before": "              tar.extract({",
+          "after": "              async input => tar.extract({\n                input,",
+          "count": 1
+        }
+      ],
+      "afterSha256": "5088912079dc07ac47ee0b12caa716aa5909f2d10fcb1c317bf134ca6b0bea5e"
+    },
+    {
+      "path": "node_modules/libnpmdiff/lib/tarball.js",
+      "beforeSha256": "fb5db8efd2c8c708ab556ceeaa808083032b6ef6a4f86e843c9aef3e55e0a2a7",
+      "edits": [
+        {
+          "before": "tar.c(tarCreateOptions(manifest), files).concat()",
+          "after": "require('node:stream/consumers').buffer(tar.c(tarCreateOptions(manifest), files))",
+          "count": 1
+        }
+      ],
+      "afterSha256": "e9ff2c65b668b1896d05c1b6c789f26e1c0cdc99dac00c1e6676d4ee09dbe28f"
+    },
+    {
+      "path": "node_modules/libnpmdiff/lib/untar.js",
+      "beforeSha256": "945beeab5e36f3f0097570fb52767e51b1dd0fb5b214c32ac3028f71ea37a9f2",
+      "edits": [
+        {
+          "before": "const untar = (",
+          "after": "const untar = async (",
+          "count": 1
+        },
+        {
+          "before": "  tar.list({\n    filter: (path, entry) => {",
+          "after": "  await tar.list({\n    input: item,\n    onEntry: async entry => {\n      const path = entry.path",
+          "count": 1
+        },
+        {
+          "before": "content = entry.concat()",
+          "after": "content = Buffer.from(await entry.bytes())",
+          "count": 1
+        },
+        {
+          "before": "    .on('error', /* istanbul ignore next */ e => {\n      throw e\n    })\n    .end(item)\n}\n\nc",
+          "after": "\n}\n\nc",
+          "count": 1
+        },
+        {
+          "before": "    untar({",
+          "after": "    await untar({",
+          "count": 1
+        }
+      ],
+      "afterSha256": "d390cd2406d5ff239acf8ef9c346050d7410ee5bb61acb5eb3cb833d74d7b035"
+    },
+    {
+      "path": "node_modules/@npmcli/map-workspaces/lib/index.js",
+      "beforeSha256": "1deb734fa3b190cfe235f2c3bbffbd269f85496feadbd2d3e495cd07850bb4dd",
+      "afterSha256": "efd73a2f0419d27841e01836ac0d7039aaf5fde3d6725f1ac07d4dc71c894032",
+      "edits": [
+        {
+          "before": "      negatedPatterns.push(pattern)\n    } else {",
+          "after": "      negatedPatterns.push(pattern)\n    } else {\n      // A recursive scan must not discover dot workspaces after a globstar.\n      // Keep direct workspace entries and exclusions intact.\n      const segments = pattern.split(/[\\\\/]/)\n      if (segments.some((part, i) => part === '**' && /^\\.[^.]/.test(segments[i + 1]))) {\n        continue\n      }",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

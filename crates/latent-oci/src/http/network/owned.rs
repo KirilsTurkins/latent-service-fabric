@@ -314,13 +314,12 @@ pub(super) fn tls(config: &RegistryConfig) -> Result<Arc<rustls::ClientConfig>> 
             .add(rustls::pki_types::CertificateDer::from(root.clone()))
             .map_err(|_| invalid("invalid-oci-tls-root"))?;
     }
-    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|_| invalid("invalid-oci-tls-configuration"))?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
+    let mut tls =
+        rustls::ClientConfig::builder_with_provider(Arc::new(latent_network::ring_tls_provider()))
+            .with_safe_default_protocol_versions()
+            .map_err(|_| invalid("invalid-oci-tls-configuration"))?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
     tls.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(Arc::new(tls))
 }

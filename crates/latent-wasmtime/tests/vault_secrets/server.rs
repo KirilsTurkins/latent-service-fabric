@@ -45,7 +45,7 @@ impl Server {
         let issuer = rcgen::Issuer::new(CertificateParams::new(vec![]).unwrap(), &ca_key);
         let cert = params.signed_by(&server_key, &issuer).unwrap();
         let tls = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
+            latent_network::ring_tls_provider(),
         ))
         .with_safe_default_protocol_versions()
         .unwrap()

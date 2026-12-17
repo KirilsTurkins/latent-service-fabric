@@ -1,0 +1,18 @@
+    fn blocking_write_and_flush(&self, data: Vec<u8>) -> Result<(), WasiError> {
+        assert!(data.len() <= 4096, "WASI blocking write exceeds 4096 bytes");
+        self.permit.set(0);
+        let socket = self.socket.as_ref().ok_or(WasiError::Closed)?;
+        if socket.send_closed.get() {
+            return Err(WasiError::Closed);
+        }
+        // Drain the earlier permit's suffix before taking ownership of this buffer.
+        socket.progress(true).map_err(|_| failed())?;
+        if !data.is_empty() {
+            socket.pending.replace(Some(Pending {
+                bytes: data,
+                written: 0,
+            }));
+            socket.progress(true).map_err(|_| failed())?;
+        }
+        Ok(())
+    }

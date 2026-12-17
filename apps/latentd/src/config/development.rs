@@ -22,7 +22,9 @@ pub(super) fn present<'de, D: Deserializer<'de>>(
     object(input).map(Some)
 }
 
-fn object<'de, T: Deserialize<'de>, D: Deserializer<'de>>(input: D) -> Result<T, D::Error> {
+pub(super) fn object<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    input: D,
+) -> Result<T, D::Error> {
     struct Object<T>(std::marker::PhantomData<T>);
     impl<'de, T: Deserialize<'de>> de::Visitor<'de> for Object<T> {
         type Value = T;
@@ -78,4 +80,40 @@ fn reading(value: &str) -> Result<u64, PlatformError> {
     value
         .parse()
         .map_err(|_| invalid("developmentTest.guestClock"))
+}
+
+/// Explicit closed observation for one disposable local-service fixture node.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalServiceObservation {
+    format_version: u32,
+    consent: bool,
+    purpose: String,
+}
+pub(super) fn local_service_present<'de, D: Deserializer<'de>>(
+    input: D,
+) -> Result<Option<LocalServiceObservation>, D::Error> {
+    object(input).map(Some)
+}
+impl LocalServiceObservation {
+    pub(super) fn check(&self, node: &NodeConfig) -> Result<(), PlatformError> {
+        if self.format_version != 1
+            || !self.consent
+            || self.purpose != "disposable-local-service-refusal-observation"
+            || node.security_profile != ExecutionIsolationProfile::LocalExperimental
+            || node.isolated_aot.is_some()
+            || node.renderer_profile.is_some()
+            || node.http_ingress.is_some()
+            || node
+                .providers
+                .as_ref()
+                .and_then(|providers| providers.local_service.as_ref())
+                .is_none()
+        {
+            return Err(invalid(
+                "developmentLocalServiceObservation.explicitLocalTestRequired",
+            ));
+        }
+        Ok(())
+    }
 }

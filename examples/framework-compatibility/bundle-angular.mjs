@@ -7,6 +7,7 @@ import {transformAsync} from '@babel/core';
 import linker from '@angular/compiler-cli/linker/babel';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+const {dependencies: versions} = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 const [destination, selectedMount, ...extra] = process.argv.slice(2);
 assert.ok(destination && ['/', '/app'].includes(selectedMount) && extra.length === 0);
 const mount = selectedMount === '/' ? '' : selectedMount;
@@ -32,5 +33,5 @@ try {
   const entry = files.find(([, row]) => row.entryPoint?.endsWith('main.js'));
   const script = path.relative(output, path.resolve(entry[0])).replaceAll('\\', '/');
   await writeFile(path.join(output, 'index.html'), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Framework compatibility</title></head><body><lsf-framework-app></lsf-framework-app><script type="module" src="${mount}/${script}"></script></body></html>`);
-  console.log(JSON.stringify({framework: 'Angular 20.3.32 / PrimeNG 20.4.0', mount, lazyChunks: files.length - 1}));
+  console.log(JSON.stringify({framework: `Angular ${versions['@angular/core']} / PrimeNG ${versions.primeng}`, mount, lazyChunks: files.length - 1}));
 } finally { stop(); }

@@ -7,11 +7,11 @@ use latent_artifacts::{
     AdmissionStorageLimits, DirectoryArtifactRepository, DirectoryArtifactRepositoryConfig,
     ReleaseLifecycleAction, ReleaseLifecycleReason,
 };
-use latent_core::TenantId;
+use latent_core::{PlatformError, TenantId};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        Arc, Mutex,
     },
     time::Duration,
 };
@@ -28,6 +28,7 @@ pub(super) struct Harness {
     pub(super) repository: Arc<DirectoryArtifactRepository>,
     pub(super) deployments: Arc<latent_control_store::DirectoryDeploymentRepository>,
     current: Arc<AtomicBool>,
+    pub(super) admission_failure: Arc<Mutex<Option<PlatformError>>>,
     storage: TempDir,
 }
 impl Harness {
@@ -85,12 +86,16 @@ impl Harness {
         );
         let storage = TempDir::new().unwrap();
         let current = Arc::new(AtomicBool::new(true));
+        let admission_failure = Arc::new(Mutex::new(None));
         let repository = Arc::new(
             DirectoryArtifactRepository::open_enforced(
                 storage.path().join("catalog"),
                 DirectoryArtifactRepositoryConfig::default(),
                 AdmissionStorageLimits::default(),
-                Arc::new(fixture::Authority(Arc::clone(&current))),
+                Arc::new(fixture::Authority {
+                    current: Arc::clone(&current),
+                    failure: Arc::clone(&admission_failure),
+                }),
             )
             .unwrap(),
         );
@@ -104,7 +109,7 @@ impl Harness {
                     Arc::new(
                         latent_manifest::RuntimeCompatibilityProfile::new(
                             "wasmtime",
-                            "48.0.3",
+                            "48.0.4",
                             "x86_64-unknown-linux-gnu",
                             &["x86_64.sse2"],
                             65_536,
@@ -127,6 +132,7 @@ impl Harness {
                 cleanup: node.node.cleanup.as_ref().unwrap().handle(),
                 clock: node.node.clock.clone(),
                 budget: settings.admission.budget_ceiling.clone(),
+                transactions: None,
             },
         )
         .unwrap();
@@ -138,6 +144,7 @@ impl Harness {
             repository,
             deployments,
             current,
+            admission_failure,
             storage,
         }
     }
@@ -184,6 +191,38 @@ impl Harness {
         let headers = String::from_utf8(bytes[..end].to_vec()).unwrap();
         let status = headers.split_whitespace().nth(1).unwrap().parse().unwrap();
         (status, headers, bytes[end..].to_vec())
+    }
+    pub(super) async fn previous_response_retired(&self) {
+        loop {
+            let snapshot = self.owner.handle().snapshot();
+            if snapshot.connections == 0
+                && snapshot.exchanges == 0
+                && self.store().snapshot().active_reads == 0
+                && self
+                    .repository
+                    .web_read_snapshot()
+                    .is_ok_and(|reads| reads.active_reads == 0)
+            {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    }
+    pub(super) async fn serial_call(
+        &self,
+        method: &str,
+        path: &str,
+        extra: &str,
+        token: &str,
+    ) -> (u16, String, Vec<u8>) {
+        // Socket EOF precedes destruction of the captured route/read owner.
+        // One deadline covers its retirement and one request, without retries.
+        tokio::time::timeout_at(Instant::now() + Duration::from_secs(8), async {
+            self.previous_response_retired().await;
+            self.call(method, path, extra, token).await
+        })
+        .await
+        .expect("previous response retirement and one request")
     }
     pub(super) async fn finish(self) {
         node_fixture::wait(|| {

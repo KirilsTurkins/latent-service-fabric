@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "id": "client/order-draft-edit",
+  "title": "Submit a first edit or look up its original result",
+  "audience": "client-developer",
+  "target": "client",
+  "variants": [
+    {
+      "language": "rust",
+      "kind": "maintained",
+      "source": "sdk/rust/examples/order_draft_edit.rs",
+      "regions": [
+        "edit-order-draft"
+      ],
+      "validation": {
+        "target": "tools/run_dev_client_examples.py",
+        "instructions": "docs/learn/call-a-stateful-capsule.mdx",
+        "evidence": null
+      }
+    },
+    {
+      "language": "typescript",
+      "kind": "maintained",
+      "source": "sdk/typescript-client/examples/order-draft-edit.mjs",
+      "regions": [
+        "edit-order-draft"
+      ],
+      "validation": {
+        "target": "tools/run_dev_client_examples.py",
+        "instructions": "docs/learn/call-a-stateful-capsule.mdx",
+        "evidence": null
+      }
+    },
+    {
+      "language": "go",
+      "kind": "maintained",
+      "source": "sdk/go/cmd/order-draft-edit/main.go",
+      "regions": [
+        "edit-order-draft"
+      ],
+      "validation": {
+        "target": "tools/run_dev_client_examples.py",
+        "instructions": "docs/learn/call-a-stateful-capsule.mdx",
+        "evidence": null
+      }
+    },
+    {
+      "language": "c",
+      "kind": "maintained",
+      "source": "sdk/c/examples/order_draft_edit.c",
+      "regions": [
+        "edit-order-draft"
+      ],
+      "validation": {
+        "target": "tools/run_dev_client_examples.py",
+        "instructions": "docs/learn/call-a-stateful-capsule.mdx",
+        "evidence": null
+      }
+    },
+    {
+      "language": "java",
+      "kind": "maintained",
+      "source": "sdk/java-client/src/example/java/dev/latent/sdk/examples/OrderDraftEdit.java",
+      "regions": [
+        "edit-order-draft"
+      ],
+      "validation": {
+        "target": "tools/run_dev_client_examples.py",
+        "instructions": "docs/learn/call-a-stateful-capsule.mdx",
+        "evidence": null
+      }
+    },
+    {
+      "language": "csharp",
+      "kind": "maintained",
+      "source": "sdk/dotnet/Latent.Sdk.OrderDraftEdit/Program.cs",
+      "regions": [
+        "edit-order-draft"
+      ],
+      "validation": {
+        "target": "tools/run_dev_client_examples.py",
+        "instructions": "docs/learn/call-a-stateful-capsule.mdx",
+        "evidence": null
+      }
+    }
+  ]
+}

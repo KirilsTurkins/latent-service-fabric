@@ -23,11 +23,31 @@ impl<'a> Window<'a> {
     /// this one timer is awaited. All checkpoints share the original window.
     pub(in crate::backend) async fn check<T>(
         &self,
+        read: impl FnMut() -> Result<T, PlatformError>,
+    ) -> Result<T, PlatformError> {
+        self.check_when(read, busy).await
+    }
+
+    /// The pre-guest gate also observes the session registry before any
+    /// allocation. This marker is never retried during ordinary preparation.
+    pub(in crate::backend) async fn before_guest<T>(
+        &self,
+        read: impl FnMut() -> Result<T, PlatformError>,
+    ) -> Result<T, PlatformError> {
+        self.check_when(read, |error| {
+            busy(error) || latent_capabilities::broker::is_registration_busy(error)
+        })
+        .await
+    }
+
+    async fn check_when<T>(
+        &self,
         mut read: impl FnMut() -> Result<T, PlatformError>,
+        contended: impl Fn(&PlatformError) -> bool,
     ) -> Result<T, PlatformError> {
         loop {
             let failure = match read() {
-                Err(failure) if busy(&failure) => failure,
+                Err(failure) if contended(&failure) => failure,
                 result => return result,
             };
             let (Some(wait), Some(until)) = (self.wait, self.until) else {

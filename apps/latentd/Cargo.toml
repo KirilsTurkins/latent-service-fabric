@@ -12,13 +12,21 @@ description = "Data-plane node runtime and standalone service composition root."
 path = "src/lib_root.rs"
 
 [features]
+development-c-library-verification = ["latent-wasmtime/development-c-library-verification", "latent-packaging/development-c-library-verification"]
 # Explicit developer artifact only. Ordinary node builds reject these inputs.
-development-test-node = ["latent-wasmtime/development-clock-fixture"]
+development-test-node = ["latent-wasmtime/development-clock-fixture", "latent-wasmtime/development-local-service-fixture"]
+# Diagnostic node only; no ordinary profile or package implicitly selects it.
+development-rust-http-combined = ["development-test-node", "latent-wasmtime/development-rust-http-combined"]
+development-rust-worker-http = ["development-test-node", "latent-wasmtime/development-rust-worker-http", "latent-packaging/development-rust-worker-http"]
+development-outbound-streams = ["latent-streams/development-outbound"]
+rust-thread-trap-diagnostic = ["latent-wasmtime/rust-thread-trap-diagnostic"]
+java-checkpoint-gc-trap-diagnostic = ["latent-wasmtime/java-checkpoint-gc-trap-diagnostic"]
 
 [lints]
 workspace = true
 
 [dependencies]
+latent-network = { path = "../../crates/latent-network", features = ["tls-ring"] }
 base64.workspace = true
 clap.workspace = true
 latent-activation = { path = "../../crates/latent-activation" }
@@ -29,7 +37,9 @@ latent-blobs = { path = "../../crates/latent-blobs" }
 latent-control-store = { path = "../../crates/latent-control-store" }
 latent-core = { path = "../../crates/latent-core" }
 latent-capabilities = { path = "../../crates/latent-capabilities" }
+latent-commit = { path = "../../crates/latent-commit" }
 latent-executor = { path = "../../crates/latent-executor" }
+latent-effects = { path = "../../crates/latent-effects" }
 latent-ingress = { path = "../../crates/latent-ingress" }
 latent-http = { path = "../../crates/latent-http" }
 latent-manifest = { path = "../../crates/latent-manifest" }
@@ -39,25 +49,28 @@ latent-protected-files = { path = "../../crates/latent-protected-files" }
 latent-policy = { path = "../../crates/latent-policy" }
 latent-routing = { path = "../../crates/latent-routing" }
 latent-rollout = { path = "../../crates/latent-rollout" }
+latent-rpc = { path = "../../crates/latent-rpc" }
 latent-scheduler = { path = "../../crates/latent-scheduler" }
 latent-secrets = { path = "../../crates/latent-secrets" }
+latent-state = { path = "../../crates/latent-state" }
+latent-streams = { path = "../../crates/latent-streams" }
 latent-telemetry = { path = "../../crates/latent-telemetry" }
 latent-wasmtime = { path = "../../crates/latent-wasmtime" }
 latent-wire = { path = "../../crates/latent-wire" }
 http-body.workspace = true
 httparse = "=1.10.1"
-rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std"] }
-tokio-rustls = { version = "=0.26.5", default-features = false, features = ["ring"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "signal", "io-util"] }
 tonic.workspace = true
 tower.workspace = true
-zeroize = { version = "=1.9.0", features = ["alloc"] }
+zeroize = { version = "=1.9.2", features = ["alloc"] }
 
-[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
-rustix = { version = "=1.1.5", features = ["fs", "process", "param"] }
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "=1.1.6", features = ["fs", "process", "param"] }
 
 [dev-dependencies]
 latent-control-store = { path = "../../crates/latent-control-store", features = ["catalog-observation"] }

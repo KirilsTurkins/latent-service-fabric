@@ -1,0 +1,117 @@
+{
+  "definition": {
+    "env": {
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_PROFILE_DEV_DEBUG": "0",
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "if": "github.event_name != 'pull_request' || !github.event.pull_request.draft",
+    "name": "Ordinary Java Socket against the installed TCP provider",
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
+        }
+      },
+      {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain"
+      },
+      {
+        "uses": "Swatinem/rust-cache",
+        "with": {
+          "cache-all-crates": false,
+          "cache-bin": false,
+          "cache-on-failure": false,
+          "cache-targets": true,
+          "cache-workspace-crates": false,
+          "key": "ubuntu-24.04",
+          "prefix-key": "lsf-ci-dependencies-v2",
+          "save-if": false,
+          "shared-key": "host-correctness"
+        }
+      },
+      {
+        "uses": "actions/setup-java",
+        "with": {
+          "distribution": "temurin",
+          "java-version": "25.0.5+100000002.0.LTS"
+        }
+      },
+      {
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
+        "with": {
+          "version": "1.256.0"
+        }
+      },
+      {
+        "name": "Restore untrusted source-pinned Java prepared inputs",
+        "uses": "actions/cache/restore",
+        "with": {
+          "key": "java-prepared-compiler-v1-${{ runner.os }}-${{ hashFiles('tools/data/java-compiler-profile.json') }}",
+          "path": "${{ runner.temp }}/compiler-archives/java-prepared"
+        }
+      },
+      {
+        "env": {
+          "GH_TOKEN": "${{ github.token }}",
+          "LSF_DEV_COMPILER_CACHE": "${{ runner.temp }}/compiler-archives"
+        },
+        "name": "Verify the promoted WASI compiler for the Java date and service paths",
+        "run": "set -euo pipefail\ncompiler_root=$(mktemp -d /tmp/latent-java-normal.XXXXXXXX)\ntimeout --signal=TERM --kill-after=5 1195 \\\n  python3 -B tools/java_guest/compiler_profile_distribution.py stage \\\n    --root \"$compiler_root\" --output \"$RUNNER_TEMP/java-normal-compiler-product.json\" \\\n    > \"$RUNNER_TEMP/java-normal-compiler-path.txt\"\ncompiler_sdk=$(cat \"$RUNNER_TEMP/java-normal-compiler-path.txt\")\ntest \"$compiler_sdk\" = \"$compiler_root/work/installed/wasi-sdk\"\nprintf 'LSF_JAVA_WASI_SDK=%s\\n' \"$compiler_sdk\" >> \"$GITHUB_ENV\"\n",
+        "shell": "bash"
+      },
+      {
+        "name": "Install the pinned Java compiler and WIT tooling",
+        "run": "set -euo pipefail\npython3 -m pip install --requirement tools/requirements.lock\n# These prerequisites come entirely from the signed Ubuntu archive.\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes protobuf-compiler pkg-config libssl-dev\ncurl --fail --location --retry 3 --max-time 180 \\\n  https://services.gradle.org/distributions/gradle-9.9.3-bin.zip -o \"$RUNNER_TEMP/gradle.zip\"\necho \"4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/gradle.zip\" | sha256sum --check --strict\nunzip -q \"$RUNNER_TEMP/gradle.zip\" -d \"$RUNNER_TEMP\"\necho \"$RUNNER_TEMP/gradle-9.9.3/bin\" >> \"$GITHUB_PATH\"\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/java-bindgen\"\necho \"$RUNNER_TEMP/java-bindgen\" >> \"$GITHUB_PATH\"\n",
+        "shell": "bash"
+      },
+      {
+        "id": "native",
+        "name": "Build this checkout's CLI, signer, packagers and installed TCP node",
+        "run": "set -euo pipefail\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latentd --bin latentd --features development-outbound-streams\nmkdir -m 700 \"$RUNNER_TEMP/java-socket-native\"\ncp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} \"$RUNNER_TEMP/java-socket-native/\"\n",
+        "shell": "bash"
+      },
+      {
+        "name": "Compare stock and signed Jakarta Mail SMTP transport on the same loopback peer",
+        "run": "set -euo pipefail\npython3 -B -m unittest tools.tests.test_java_enum_guard tools.tests.test_java_date_guard \\\n  tools.tests.test_java_exception_slots tools.tests.test_java_guest_tls \\\n  tools.tests.test_java_service_exceptions tools.tests.test_java_date_link_guard\njavac --release 25 -proc:none -d \"$RUNNER_TEMP/initialization-control\" \\\n  sdk/java-guest/fibers/dev/latent/guest/runtime/{Initialization,ServiceRuntime}.java \\\n  sdk/java-guest/fibers/conformance/ServiceInitializationControl.java\ntimeout 20s java -cp \"$RUNNER_TEMP/initialization-control\" ServiceInitializationControl\narchive=\"$RUNNER_TEMP/mbedtls-3.6.8.tar.bz2\"\ncurl --fail --location --retry 2 --max-time 120 \\\n  https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2 -o \"$archive\"\npython3 -B -m tools.java_smtp_transport --output \"$RUNNER_TEMP/java-smtp\" \\\n  --native \"$RUNNER_TEMP/java-socket-native\" --jdk \"$JAVA_HOME\" \\\n  --wasi-sdk \"$LSF_JAVA_WASI_SDK\" --guest-tls-source \"$archive\"\n",
+        "shell": "bash"
+      },
+      {
+        "id": "signed-socket",
+        "name": "Compile the ordinary external Java project and run the signed socket cases",
+        "run": "python3 -B tools/qualify_java_standard_socket.py --read-only-cache \"$RUNNER_TEMP/java-smtp/compiler-acquisition/gradle-home/caches/modules-2\" --native \"$RUNNER_TEMP/java-socket-native\" --wasi-sdk \"$LSF_JAVA_WASI_SDK\" --output \"$RUNNER_TEMP/java-standard-socket\""
+      },
+      {
+        "name": "Compare stock JSSE and signed guest TLS on an authorized socket",
+        "run": "set -euo pipefail\narchive=\"$RUNNER_TEMP/mbedtls-3.6.8.tar.bz2\"\npython3 -B tools/qualify_java_guest_tls.py --output \"$RUNNER_TEMP/java-guest-tls\" \\\n  --recovery-artifact \"$RUNNER_TEMP/java-standard-socket/foreign-resource/authoring\" \\\n  --native \"$RUNNER_TEMP/java-socket-native\" --jdk \"$JAVA_HOME\" \\\n  --wasi-sdk \"$LSF_JAVA_WASI_SDK\" --guest-tls-source \"$archive\" \\\n  --read-only-cache \"$RUNNER_TEMP/java-smtp/compiler-acquisition/gradle-home/caches/modules-2\"\n",
+        "shell": "bash"
+      },
+      {
+        "if": "always()",
+        "name": "Retain the component identity, compiler selection and signed outcomes",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "warn",
+          "name": "java-standard-socket-${{ github.event.pull_request.head.sha || github.sha }}",
+          "path": "${{ runner.temp }}/java-normal-compiler-product.json\n${{ runner.temp }}/java-guest-tls/node/result.json\n${{ runner.temp }}/java-smtp/transport/result.json\n${{ runner.temp }}/java-smtp/transport/authoring/BUILD-*.json\n${{ runner.temp }}/java-smtp/transport/authoring/compiler-logs/*-c-preprocess.log\n${{ runner.temp }}/java-smtp/transport/authoring/compiler-logs/*-date-main-object.log\n${{ runner.temp }}/java-smtp/transport/authoring/compiler-logs/*-clang.log\n${{ runner.temp }}/java-smtp/transport/authoring/application-dependencies.json\n${{ runner.temp }}/java-smtp/transport/authoring/java-socket-profile.json\n${{ runner.temp }}/java-smtp/transport/node/case-*.json\n${{ runner.temp }}/java-guest-tls/authoring/java-socket-profile.json\n${{ runner.temp }}/java-standard-socket/authoring/BUILD-*.json\n${{ runner.temp }}/java-standard-socket/authoring/java-socket-profile.json\n${{ runner.temp }}/java-standard-socket/authoring/package-inputs.json\n${{ runner.temp }}/java-standard-socket/authoring/surface.json\n${{ runner.temp }}/java-standard-socket/hostname-authoring/BUILD-*.json\n${{ runner.temp }}/java-standard-socket/hostname-authoring/java-socket-profile.json\n${{ runner.temp }}/java-standard-socket/hostname-authoring/package-inputs.json\n${{ runner.temp }}/java-standard-socket/hostname-authoring/surface.json\n${{ runner.temp }}/java-standard-socket/node/*.json\n${{ runner.temp }}/java-standard-socket/node/hostname/*.json\n${{ runner.temp }}/java-standard-socket/node/mail/*.json\n${{ runner.temp }}/java-standard-socket/node/mail/gc/*.json\n${{ runner.temp }}/java-standard-socket/node/mail-pressure/*.json\n${{ runner.temp }}/java-standard-socket/node/future-deadlines/*.json\n${{ runner.temp }}/java-standard-socket/future-authoring/BUILD-*.json\n${{ runner.temp }}/java-standard-socket/mail-authoring/BUILD-*.json\n${{ runner.temp }}/java-standard-socket/mail-authoring/java-socket-profile.json\n${{ runner.temp }}/java-standard-socket/mail-authoring/application-dependencies.json\n",
+          "retention-days": 7
+        }
+      }
+    ],
+    "timeout-minutes": 65
+  },
+  "jobId": "signed-socket",
+  "kind": "job",
+  "reviewReason": "Compare public Angus delivery and denial with a stock JDK, retain the socket and JSSE controls and use the verified WASI compiler",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/java-standard-socket.yml"
+}

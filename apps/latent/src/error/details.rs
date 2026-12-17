@@ -1,5 +1,8 @@
 //! Client-side public diagnostic vocabulary. A peer is not a trusted producer.
-use latent_core::ErrorDetail;
+use latent_core::{
+    diagnostic::{ActivationDiagnostic, DiagnosticStage},
+    ErrorDetail, PlatformErrorCode,
+};
 use serde_json::{json, Map, Value as JsonValue};
 
 const SCOPES: &[&str] = &[
@@ -128,11 +131,24 @@ const RESOURCES: &[&str] = &[
 enum Value {
     Unsigned,
     Known(&'static [&'static str]),
+    GuestTrapKind,
+    PlatformCode,
 }
 
 fn fields(kind: &str) -> Option<&'static [(&'static str, Value)]> {
     use Value::{Known, Unsigned};
     Some(match kind {
+        "audit-journal" => &[(
+            "reason",
+            Known(&[
+                "audit-capacity",
+                "audit-critical-pending",
+                "audit-busy",
+                "audit-unavailable",
+                "audit-closed",
+                "audit-corrupt",
+            ]),
+        )],
         "cell-pool.all-quarantined" => &[("quarantined", Unsigned)],
         "cell-pool.unsupported-operation" => &[("operation", Known(OPERATIONS))],
         "cell-pool.sequence-exhausted" => &[("scope", Known(&["phase0"]))],
@@ -148,6 +164,24 @@ fn fields(kind: &str) -> Option<&'static [(&'static str, Value)]> {
             ("reason", Known(ADMISSION_REASONS)),
         ],
         "scheduler.limit" => &[("reason", Known(SCHEDULER_REASONS))],
+        "activation.guest-trap-kind" => &[
+            ("kind", Value::GuestTrapKind),
+            (
+                "phase",
+                Known(&["instantiate", "export-lookup", "call-and-postreturn"]),
+            ),
+        ],
+        "activation.guest-trap" => &[(
+            "code",
+            Known(&[
+                "guest-trap",
+                "guest-runtime-error",
+                "runtime-lifecycle-unproven",
+                "budget-accounting-failed",
+                "result-limit-exceeded",
+                "invalid-component-result",
+            ]),
+        )],
         "admission.currentness" => &[(
             "reason",
             Known(latent_core::error::ADMISSION_CURRENTNESS_REASONS),
@@ -158,6 +192,9 @@ fn fields(kind: &str) -> Option<&'static [(&'static str, Value)]> {
             ("consumed", Unsigned),
             ("requested", Unsigned),
         ],
+        "activation.memory-exhausted" => &[("dimension", Known(&["memory-bytes"]))],
+        "activation.fuel-exhausted" => &[("dimension", Known(&["cpu-fuel"]))],
+        "activation.guest-host-failure" => &[("code", Value::PlatformCode)],
         "activation.deadline-exceeded" | "budget.deadline-out-of-range" => &[
             ("deadline_unix_millis", Unsigned),
             ("admitted_at_unix_millis", Unsigned),
@@ -217,6 +254,17 @@ pub(super) fn sanitize(details: &[ErrorDetail]) -> Vec<JsonValue> {
             {
                 return None;
             }
+            if detail.kind == ActivationDiagnostic::DETAIL_KIND {
+                let diagnostic = ActivationDiagnostic::from_detail(detail)?;
+                if !matches!(
+                    diagnostic.stage,
+                    DiagnosticStage::Preparation | DiagnosticStage::Binding
+                ) {
+                    return None;
+                }
+                let detail = diagnostic.detail();
+                return Some(json!({"kind":detail.kind, "fields":detail.fields}));
+            }
             if detail.kind == "deployment-catalog" {
                 let reason = detail.fields.get("reason")?;
                 return CATALOG_REASONS
@@ -240,6 +288,12 @@ pub(super) fn sanitize(details: &[ErrorDetail]) -> Vec<JsonValue> {
             let schema = fields(&detail.kind)?;
             let mut output = Map::new();
             for (key, rule) in schema {
+                if detail.kind == "activation.guest-trap-kind"
+                    && *key == "phase"
+                    && detail.fields.get("kind").map(String::as_str) != Some("runtime-error")
+                {
+                    continue;
+                }
                 let Some(value) = detail.fields.get(*key) else {
                     continue;
                 };
@@ -250,6 +304,12 @@ pub(super) fn sanitize(details: &[ErrorDetail]) -> Vec<JsonValue> {
                         .filter(|n| n.to_string() == *value)
                         .map(|n| n.to_string()),
                     Value::Known(known) => known.contains(&value.as_str()).then(|| value.clone()),
+                    Value::GuestTrapKind => {
+                        latent_core::error::GuestTrapKind::from_wire_name(value)
+                            .map(|kind| kind.wire_name().to_owned())
+                    }
+                    Value::PlatformCode => PlatformErrorCode::from_wire_code(value)
+                        .map(|code| code.wire_code().to_owned()),
                 };
                 if let Some(value) = accepted {
                     output.insert((*key).to_owned(), json!(value));

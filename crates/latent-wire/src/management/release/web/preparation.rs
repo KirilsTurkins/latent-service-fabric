@@ -7,6 +7,9 @@ use latent_core::ReleaseDigest;
 use latent_executor::ExecutionBackend;
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+mod tests;
+
 impl ManagementServiceAdapter {
     pub fn with_web_preparation(
         mut self,
@@ -78,25 +81,45 @@ impl ManagementServiceAdapter {
             .preparation_key(&ReleaseDigest(renderer.digest.clone()))
             .map_err(|failure| platform_status(failure, &self.limits))?;
         key.publication = Some(reference.id.clone());
-        let ready = tokio::time::timeout_at(
-            expires.into(),
-            backend.prepare_ready_from_repository(self.services.artifacts.clone(), key.clone()),
+        let ready = prepare_ready(
+            backend.as_ref(),
+            Arc::clone(&self.services.artifacts),
+            key.clone(),
+            expires,
+            &self.limits,
         )
-        .await
-        .map_err(|_| Status::deadline_exceeded("web preparation wait expired"))?
-        .map_err(|failure| platform_status(failure, &self.limits))?;
-        if ready.descriptor().key != key || ready.descriptor().backend != backend.backend_id() {
-            return Err(Status::internal("web preparation identity mismatch"));
-        }
+        .await;
         eligibility
             .with_current(&tenant, &mut |_| Ok(()))
             .map_err(|failure| platform_status(failure, &self.limits))?;
-        drop(ready);
         if Instant::now() >= expires {
             return Err(Status::deadline_exceeded("web preparation wait expired"));
         }
+        let ready = ready?;
+        if ready.descriptor().key != key || ready.descriptor().backend != backend.backend_id() {
+            return Err(Status::internal("web preparation identity mismatch"));
+        }
+        drop(ready);
         Ok(response)
     }
+}
+
+async fn prepare_ready(
+    backend: &dyn ExecutionBackend,
+    repository: Arc<dyn latent_artifacts::ArtifactRepository>,
+    key: latent_executor::PreparationKey,
+    expires: Instant,
+    limits: &super::super::super::ManagementLimits,
+) -> Result<latent_executor::PreparedReadiness, Status> {
+    super::super::preparation::ready(
+        backend,
+        repository,
+        key,
+        expires,
+        limits,
+        "web preparation wait expired",
+    )
+    .await
 }
 
 fn deadline(request: &Request<proto::PrepareWebPublicationRequest>) -> Result<Instant, Status> {

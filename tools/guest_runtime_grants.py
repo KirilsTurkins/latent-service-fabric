@@ -4,12 +4,13 @@ from tools.rust_capsule_node import call, deploy
 from tools.guest_runtime_profiles import RUNTIME, profiles
 
 
-def configure(settings, templates, language="go"):
-    for name, (contract, _profile, _operation, _kind) in profiles(language).items():
+def configure(settings, templates, language="go", *, facilities=None, service=None):
+    selected = profiles(language) if facilities is None else {name: RUNTIME[name] for name in facilities}
+    for name, (contract, _profile, _operation, _kind) in selected.items():
         settings["providers"][name] = {"identity": {"id": name, "tenant": "examples", "service": "runtime-host", "epoch": 1}}
         for template in sorted(templates):
             settings["providers"]["bindings"].append({"name": name + "-" + template,
-                "tenant": "examples", "consumerService": "examples/my-" + template, "providerService": "runtime-host",
+                "tenant": "examples", "consumerService": service or "examples/my-" + template, "providerService": "runtime-host",
                 "contract": contract, "providerBinding": name + "-installed"})
     require(len(settings["providers"]["bindings"]) <= 16, "runtime-provider-binding-bound")
     settings["audit"].update(records=4096, diskBytes=67108864)

@@ -5,15 +5,41 @@ import copy
 from pathlib import Path
 
 from tools.guest_runtime_profiles import profiles
-from . import blob_fixture, event_fixture, local_service_fixture, metric_fixture, paths, secret_fixture, state
-from .common import decode, digest, encode, require
+from . import activation_fixture, blob_fixture, event_fixture, local_service_fixture, metric_fixture, paths, secret_fixture, state
+from .common import TRANSACTION_HOST_ABI, decode, digest, encode, require
+
+
+def provider_service_name(name, fixtures):
+    if name == "localService":
+        return fixtures[name]["service"]
+    return {"blob": blob_fixture.SERVICE, "secrets": secret_fixture.SERVICE,
+            "metrics": metric_fixture.SERVICE, "events": event_fixture.SERVICE,
+            "activationRuntime": activation_fixture.SERVICE,
+            "nativeThreads": activation_fixture.SERVICE}.get(name, "runtime-host")
 
 
 def scope(descriptor: dict) -> dict:
-    return {name: descriptor[name] for name in ("language", "tenant", "service")}
+    selected = {name: descriptor[name] for name in ("language", "tenant", "service")}
+    if descriptor.get("hostAbi") == TRANSACTION_HOST_ABI:
+        selected["hostAbi"] = TRANSACTION_HOST_ABI
+    return selected
 
 
-def configuration(original: dict, descriptor: dict, fixtures: dict | None = None, *, root: Path | None = None) -> tuple[dict, dict]:
+def configuration(original: dict, descriptor: dict, fixtures: dict | None = None, *, root: Path | None = None,
+                  local_service_refusal_observation: bool = False) -> tuple[dict, dict]:
+    require(type(local_service_refusal_observation) is bool and (not local_service_refusal_observation
+            or fixtures is not None and "localService" in fixtures), "explicit-local-service-observation-required")
+    if descriptor.get("hostAbi") == TRANSACTION_HOST_ABI:
+        installed = original.get("state")
+        budget = original.get("budgetProfile")
+        require(isinstance(installed, dict) and installed.get("formatVersion") == 2
+                and isinstance(budget, dict) and budget.get("mode") == "phase4",
+                "transaction-test-requires-configured-phase4-node")
+        require(descriptor["tenant"] == "examples" and fixtures is None,
+                "transaction-test-requires-installed-provider-authority")
+        return copy.deepcopy(original), {}
+    require("state" not in original, "stateless-test-will-not-replace-phase4-node-profile")
+    require("developmentLocalServiceObservation" not in original, "test-profile-will-not-replace-existing-local-observation")
     require(original["securityProfile"] == "local-experimental-v1", "test-profile-requires-local-installation")
     require(descriptor["tenant"] == "examples" and "providers" not in original,
             "test-profile-will-not-replace-existing-providers")
@@ -27,6 +53,19 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
         if "clock" in fixtures:
             value["developmentTest"] = node_fixtures.configuration(fixtures)
             selected.update({name: RUNTIME[name] for name in ("clockMonotonic", "clockWall")})
+        if "runtimeClocks" in fixtures:
+            selected.update(activation_fixture.clocks(fixtures["runtimeClocks"]))
+        if "random" in fixtures:
+            from . import random_fixture
+            selected["random"] = random_fixture.provider(fixtures["random"])
+        if "activationRuntime" in fixtures:
+            selected["activationRuntime"] = activation_fixture.provider()
+        if "nativeThreadProfile" in fixtures:
+            profile = activation_fixture.thread_profile(fixtures, descriptor["language"])
+            engine = value.setdefault("engine", {})
+            require(engine.get("threadingProfile", profile) == profile, "test-threading-profile-conflict")
+            engine["threadingProfile"] = profile
+            selected["nativeThreads"] = activation_fixture.NATIVE
         if "http" in fixtures:
             from . import http_fixture
             require(root is not None, "http-fixture-workspace-required")
@@ -54,6 +93,9 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
         "maximumMemoryBytes": 134217728 if descriptor["language"] in {"dotnet", "typescript"} else 67108864}]
     if "localService" in selected:
         value["cells"][0].update(capacity=2, queueCapacity=4)
+        if local_service_refusal_observation:
+            value["developmentLocalServiceObservation"] = {"formatVersion": 1, "consent": True,
+                "purpose": "disposable-local-service-refusal-observation"}
         value["budgetProfile"].update(maximumChildCalls=16, maximumDepth=2,
                                       maximumLiveDescendants=2, maximumLiveChildren=1)
     value.setdefault("execution", {}).update(maximumWallTimeMillis=120000, maximumCpuFuel=10000000000)
@@ -62,12 +104,18 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
     if selected:
         value["providers"] = {"formatVersion": 1, "bindings": []}
         for name, (capability, _profile, _operation, _kind) in selected.items():
-            provider_service = {"blob": blob_fixture.SERVICE, "secrets": secret_fixture.SERVICE,
-                                "metrics": metric_fixture.SERVICE, "events": event_fixture.SERVICE}.get(name, "runtime-host")
-            if name == "localService":
-                provider_service = fixtures["localService"]["service"]
-            value["providers"][name] = {"identity": {"id": name, "tenant": descriptor["tenant"],
-                "service": provider_service, "epoch": 1}}
+            provider_service = provider_service_name(name, fixtures)
+            if name != "nativeThreads":
+                value["providers"][name] = {"identity": {"id": name, "tenant": descriptor["tenant"],
+                    "service": provider_service, "epoch": 1}}
+            if name == "activationRuntime":
+                # This disposable profile has a single tenant. Match the
+                # broker-wide 128 slots to expose per-root observations without
+                # changing the admission ceiling or granting another provider.
+                value["providers"]["maximumSessionsPerTenant"] = 128
+                value["providers"][name]["limits"] = dict(fixtures[name])
+                if "nativeThreads" in selected:
+                    value["providers"][name]["nativeThreads"] = True
             if name == "http":
                 value["providers"][name].update(http_fixture.installation(root, fixtures["http"]))
             if name == "events":
@@ -86,16 +134,36 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
     return value, {name: list(profile) for name, profile in selected.items()}
 
 
+def require_task_fixtures(root: Path, descriptor: dict, fixtures: dict | None) -> None:
+    if descriptor.get("language") != "dotnet" or not (root / "last-build.json").exists():
+        return
+    from . import build
+    source, _ = build.accepted(root, state.load(root, "project.json"))
+    app = source / descriptor["build"]["workingDirectory"]
+    if decode(paths.read(app, "capsule-project.json")).get("runtimeProfile") == "dotnet-managed-tasks-v1":
+        require(fixtures and "activationRuntime" in fixtures and "random" in fixtures
+                and "clockWall" in fixtures.get("runtimeClocks", ()),
+                "dotnet-task-delay-requires-prepare-test-with-app-task-delay-fixtures-json")
+
+
 def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "trusted-local",
-            tool_root: Path | None = None, fixtures: dict | None = None) -> dict:
+            tool_root: Path | None = None, fixtures: dict | None = None,
+            local_service_refusal_observation: bool = False) -> dict:
+    require(type(local_service_refusal_observation) is bool and (not local_service_refusal_observation
+            or fixtures is not None and "localService" in fixtures), "explicit-local-service-observation-required")
     require(consent is True and root.name.startswith("test-"), "explicit-disposable-test-fixture-consent-required")
     require(admission in {"trusted-local", "signed-fixture"}, "explicit-test-admission-required")
+    if descriptor.get("hostAbi") == TRANSACTION_HOST_ABI:
+        require(admission == "signed-fixture" and fixtures is None,
+                "transaction-test-requires-signed-fixture-and-installed-authority")
     require(admission == "signed-fixture" or descriptor["language"] not in {"java", "dotnet", "go"},
             "managed-runtime-bindings-require-signed-fixture-package")
     if fixtures is not None:
         from . import node_fixtures
         node_fixtures.validate(fixtures)
         require(admission == "signed-fixture", "node-fixtures-require-signed-test-admission")
+    if admission == "signed-fixture":
+        require_task_fixtures(root, descriptor, fixtures)
     lifecycle = state.load(root, "lifecycle.json") if (root / "lifecycle.json").exists() else {"state": "stopped"}
     require(lifecycle["state"] == "stopped", "stop-test-node-before-profile-configuration")
     require(not (root / "last-deployment.json").exists(), "prepare-test-profile-before-first-deployment")
@@ -103,6 +171,9 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
         require(state.load(root, "operations.json")["pending"] is None, "recover-original-operation-before-test-setup")
     runtime = root / "runtime"
     with state.lock(root, "supervisor.lock"), state.lock(runtime, "run.lock"):
+        if descriptor.get("hostAbi") == TRANSACTION_HOST_ABI:
+            current = decode(paths.read(runtime / "config", "node.json"))
+            configuration(current, descriptor)
         if fixtures is not None and "events" in fixtures:
             require(tool_root is not None, "pinned-event-fixture-tool-required")
             event_fixture.prepare(root, descriptor, tool_root, fixtures["events"])
@@ -122,18 +193,23 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
             require(plan["scope"] == scope(descriptor) and plan["admission"] == admission,
                     "test-profile-is-owned-by-another-project")
             require(plan.get("fixtures") == fixtures, "test-fixture-selection-changed")
+            require(plan.get("localServiceRefusalObservation", False) is local_service_refusal_observation,
+                    "local-service-observation-selection-changed")
             require(digest(raw) == plan["after"] or "configuration" in plan and digest(raw) == plan["before"],
                     "test-node-configuration-changed")
         else:
             original = decode(raw)
             require(original["dataDirectory"] == str(runtime / "data"), "test-node-data-owner")
-            value, selected = configuration(original, descriptor, fixtures, root=root)
+            value, selected = configuration(original, descriptor, fixtures, root=root,
+                local_service_refusal_observation=local_service_refusal_observation)
             if signing is not None:
                 value["supplyChain"] = {"mode": "enforced", "policyFile": str(root / "test-signing/policy.json")}
             fixture_check = node_fixtures.check_configuration(root, value) if fixtures is not None else None
             plan = {"scope": scope(descriptor), "before": digest(raw), "after": digest(encode(value)),
                     "configuration": value, "providers": selected, "profile": value["securityProfile"],
                     "admission": admission, "signing": signing, "fixtures": fixtures, "fixtureCheck": fixture_check}
+            if local_service_refusal_observation:
+                plan["localServiceRefusalObservation"] = True
             # This plan contains the existing private node configuration and
             # stays in the private workspace. It is never included in a report.
             state.atomic(root, "test-profile-plan.json", plan)
@@ -160,13 +236,13 @@ def installed(root: Path, descriptor: dict, status: dict) -> dict:
     require(len(actual) == len(profile["providers"]), "test-provider-installation-count")
     result = {}
     for name, (capability, provider_profile, _operation, _kind) in profile["providers"].items():
-        rows = [entry for entry in actual if entry.get("id") == name]
+        # Native starts and logical work share a provider identity. Their
+        # capabilities, configuration digests and policy bindings are distinct.
+        identity = "activationRuntime" if name == "nativeThreads" else name
+        rows = [entry for entry in actual if entry.get("id") == identity and entry.get("capability") == capability]
         require(len(rows) == 1, "test-provider-installation-identity")
         entry = rows[0]
-        provider_service = {"blob": blob_fixture.SERVICE, "secrets": secret_fixture.SERVICE,
-                            "metrics": metric_fixture.SERVICE, "events": event_fixture.SERVICE}.get(name, "runtime-host")
-        if name == "localService":
-            provider_service = profile["fixtures"][name]["service"]
+        provider_service = provider_service_name(name, profile.get("fixtures"))
         require(entry.get("tenant") == descriptor["tenant"] and entry.get("service") == provider_service
                 and entry.get("capability") == capability and entry.get("profile") == provider_profile
                 and entry.get("configurationEpoch") == "1", "test-provider-installation-scope")

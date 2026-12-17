@@ -61,11 +61,12 @@ def execute(executable: Path, source: Path, artifacts: Path, descriptor: dict,
             selection: list[str], *, host_identity: dict) -> dict:
     deadline = time.monotonic() + 300
     project.validate(descriptor)
+    require(descriptor["hostAbi"] == HOST_ABI, "portable-transaction-profile-not-qualified")
     documents = [scenarios.validate(decode(paths.read(source, name)), "portable")
                  for name in descriptor["scenarios"]]
     document = scenarios.validate({"schemaVersion": "latent.dev.scenarios.v1",
         "scenarios": [case for item in documents for case in item["scenarios"]]}, "portable")
-    require(set(selection) <= {case["id"] for case in document["scenarios"]}, "unknown-test-selection")
+    scenarios.check_selection(document, selection, descriptor["scenarios"][0])
     content = {name: paths.read(artifacts, descriptor["artifacts"][name])
                for name in ("component", "capsule", "contracts")}
     manifest = decode(content["capsule"])
@@ -160,6 +161,8 @@ def run(root: Path, args) -> dict:
             "verified-portable-host-missing")
     workspace = state.workspace(root, args.workspace, create=True)
     with state.lock(workspace), ExitStack() as held:
+        require(not state.setup_pending(workspace), state.CANDIDATE_PENDING)
+        bundle.executable_tree(cache, selected)
         for entry in selected["files"]:
             held.enter_context(paths.opened(cache, entry["path"]))
             require(digest(paths.read(cache, entry["path"], bundle.MAX_BUNDLE)) == entry["sha256"],

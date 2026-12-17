@@ -13,12 +13,17 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Mapping, Sequence
 
-MAX_OUTPUT_BYTES = 64 * 1024 * 1024
-MAX_TIMEOUT_SECONDS = 3600
+# The fixed archive transport cap is independent of the source file-byte cap.
+# Each caller still supplies its independent, bounded output allowance.
+MAX_OUTPUT_BYTES = 160 * 1024 * 1024
+# Trusted callers retain their own deadlines; this is the operational ceiling,
+# including the separately bounded 75-minute hosted LLVM build command.
+MAX_TIMEOUT_SECONDS = 4500
 _CLEANUP_SECONDS = 5.0
 _CHUNK_BYTES = 16 * 1024
 
@@ -83,8 +88,15 @@ def _capture(owner, deadline: float, maximum: int, cancellation) -> tuple[bytes,
     open_streams = {0, 1}
     used = 0
     finished = False
+    idle_seconds = 0.0001 if os.name == "nt" else 0.01
     while open_streams or not finished:
-        cancellation.check()
+        if finished:
+            # The owner has positively reaped the leader and its process group.
+            # Keep signal cancellation during bounded pipe draining, without
+            # reentering an expensive active-work observer after retirement.
+            getattr(cancellation, "check_after_exit", cancellation.check)()
+        else:
+            cancellation.check()
         if time.monotonic() >= deadline:
             raise BuildProcessError("command-deadline")
         progressed = False
@@ -112,7 +124,11 @@ def _capture(owner, deadline: float, maximum: int, cancellation) -> tuple[bytes,
                 owner.finish(deadline)
             finished = True
         if not progressed:
-            time.sleep(min(0.01, max(0, deadline - time.monotonic())))
+            time.sleep(min(idle_seconds, max(0, deadline - time.monotonic())))
+            if os.name == "nt":
+                idle_seconds = min(idle_seconds * 2, 0.01)
+        elif os.name == "nt":
+            idle_seconds = 0.0001
     return bytes(buffers[0]), bytes(buffers[1])
 
 
@@ -152,7 +168,52 @@ def run_bounded_result(command: Sequence[str], cwd: str | Path, env: Mapping[str
         return _run_owned(argv, cwd, env, timeout_seconds, max_output_bytes, cancellation, check=False)
 
 
-def _run_owned(argv, cwd, env, timeout_seconds, max_output_bytes, cancellation, *, check=True):
+def run_bounded_input_result(command: Sequence[str], cwd: str | Path, env: Mapping[str, str],
+                             timeout_seconds: float, max_output_bytes: int, payload: bytes,
+                             *, max_input_bytes: int) -> subprocess.CompletedProcess[bytes]:
+    """Run an owned command with exact bounded bytes on an already-open stdin.
+
+    The private temporary handle is populated, verified and rewound before the
+    owned child is started; no pathname is passed to the child. Existing
+    deadline, output-capture, cancellation and descendant-cleanup rules apply.
+    """
+    if (type(payload) is not bytes or type(max_input_bytes) is not int
+            or not 0 < max_input_bytes <= MAX_OUTPUT_BYTES or len(payload) > max_input_bytes):
+        raise BuildProcessError("command-input-limit")
+    argv = _validate(command, cwd, env, timeout_seconds, max_output_bytes)
+    if __package__:
+        from .build_process_signals import owned_cancellation
+    else:
+        from build_process_signals import owned_cancellation
+    deadline = time.monotonic() + timeout_seconds
+    with tempfile.TemporaryFile(mode="w+b") as source, owned_cancellation() as cancellation:
+        view = memoryview(payload)
+        for start in range(0, len(payload), _CHUNK_BYTES):
+            cancellation.check()
+            if time.monotonic() >= deadline:
+                raise BuildProcessError("command-deadline")
+            chunk = view[start:start + _CHUNK_BYTES]
+            if source.write(chunk) != len(chunk):
+                raise BuildProcessError("command-input-write")
+        source.flush()
+        source.seek(0)
+        for start in range(0, len(payload), _CHUNK_BYTES):
+            cancellation.check()
+            if time.monotonic() >= deadline:
+                raise BuildProcessError("command-deadline")
+            if source.read(min(_CHUNK_BYTES, len(payload) - start)) != view[start:start + _CHUNK_BYTES]:
+                raise BuildProcessError("command-input-drift")
+        if source.read(1):
+            raise BuildProcessError("command-input-drift")
+        source.seek(0)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise BuildProcessError("command-deadline")
+        return _run_owned(argv, cwd, env, remaining, max_output_bytes, cancellation,
+                          check=False, stdin=source)
+
+
+def _run_owned(argv, cwd, env, timeout_seconds, max_output_bytes, cancellation, *, check=True, stdin=None):
     owner = None
     failure = None
     captured = None
@@ -161,7 +222,10 @@ def _run_owned(argv, cwd, env, timeout_seconds, max_output_bytes, cancellation, 
     try:
         with cancellation.defer():
             owner = _new_owner()
-            owner.spawn(argv, cwd, dict(env), deadline)
+            if stdin is None:
+                owner.spawn(argv, cwd, dict(env), deadline)
+            else:
+                owner.spawn(argv, cwd, dict(env), deadline, stdin=stdin)
         captured = _capture(owner, deadline, max_output_bytes, cancellation)
         status = owner.process.returncode
         if check and status != 0:

@@ -53,6 +53,37 @@ fn authority(root: &TempDir) -> (Arc<SupplyChainAuthority>, Arc<Clock>) {
     (authority, clock)
 }
 
+#[test]
+fn state_preflight_checks_current_policy_without_granting_a_clock_or_renewing_coverage() {
+    use crate::standalone::effects::ProtectedEffectClock;
+    use latent_core::{ActivationClock, ClockSample};
+    use std::time::Instant;
+
+    struct Wall(u64);
+    impl ActivationClock for Wall {
+        fn sample(&self) -> ClockSample {
+            ClockSample::new(self.0, self.monotonic_now())
+        }
+        fn monotonic_now(&self) -> Instant {
+            Instant::now()
+        }
+    }
+
+    let root = TempDir::new().unwrap();
+    let (authority, clock) = authority(&root);
+    let floor = root.path().join("floor.json");
+    let before = std::fs::read(&floor).unwrap();
+    let current = Arc::new(Wall(1_000_000));
+    ProtectedEffectClock::preflight(current.as_ref(), &authority).unwrap();
+    assert!(ProtectedEffectClock::preflight(&Wall(1_002_000), &authority).is_err());
+    assert_eq!(std::fs::read(&floor).unwrap(), before);
+    clock.now.store(1006, Ordering::SeqCst);
+    assert!(ProtectedEffectClock::preflight(&Wall(1_006_000), &authority).is_err());
+    assert!(ProtectedEffectClock::admit(current, Arc::clone(&authority), None).is_err());
+    assert_eq!(std::fs::read(floor).unwrap(), before);
+    authority.retire();
+}
+
 #[tokio::test]
 async fn enforced_control_reuse_rejects_a_different_activation_clock_without_canary() {
     let authority_root = TempDir::new().unwrap();
@@ -98,6 +129,7 @@ async fn enforced_control_reuse_rejects_a_different_activation_clock_without_can
         capabilities: None,
         providers: None,
         telemetry: None,
+        state: None,
         clock,
     };
     assert!(catalogs.deployments.canary_hub().is_none());

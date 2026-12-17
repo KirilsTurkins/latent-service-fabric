@@ -10,10 +10,9 @@ use http::HeaderMap;
 use http_body_util::BodyExt;
 use latent_capabilities::broker::{
     http::{HttpHeaderBlock, HttpResponseHead},
-    io::IoOutputChunk,
-    streaming_http::{HttpBody, StreamingHttpError as Error},
+    io::{IoFuture, IoOutputChunk},
+    streaming_http::{HttpBody, HttpPhaseError, HttpPhaseFuture, StreamingHttpError as Error},
 };
-use latent_core::BoxFuture;
 use std::{sync::Arc, task::Poll};
 /// One bounded Hyper frame may be retained in addition to the explicit guest
 /// window. Its backing allocation remains covered by the owned protocol reserve.
@@ -29,19 +28,21 @@ pub(super) struct Body {
     trailers_seen: bool,
     eof: bool,
     failed: Option<Error>,
+    phase_failure: Option<latent_capabilities::broker::streaming_http::HttpPhaseError>,
 }
-pub(super) fn begin(mut exchange: Exchange) -> Result<Body, Error> {
+pub(super) fn begin(mut exchange: Exchange, capture_reason: bool) -> Result<Body, Error> {
     let reply = exchange.response.take().ok_or(Error::InvalidState)?;
     let limits = exchange.inner.config.limits;
     validate(reply.headers(), limits)?;
-    if reply
-        .headers()
-        .get("content-encoding")
-        .is_some_and(|v| !v.as_bytes().eq_ignore_ascii_case(b"identity"))
+    let bodyless = exchange.head || matches!(reply.status().as_u16(), 204 | 304);
+    if !bodyless
+        && reply
+            .headers()
+            .get("content-encoding")
+            .is_some_and(|v| !v.as_bytes().eq_ignore_ascii_case(b"identity"))
     {
         return Err(Error::UnsupportedEncoding);
     }
-    let bodyless = exchange.head || matches!(reply.status().as_u16(), 204 | 304);
     let expected = if bodyless {
         Some(0)
     } else {
@@ -81,7 +82,23 @@ pub(super) fn begin(mut exchange: Exchange) -> Result<Body, Error> {
         .io()
         .buffer(limits.maximum_header_bytes, 512)?;
     copy_headers(reply.headers(), &mut buffer, false)?;
-    let head = HttpResponseHead::new(reply.status().as_u16(), buffer)?;
+    let reason_phrase = if capture_reason {
+        let Network::Http(connection) = exchange
+            .socket
+            .as_mut()
+            .ok_or(Error::InvalidState)?
+            .resource()
+        else {
+            return Err(Error::InvalidState);
+        };
+        // Move the original prepaid raw buffer into the head. Hyper's parsed
+        // ReasonPhrase is lossy for obs-text and is never a source substitute.
+        connection.take_reason(reply.version(), reply.status().as_u16())?
+    } else {
+        None
+    };
+    let head =
+        HttpResponseHead::with_reason_phrase(reply.status().as_u16(), buffer, reason_phrase)?;
     Ok(Body {
         pending: Bytes::new(),
         incoming: reply.into_body(),
@@ -94,7 +111,52 @@ pub(super) fn begin(mut exchange: Exchange) -> Result<Body, Error> {
         trailers_seen: false,
         eof: false,
         failed: None,
+        phase_failure: None,
     })
+}
+#[cfg(test)]
+mod reason_tests {
+    use super::*;
+    use latent_capabilities::broker::http::MAXIMUM_HTTP_REASON_BYTES;
+
+    #[tokio::test]
+    async fn actual_http1_parser_preserves_canonical_custom_empty_and_non_ascii_reason_bytes() {
+        for (status, expected) in [
+            (&b"200 OK"[..], &b"OK"[..]),
+            (&b"200 Custom phrase"[..], &b"Custom phrase"[..]),
+            (&b"299 "[..], &b""[..]),
+            (&b"200 Caf\xc3\xa9"[..], &b"Caf\xc3\xa9"[..]),
+            (&b"200 Caf\xe9"[..], &b"Caf\xe9"[..]),
+        ] {
+            let mut wire = b"HTTP/1.1 ".to_vec();
+            wire.extend_from_slice(status);
+            wire.extend_from_slice(b"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            let reason = crate::tests::captured_wire_reason(&wire, true)
+                .await
+                .unwrap();
+            assert_eq!(reason.as_deref(), Some(expected));
+            assert_eq!(
+                crate::tests::captured_wire_reason(&wire, false)
+                    .await
+                    .unwrap(),
+                None
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn actual_http1_oversize_reason_refuses_and_other_protocol_metadata_stays_unavailable() {
+        let mut wire = b"HTTP/1.1 200 ".to_vec();
+        wire.extend(std::iter::repeat_n(b'x', MAXIMUM_HTTP_REASON_BYTES + 1));
+        wire.extend_from_slice(b"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        assert!(matches!(
+            crate::tests::captured_wire_reason(&wire, true).await,
+            Err(Error::Http(HttpError::ResponseTooLarge))
+        ));
+        assert!(!crate::reason::supports_version(http::Version::HTTP_2));
+        assert!(!crate::reason::supports_version(http::Version::HTTP_3));
+        assert!(!crate::reason::supports_version(http::Version::HTTP_09));
+    }
 }
 fn copy_headers(
     headers: &HeaderMap,
@@ -124,6 +186,9 @@ impl Body {
         if self.eof {
             return Ok(None);
         }
+        // The caller supplies an upper bound, so a smaller provider window
+        // can return a short chunk without exceeding its own reservation.
+        let maximum = maximum.min(self.exchange.transfer.maximum_chunk_bytes());
         // Reserve before transport work. A capacity rejection is retryable after
         // guest chunk Drop and must neither poll the socket nor poison framing.
         let mut chunk = self.exchange.transfer.output_buffer(maximum)?;
@@ -261,11 +326,46 @@ impl HttpBody for Body {
     fn head(&self) -> &HttpResponseHead {
         &self.head
     }
-    fn read(
+    fn read(&mut self, maximum_bytes: usize) -> IoFuture<'_, Result<Option<IoOutputChunk>, Error>> {
+        let prepared = match self.exchange.call.prepare_io_future_with(Self::read_future) {
+            Ok(prepared) => prepared,
+            Err(error) => return IoFuture::failed(error.into()),
+        };
+        prepared.finish((self, maximum_bytes))
+    }
+    fn read_with_timeout(
         &mut self,
         maximum_bytes: usize,
-    ) -> BoxFuture<'_, Result<Option<IoOutputChunk>, Error>> {
-        Box::pin(self.next(maximum_bytes))
+        timeout_millis: Option<u32>,
+    ) -> HttpPhaseFuture<'_, Option<IoOutputChunk>> {
+        if let Err(error) = self.exchange.call.io().checkpoint() {
+            return HttpPhaseFuture::ready(Err(error.into()));
+        }
+        if let Some(error) = self.phase_failure {
+            return HttpPhaseFuture::ready(Err(error));
+        }
+        if timeout_millis.is_none_or(|millis| millis == 0) {
+            return HttpPhaseFuture::legacy(self.read(maximum_bytes));
+        }
+        if !self.exchange.inner.phase_timing {
+            return HttpPhaseFuture::ready(Err(HttpPhaseError::Unsupported));
+        }
+        let deadline = match super::phase::Deadline::new(
+            self.exchange.call.io().stop_handle(),
+            timeout_millis,
+        ) {
+            Ok(deadline) => deadline,
+            Err(error) => return HttpPhaseFuture::ready(Err(error)),
+        };
+        let prepared = match self
+            .exchange
+            .call
+            .prepare_io_future_with(Self::timed_read_future)
+        {
+            Ok(prepared) => prepared,
+            Err(error) => return HttpPhaseFuture::ready(Err(error.into())),
+        };
+        HttpPhaseFuture::Direct(prepared.finish((self, maximum_bytes, deadline)))
     }
     fn trailers(&self) -> Result<&HttpHeaderBlock, Error> {
         self.exchange.call.io().checkpoint()?;
@@ -276,5 +376,52 @@ impl HttpBody for Body {
             return Err(Error::InvalidState);
         }
         self.trailers.as_ref().ok_or(Error::InvalidState)
+    }
+}
+
+impl Body {
+    fn read_future<'a>(
+        (this, maximum): (&'a mut Self, usize),
+    ) -> impl std::future::Future<Output = Result<Option<IoOutputChunk>, Error>> + Send + 'a {
+        this.next(maximum)
+    }
+    fn timed_read_future<'a>(
+        (this, maximum, deadline): (&'a mut Self, usize, super::phase::Deadline),
+    ) -> impl std::future::Future<Output = Result<Option<IoOutputChunk>, HttpPhaseError>> + Send + 'a
+    {
+        this.next_with_deadline(maximum, deadline)
+    }
+    async fn next_with_deadline(
+        &mut self,
+        maximum_bytes: usize,
+        deadline: super::phase::Deadline,
+    ) -> Result<Option<IoOutputChunk>, HttpPhaseError> {
+        match deadline
+            .wait(
+                self.next(maximum_bytes),
+                HttpPhaseError::ReadTimeout {
+                    external_completion_uncertain: false,
+                },
+            )
+            .await
+        {
+            Ok(result) => result.map_err(Into::into),
+            Err(error) => {
+                // The borrowed read future has been destroyed. Close its
+                // actual transport before reporting any phase failure;
+                // retained chunks/body metadata keep their original charges.
+                self.phase_failure = Some(error);
+                // A retired phase stream is invalid for the legacy API;
+                // do not manufacture an original activation deadline.
+                self.failed = Some(Error::InvalidState);
+                self.pending = Bytes::new();
+                self.exchange.socket = None;
+                self.exchange.terminal_audit().await;
+                // Audit completion is an async boundary too. An original
+                // root stop during retirement still wins before reporting.
+                self.exchange.call.io().checkpoint()?;
+                Err(error)
+            }
+        }
     }
 }

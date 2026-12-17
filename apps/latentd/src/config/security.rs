@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use latent_core::{PlatformError, PHASE3_HOST_ABI_CURRENT};
+use latent_core::{PlatformError, PHASE3_HOST_ABI_CURRENT, PHASE4_HOST_ABI_V1};
 use latent_wasmtime::ExecutionIsolationProfile;
 use serde::Serialize;
 
@@ -35,9 +35,16 @@ pub struct ExecutionProfileReport {
     compiler: &'static str,
     compiler_sandbox: Option<&'static str>,
     authenticated_native_loading: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    native_thread_profile: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    activation_stack_accounting: Option<&'static str>,
     #[cfg(feature = "development-test-node")]
     #[serde(skip_serializing_if = "Option::is_none")]
     development_guest_clock: Option<GuestClockReport>,
+    #[cfg(feature = "development-test-node")]
+    #[serde(skip_serializing_if = "is_false")]
+    development_local_service_observation: bool,
 }
 
 #[cfg(feature = "development-test-node")]
@@ -65,14 +72,28 @@ impl ExecutionProfileReport {
         if self.development_guest_clock != guest_clock_report(settings) {
             return false;
         }
+        #[cfg(feature = "development-test-node")]
+        if self.development_local_service_observation
+            != settings.wasmtime.development_local_service_refusals
+        {
+            return false;
+        }
         self.profile == settings.wasmtime.execution_isolation_profile
+            && self.native_thread_profile == native_thread_profile(settings)
+            && self.activation_stack_accounting == activation_stack_accounting(settings)
+            && self.host_abi_profile
+                == if settings.wasmtime.transactional_state {
+                    PHASE4_HOST_ABI_V1.id
+                } else {
+                    PHASE3_HOST_ABI_CURRENT.id
+                }
             && self.authenticated_native_loading == settings.isolated_aot.is_some()
             && self.protected_credential_file == settings.credentials_from_protected_file
             && (self.admission == "enforced") == settings.supply_chain.is_enforced()
     }
 
     pub(crate) fn attributes(&self) -> BTreeMap<String, String> {
-        [
+        let mut attributes: BTreeMap<String, String> = [
             ("lsf.security.profile", self.profile.name()),
             ("lsf.security.admission", self.admission),
             ("lsf.security.guest-boundary", self.guest_boundary),
@@ -81,12 +102,20 @@ impl ExecutionProfileReport {
         ]
         .into_iter()
         .map(|(key, value)| (key.to_owned(), value.to_owned()))
-        .collect()
+        .collect();
+        if let Some(profile) = self.native_thread_profile {
+            attributes.insert("lsf.native-thread-profile".into(), profile.into());
+        }
+        if let Some(profile) = self.activation_stack_accounting {
+            attributes.insert("lsf.activation-stack-accounting".into(), profile.into());
+        }
+        attributes
     }
 }
 
 pub(super) fn check(settings: &NodeSettings) -> Result<ExecutionProfileReport, PlatformError> {
     let profile = settings.wasmtime.execution_isolation_profile;
+    check_state_owners(settings)?;
     check_marker(settings)?;
     if profile == ExecutionIsolationProfile::ExternalCapsule
         && (!settings.credentials_from_protected_file
@@ -114,7 +143,11 @@ pub(super) fn check(settings: &NodeSettings) -> Result<ExecutionProfileReport, P
             "trusted-local"
         },
         protected_credential_file: settings.credentials_from_protected_file,
-        host_abi_profile: PHASE3_HOST_ABI_CURRENT.id,
+        host_abi_profile: if settings.wasmtime.transactional_state {
+            PHASE4_HOST_ABI_V1.id
+        } else {
+            PHASE3_HOST_ABI_CURRENT.id
+        },
         wasmtime_version: latent_wasmtime::WASMTIME_VERSION,
         target: settings.wasmtime.target_triple.clone(),
         compiler: if settings.isolated_aot.is_some() {
@@ -127,9 +160,42 @@ pub(super) fn check(settings: &NodeSettings) -> Result<ExecutionProfileReport, P
             .as_ref()
             .map(|_| latent_wasmtime::ISOLATED_AOT_SANDBOX_PROFILE),
         authenticated_native_loading: settings.isolated_aot.is_some(),
+        native_thread_profile: native_thread_profile(settings),
+        activation_stack_accounting: activation_stack_accounting(settings),
         #[cfg(feature = "development-test-node")]
         development_guest_clock: guest_clock_report(settings),
+        #[cfg(feature = "development-test-node")]
+        development_local_service_observation: settings.wasmtime.development_local_service_refusals,
     })
+}
+
+fn native_thread_profile(settings: &NodeSettings) -> Option<&'static str> {
+    settings
+        .wasmtime
+        .owned_native_threads
+        .then_some(settings.wasmtime.native_thread_profile.name())
+}
+
+fn activation_stack_accounting(settings: &NodeSettings) -> Option<&'static str> {
+    settings
+        .wasmtime
+        .owned_native_stacks
+        .then_some("activation-owned-v1")
+}
+
+fn check_state_owners(settings: &NodeSettings) -> Result<(), PlatformError> {
+    if (settings.budget_profile == latent_core::BudgetProfile::Phase4) != settings.state.is_some()
+        || settings.state.is_some() != settings.wasmtime.transactional_state
+        || settings.state.is_some()
+            && (settings.budget_profile != latent_core::BudgetProfile::Phase4
+                || !settings.manifest_profile.transactional()
+                || !settings.supply_chain.is_enforced()
+                || settings.audit.is_none()
+                || settings.capability_policies.is_none())
+    {
+        return Err(invalid("state.authorityOwners"));
+    }
+    Ok(())
 }
 
 fn check_marker(settings: &NodeSettings) -> Result<(), PlatformError> {
@@ -144,9 +210,19 @@ fn check_marker(settings: &NodeSettings) -> Result<(), PlatformError> {
 }
 
 pub(super) fn persist(settings: &NodeSettings) -> Result<(), PlatformError> {
+    check_state_owners(settings)?;
     check_marker(settings)?;
     if settings.wasmtime.execution_isolation_profile == ExecutionIsolationProfile::ExternalCapsule {
         super::protected_file::execution_profile_marker(&settings.data_directory, true)?;
     }
     Ok(())
+}
+
+#[cfg(feature = "development-test-node")]
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes a borrowed field to this callback"
+)]
+fn is_false(value: &bool) -> bool {
+    !*value
 }

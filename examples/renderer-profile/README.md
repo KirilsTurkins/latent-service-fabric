@@ -1,13 +1,22 @@
 # Bounded Angular renderer qualification
 
-This executable Phase 3 #224 fixture supports
+This executable fixture supports
 [ADR-0037](../../adr/0037-qualify-a-closed-angular-component-renderer-profile.md).
-It builds real Angular 22.1.7 SSR and browser bundles, wraps the server in a
+It builds real Angular SSR and browser bundles using the exact
+[manifest and lock](package.json), wraps the server in a
 Component Model artifact, and exercises it in Wasmtime. It is an
-operator-controlled qualification tool; node integration and package delivery
-are #233/#234. See the [profile and evidence](../../docs/runtime/angular-renderer-profile.md).
+operator-controlled test tool. The [public adapter](../../docs/runtime/angular-renderer-runtime.md)
+provides the installed interface. Use the [signed application workflow](../../docs/testing/angular-t1-workflow.md)
+to exercise enforced admission and isolated compilation. The fixture's private
+interface cannot serve traffic directly.
 
-Use Node 24.19.0 and the repository Rust toolchain. From this directory:
+The renderer toolchain directly pins `@bytecodealliance/preview2-shim` in that manifest;
+its transitive JCO tool dependencies retain their own resolved versions.
+The trusted ComponentizeJS build splicer receives an explicit preopen for its
+WIT source directory, cleared after componentization. This build-time mapping
+does not add filesystem imports or ambient features to the produced component.
+
+Use Node 24.22.3 and the repository Rust toolchain. From this directory:
 
 ```bash
 npm ci --ignore-scripts --no-audit --no-fund
@@ -53,5 +62,5 @@ sandbox. The child program is fixed and trusted; it launches no descendants.
 
 CI reuses its existing Rust build and cached npm downloads. It runs this proof
 only for renderer/runtime/build-input changes and manual or uncertain changes.
-The compact [retained observation](../../docs/testing/angular-renderer-qualification.md)
-is feasibility evidence, not a production benchmark or T1/T2 certification.
+Use the [renderer checks](../../docs/testing/angular-renderer-qualification.md)
+to verify hydration, failure recovery and cleanup.

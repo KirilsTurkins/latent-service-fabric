@@ -2,7 +2,7 @@ use crate::{
     config::{subject, text},
     EventError, NatsEndpoint, Result,
 };
-use latent_core::ResourceBudget;
+use latent_core::{InvocationPrincipal, Metadata, PrincipalKind, ResourceBudget, TenantId};
 use serde::{Deserialize, Serialize};
 mod decode;
 
@@ -50,6 +50,32 @@ pub struct TriggerBinding {
     pub consumer: String,
     pub filter_subject: String,
     pub budget: RootBudget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transaction: Option<super::inbox::TransactionalBinding>,
+}
+impl TriggerBinding {
+    /// Use the same node-selected identity for broker admission and inspection.
+    #[must_use]
+    pub fn principal(&self) -> InvocationPrincipal {
+        InvocationPrincipal {
+            subject: self.principal_subject.clone(),
+            kind: PrincipalKind::Trigger,
+            tenant: Some(TenantId(self.tenant.clone())),
+            service: None,
+            claims: Metadata::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn activation_budget(&self) -> ResourceBudget {
+        let mut budget = self.budget.budget();
+        if let Some(transaction) = &self.transaction {
+            budget.state_read_bytes = transaction.state_read_bytes;
+            budget.state_write_bytes = transaction.state_write_bytes;
+            budget.effect_count = transaction.effect_count;
+        }
+        budget
+    }
 }
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -147,8 +173,30 @@ impl TriggerConfig {
             {
                 return Err(EventError::InvalidEvent);
             }
-            latent_core::BudgetProfile::Phase3
-                .validate_request(&binding.budget.budget())
+            let profile = if let Some(transaction) = &binding.transaction {
+                transaction.validate(binding, self)?;
+                // Each logical processing scope has one stream origin and entity.
+                // Durable custody also checks this across restarts.
+                if self.bindings[..i].iter().any(|old| {
+                    old.tenant == binding.tenant
+                        && old.transaction.as_ref().is_some_and(|prior| {
+                            prior.namespace == transaction.namespace
+                                && prior.incarnation == transaction.incarnation
+                                && prior.processing_scope == transaction.processing_scope
+                                && (old.stream != binding.stream
+                                    || prior.entity != transaction.entity
+                                    || prior.qualification.stream_created
+                                        != transaction.qualification.stream_created)
+                        })
+                }) {
+                    return Err(EventError::InvalidEvent);
+                }
+                latent_core::BudgetProfile::Phase4
+            } else {
+                latent_core::BudgetProfile::Phase3
+            };
+            profile
+                .validate_request(&binding.activation_budget())
                 .map_err(|_| EventError::InvalidEvent)?;
             if !tenants.contains(&binding.tenant.as_str()) {
                 if tenants.len() == 8 {

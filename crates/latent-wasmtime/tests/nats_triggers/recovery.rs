@@ -102,6 +102,7 @@ async fn real_nats_lost_ack_receipt_remains_uncertain_when_the_broker_already_co
     );
     assert_eq!(control("trigger-info")[0]["num_ack_pending"], 0);
     assert_eq!(f.triggers.monitor().snapshot().executions, 1);
+    assert_eq!(f.triggers.monitor().snapshot().backend_starts, 1);
     f.close().await;
     proxy.close().await;
 }

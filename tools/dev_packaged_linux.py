@@ -27,6 +27,18 @@ else:
     from .dev_packaged_failures import node_campaign
 
 
+def home_filesystem(mountinfo):
+    """Check the kernel mount type before installing the disposable node."""
+    types = []
+    for line in mountinfo.splitlines():
+        details, separator, device = line.partition(' - ')
+        fields = details.split()
+        if separator and len(fields) >= 6 and fields[4] == '/home':
+            types.extend(device.split()[:1])
+    require(types == ['ext4'], 'qualification-home-requires-local-ext4')
+    return types[0]
+
+
 def reject_ssh_mismatch(api, selected):
     wrong_key = api.root / 'wrong-known-hosts'
     public = Path(selected['identityFile'] + '.pub').read_text()
@@ -57,6 +69,7 @@ def run(config, output):
         'cleanup': 'not-started', 'limits': {'scheduleSeconds': 7200, 'commandsPerBackend': MAX_COMMANDS}}
     apis = {}
     try:
+        report['homeFilesystem'] = home_filesystem(Path('/proc/self/mountinfo').read_text(encoding='ascii'))
         report['absentHostCompilers'] = [name for name in ('gcc', 'g++', 'clang', 'rustc', 'cargo', 'dotnet', 'javac', 'go', 'node')
                                        if shutil.which(name) is None]
         require(len(report['absentHostCompilers']) == 9, 'clean-os-host-compiler-absence')
@@ -64,6 +77,13 @@ def run(config, output):
         executable = extract(Path(config['artifacts']['linux']), manifest, output / 'frontend')
         helper_sha = digest(output / 'frontend/helper.pyz')
         require(helper_sha == config['linuxHelperSha256'], 'same-authenticated-helper-required')
+        language = config.get('transactionLanguage', 'c')
+        require(language in ('c', 'dotnet', 'go', 'java', 'rust', 'typescript'), 'selected-guest-language')
+        report['transactionLanguage'] = language
+        if __package__:
+            from .dev_packaged_transaction import campaign as transactions
+        else:
+            from dev_packaged_transaction import campaign as transactions
         for kind in ('linux', 'ssh'):
             selected = {'kind': 'linux', 'python': '/usr/local/bin/python3.13',
                 'helper': str(output / 'frontend/helper.pyz'), 'helperSha256': helper_sha} if kind == 'linux' else config['sshBackend']
@@ -75,15 +95,22 @@ def run(config, output):
             backend = root / 'backend.json'
             write_json(backend, selected)
             observation['hostDoctor'] = api.call('doctor')
+            if language != 'c':
+                observation['authenticatedFrontend'] = acquire(api, config, config['artifacts']['linux'], 'linux-x86_64')
+                observation['transactionApplication'] = transactions(api, config, helper_sha, 'direct',
+                                                                     backend_config=backend, language=language)
+                observation['passed'] = True
+                report.update(passed=True, cleanup='owned-transaction-workspace-purged-author-source-retained')
+                return report
             observation['bundleRejections'] = negative_bundles(api, config, target='linux-x86_64')
             observation['authenticatedFrontend'] = acquire(api, config, config['artifacts']['linux'], 'linux-x86_64')
             if kind == 'ssh':
                 reject_ssh_mismatch(api, selected)
                 observation['strictSshIdentityRejections'] = ['wrong-host-key', 'wrong-helper-digest']
-            # Both paths build the maintained Rust project; the six-language
-            # Windows/WSL lane owns the language matrix rather than duplicating it.
+            # Keep the original SSH baseline. Direct Linux adds a local crate
+            # and its transitive resource with the installed offline resolver.
             item = observation['application'] = prepare(api, config, 'rust', 0 if kind == 'linux' else 1,
-                                                        helper_sha, backend_config=backend)
+                                                        helper_sha, backend_config=backend, offline_rust=kind == 'linux')
             deploy_with_lost_responses(api, config, item)
             verify_language(api, item)
             invoke_with_lost_response(api, config, item)
@@ -122,7 +149,10 @@ def run(config, output):
         for kind in ('linux', 'ssh'):
             api, observation = apis[kind], report['backends'][kind]
             observation['watchApplication'] = watch_campaign(api, config, helper_sha, backend_config=api.root / 'backend.json')
+            write_json(output / 'observation.json', report)
             observation['closedProfile'] = node_campaign(api, config, helper_sha, backend_config=api.root / 'backend.json')
+            observation['transactionApplication'] = transactions(api, config, helper_sha,
+                'direct' if kind == 'linux' else 'ssh', backend_config=api.root / 'backend.json')
             observation['passed'] = True
             write_json(output / 'observation.json', report)
         report.update(passed=True, cleanup='both-owned-node-workspaces-purged-author-source-retained')

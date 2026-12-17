@@ -13,6 +13,90 @@ from tools.dev_workflow import build, build_cache, common, paths, project, snaps
 from tools.tests.test_dev_contracts import descriptor
 
 
+class BuildCacheUsageLimits(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name) / "attempt"
+        paths.new_directory(self.root)
+
+    def observe_repeated_entries(self, count):
+        # Exercise the real traversal/bounds without creating 65,536 files in CI.
+        # Keep a real DirEntry so POSIX and Windows metadata paths are covered.
+        sample = self.root / "sample"
+        sample.write_bytes(b"x")
+        with os.scandir(self.root) as entries:
+            entry = next(entries)
+            entry.stat(follow_symlinks=False)
+        with patch.object(build_cache.os, "scandir") as scan:
+            scan.return_value.__enter__.return_value = iter([entry] * count)
+            return build_cache.usage(self.root)
+
+    def test_managed_build_tree_exceeding_previous_limit_is_accepted(self):
+        self.assertEqual(self.observe_repeated_entries(32769), (32769, 32769))
+
+    def test_exact_default_entry_limit_is_accepted(self):
+        self.assertEqual(self.observe_repeated_entries(build_cache.MAX_ENTRIES),
+                         (build_cache.MAX_ENTRIES, build_cache.MAX_ENTRIES))
+
+    def test_default_entry_overflow_is_rejected(self):
+        with self.assertRaisesRegex(common.DevError, "build-cache-file-limit"):
+            self.observe_repeated_entries(build_cache.MAX_ENTRIES + 1)
+
+    def test_real_tree_counts_directories_and_files(self):
+        child = self.root / "nested"
+        paths.new_directory(child)
+        (child / "source.rs").write_bytes(b"x")
+        with patch.object(build_cache, "MAX_ENTRIES", 2):
+            self.assertEqual(build_cache.usage(self.root), (2, 1))
+            (child / "extra.rs").write_bytes(b"x")
+            with self.assertRaisesRegex(common.DevError, "build-cache-file-limit"):
+                build_cache.usage(self.root)
+
+    def test_byte_limit_is_independent_of_entry_capacity(self):
+        payload = self.root / "payload"
+        payload.write_bytes(b"x")
+        with patch.object(build_cache, "MAX_BYTES", 1):
+            self.assertEqual(build_cache.usage(self.root), (1, 1))
+            payload.write_bytes(b"xx")
+            with self.assertRaisesRegex(common.DevError, "build-cache-byte-limit"):
+                build_cache.usage(self.root)
+
+    @unittest.skipUnless(os.name == "posix", "requires POSIX symlink creation")
+    def test_compiler_created_symlink_is_still_rejected(self):
+        (self.root / "link").symlink_to(self.root.parent, target_is_directory=True)
+        with self.assertRaisesRegex(common.DevError, "build-cache-link-or-mount-rejected"):
+            build_cache.usage(self.root)
+        with self.assertRaisesRegex(common.DevError, "build-cache-link-or-mount-rejected"):
+            build_cache.usage(self.root, compiling=True)
+        link = self.root / "link"
+        def replace_link(_delay):
+            link.unlink()
+            link.write_bytes(b"replacement")
+        with patch.object(build_cache.time, "sleep", side_effect=replace_link), \
+                self.assertRaisesRegex(common.DevError, "build-cache-link-or-mount-rejected"):
+            build_cache.usage(self.root, compiling=True)
+        link.unlink()
+        link.symlink_to(self.root.parent, target_is_directory=True)
+        with patch.object(build_cache.time, "sleep", side_effect=lambda _delay: link.unlink()) as delay:
+            self.assertEqual(build_cache.usage(self.root, compiling=True), (1, 0))
+            delay.assert_called_once_with(0.02)
+
+    @unittest.skipUnless(os.name == "posix", "requires POSIX FIFO creation")
+    def test_compiler_created_special_file_is_still_rejected(self):
+        os.mkfifo(self.root / "pipe", 0o600)
+        with self.assertRaisesRegex(common.DevError, "build-cache-special-file-rejected"):
+            build_cache.usage(self.root)
+
+    def test_depth_limit_is_still_enforced(self):
+        current = self.root
+        for _ in range(65):
+            current = current / "d"
+            paths.new_directory(current)
+        with self.assertRaisesRegex(common.DevError, "build-cache-depth-limit"):
+            build_cache.usage(self.root)
+
+
 class BuildAttempts(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -26,7 +110,7 @@ class BuildAttempts(unittest.TestCase):
         self.descriptor = descriptor()
         self.descriptor["build"].update(argv=["python", "-I", "stage.py"],
             hostTargets=["windows-x86_64", "linux-x86_64"], timeoutSeconds=10,
-            tools=[{"name": "python", "path": self.python.name, "version": "3.13.5",
+            tools=[{"name": "python", "path": self.python.name, "version": "3.13.17",
                     "sha256": paths.digest_file(self.python.parent, self.python.name, 268435456)[0]}])
 
     def inputs(self, program: bytes):
@@ -35,9 +119,41 @@ class BuildAttempts(unittest.TestCase):
         paths.write_new(self.source / "snapshot.json", common.encode(record))
         return record
 
-    def execute(self, cli: Path | None = None):
+    def execute(self, cli: Path | None = None, *, measure=False):
         return build.execute(self.root, self.source, self.descriptor, self.python.parent,
-            trusted=project.trust_identity(self.descriptor), cli=cli or self.python)
+            trusted=project.trust_identity(self.descriptor), cli=cli or self.python, measure=measure)
+
+    def test_build_costs_follow_the_verified_attempt_without_changing_signing_receipts(self):
+        from types import SimpleNamespace
+        from tools.dev_node_application_probe import observe_build, observe_reuse
+
+        record = self.inputs(b"pass\n")
+        def compile_fixture(_root, working, descriptor, *_args):
+            (working / "output").mkdir()
+            for name, relative in descriptor["artifacts"].items():
+                if name != "packageRoot":
+                    paths.write_new(working / relative, name.encode())
+            return []
+
+        with patch.object(build, "compile_recipe", side_effect=compile_fixture) as compiler, \
+                patch.object(build.build_artifacts, "package", return_value={}), \
+                patch("tools.dev_workflow.build_provenance.complete"):
+            first = self.execute(measure=True)
+            reused = self.execute(measure=True)
+        compiler.assert_called_once()
+        report = {}
+        observe_build(report, "initial", SimpleNamespace(stdout=common.encode({"result": first})))
+        observe_reuse(report, "initial", reused)
+        costs = report["buildCosts"]["initial"]
+        self.assertEqual(costs["fresh"]["componentBytes"], len(b"component"))
+        self.assertEqual(costs["reused"]["snapshotBytes"], record["bytes"])
+        self.assertEqual(costs["reused"]["compileMicros"], 0)
+        with self.assertRaisesRegex(common.DevError, "watch-warm-build-mismatch"):
+            observe_reuse(report, "initial", {**reused, "buildKey": common.digest(b"another")})
+        first.pop("buildObservation")
+        reused.pop("buildObservation")
+        self.assertEqual(first, reused)
+        self.assertEqual(state.load(self.root, "last-build.json")["receipt"], first)
 
     def test_failed_attempts_are_fresh_and_preserve_accepted_build(self):
         record = self.inputs(b"from pathlib import Path\nimport sys\nPath('../output').mkdir()\nsys.exit(1)\n")
@@ -129,7 +245,8 @@ class BuildAttempts(unittest.TestCase):
     def test_slow_usage_scan_leaves_time_for_build_progress(self):
         clock = [10.0]
         scans = []
-        def slow_usage(directory):
+        def slow_usage(directory, *, compiling):
+            self.assertFalse(compiling)
             self.assertEqual(directory, self.root)
             scans.append(clock[0])
             clock[0] += 0.8  # A measured scan can exceed the polling interval.

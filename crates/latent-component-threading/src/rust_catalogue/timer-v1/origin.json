@@ -1,0 +1,170 @@
+{
+  "origin": {
+    "head": "d77dffec19ec3ce937837c818382738de4548317",
+    "tree": "f4ad84225257d4b13af2c32efe1a3dc4b6df8762",
+    "sourceRecipeDigest": "sha256:9a088cf013a12f4dfe85d4ddfe7630b77d81905fbf085a326355a74ca0457f06",
+    "preparedStandardLibrary": "sha256:9fcd555058056624177627c36936c12f91594dedafa47643e948633861f938ad",
+    "sysrootRecipe": "sha256:b86d74eec073f41e795d789233a27547458553c3846ac78d170debcc63bb0c5b",
+    "compilerRust": "1.97.1",
+    "compilerCommit": "8bab26f4f68e0e26f0bb7960be334d5b520ea452",
+    "compilerDistribution": "sha256:756850ab2b629c61cae26712059a8d3e73ecf91aa9d23d3addc7f6e58ef5e233",
+    "rustSourceArchive": "sha256:e9a1e616d04c6845895c827a178b9227f7c7199f3f4a80af81ab3aff7b80156b"
+  },
+  "originalBodyImageDigest": "sha256:880f176a0081054d6c295e64e99016e13a395a484d27c50ce0d6e409581c3f9f",
+  "originalBodyImageBytes": 207978,
+  "libraries": [
+    {
+      "label": "libcore-93c73edb509ba1e1.rlib",
+      "digest": "sha256:f66985a0d26ea3c21cbe2def1ed8ef627bc6a7acbe11e94f100d208e60502bcf",
+      "bytes": 42306796
+    },
+    {
+      "label": "librustc_std_workspace_core-2155af6deccea071.rlib",
+      "digest": "sha256:5d25365ec3544c1b5d8d74565749666af8c60ec2138b9fa5a0b0b8b6759c369f",
+      "bytes": 8644
+    },
+    {
+      "label": "libcompiler_builtins-0a427c9baea88edc.rlib",
+      "digest": "sha256:66f265cbe47d83ffc4757de22f2a6feb869d4982e6192ec2a3ec10b42d6afbef",
+      "bytes": 3569196
+    },
+    {
+      "label": "liblibc-13c8a116298a3717.rlib",
+      "digest": "sha256:a54a05a8dc3953b5028bff16a88e68b066ac3ec35e84820b0624ab93ad50d278",
+      "bytes": 30998
+    },
+    {
+      "label": "libcfg_if-c89258830776edbb.rlib",
+      "digest": "sha256:c50ebd872c39642c040cbf55e67d1fb3d7b650e0f13dc7bb276fc2dad9508656",
+      "bytes": 8324
+    },
+    {
+      "label": "libdlmalloc-78e40b265d7c7471.rlib",
+      "digest": "sha256:ab53c4c070578c1b76ef655e8e58000eb623a6b9f644b07e5d4577997a3b2e87",
+      "bytes": 445696
+    },
+    {
+      "label": "libunwind-b1660e821c42324b.rlib",
+      "digest": "sha256:104442fa55ea5263e3aaa9362f771882fa3e7901724947884aa31ec5749b5bfd",
+      "bytes": 17806
+    },
+    {
+      "label": "librustc_demangle-36611d0700866548.rlib",
+      "digest": "sha256:3a214c8cd524daf2d69d52272d7e13e9e006bded9593bece7978930322addd35",
+      "bytes": 316046
+    },
+    {
+      "label": "libpanic_abort-f135c3a08b9cddd2.rlib",
+      "digest": "sha256:0debe40192c81d8fe8b45b5655234a5923c063a2bf136a0fd151c8eae92e4a11",
+      "bytes": 7762
+    },
+    {
+      "label": "librustc_std_workspace_alloc-509bc7cd45824e5d.rlib",
+      "digest": "sha256:cb6395689f21944a9001a7f1e8262810ff1c3fc257e84d571ca3302b7449c51d",
+      "bytes": 4880
+    },
+    {
+      "label": "libstd_detect-426e1e971f3c6043.rlib",
+      "digest": "sha256:41e94ade56648a27cb30383dae3c0f687dfa03ad8aab88dc140dcc018c284092",
+      "bytes": 222372
+    },
+    {
+      "label": "liballoc-b59d09930bc4c66c.rlib",
+      "digest": "sha256:923042d711fa2eb649df270906f8fefd8f2280d988b37b2346517dfe818f05fb",
+      "bytes": 7254690
+    },
+    {
+      "label": "libhashbrown-0a531973ae5c1204.rlib",
+      "digest": "sha256:4787ca04cf7787dcd92d63900a58d8cadb0193997ce8605a4283ecf77a62b107",
+      "bytes": 1697010
+    },
+    {
+      "label": "libstd.rlib",
+      "digest": "sha256:77f2769a19fa4edd52a2afc042fd522cb6a3341e2d758f4093ad63da6dca53b6",
+      "bytes": 9643852
+    },
+    {
+      "label": "captured-futures-executor.rlib",
+      "digest": "sha256:8e9370ddeb42806e3020200b03f89d8a3939b3ba9287c4379fe9dca4b1dbf831",
+      "bytes": 298736
+    },
+    {
+      "label": "captured-futures-timer.rlib",
+      "digest": "sha256:76485769d98d121c333703cb459abf38653e131922927370c4b0b9ad615dcf68",
+      "bytes": 23502
+    }
+  ],
+  "schemaVersion": "latent.rust.timer-original-catalogue-origin.v1",
+  "graphDescriptor": "sha256:88b885969cc4da7115b4261e13e67a86867051d205c95b03976636cb558e8862",
+  "roots": 19,
+  "functions": 516,
+  "dataDefinitions": 931,
+  "relocatedReferences": 6492,
+  "typedRecords": "sha256:b55e67e593dc93d28fca994fc0f425f5a208e22dc4aeb847f61f3ab7e39bcc47",
+  "applications": [
+    {
+      "sourceCapture": "sha256:715493ca90c40b224c9340469354448ca7cb88f5f953a40294d3e1f4c600ef3a",
+      "originalCore": "sha256:3c9e5c326d92ab7a658aac2c5c66340beae212b1acdfa934e11cc9eef975780f",
+      "incomingPrivateUses": 11,
+      "incomingMatched": 11,
+      "callbackRegistrationOffsets": {
+        "progress": 1213,
+        "release": 1219
+      }
+    },
+    {
+      "sourceCapture": "sha256:03a4eaf43ece8ca7cd2f61a89503941d73127813b39f99c146863fac0b2096c2",
+      "originalCore": "sha256:b946438110e418ff8da2299e8e6187f5077124910cf547573ca8c8fd6ea53846",
+      "incomingPrivateUses": 11,
+      "incomingMatched": 11,
+      "callbackRegistrationOffsets": {
+        "progress": 1213,
+        "release": 1219
+      }
+    },
+    {
+      "sourceCapture": "sha256:3cd0d4d48f6215cc26f4d9334f3e0feef87f5899791180bb5966499e45925e09",
+      "originalCore": "sha256:16295ada4c67e273275cc96521df1a3fc5e0887c3f7bd578f7cc8c8232d40705",
+      "incomingPrivateUses": 11,
+      "incomingMatched": 11,
+      "callbackRegistrationOffsets": {
+        "progress": 1213,
+        "release": 1219
+      }
+    }
+  ],
+  "runtimeQualified": false,
+  "compilerArtifacts": [
+    {
+      "package": "futures-executor",
+      "archive": "sha256:8e9370ddeb42806e3020200b03f89d8a3939b3ba9287c4379fe9dca4b1dbf831",
+      "capturedTree": "sha256:e6f6b09cb06d1894cbec0469f4723f88c1b278d2083b7e76b1393c692f4944db",
+      "bytes": 298736,
+      "features": [
+        "default",
+        "num_cpus",
+        "std",
+        "thread-pool"
+      ]
+    },
+    {
+      "package": "futures-timer",
+      "archive": "sha256:76485769d98d121c333703cb459abf38653e131922927370c4b0b9ad615dcf68",
+      "capturedTree": "sha256:9f313552b3245516eda4d4216deb6827adaaf6bf9fbee542beea9adaa663fc9b",
+      "bytes": 23502,
+      "features": []
+    }
+  ],
+  "testFixture": {
+    "name": "ordinary-delay-original.wasm",
+    "bytes": 299779,
+    "digest": "sha256:3c9e5c326d92ab7a658aac2c5c66340beae212b1acdfa934e11cc9eef975780f"
+  },
+  "concurrentFixture": {
+    "name": "concurrent-delays.delta",
+    "deltaBytes": 104995,
+    "deltaDigest": "sha256:2033d9789e60fac47f37b96aa7d483567973fe64c140060031c993c3b9ff9f10",
+    "originalCore": "sha256:16295ada4c67e273275cc96521df1a3fc5e0887c3f7bd578f7cc8c8232d40705",
+    "originalBytes": 300645
+  }
+}

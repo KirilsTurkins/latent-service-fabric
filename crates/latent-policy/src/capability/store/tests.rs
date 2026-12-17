@@ -5,7 +5,9 @@ use latent_core::{PlatformErrorCode, TenantId};
 use std::{fs, sync::atomic::Ordering, time::Duration};
 use tempfile::TempDir;
 mod authority;
+mod control_generation;
 mod perimeter;
+mod rejection;
 
 fn deadline() -> Instant {
     Instant::now() + Duration::from_secs(10)
@@ -199,7 +201,7 @@ fn every_uncertain_write_poison_invalidates_live_owner_and_recovery_checks_the_f
         mutate(&store, "p", "create", 0, Some(&bytes)).unwrap();
         store
             .state
-            .lock()
+            .read()
             .unwrap()
             .ledger
             .as_ref()

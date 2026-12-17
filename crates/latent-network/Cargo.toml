@@ -10,9 +10,14 @@ description = "Explicit address policy and bounded DNS primitives without capabi
 [lints]
 workspace = true
 
+[features]
+tls-ring = ["dep:rustls"]
+
 [dependencies]
-getrandom = "=0.4.3"
-hickory-proto = "=0.26.3"
-ipnet = { version = "=2.12.2", features = ["serde"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std"], optional = true }
+getrandom = "=0.4.4"
+hickory-proto = "=0.26.4"
+ipnet = { version = "=2.12.3", features = ["serde"] }
 serde.workspace = true
+socket2 = "=0.6.7"
 tokio = { workspace = true, features = ["net", "io-util"] }

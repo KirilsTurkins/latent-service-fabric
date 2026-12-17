@@ -42,7 +42,7 @@ The first build can take several minutes.
 
 Select one tab and run its commands. The SDKs come from this checkout.
 
-<Tabs groupId="client-tutorial-language" defaultValue="rust">
+<Tabs groupId="lsf-example-client" queryString="lsf-client-language" className="lsf-example-languages" defaultValue="rust">
 <TabItem value="rust" label="Rust">
 
 ```bash
@@ -154,7 +154,7 @@ run_client() {
 
 Select the same language you built in step 2:
 
-<Tabs groupId="client-tutorial-language" defaultValue="rust">
+<Tabs groupId="lsf-example-client" queryString="lsf-client-language" className="lsf-example-languages" defaultValue="rust">
 <TabItem value="rust" label="Rust">
 
 ```bash
@@ -279,3 +279,8 @@ Continue with [provider failure and recovery](../how-to/exercise-provider-failur
 or [policy reconciliation](../how-to/reconcile-a-policy-change.md).
 For detailed limits and language-specific ownership rules, see the
 [shared client API reference](../../sdk/profile/README.md).
+
+Next, [recover an Order Draft after restart](recover-a-draft.mdx) using a
+signed guest, a browser and an external client. The
+[transaction client reference](../development/transaction-clients.md)
+explains the required namespace, publication and result-read grants.

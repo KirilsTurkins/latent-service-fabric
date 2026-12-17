@@ -68,6 +68,21 @@ def hydration_cases():
 
 
 class AngularBuildInputTests(unittest.TestCase):
+    def test_adapter_inventory_retains_the_workspace_license(self):
+        from tools.angular_build.cargo import observe
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory).resolve()
+            tools = SimpleNamespace(environment={'CARGO_HOME': str(target), 'CARGO_TARGET_DIR': str(target)})
+            adapter = 'latent_angular_renderer_adapter'
+            record = {'reason': 'compiler-artifact', 'package_id': 'latent-angular-renderer-adapter',
+                      'manifest_path': str(ROOT / 'tools/angular-renderer-adapter/Cargo.toml'),
+                      'target': {'kind': ['cdylib'], 'crate_types': ['cdylib'], 'name': adapter},
+                      'filenames': [str(target / 'wasm32-unknown-unknown/release' / (adapter + '.wasm'))]}
+            output = canonical(record) + b'\n' + canonical({'reason': 'build-finished', 'success': True})
+            row, = observe(output, tools)
+            self.assertEqual(row['name'], 'latent-angular-renderer-adapter')
+            self.assertEqual(row['licenseExpression'], 'Elastic-2.0')
+
     def test_supplied_html_matches_runtime_transfer_recognition_and_recovers(self):
         recovery = b'<script id="recovered-state" type="text/plain">{"name":"Bob"}</script>'
         for case in hydration_cases():
@@ -185,6 +200,50 @@ class AngularBuildInputTests(unittest.TestCase):
                 check_html(html)
 
 
+class AngularBuildFailureTests(unittest.TestCase):
+    def tools(self):
+        import time
+        from tools.angular_build.tools import BuildTools
+        selected = BuildTools.__new__(BuildTools)
+        selected.deadline = time.monotonic() + 30
+        selected.cancellation = SimpleNamespace(check=lambda: None)
+        selected.environment = dict(os.environ, PRIVATE_ANGULAR_TEST='private-environment-value')
+        selected.node_environment = selected.environment
+        return selected
+
+    def test_failed_tool_reports_stage_and_original_reason_without_child_output_or_arguments(self):
+        import sys
+        selected = self.tools()
+        cases = [
+            ('componentize', 'command-exit',
+             'import os,sys; print(sys.argv[1]); print(os.environ["PRIVATE_ANGULAR_TEST"], file=sys.stderr); sys.exit(7)'),
+            ('adapter-build', 'command-output-limit', 'print("x" * 512)'),
+        ]
+        for stage, reason, script in cases:
+            with self.subTest(stage=stage):
+                with self.assertRaises(BuildProcessError) as raised:
+                    selected.call([sys.executable, '-c', script, 'private-argument-value'], ROOT,
+                                  stage=stage, seconds=10, maximum=128)
+                self.assertEqual(str(raised.exception), 'angular-' + stage + ':' + reason)
+                self.assertNotIn('private-', str(raised.exception))
+
+    def test_successful_tool_keeps_original_stdout_and_finite_call_contract(self):
+        import sys
+        result = self.tools().call([sys.executable, '-c', 'print("compiled")'], ROOT,
+                                   node=True, stage='angular-compile', seconds=10, maximum=128)
+        self.assertEqual(result, b'compiled\r\n' if os.name == 'nt' else b'compiled\n')
+
+    def test_unapproved_stage_is_rejected_before_starting_a_child(self):
+        import sys
+        with tempfile.TemporaryDirectory() as temporary:
+            marker = Path(temporary) / 'unexpected-child'
+            with self.assertRaisesRegex(SnapshotError, '^unsupported Angular build stage$'):
+                self.tools().call([sys.executable, '-c',
+                                  'from pathlib import Path; import sys; Path(sys.argv[1]).touch()', str(marker)],
+                                 ROOT, stage='private-argument-value')
+            self.assertFalse(marker.exists())
+
+
 class AngularHydrationWrapperTests(unittest.TestCase):
     def test_actual_typescript_preflight_rejects_server_templates_and_outside_reference_directives(self):
         node = shutil.which('node')
@@ -252,6 +311,30 @@ console.log('source separation and reference boundaries passed');
             run_bounded([node, str(script), str(toolchain), str(root / 'good'), str(root / 'good-bundle'), 'configure'],
                         root / 'good', dict(os.environ), 30, 8192)
             self.assertTrue((root / 'good-bundle/tsconfig.json').is_file())
+            # Synthetic compiler output exercises the actual bundler's target
+            # definitions without requiring ambient browser/server globals.
+            # Real Angular compilation and hydration remain separate CI gates.
+            bundle = root / 'good-bundle'
+            for area in ('server', 'client'):
+                entry = bundle / 'compiled' / area / 'main.js'
+                entry.parent.mkdir(parents=True)
+                entry.write_text('globalThis.lsfAngularModes = [ngServerMode, ngDevMode, ngJitMode];\n')
+            run_bounded([node, str(script), str(toolchain), str(root / 'good'), str(bundle), 'bundle'],
+                        root / 'good', dict(os.environ), 30, 8192)
+            observed = run_bounded([node, '--input-type=module', '-e', '''
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+import {runInNewContext} from 'node:vm';
+const result = {};
+for (const area of ['server', 'client']) {
+  const context = {};
+  runInNewContext(readFileSync(path.join(process.argv[1], area + '.js'), 'utf8'), context, {timeout: 1000});
+  result[area] = context.lsfAngularModes;
+}
+console.log(JSON.stringify(result));
+''', str(bundle)], root, dict(os.environ), 30, 8192)
+            self.assertEqual(json.loads(observed.stdout),
+                             {'server': [True, False, False], 'client': [False, False, False]})
             for area in ('shared', 'client'):
                 for key in ('templateUrl', 'styleUrl', 'styleUrls'):
                     for location in ('server', 'outside'):
@@ -350,6 +433,136 @@ console.log('hydration wrapper boundaries passed');
 ''')
             result = run_bounded([node, str(root / 'test.mjs')], root, dict(os.environ), 30, 8192)
             self.assertIn(b'hydration wrapper boundaries passed', result.stdout)
+
+
+class AngularBuildFailureDiagnosticTests(unittest.TestCase):
+    def fixture(self):
+        import io
+        from unittest import mock
+        from tools.angular_build import tools as builder
+        instance = object.__new__(builder.BuildTools)
+        instance.deadline = 200
+        instance.cancellation = SimpleNamespace(check=mock.Mock())
+        instance.environment = {'PRIVATE_ENV': 'PRIVATE_ENV_VALUE'}
+        instance.node_environment = {'PRIVATE_NODE_ENV': 'PRIVATE_NODE_VALUE'}
+        return builder, instance, io.StringIO(), mock
+
+    def test_success_preserves_exact_arguments_deadline_cap_and_stdout(self):
+        import contextlib
+        import subprocess
+        for stage in ('node-version', 'assembler', 'configure', 'angular-compile', 'bundle',
+                      'componentize', 'adapter-build', 'component-new', 'component-compose', 'component-validate', 'tool'):
+            for node, seconds, maximum in ((False, 300, 4 * 1024 * 1024), (True, 30, 789)):
+                with self.subTest(stage=stage, node=node):
+                    builder, instance, output, mock = self.fixture()
+                    command, cwd = ['PRIVATE_ARG'], Path('PRIVATE_CWD')
+                    result = subprocess.CompletedProcess(command, 0, b'PRIVATE_STDOUT', b'PRIVATE_STDERR')
+                    with mock.patch.object(builder, 'run_bounded_result', return_value=result) as runner, \
+                            mock.patch.object(builder.time, 'monotonic', return_value=100), contextlib.redirect_stderr(output):
+                        actual = instance.call(command, cwd, stage=stage, node=node, seconds=seconds, maximum=maximum)
+                    self.assertIs(actual, result.stdout)
+                    runner.assert_called_once_with(command, cwd=cwd,
+                        env=instance.node_environment if node else instance.environment,
+                        timeout_seconds=min(seconds, 100), max_output_bytes=maximum)
+                    instance.cancellation.check.assert_called_once_with()
+                    self.assertEqual(output.getvalue(), '')
+
+    def test_nonzero_exit_has_only_bounded_static_metadata_and_output_identities(self):
+        import contextlib
+        import hashlib
+        import subprocess
+        builder, instance, output, mock = self.fixture()
+        command, cwd = ['PRIVATE_ARG'], Path('PRIVATE_CWD')
+        result = subprocess.CompletedProcess(command, 7, b'PRIVATE_STDOUT', b'PRIVATE_STDERR')
+        with mock.patch.object(builder, 'run_bounded_result', return_value=result), \
+                mock.patch.object(builder.time, 'monotonic', return_value=100), contextlib.redirect_stderr(output):
+            with self.assertRaisesRegex(BuildProcessError, '^angular-angular-compile:command-exit$'):
+                instance.call(command, cwd, stage='angular-compile')
+        record = json.loads(output.getvalue())
+        self.assertEqual(record, {'schemaVersion': 'latent.angular.build-failure.v1', 'qualification': False,
+            'stage': 'angular-compile', 'reason': 'command-exit', 'exitKind': 'nonzero',
+            'stdout': {'bytes': len(result.stdout), 'digest': 'sha256:' + hashlib.sha256(result.stdout).hexdigest()},
+            'stderr': {'bytes': len(result.stderr), 'digest': 'sha256:' + hashlib.sha256(result.stderr).hexdigest()}})
+        self.assertLessEqual(len(output.getvalue().encode()), 1025)
+        for secret in ('PRIVATE_ARG', 'PRIVATE_CWD', 'PRIVATE_ENV', 'PRIVATE_NODE', 'PRIVATE_STDOUT', 'PRIVATE_STDERR'):
+            self.assertNotIn(secret, output.getvalue())
+
+    def test_signal_exit_keeps_the_original_failure_and_no_raw_signal(self):
+        import contextlib
+        import subprocess
+        builder, instance, output, mock = self.fixture()
+        result = subprocess.CompletedProcess(['PRIVATE_ARG'], -9, b'', b'')
+        with mock.patch.object(builder, 'run_bounded_result', return_value=result), \
+                mock.patch.object(builder.time, 'monotonic', return_value=100), contextlib.redirect_stderr(output):
+            with self.assertRaisesRegex(BuildProcessError, '^angular-componentize:command-exit$'):
+                instance.call(['PRIVATE_ARG'], Path('PRIVATE_CWD'), stage='componentize')
+        self.assertEqual(json.loads(output.getvalue())['exitKind'], 'signal')
+        self.assertNotIn('-9', output.getvalue())
+
+    def test_deadline_overflow_and_cleanup_errors_keep_identity_without_complete_capture(self):
+        import contextlib
+        for reason in ('command-deadline', 'command-output-limit', 'process-cleanup'):
+            with self.subTest(reason=reason):
+                builder, instance, output, mock = self.fixture()
+                error = BuildProcessError(reason)
+                with mock.patch.object(builder, 'run_bounded_result', side_effect=error), \
+                        mock.patch.object(builder.time, 'monotonic', return_value=100), contextlib.redirect_stderr(output):
+                    with self.assertRaises(BuildProcessError) as observed:
+                        instance.call(['PRIVATE_ARG'], Path('PRIVATE_CWD'), stage='adapter-build')
+                self.assertIs(observed.exception.__context__, error)
+                self.assertEqual(observed.exception.reason, 'angular-adapter-build:' + reason)
+                record = json.loads(output.getvalue())
+                self.assertEqual((record['reason'], record['exitKind']), (reason, 'not-completed'))
+                self.assertIsNone(record['stdout'])
+                self.assertIsNone(record['stderr'])
+
+    def test_unknown_process_reason_is_redacted_without_changing_the_exception(self):
+        import contextlib
+        builder, instance, output, mock = self.fixture()
+        error = BuildProcessError('PRIVATE_UNRECOGNIZED_REASON')
+        with mock.patch.object(builder, 'run_bounded_result', side_effect=error), \
+                mock.patch.object(builder.time, 'monotonic', return_value=100), contextlib.redirect_stderr(output):
+            with self.assertRaises(BuildProcessError) as observed:
+                instance.call(['PRIVATE_ARG'], Path('PRIVATE_CWD'), stage='component-compose')
+        self.assertIs(observed.exception.__context__, error)
+        self.assertEqual(observed.exception.reason, 'angular-component-compose:' + error.reason)
+        self.assertEqual(json.loads(output.getvalue())['reason'], 'other')
+        self.assertNotIn('PRIVATE', output.getvalue())
+
+    def test_expired_overall_deadline_does_not_start_a_command(self):
+        import contextlib
+        builder, instance, output, mock = self.fixture()
+        with mock.patch.object(builder, 'run_bounded_result') as runner, \
+                mock.patch.object(builder.time, 'monotonic', return_value=200), contextlib.redirect_stderr(output):
+            with self.assertRaisesRegex(SnapshotError, '^Angular build deadline exceeded$'):
+                instance.call(['PRIVATE_ARG'], Path('PRIVATE_CWD'), stage='component-validate')
+        runner.assert_not_called()
+        record = json.loads(output.getvalue())
+        self.assertEqual((record['stage'], record['reason'], record['exitKind']),
+                         ('component-validate', 'build-deadline', 'not-completed'))
+        self.assertIsNone(record['stdout'])
+        self.assertIsNone(record['stderr'])
+
+    def test_unknown_or_nonstring_stage_cannot_reach_a_command_or_diagnostic(self):
+        import contextlib
+        for stage in ('PRIVATE_STAGE', None, []):
+            with self.subTest(stage=stage):
+                builder, instance, output, mock = self.fixture()
+                with mock.patch.object(builder, 'run_bounded_result') as runner, contextlib.redirect_stderr(output):
+                    with self.assertRaisesRegex(SnapshotError, '^unsupported Angular build stage$'):
+                        instance.call(['PRIVATE_ARG'], Path('PRIVATE_CWD'), stage=stage)
+                runner.assert_not_called()
+                self.assertEqual(output.getvalue(), '')
+
+    def test_failed_diagnostic_sink_cannot_replace_the_original_command_failure(self):
+        import subprocess
+        builder, instance, _, mock = self.fixture()
+        result = subprocess.CompletedProcess(['PRIVATE_ARG'], 1, b'', b'')
+        failed = SimpleNamespace(write=mock.Mock(side_effect=OSError('PRIVATE_SINK_ERROR')))
+        with mock.patch.object(builder, 'run_bounded_result', return_value=result), \
+                mock.patch.object(builder.time, 'monotonic', return_value=100), mock.patch.object(builder.sys, 'stderr', failed):
+            with self.assertRaisesRegex(BuildProcessError, '^angular-tool:command-exit$'):
+                instance.call(['PRIVATE_ARG'], Path('PRIVATE_CWD'), stage='tool')
 
 
 if __name__ == '__main__':

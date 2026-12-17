@@ -27,6 +27,15 @@ ERRORS: list[str] = []
 WARNINGS: list[str] = []
 MAX_BENCHMARK_TREE_BYTES = 600 * 1024 * 1024
 
+# These aggregate worlds are alternatives staged in separate compilation roots.
+# Their package/world label is shared; their independently bound ABI surfaces are not.
+ISOLATED_WIT_WORLDS = {
+    "latent:platform@0.5.0": frozenset({
+        Path("wit/platform/runtime-phase3-activation/world.wit"),
+        Path("wit/platform/runtime-phase4/world.wit"),
+    }),
+}
+
 IGNORED_DIRECTORY_NAMES = {
     ".git",
     ".generated",
@@ -248,6 +257,15 @@ def validate_workspace() -> None:
         # Keep the existing library/application conventions for product crates.
         if member.startswith("tools/") and not source.is_file():
             source = directory / "src" / "main.rs"
+        if member == "crates/latent-streams-coupled":
+            # This installer must only exist in the signed provider test harness.
+            target = {"name": "signed_host_tls", "path": "../latent-streams/src/signed.rs",
+                      "required-features": ["signed-host-tls"]}
+            if (parsed.get("test") != [target] or package.get("publish") is not False
+                    or "lib" in parsed or "bin" in parsed or source.exists()
+                    or (directory / "src/main.rs").exists() or (directory / "src/bin").exists()):
+                fail(f"expected only the signed host TLS test target: {member}")
+            source = ROOT / "crates/latent-streams/src/signed.rs"
         if not source.is_file():
             fail(f"workspace member source missing: {source.relative_to(ROOT)}")
 
@@ -399,10 +417,12 @@ def validate_wit() -> None:
             continue
         package = match.group(1).strip()
         if package in packages and path.parent != packages[package].parent:
-            fail(
-                f"duplicate WIT package {package}: "
-                f"{packages[package].relative_to(ROOT)} and {path.relative_to(ROOT)}"
-            )
+            pair = frozenset({packages[package].relative_to(ROOT), path.relative_to(ROOT)})
+            if pair != ISOLATED_WIT_WORLDS.get(package):
+                fail(
+                    f"duplicate WIT package {package}: "
+                    f"{packages[package].relative_to(ROOT)} and {path.relative_to(ROOT)}"
+                )
         packages[package] = path
         if "interface " not in text and "world " not in text:
             fail(f"WIT file defines neither interface nor world: {path.relative_to(ROOT)}")
@@ -504,12 +524,119 @@ def validate_kubernetes_schema_plans() -> None:
         sys.path.pop(0)
 
 
+UPSTREAM_RUSTLS_PLACEHOLDERS = {
+    "src/verify.rs": {"unimplemented!": 5},
+    "src/server/server_conn.rs": {"unimplemented!": 1},
+    "src/client/ech.rs": {"todo!": 4},
+    "src/client/test.rs": {"todo!": 4},
+    "src/server/test.rs": {"todo!": 1},
+}
+
+
+UPSTREAM_WASMTIME_PLACEHOLDERS = {
+    "src/profiling_agent/jitdump.rs": {"unimplemented!": 1},
+    "src/runtime/debug.rs": {"unimplemented!": 1},
+    "src/runtime/values.rs": {"unimplemented!": 1},
+    "src/runtime/component/bindgen_examples/mod.rs": {"todo!": 2},
+    "src/runtime/externals/global.rs": {"unimplemented!": 1},
+    "src/runtime/gc/disabled/exnref.rs": {"unimplemented!": 1},
+    "src/runtime/vm/memory.rs": {"todo!": 1},
+}
+
+
+# This one file now contains maintained allocation notifications. Its sole
+# placeholder remains the complete unchanged upstream shared/pooling branch.
+# The 48.0.11 original matches the authenticated registry archive and upstream
+# commit 4a166e807614dfd4fd21a7deff9b53983e1b7651
+# (Git blob 0419a76839f0a22ea0c4c2975a44035fc46040d5). The block is unchanged;
+# the complete maintained tree is still authenticated before this allowance.
+UPSTREAM_WASMTIME_MEMORY_IDENTITY = {
+    "sha256": "a72944aab470240ea53884aa8598a5b44396a3ad7e32b9c8985626b8626ae2e2",
+    "bytes": 32017,
+}
+UPSTREAM_WASMTIME_MEMORY_PLACEHOLDER = '''        Ok(if ty.shared {
+            // FIXME(#4244): not supported with the pooling allocator (which
+            // `new_static` is always used with), see `MemoryPool::validate` as
+            // well).
+            todo!("using shared memory with the pooling allocator is a work in progress");
+        } else {
+            Memory::Local(memory)
+        })'''
+
+
+def authenticated_wasmtime_placeholders() -> dict[Path, dict[str, int]]:
+    """Recognize eight unchanged upstream occurrences in seven sealed paths."""
+    sys.path.insert(0, str(ROOT))
+    try:
+        from tools import host_codec_wasmtime as provider
+    finally:
+        sys.path.pop(0)
+    if not (ROOT / provider.PROVIDER).exists():
+        return {}
+    try:
+        checked = provider.verify(ROOT)
+        record = json.loads((ROOT / provider.PROVIDER / "UPSTREAM.latent.json").read_bytes())
+        original = {row["path"]: {"sha256": row["sha256"], "bytes": row["bytes"]}
+                    for row in record["originalFiles"]}
+        allowed = {}
+        for name, counts in UPSTREAM_WASMTIME_PLACEHOLDERS.items():
+            relative = Path(provider.PROVIDER) / name
+            text = (ROOT / relative).read_text(encoding="utf-8")
+            if name == "src/runtime/vm/memory.rs":
+                if (original[name] != UPSTREAM_WASMTIME_MEMORY_IDENTITY
+                        or text.count(UPSTREAM_WASMTIME_MEMORY_PLACEHOLDER) != 1):
+                    raise ValueError("placeholder-block-must-be-unchanged-upstream")
+            elif checked["files"][name] != original[name]:
+                raise ValueError("placeholder-source-must-be-unchanged-upstream")
+            if any(text.count(token) != count for token, count in counts.items()):
+                raise ValueError("upstream-placeholder-occurrence-drift")
+            allowed[relative] = counts
+        return allowed
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        fail(f"upstream Wasmtime placeholder source authentication failed: {exc}")
+        return {}
+
+
+def authenticated_upstream_placeholders() -> dict[Path, dict[str, int]]:
+    """Recognize only unchanged upstream occurrences in the sealed TLS source."""
+    sys.path.insert(0, str(ROOT))
+    try:
+        from tools import host_stream_tls_provider as provider
+    finally:
+        sys.path.pop(0)
+
+    if not (ROOT / provider.PROVIDER).exists() and not (ROOT / provider.RECORD).exists():
+        return {}
+    try:
+        # This authenticates the immutable record, complete 119-file tree,
+        # selected package/lock/patch and unchanged accounting refusal gate.
+        provider.verify(ROOT)
+        record = json.loads((ROOT / provider.RECORD).read_text(encoding="utf-8"))
+        allowed = {}
+        for name, counts in UPSTREAM_RUSTLS_PLACEHOLDERS.items():
+            identity = record["files"][name]
+            if identity["beforeSha256"] != identity["afterSha256"]:
+                raise ValueError("placeholder-source-must-be-unchanged-upstream")
+            relative = Path(provider.PROVIDER) / name
+            text = (ROOT / relative).read_text(encoding="utf-8")
+            if any(text.count(token) != count for token, count in counts.items()):
+                raise ValueError("upstream-placeholder-occurrence-drift")
+            allowed[relative] = counts
+        return allowed
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        fail(f"upstream placeholder source authentication failed: {exc}")
+        return {}
+
+
 def validate_interface_only_policy() -> None:
     forbidden = ("todo!", "unimplemented!", "panic!(\"not implemented", "TODO_IMPLEMENTATION")
+    allowed = authenticated_upstream_placeholders()
+    allowed.update(authenticated_wasmtime_placeholders())
     for path in files_with_suffix(".rs"):
         text = path.read_text(encoding="utf-8")
         for token in forbidden:
-            if token in text:
+            expected = allowed.get(path.relative_to(ROOT), {}).get(token, 0)
+            if token in text and text.count(token) != expected:
                 fail(f"implementation placeholder token {token!r} found in {path.relative_to(ROOT)}")
 
 

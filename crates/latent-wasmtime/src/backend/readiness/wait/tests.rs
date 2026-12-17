@@ -88,6 +88,53 @@ async fn only_exact_busy_reads_wait_and_other_failures_forward_unchanged() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn only_pre_guest_registration_waits_for_the_unallocated_session_slot() {
+    let contention = PlatformError {
+        code: PlatformErrorCode::ResourceExhausted,
+        message: "capability-registration-busy".into(),
+        retryable: false,
+        details: vec![],
+    };
+    let window = Window::new(Some(&Timer));
+    assert!(!busy(&contention));
+    assert_eq!(
+        Window::new(None)
+            .before_guest(|| Err::<(), _>(contention.clone()))
+            .await,
+        Err(contention.clone())
+    );
+    let mut reads = 0;
+    let value = window
+        .before_guest(|| {
+            reads += 1;
+            if reads == 1 {
+                return Err(contention.clone());
+            }
+            Ok(42)
+        })
+        .await;
+    assert_eq!(value, Ok(42));
+    assert_eq!(reads, 2);
+    for other in [
+        "capability-busy",
+        "capability-capacity",
+        "capability-registration-busy ",
+    ] {
+        let error = PlatformError {
+            message: other.into(),
+            ..contention.clone()
+        };
+        let mut once = Some(error.clone());
+        assert_eq!(
+            window
+                .before_guest(|| Err::<(), _>(once.take().unwrap()))
+                .await,
+            Err(error)
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn retry_repeats_only_the_failed_read_and_forwards_one_success_owner() {
     let attempts = Cell::new(0);
     let owned = Arc::new(7);

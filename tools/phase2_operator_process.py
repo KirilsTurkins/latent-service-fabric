@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import signal
 import subprocess
+import threading
 import time
 
 from tools.build_process_linux import OwnedProcess
@@ -194,10 +195,12 @@ def write_candidate_manifest(source: Path, output: Path, weight: int):
 class Process:
     """A leader stays unreaped until its complete owned group is finished."""
 
-    def __init__(self, argv, cwd, environment, cancellation, maximum=1048576):
+    def __init__(self, argv, cwd, environment, cancellation, maximum=1048576, *, service=None):
         self.owner = OwnedProcess()
         self.cancellation = cancellation
         self.maximum = maximum
+        self.service = service
+        self._pipe_lock = threading.Lock()
         self.total = 0
         self.buffers = [bytearray(), bytearray()]
         self.streams = []
@@ -214,20 +217,22 @@ class Process:
 
     def drain(self):
         self.cancellation.check()
-        for index, stream in enumerate(self.streams):
-            if stream is None:
-                continue
-            # At most two fixed-size reads per turn. Accounting is cumulative
-            # even if a caller consumes an earlier startup line.
-            try:
-                chunk = os.read(stream.fileno(), min(16384, self.maximum - self.total + 1))
-            except BlockingIOError:
-                continue
-            require(len(chunk) <= self.maximum - self.total, "process-output-limit")
-            self.total += len(chunk)
-            self.buffers[index].extend(chunk)
-            if not chunk:
-                self.streams[index] = None
+        with self._pipe_lock:
+            require(self.total <= self.maximum, "process-output-limit")
+            for index, stream in enumerate(self.streams):
+                if stream is None:
+                    continue
+                # At most two fixed-size reads per turn. Accounting is cumulative
+                # even if a caller consumes an earlier startup line.
+                try:
+                    chunk = os.read(stream.fileno(), min(16384, self.maximum - self.total + 1))
+                except BlockingIOError:
+                    continue
+                self.total += len(chunk)
+                require(self.total <= self.maximum, "process-output-limit")
+                self.buffers[index].extend(chunk)
+                if not chunk:
+                    self.streams[index] = None
 
     def line(self, deadline):
         while time.monotonic() < deadline:
@@ -241,12 +246,19 @@ class Process:
             require(len(buffer) <= 16384, "node-startup-size")
             if self.owner.exited():
                 self.drain()
-                raise WorkflowError("node-startup-exit-" + startup_diagnostic(bytes(self.buffers[1])))
+                from tools.node_startup_observation import observe
+                error = WorkflowError("node-startup-exit-" + startup_diagnostic(bytes(self.buffers[1])))
+                error.startup_failure = observe(bytes(self.buffers[1]))
+                raise error
             time.sleep(0.01)
         raise WorkflowError("node-startup-deadline")
 
     def complete(self, deadline):
         while True:
+            # A serving node may write to its bounded diagnostics before it can
+            # answer this CLI. Concurrent calls share the reader on that node.
+            if self.service is not None:
+                self.service.drain()
             self.drain()
             if self.owner.exited():
                 # finish retains the leader reservation while cleaning children.
@@ -295,9 +307,14 @@ class Client:
         self.config = None
         self.node = None
         self.calls = 0
+        self.last_exit_status = None
         self.failed_call = None
         self.environment = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(directory),
                             "LANG": "C.UTF-8", "RUST_BACKTRACE": "0"}
+
+    def observe_failed_call(self, value, call, status):
+        """Closed observation only; subclasses cannot change the error decision."""
+        return failed_call_record(value, call, status)
 
     def call(self, *arguments, codes=(0,), timeout=25):
         self.cancellation.check()
@@ -308,7 +325,7 @@ class Client:
         if self.config:
             prefix += ["--config", str(self.config), "--profile", "operator"]
         argv = prefix + [str(value) for value in arguments]
-        process = Process(argv, self.directory, self.environment, self.cancellation)
+        process = Process(argv, self.directory, self.environment, self.cancellation, service=self.node)
         try:
             result = process.complete(min(self.deadline, time.monotonic() + timeout))
         finally:
@@ -316,6 +333,7 @@ class Client:
         if self.node:
             self.node.drain()
         self.calls += 1
+        self.last_exit_status = result.returncode
         try:
             value = json.loads(result.stdout)
         except (ValueError, UnicodeError):
@@ -335,7 +353,7 @@ class Client:
             # Keep one fixed-size record, not an unbounded log or a retry plan.
             try:
                 if self.failed_call is None:
-                    self.failed_call = failed_call_record(value, self.calls, result.returncode)
+                    self.failed_call = self.observe_failed_call(value, self.calls, result.returncode)
             except Exception:
                 # Observation failure cannot replace the original CLI failure.
                 pass

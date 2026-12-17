@@ -1,0 +1,69 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "rust-thread-registry-source-${{ github.ref }}"
+    },
+    "name": "Rust logical thread registry source controls",
+    "on": {
+      "pull_request": {
+        "paths": [
+          ".github/workflows/rust-thread-registry-source.yml",
+          "sdk/rust-standard-runtime/**",
+          "tools/rust_timer_source_*",
+          "tools/rust_standard_*profile.py",
+          "tools/rust_standard_thread_capture.py",
+          "tools/tests/test_rust_standard_timer_profile.py",
+          "tools/tests/test_rust_timer_source_controls.py"
+        ]
+      },
+      "push": {
+        "branches": [
+          "development",
+          "fix/rust-thread-reuse-20261109",
+          "fix/rust-pool-worker-reuse-20261109",
+          "fix/rust-mutex-reused-index-20261109",
+          "feat/rust-runtime-timer-driver-743"
+        ],
+        "paths": [
+          ".github/workflows/rust-thread-registry-source.yml",
+          "sdk/rust-standard-runtime/thread_registry.rs",
+          "sdk/rust-standard-runtime/thread_runtime.rs",
+          "sdk/rust-standard-runtime/tests/thread_registry_native.rs",
+          "sdk/rust-standard-runtime/executor_*.rs",
+          "sdk/rust-standard-runtime/tests/executor_*_native.rs",
+          "sdk/rust-standard-runtime/mutex.rs",
+          "sdk/rust-standard-runtime/rwlock.rs",
+          "sdk/rust-standard-runtime/condvar.rs",
+          "sdk/rust-standard-runtime/parker.rs",
+          "sdk/rust-standard-runtime/once.rs",
+          "sdk/rust-standard-runtime/thread_wait.rs",
+          "sdk/rust-standard-runtime/tests/thread_sync_native.rs",
+          "sdk/rust-standard-runtime/tests/mutex_reuse_cases.rs.inc",
+          "sdk/rust-standard-runtime/timer_*.rs",
+          "sdk/rust-standard-runtime/futures_timer.rs",
+          "sdk/rust-standard-runtime/runtime_owner.rs",
+          "sdk/rust-standard-runtime/thread_wait_*.rs",
+          "sdk/rust-standard-runtime/tests/timer_*",
+          "sdk/rust-standard-runtime/tests/futures_timer_api_native.rs",
+          "tools/rust_timer_source_*",
+          "tools/rust_standard_timer_profile.py",
+          "tools/rust_standard_thread_capture.py",
+          "tools/tests/test_rust_standard_timer_profile.py",
+          "tools/tests/test_rust_timer_source_controls.py"
+        ]
+      },
+      "workflow_dispatch": null
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "registry-source"
+  ],
+  "reviewReason": "Run original timer source, synchronization and allocator controls at the same pull request and development source.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/rust-thread-registry-source.yml"
+}

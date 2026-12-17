@@ -20,18 +20,43 @@ pub struct HostInterfaceSpec {
     pub binding: HostInterfaceBinding,
     /// Authoritative immutable source, shared with bounded semantic validation.
     pub wit: &'static str,
-    /// Only freestanding async functions are selected; no implicit future/stream support.
+    /// The interface contains selected freestanding async operations. Individual
+    /// operation kinds remain fixed by its immutable WIT, including mixed interfaces.
     pub asynchronous: bool,
 }
 
 impl HostInterfaceSpec {
+    /// Exact canonical function kind. Older interfaces are uniform; the V5
+    /// runtime and stream interfaces also contain synchronous observations.
+    #[must_use]
+    pub fn operation_is_asynchronous(&self, operation: &str) -> bool {
+        match self.interface {
+            "latent:runtime/activation@0.1.0" => {
+                matches!(operation, "wait-for" | "wait-until" | "timer-next")
+            }
+            "latent:runtime-native/threads@0.1.0" => false,
+            "latent:network/streams@0.1.0" => operation != "inspect",
+            _ => self.asynchronous,
+        }
+    }
+
     /// Only this exact pinned host interface admits owned resource handles.
     /// Its immutable source and profile identity bind their complete shapes.
     #[must_use]
     pub fn resource_types(&self) -> &'static [&'static str] {
         match self.interface {
-            "latent:http/streaming@0.3.0" => &["upload", "body", "chunk"],
+            "latent:http/streaming@0.3.0" | "latent:http/phase-timing@0.4.0" => {
+                &["upload", "body", "chunk"]
+            }
             "latent:blob/blob@0.2.0" => &["chunk"],
+            "latent:network/streams@0.1.0" => &["connection", "chunk"],
+            "latent:network-named-ipv4/addresses@0.1.0" => &["connection", "connect-attempt"],
+            "latent:network-nonblocking/streams@0.2.0" => {
+                &["connection", "chunk", "connect-attempt"]
+            }
+            "latent:state/key-value@0.2.0" => &["transaction", "query-view", "page"],
+            "latent:intents/staging@0.1.0"
+            | crate::transaction_contract::RESULT_PAYLOAD_RETENTION => &["transaction"],
             _ => &[],
         }
     }
@@ -244,7 +269,210 @@ pub const PHASE3_HOST_ABI_V4: HostAbiProfile = HostAbiProfile {
     interfaces: &PHASE3_V4_INTERFACES,
 };
 /// The single selected profile for current inspection, policy and execution.
-pub const PHASE3_HOST_ABI_CURRENT: HostAbiProfile = PHASE3_HOST_ABI_V4;
+pub const PHASE3_HOST_ABI_CURRENT: HostAbiProfile = PHASE3_HOST_ABI_V5;
+
+const PHASE3_V5_INTERFACES: [HostInterfaceSpec; 15] = [
+    PHASE3_V4_INTERFACES[0],
+    PHASE3_V4_INTERFACES[1],
+    PHASE3_V4_INTERFACES[2],
+    PHASE3_V4_INTERFACES[3],
+    PHASE3_V4_INTERFACES[4],
+    PHASE3_V4_INTERFACES[5],
+    PHASE3_V4_INTERFACES[6],
+    PHASE3_V4_INTERFACES[7],
+    PHASE3_V4_INTERFACES[8],
+    PHASE3_V4_INTERFACES[9],
+    PHASE3_V4_INTERFACES[10],
+    PHASE3_V4_INTERFACES[11],
+    PHASE3_V4_INTERFACES[12],
+    HostInterfaceSpec {
+        interface: "latent:runtime/activation@0.1.0",
+        package: "latent:runtime",
+        binding: HostInterfaceBinding::Provider,
+        wit: include_str!("../../../wit/platform/activation-runtime/package.wit"),
+        asynchronous: true,
+    },
+    HostInterfaceSpec {
+        interface: "latent:network/streams@0.1.0",
+        package: "latent:network",
+        binding: HostInterfaceBinding::Provider,
+        wit: include_str!("../../../wit/platform/network/package.wit"),
+        asynchronous: true,
+    },
+];
+/// Recognizes activation-local logical ownership/waits. Installation, measured
+/// language profile selection and exact capability grants remain independent.
+pub const PHASE3_HOST_ABI_V5: HostAbiProfile = HostAbiProfile {
+    id: "lsf-host-abi-phase3-v5",
+    interfaces: &PHASE3_V5_INTERFACES,
+};
+
+const PHASE3_V6_INTERFACES: [HostInterfaceSpec; 16] = [
+    PHASE3_V5_INTERFACES[0],
+    PHASE3_V5_INTERFACES[1],
+    PHASE3_V5_INTERFACES[2],
+    PHASE3_V5_INTERFACES[3],
+    PHASE3_V5_INTERFACES[4],
+    PHASE3_V5_INTERFACES[5],
+    PHASE3_V5_INTERFACES[6],
+    PHASE3_V5_INTERFACES[7],
+    PHASE3_V5_INTERFACES[8],
+    PHASE3_V5_INTERFACES[9],
+    PHASE3_V5_INTERFACES[10],
+    PHASE3_V5_INTERFACES[11],
+    PHASE3_V5_INTERFACES[12],
+    PHASE3_V5_INTERFACES[13],
+    PHASE3_V5_INTERFACES[14],
+    HostInterfaceSpec {
+        interface: "latent:runtime-native/threads@0.1.0",
+        package: "latent:runtime-native",
+        binding: HostInterfaceBinding::Provider,
+        wit: include_str!("../../../wit/platform/native-runtime/package.wit"),
+        asynchronous: false,
+    },
+];
+/// Explicit native-thread support profile. The ordinary CURRENT profile stays
+/// V5; selecting V6 installs no provider and grants no capability by itself.
+pub const PHASE3_HOST_ABI_V6: HostAbiProfile = HostAbiProfile {
+    id: "lsf-host-abi-phase3-v6",
+    interfaces: &PHASE3_V6_INTERFACES,
+};
+
+const PHASE3_V7_INTERFACES: [HostInterfaceSpec; 17] = [
+    PHASE3_V6_INTERFACES[0],
+    PHASE3_V6_INTERFACES[1],
+    PHASE3_V6_INTERFACES[2],
+    PHASE3_V6_INTERFACES[3],
+    PHASE3_V6_INTERFACES[4],
+    PHASE3_V6_INTERFACES[5],
+    PHASE3_V6_INTERFACES[6],
+    PHASE3_V6_INTERFACES[7],
+    PHASE3_V6_INTERFACES[8],
+    PHASE3_V6_INTERFACES[9],
+    PHASE3_V6_INTERFACES[10],
+    PHASE3_V6_INTERFACES[11],
+    PHASE3_V6_INTERFACES[12],
+    PHASE3_V6_INTERFACES[13],
+    PHASE3_V6_INTERFACES[14],
+    PHASE3_V6_INTERFACES[15],
+    HostInterfaceSpec {
+        interface: "latent:http/phase-timing@0.4.0",
+        package: "latent:http",
+        binding: HostInterfaceBinding::Provider,
+        wit: include_str!("../../../wit/platform/http-phases/package.wit"),
+        asynchronous: true,
+    },
+];
+/// Explicit HTTP phase-timing profile. Every earlier interface remains frozen;
+/// CURRENT stays V5 and actual provider installation is independently required.
+pub const PHASE3_HOST_ABI_V7: HostAbiProfile = HostAbiProfile {
+    id: "lsf-host-abi-phase3-v7",
+    interfaces: &PHASE3_V7_INTERFACES,
+};
+
+const PHASE3_V8_INTERFACES: [HostInterfaceSpec; 18] = [
+    PHASE3_V7_INTERFACES[0],
+    PHASE3_V7_INTERFACES[1],
+    PHASE3_V7_INTERFACES[2],
+    PHASE3_V7_INTERFACES[3],
+    PHASE3_V7_INTERFACES[4],
+    PHASE3_V7_INTERFACES[5],
+    PHASE3_V7_INTERFACES[6],
+    PHASE3_V7_INTERFACES[7],
+    PHASE3_V7_INTERFACES[8],
+    PHASE3_V7_INTERFACES[9],
+    PHASE3_V7_INTERFACES[10],
+    PHASE3_V7_INTERFACES[11],
+    PHASE3_V7_INTERFACES[12],
+    PHASE3_V7_INTERFACES[13],
+    PHASE3_V7_INTERFACES[14],
+    PHASE3_V7_INTERFACES[15],
+    PHASE3_V7_INTERFACES[16],
+    HostInterfaceSpec {
+        interface: "latent:network-nonblocking/streams@0.2.0",
+        package: "latent:network-nonblocking",
+        binding: HostInterfaceBinding::Provider,
+        wit: include_str!("../../../wit/platform/network-nonblocking/package.wit"),
+        asynchronous: true,
+    },
+];
+/// Explicit nonblocking stream profile. The companion shares V5 resource owners.
+pub const PHASE3_HOST_ABI_V8: HostAbiProfile = HostAbiProfile {
+    id: "lsf-host-abi-phase3-v8",
+    interfaces: &PHASE3_V8_INTERFACES,
+};
+
+const PHASE3_V9_INTERFACES: [HostInterfaceSpec; 19] = [
+    PHASE3_V8_INTERFACES[0],
+    PHASE3_V8_INTERFACES[1],
+    PHASE3_V8_INTERFACES[2],
+    PHASE3_V8_INTERFACES[3],
+    PHASE3_V8_INTERFACES[4],
+    PHASE3_V8_INTERFACES[5],
+    PHASE3_V8_INTERFACES[6],
+    PHASE3_V8_INTERFACES[7],
+    PHASE3_V8_INTERFACES[8],
+    PHASE3_V8_INTERFACES[9],
+    PHASE3_V8_INTERFACES[10],
+    PHASE3_V8_INTERFACES[11],
+    PHASE3_V8_INTERFACES[12],
+    PHASE3_V8_INTERFACES[13],
+    PHASE3_V8_INTERFACES[14],
+    PHASE3_V8_INTERFACES[15],
+    PHASE3_V8_INTERFACES[16],
+    PHASE3_V8_INTERFACES[17],
+    HostInterfaceSpec {
+        interface: "latent:network-named-ipv4/addresses@0.1.0",
+        package: "latent:network-named-ipv4",
+        binding: HostInterfaceBinding::Provider,
+        wit: include_str!("../../../wit/platform/network-named-ipv4/package.wit"),
+        asynchronous: true,
+    },
+];
+/// Explicit IPv4 lookup and pinned connect over the installed stream provider.
+pub const PHASE3_HOST_ABI_V9: HostAbiProfile = HostAbiProfile {
+    id: "lsf-host-abi-phase3-v9",
+    interfaces: &PHASE3_V9_INTERFACES,
+};
+
+/// Explicit transaction definition profile. Selection requires a separately
+/// installed engine and current authority; ordinary Phase3 selection stays separate.
+pub const PHASE4_HOST_ABI_V1: HostAbiProfile = HostAbiProfile {
+    id: "lsf-host-abi-phase4-v1",
+    interfaces: &[
+        PHASE3_V2_INTERFACES[0],
+        PHASE3_V2_INTERFACES[1],
+        PHASE3_V2_INTERFACES[2],
+        PHASE3_V2_INTERFACES[3],
+        PHASE3_V2_INTERFACES[4],
+        HostInterfaceSpec {
+            interface: "latent:state/key-value@0.2.0",
+            package: "latent:state",
+            binding: HostInterfaceBinding::Provider,
+            wit: include_str!("../../../wit/platform/state/package.wit"),
+            asynchronous: true,
+        },
+        HostInterfaceSpec {
+            interface: "latent:intents/staging@0.1.0",
+            package: "latent:intents",
+            binding: HostInterfaceBinding::Provider,
+            wit: include_str!("../../../wit/platform/intents/package.wit"),
+            asynchronous: true,
+        },
+    ],
+};
+
+/// Optional companion for a command using the original scoped blob binding.
+pub const PHASE4_RESULT_PAYLOAD_ABI: HostAbiProfile = HostAbiProfile {
+    id: "lsf-host-abi-phase4-result-payload-v1",
+    interfaces: &[HostInterfaceSpec {
+        interface: crate::transaction_contract::RESULT_PAYLOAD_RETENTION,
+        package: "latent:payloads",
+        binding: HostInterfaceBinding::Provider,
+        wit: include_str!("../../../wit/platform/payload-retention/package.wit"),
+        asynchronous: true,
+    }],
+};
 
 #[cfg(test)]
 mod tests {
@@ -253,7 +481,6 @@ mod tests {
 
     #[test]
     fn current_v4_preserves_every_frozen_v3_interface_and_adds_only_blob_v2() {
-        assert_eq!(PHASE3_HOST_ABI_CURRENT, PHASE3_HOST_ABI_V4);
         for old in PHASE3_HOST_ABI_V3.interfaces() {
             assert_eq!(PHASE3_HOST_ABI_V4.interface(old.interface), Some(old));
         }
@@ -267,6 +494,56 @@ mod tests {
         assert_eq!(blob.resource_types(), &["chunk"]);
         assert!(blob.asynchronous);
         assert!(PHASE3_HOST_ABI_V3.interface(blob.interface).is_none());
+    }
+
+    #[test]
+    fn current_v5_preserves_v4_and_recognizes_only_exact_opt_in_runtime_and_streams() {
+        assert_eq!(PHASE3_HOST_ABI_CURRENT, PHASE3_HOST_ABI_V5);
+        for old in PHASE3_HOST_ABI_V4.interfaces() {
+            assert_eq!(PHASE3_HOST_ABI_V5.interface(old.interface), Some(old));
+        }
+        assert_eq!(
+            PHASE3_HOST_ABI_V5.interfaces().len(),
+            PHASE3_HOST_ABI_V4.interfaces().len() + 2
+        );
+        for (name, resources) in [
+            ("latent:runtime/activation@0.1.0", &[][..]),
+            ("latent:network/streams@0.1.0", &["connection", "chunk"][..]),
+        ] {
+            let spec = PHASE3_HOST_ABI_V5.interface(name).unwrap();
+            assert_eq!(spec.binding, HostInterfaceBinding::Provider);
+            assert!(spec.asynchronous);
+            assert_eq!(spec.resource_types(), resources);
+            assert!(PHASE3_HOST_ABI_V4.interface(name).is_none());
+        }
+        assert!(PHASE3_HOST_ABI_V5
+            .interface("latent:runtime/activation@0.2.0")
+            .is_none());
+        assert!(PHASE3_HOST_ABI_V5
+            .interface("latent:network/streams@0.2.0")
+            .is_none());
+    }
+
+    #[test]
+    fn explicit_v6_adds_only_exact_native_retirement_and_keeps_v5_default() {
+        assert_eq!(PHASE3_HOST_ABI_CURRENT, PHASE3_HOST_ABI_V5);
+        for old in PHASE3_HOST_ABI_V5.interfaces() {
+            assert_eq!(PHASE3_HOST_ABI_V6.interface(old.interface), Some(old));
+        }
+        assert_eq!(
+            PHASE3_HOST_ABI_V6.interfaces().len(),
+            PHASE3_HOST_ABI_V5.interfaces().len() + 1
+        );
+        let native = PHASE3_HOST_ABI_V6
+            .interface("latent:runtime-native/threads@0.1.0")
+            .unwrap();
+        assert_eq!(native.binding, HostInterfaceBinding::Provider);
+        assert!(native.resource_types().is_empty());
+        assert!(!native.operation_is_asynchronous("start"));
+        assert!(PHASE3_HOST_ABI_V5.interface(native.interface).is_none());
+        assert!(PHASE3_HOST_ABI_V6
+            .interface("latent:runtime-native/threads@0.2.0")
+            .is_none());
     }
 
     #[test]
@@ -361,5 +638,36 @@ mod tests {
         let mut renamed = PHASE3_HOST_ABI_V2;
         renamed.id = "lsf-host-abi-phase3-v3";
         assert_ne!(current, identity(renamed));
+    }
+}
+
+#[cfg(test)]
+mod phase_timing_tests {
+    use super::*;
+    #[test]
+    fn v7_is_additive_and_never_changes_any_prior_profile_or_current_default() {
+        assert_eq!(PHASE3_HOST_ABI_CURRENT, PHASE3_HOST_ABI_V5);
+        assert_eq!(
+            PHASE3_HOST_ABI_V7.interfaces().len(),
+            PHASE3_HOST_ABI_V6.interfaces().len() + 1
+        );
+        for previous in PHASE3_HOST_ABI_V6.interfaces() {
+            assert_eq!(
+                PHASE3_HOST_ABI_V7.interface(previous.interface),
+                Some(previous)
+            );
+        }
+        let name = "latent:http/phase-timing@0.4.0";
+        assert!(PHASE3_HOST_ABI_V6.interface(name).is_none());
+        let phase = PHASE3_HOST_ABI_V7.interface(name).unwrap();
+        assert_eq!(phase.binding, HostInterfaceBinding::Provider);
+        assert!(phase.asynchronous);
+        assert_eq!(phase.resource_types(), &["upload", "body", "chunk"]);
+        assert!(PHASE3_HOST_ABI_V7
+            .interface("latent:http/phase-timing@0.3.0")
+            .is_none());
+        for operation in ["open", "finish", "read"] {
+            assert!(phase.operation_is_asynchronous(operation));
+        }
     }
 }

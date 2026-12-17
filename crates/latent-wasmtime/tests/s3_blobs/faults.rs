@@ -45,7 +45,7 @@ impl Server {
         // agrees with the retained trust root.
         let cert = params.signed_by(&server_key, &issuer).unwrap();
         let server = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
+            latent_network::ring_tls_provider(),
         ))
         .with_safe_default_protocol_versions()
         .unwrap()

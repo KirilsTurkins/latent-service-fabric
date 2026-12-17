@@ -1,0 +1,88 @@
+name: Signed ordinary Go large writes and original transfer quota
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/go-write-progress-signed-20261024']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-write-progress-runtime-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  runtime:
+    name: Four actual signed Go Write copy and transfer-credit cases
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.17
+      - name: Install pinned source controls
+        run: python3 -m pip install -r tools/requirements.lock
+      - name: Check exact input ownership cancellation and fail-closed selection
+        run: |
+          python3 -B - <<'PY'
+          import json, sys, unittest
+          suite = unittest.defaultTestLoader.loadTestsFromName('tools.tests.test_go_write_progress_runtime')
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          counts = dict(testsRun=result.testsRun, skipped=len(result.skipped), failures=len(result.failures), errors=len(result.errors))
+          print(json.dumps(counts))
+          sys.exit(0 if counts == dict(testsRun=4, skipped=0, failures=0, errors=0) else 1)
+          PY
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: lsf-ci-dependencies-v2
+          shared-key: host-correctness
+          key: ubuntu-24.04
+          cache-bin: false
+          cache-workspace-crates: false
+          cache-targets: true
+      - uses: bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
+        with:
+          version: 1.256.0
+      - name: Authenticate the maintained compiler and official generator
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/go-write-progress-tools"
+          test ! -e "$out"
+          mkdir "$out"
+          curl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output "$out/go.tar.gz" https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz
+          echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $out/go.tar.gz" | sha256sum --check --strict
+          tar -xzf "$out/go.tar.gz" -C "$out"
+          curl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output "$out/componentize-go.tar.gz" https://github.com/bytecodealliance/componentize-go/releases/download/v0.4.3/componentize-go-linux-amd64.tar.gz
+          echo "51083f38c1a4b50887e6e53b94aa14fe3b55c3f18faaee0c47c7f136f7417486  $out/componentize-go.tar.gz" | sha256sum --check --strict
+          tar -xzf "$out/componentize-go.tar.gz" -C "$out" componentize-go
+          echo "b41803a645e54845bc8eacef9a69e0eeb8c2c4a9a61964c831ed544e85c137cb  $out/componentize-go" | sha256sum --check --strict
+          chmod 755 "$out/componentize-go"
+          test "$("$out/componentize-go" --version)" = 'componentize-go 0.5.4'
+          test "$(wasm-tools --version | cut -d ' ' -f 1,2)" = 'wasm-tools 1.256.0'
+          python3 tools/go_guest/runtime.py --prepare-compiler "$out/go" --output "$out/go-async"
+          echo "$out" >> "$GITHUB_PATH"
+          echo "$out/go-async/bin" >> "$GITHUB_PATH"
+      - name: Compile the current ordinary Go progress fixture then execute one targeted signed harness
+        run: python3 tools/qualify_go_write_progress_runtime.py --source-commit "${{ github.sha }}" --output "$RUNNER_TEMP/go-write-progress-runtime"
+      - name: Retain bounded compiler and owner evidence including failures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-write-progress-runtime-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/go-write-progress-runtime/*.json
+            ${{ runner.temp }}/go-write-progress-runtime/*.log
+            ${{ runner.temp }}/go-write-progress-runtime/fixture/GO-WRITE-PROGRESS-COMPILE.json
+            ${{ runner.temp }}/go-write-progress-runtime/fixture/go-runtime-transformations.json
+            ${{ runner.temp }}/go-write-progress-runtime/fixture/logs/**
+            ${{ runner.temp }}/go-write-progress-runtime/fixture/src/main.go
+            ${{ runner.temp }}/go-write-progress-runtime/fixture/wit/**
+            ${{ runner.temp }}/go-write-progress-runtime/fixture/build/component.wasm
+            ${{ runner.temp }}/go-write-progress-runtime/fixture/build/component.wit
+          if-no-files-found: warn
+          retention-days: 7

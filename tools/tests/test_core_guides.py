@@ -24,7 +24,10 @@ NEW_GUIDES = ('docs/start/index.md', 'docs/start/first-node.md',
               'docs/start/developer-setup.md', 'docs/start/development-workspace.md',
               'docs/component-development/creating-a-capsule.md',
               'docs/learn/deliver-and-recover-a-capsule.md', 'docs/how-to/developer-commands.md',
+              'docs/how-to/verify-candidate.md',
               'docs/learn/author-your-first-capsule.md', 'docs/how-to/operate-and-contribute.md',
+              'docs/learn/create-a-stateful-capsule.mdx', 'docs/learn/install-a-transaction-client.mdx',
+              'docs/learn/call-a-stateful-capsule.mdx',
               'docs/development/core-guide-validation.md')
 
 
@@ -37,7 +40,7 @@ def fences(text):
     for line in lines:
         if line.startswith('```'):
             if language is None:
-                language = line[3:].strip()
+                language = line[3:].strip().split(' lsf-command=', 1)[0]
                 content = []
             else:
                 if line.strip() != '```':
@@ -88,7 +91,7 @@ class CoreGuides(unittest.TestCase):
         self.assertIn('../learn/deliver-and-recover-a-capsule.md', first)
         for name in NEW_GUIDES:
             text = (ROOT / name).read_text(encoding='utf-8')
-            self.assertLess(len(text.encode()), 16384)
+            self.assertLess(len(text.encode()), 16384, name)
             self.assertEqual(len(re.findall(r'^# ', text, re.M)), 1, name)
             self.assertNotRegex(text, r'(?m)^(?:<<<<<<< |=======|>>>>>>> )')
             fences(text)
@@ -98,7 +101,7 @@ class CoreGuides(unittest.TestCase):
         checked = 0
         for name in NEW_GUIDES:
             for language, source in fences((ROOT / name).read_text(encoding='utf-8')):
-                if language != 'bash':
+                if language not in {'bash', 'shell'}:
                     continue
                 result = subprocess.run([shutil.which('bash'), '-n'], input=source.encode(),
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5)

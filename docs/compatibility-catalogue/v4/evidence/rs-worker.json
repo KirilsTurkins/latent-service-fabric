@@ -1,0 +1,144 @@
+{
+  "formatVersion": 1,
+  "status": "passed",
+  "host": {
+    "compiledSource": "d4f81f3ebe4935aecf4d011c3b3b90a7401c1ce3",
+    "tree": "a21372c0f58d2a953c187fa071cb2063f34be439",
+    "source": {
+      "sha256": "sha256:156b8a6a5744e130646c5fffc86e38e29cc43c1ed3da71dd9cf8f63953534252",
+      "files": 4048,
+      "bytes": 50053208,
+      "scope": "explicit-apps-crates-rust-sdk-workloads-and-workspace-inputs",
+      "hermetic": false,
+      "implicitCompilerInputs": "not-attested"
+    },
+    "feature": "latentd/development-rust-worker-http,latent-packaging/development-rust-worker-http",
+    "products": {
+      "latent": {
+        "sha256": "sha256:6182af0033d9f01c2ed8ae0d2a6ac0f32eb1d292268c96609435d9d1c353d702",
+        "bytes": 75830992
+      },
+      "latentd": {
+        "sha256": "sha256:23aaaec327f7eb53bb274277fcb5997d7c3cc7fd01b46cf2900c06d8b591f6a3",
+        "bytes": 207639392
+      },
+      "package": {
+        "sha256": "sha256:2e816ff36217f275d4dbfba48331d49b42494622fabd20200e6c6c60cb6ff28b",
+        "bytes": 18696616
+      },
+      "capsule_contracts": {
+        "sha256": "sha256:476bc85e042a7ad6fcb03cd0d859a0700e49b2f930cd38729349b0f64e147717",
+        "bytes": 13506152
+      },
+      "capsule_authoring": {
+        "sha256": "sha256:f91872dd93281a7841506088f2cee4abf4396ce025c5f9bf88282f027440ef23",
+        "bytes": 25873024
+      }
+    },
+    "commands": [
+      {
+        "stage": "worker-host-source",
+        "exitCode": 0,
+        "seconds": 0.014384
+      },
+      {
+        "stage": "worker-host-clean-inputs",
+        "exitCode": 0,
+        "seconds": 0.277086
+      },
+      {
+        "stage": "build-current-worker-host",
+        "exitCode": 0,
+        "seconds": 238.44586
+      },
+      {
+        "stage": "worker-host-inputs-still-clean",
+        "exitCode": 0,
+        "seconds": 0.276869
+      }
+    ]
+  },
+  "sysroot": "sha256:15f917d8232c876a0634e4c47863abb5d66723f165513f0554a3d6858d2cb5d3",
+  "component": {
+    "sha256": "sha256:a50850657fc07faddde45a88256ce15eb94238c4a3859dd95fffec46bfd83e60",
+    "bytes": 1681889
+  },
+  "project": {
+    "selectedHostProfile": "rust-context40-worker-http-v1",
+    "componentDigest": "sha256:a50850657fc07faddde45a88256ce15eb94238c4a3859dd95fffec46bfd83e60",
+    "originalCore": {
+      "sha256": "sha256:91bb4ecdda7bb210c07e42437996c8bd5da957ac3cf26c675757462a563a9727",
+      "bytes": 1018595
+    },
+    "sourceDigest": "sha256:879a15046599a6c079d08da4d0a2c6da9d7cd598488657ac34366e7c4da4685f",
+    "compilerObservationDigest": "sha256:b679eb061cfe481020aba5e6487e7e648ddac620d184fea1424ab23c0c4ab395",
+    "finalRequiredImports": [
+      "latent:clock/monotonic@0.1.0",
+      "latent:http/streaming@0.3.0",
+      "latent:runtime-native/threads@0.1.0",
+      "latent:runtime/activation@0.1.0"
+    ],
+    "originalLimits": {
+      "blobReadBytes": 0,
+      "blobWriteBytes": 0,
+      "childCalls": 0,
+      "cpuFuel": 1000000000,
+      "effectCount": 0,
+      "logBytes": 0,
+      "memoryBytes": 16777216,
+      "outboundRequests": 8,
+      "stateReadBytes": 0,
+      "stateWriteBytes": 0,
+      "wallTimeLimitMillis": 5000
+    },
+    "normalRustBuilderRouteOpened": true
+  },
+  "sourceDigest": "sha256:879a15046599a6c079d08da4d0a2c6da9d7cd598488657ac34366e7c4da4685f",
+  "developerCrates": [
+    {
+      "package": "outside-wasi-http-alpha-13d2fc6532a60dbe",
+      "version": "1.5075.64614",
+      "alias": "alpha"
+    },
+    {
+      "package": "outside-wasi-http-delta-13d2fc6532a60dbe",
+      "version": "2.5075.64614",
+      "alias": "delta"
+    }
+  ],
+  "clients": [
+    {
+      "package": "waki",
+      "version": "0.5.1",
+      "artifact": "waki/0.5.1/ac90bfd6cc544efa",
+      "archiveSha256": "sha256:6e2db2daf1dfbadf228fd8b3c22b96a359135fd673b3d2c203274ee6a0df9c77",
+      "capturedOriginal": {
+        "digest": "sha256:e197211d80e8d66faa724fb8e255588a2078f290aa127f04c021cf4cbf3d2158",
+        "size": 7146
+      },
+      "selectedFeatures": [
+        "json"
+      ]
+    },
+    {
+      "package": "golem-wasi-http",
+      "version": "0.2.0",
+      "artifact": "golem-wasi-http/0.2.0/9cc6ac8d6b6c6b0f",
+      "archiveSha256": "sha256:6e80794383f6d363e1f756c5ec9fa6ca0459824e54f9eef53b6b03491fb9d166",
+      "capturedOriginal": {
+        "digest": "sha256:8aa3f291ea1c35aeb569e08c457b6e7b53946c9af06c59f84e651885ee52feb4",
+        "size": 2593
+      },
+      "selectedFeatures": [
+        "default",
+        "json"
+      ]
+    }
+  ],
+  "runtimeArtifact": "futures-executor/0.3.31/3282d16dc1969518",
+  "executableApprovalIdentity": "sha256:48c8f29b3b05947820ba07c67520cbe8e645e96501a556efd01d79ffd394adcc",
+  "signedWitness": {
+    "sha256": "sha256:111627a25d1a9037d2a1e288cb631f0a573b5bda79ca8d9f0cf726bf9b953d5f",
+    "bytes": 88022
+  }
+}

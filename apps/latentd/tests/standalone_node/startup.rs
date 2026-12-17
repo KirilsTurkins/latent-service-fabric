@@ -78,7 +78,9 @@ pub fn scenario() {
             assert_eq!(inventory.cache_summary.entries, 0);
             assert!(inventory.cache_entries.is_empty());
             assert!(inventory.topology.available && inventory.topology.complete);
-            assert_eq!(inventory.topology.entries.len(), 23);
+            assert_eq!(inventory.topology.entries.len(), 26);
+            assert_audit_topology(&inventory.topology.entries);
+            assert_runtime_stack_topology(&inventory.topology.entries);
             assert_catalog_topology(&inventory.topology.entries);
             assert_compiler_topology(&inventory.topology.entries);
             assert_cleanup_topology(&inventory.topology.entries);
@@ -104,6 +106,28 @@ pub fn scenario() {
         }
     });
     runtimes.finish();
+}
+
+fn assert_audit_topology(entries: &[NodeTopologyEntry]) {
+    let mut matching = entries.iter().filter(|row| row.name == "audit-journal");
+    let row = matching
+        .next()
+        .expect("explicit audit configuration observation");
+    assert!(matching.next().is_none(), "duplicate audit row");
+    assert_eq!(row.kind, "store");
+    assert_eq!(row.ownership, ResourceOwnership::NodeFixed);
+    // This fixture does not configure audit. A row or retained handle is not
+    // a measurement of a live worker, including after the second node start.
+    assert_eq!((row.configured_count, row.active_count), (0, None));
+    assert_eq!(row.attributes.len(), 2);
+    assert_eq!(
+        row.attributes.get("profile").map(String::as_str),
+        Some("audit-capacity-v1")
+    );
+    assert_eq!(
+        row.attributes.get("measurementStatus").map(String::as_str),
+        Some("not-configured")
+    );
 }
 
 fn assert_catalog_topology(entries: &[NodeTopologyEntry]) {
@@ -141,8 +165,9 @@ fn assert_compiler_topology(entries: &[NodeTopologyEntry]) {
 fn assert_cleanup_topology(entries: &[NodeTopologyEntry]) {
     for (name, kind, configured, active) in [
         ("invocation-cleanup-driver", "task", 1, 1),
-        // The fixture has one cell plus two queue slots and no Invoke requests.
-        ("invocation-cleanup-slots", "continuation", 3, 0),
+        // One cell plus two queue slots retain three admission reservations.
+        // Existing retention also covers one rejected-request tracker; no Invoke requests.
+        ("invocation-cleanup-slots", "continuation", 4, 0),
     ] {
         let mut matching = entries.iter().filter(|row| row.name == name);
         let row = matching.next().expect("actual cleanup topology");
@@ -153,5 +178,22 @@ fn assert_cleanup_topology(entries: &[NodeTopologyEntry]) {
             (row.configured_count, row.active_count),
             (configured, Some(active))
         );
+    }
+}
+
+fn assert_runtime_stack_topology(entries: &[NodeTopologyEntry]) {
+    for name in ["invocation-runtime-stack", "control-runtime-stack"] {
+        let mut matching = entries.iter().filter(|row| row.name == name);
+        let row = matching.next().expect("actual runtime stack envelope");
+        assert!(
+            matching.next().is_none(),
+            "duplicate runtime stack row: {name}"
+        );
+        assert_eq!(row.kind, "byte");
+        assert_eq!(row.ownership, ResourceOwnership::NodeFixed);
+        assert!(row.configured_count > 0);
+        assert!(row
+            .active_count
+            .is_some_and(|live| live <= row.configured_count));
     }
 }

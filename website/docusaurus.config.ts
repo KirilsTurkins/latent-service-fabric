@@ -6,10 +6,13 @@ import {repositoryUrl, sha256, websiteRoot} from './lib/repository.mjs';
 import {remarkRepositoryLinks, rehypeRepositoryLinks} from './plugins/repository-links.mjs';
 import {remarkExamples} from './plugins/examples/remark.mjs';
 import {mermaidOptions, preparePalette, prismTheme} from './lib/palette.mjs';
+import repositoryContent from './plugins/repository-content.mjs';
+import examplesPlugin from './plugins/examples/index.mjs';
+import discoveryPlugin from './plugins/discovery.mjs';
 
 const prepared = prepare();
 type Snapshot = {index: typeof prepared.index & {documentPrefix: string}; assets: typeof prepared.assets;
-  examples: typeof prepared.examples; manifest: {runtimeVersion: string}};
+  examples: typeof prepared.examples};
 const snapshots = prepared.snapshots as Snapshot[];
 const theme = preparePalette();
 function selected(file: {path: string}) {
@@ -35,6 +38,22 @@ const commonDocs = {
 };
 
 const config: Config = {
+  future: {
+    v4: {removeLegacyPostBuildHeadAttribute: true},
+    faster: {
+      swcJsLoader: true,
+      swcJsMinimizer: true,
+      // Preserve the existing HTML minifier on Windows with native cache ACLs.
+      swcHtmlMinimizer: process.platform !== 'win32',
+      lightningCssMinimizer: true,
+      mdxCrossCompilerCache: true,
+      rspackBundler: true,
+      rspackPersistentCache: true,
+      ssgWorkerThreads: true,
+      // Last-update metadata is disabled; an eager history scan adds no output.
+      gitEagerVcs: false,
+    },
+  },
   title: 'Latent Service Fabric',
   tagline: 'Create a node, build capsules and connect your applications',
   url: process.env.LSF_SITE_URL ?? 'https://kirilsturkins.github.io',
@@ -56,7 +75,7 @@ const config: Config = {
       sidebarPath: './sidebars.ts',
       lastVersion: 'current',
       versions: {current: {label: 'Development', path: '', banner: 'none'}, ...Object.fromEntries(snapshots.map(snapshot => [snapshot.index.channel,
-        {label: `${snapshot.manifest.runtimeVersion} (alpha)`, path: snapshot.index.channel, banner: 'none'}]))},
+        {label: snapshot.index.channel, path: snapshot.index.channel, banner: 'none'}]))},
       editUrl: ({docPath, version}: {docPath: string; version: string}) => `${repositoryUrl}/edit/${version === 'current' ? prepared.index.revision : snapshots.find(snapshot => snapshot.index.channel === version)!.index.revision}/docs/${docPath}`,
     },
     blog: false,
@@ -70,9 +89,11 @@ const config: Config = {
       routeBasePath: 'decisions',
       editUrl: ({docPath}: {docPath: string}) => `${repositoryUrl}/edit/${prepared.index.revision}/adr/${docPath}`,
     }],
-    './plugins/repository-content.mjs',
-    './plugins/examples/index.mjs',
-    './plugins/discovery.mjs',
+    // Fresh module loading otherwise repeats the entire corpus validation for
+    // each plugin. Share this configuration's preparation, never a prior build.
+    context => repositoryContent(context, {}, prepared),
+    context => examplesPlugin(context, {}, prepared),
+    context => discoveryPlugin(context, {}, prepared),
   ],
   themes: ['@docusaurus/theme-mermaid'],
   themeConfig: {
@@ -81,8 +102,8 @@ const config: Config = {
     announcementBar: {
       backgroundColor: 'var(--lsf-raised)',
       textColor: 'var(--lsf-text)',
-      id: 'development-foundation',
-      content: 'LSF is in alpha. Start with “Build your first application”; use the version menu to choose your documentation.',
+      id: 'toolkit-version',
+      content: 'Choose your toolkit version in the menu. Start with “Create your first application” for a step-by-step guide.',
       isCloseable: false,
     },
     navbar: {
@@ -103,6 +124,8 @@ const config: Config = {
       {label: 'Find a guide', to: '/guides/'},
       {label: 'Contribute', to: '/docs/contribute/'},
       {label: 'Source code', href: `${repositoryUrl}/tree/${prepared.index.revision}`},
+      {label: 'Development license (ELv2)', href: `${repositoryUrl}/blob/${prepared.index.revision}/LICENSE`},
+      {label: 'Development notices', href: `${repositoryUrl}/blob/${prepared.index.revision}/NOTICE`},
     ]}]},
     prism: {theme: prismTheme(theme.palette.modes.light), darkTheme: prismTheme(theme.palette.modes.dark), additionalLanguages: ['bash', 'c', 'csharp', 'go', 'java', 'json', 'powershell', 'protobuf', 'rust', 'toml', 'typescript', 'yaml']},
   } satisfies ThemeConfig,

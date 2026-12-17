@@ -1,0 +1,15 @@
+package latent:payloads@0.1.0;
+
+interface retention {
+    use latent:state/key-value@0.2.0.{transaction, state-error};
+
+    record local-result {
+        digest: string,
+        size: u64,
+        media-type: string,
+    }
+
+    // Reserve one existing immutable local object for the original command's
+    // retained result. The host checks it against the actual terminal value.
+    retain-result: async func(transaction: borrow<transaction>, reference: local-result) -> result<_, state-error>;
+}

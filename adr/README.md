@@ -16,15 +16,22 @@ See the [architecture overview](../docs/architecture/overview.md),
 [execution profiles](../docs/runtime/execution-security-profiles.md) and
 [current host ABI](../docs/runtime/host-abi-profile.md) for the supported boundary.
 
-Application transactions, durable effect dispatch and clustered control remain
-planned. A fixed execution-host backend for process-compromise containment is
-also unavailable. A compiler sandbox does not supply that guest boundary.
+The optional transaction profile provides host-owned commands, fresh queries
+and deferred HTTP and JetStream delivery. Operators install a protected store,
+signed operation companion, namespace and current policies. See the
+[installed runtime](../docs/development/installed-transaction-rpc.md) and
+[recovery qualification](../docs/testing/installed-transaction-recovery.md)
+for supported profiles and limits.
+
+Clustered control and durable workflow execution remain planned. A fixed
+execution-host backend for process-compromise containment is unavailable;
+a compiler sandbox does not supply that guest boundary.
 
 ## Read superseded decisions in context
 
 - ADR-0027 replaces the original one-component/one-publication association with
   exact tenant-scoped publication authority.
-- ADR-0025 separates immediate capability calls from future transactional intents.
+- ADR-0025 separates immediate capability calls from transactional intents.
 - ADR-0029 adds an explicitly configured Bearer transport alongside the restricted
   static OCI profile. Its tested topology does not imply support for every registry.
 - ADR-0032/0033 extend the original ABI with exact HTTP/blob resource ownership;
@@ -35,10 +42,18 @@ also unavailable. A compiler sandbox does not supply that guest boundary.
   recovery policy and the obsolete catalog/selector compatibility in ADR-0019/0027.
 - ADR-0041 governs documentation ownership, versions and publishing. A working
   website build does not complete human guide review or authorize a runtime release.
+- ADR-0062 supersedes the unsupported guest-owned transaction lifecycle in
+  ADR-0013 with host-owned serializable commands, durable rejection/recovery and
+  independent bounded queries. It preserves ADR-0025 stateless uncertainty;
+  executable model schedules do not establish physical storage durability.
 
 Dates, original rationale and historical measurements remain useful decision
 history. Current guides and reference pages must use the implemented contract;
 old implementation snapshots are not setup instructions.
+
+[ADR-0065](0065-preserve-business-identity-across-restore.md) supersedes
+ADR-0062's older-history restore rule. Restoring earlier state preserves the
+business incarnation and advances the separate recovery epoch.
 
 ## Decision index
 
@@ -91,7 +106,7 @@ old implementation snapshots are not setup instructions.
 - [ADR-0039: Bound the shared HTTP listener and preserve selected admission](0039-bound-the-shared-http-listener-and-preserve-selected-admission.md)
 - [ADR-0040: Run the closed Angular adapter in fresh generic Stores](0040-run-the-closed-angular-adapter-in-fresh-generic-stores.md)
 
-### Documentation and current alpha contracts
+### Documentation and compatibility
 
 - [ADR-0041: Publish single-source, version-bound documentation](0041-publish-single-source-version-bound-documentation.md)
 - [ADR-0042: Bound Angular render data through the capability broker](0042-bound-angular-render-data-through-the-capability-broker.md)
@@ -101,8 +116,8 @@ old implementation snapshots are not setup instructions.
 - [ADR-0046: Opt in to public document navigation](0046-opt-in-public-document-navigation.md)
 - [ADR-0047: Reconcile static route sets with durable intent](0047-reconcile-static-route-sets-with-durable-intent.md)
 - [ADR-0048: Expose bounded OCI authority in the CLI](0048-expose-bounded-oci-authority-in-the-cli.md)
-- [ADR-0050: Plan capacity before deleting publication history](0050-plan-capacity-before-deleting-publication-history.md)
 - [ADR-0049: Scope cross-origin assets to explicit publications](0049-scope-cross-origin-assets-to-publications.md)
+- [ADR-0050: Plan capacity before deleting publication history](0050-plan-capacity-before-deleting-publication-history.md)
 - [ADR-0051: Author static release evidence without a Rust toolchain](0051-author-static-release-evidence-without-a-rust-toolchain.md)
 - [ADR-0052: Authorize exact static style identities](0052-authorize-exact-static-style-identities.md)
 - [ADR-0053: Run authenticated native binaries in a bounded container profile](0053-run-authenticated-native-containers.md)
@@ -111,3 +126,19 @@ old implementation snapshots are not setup instructions.
 - [ADR-0056: Run headless operators through a private local transport](0056-run-headless-operators-through-a-private-local-transport.md)
 - [ADR-0057: Pin a local HTTPS edge to an exact native peer](0057-pin-a-local-https-edge-to-an-exact-native-peer.md)
 - [ADR-0058: Transform static identity bytes at a bounded trusted edge](0058-transform-static-identity-bytes-at-a-bounded-trusted-edge.md)
+
+### Library transport research
+
+- [ADR-0059: Defer general outbound streams; evaluate typed protocol boundaries first](0059-defer-general-outbound-streams.md)
+- [ADR-0061: Bound standard outbound streams beneath language runtimes](0061-bound-standard-outbound-streams.md)
+- [ADR-0064: Admit q35 IRQ infrastructure before birth (accepted design)](0064-admit-q35-irq-infrastructure-before-birth.md)
+
+### Library concurrency research
+
+- [ADR-0060: Provide activation-scoped runtime compatibility for ordinary dependencies](0060-bound-invocation-scoped-concurrency.md)
+
+### Transactional state and durable outcomes
+
+- [ADR-0062: Host-own serializable transactions and durable outcomes](0062-host-own-serializable-transactions-and-durable-outcomes.md)
+- [ADR-0063: Select redb for transactional host state](0063-select-redb-for-transactional-host-state.md)
+- [ADR-0065: Preserve business identity across an older-history restore](0065-preserve-business-identity-across-restore.md)

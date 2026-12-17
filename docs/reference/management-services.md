@@ -15,27 +15,36 @@ typed audit queries. Commands perform one bounded request without automatic
 mutation retry. The [echo quickstart](../development/standalone-quickstart.md) uses its
 generated package inputs through this RPC boundary.
 
+The opt-in [Phase 4 state and transaction adapters](../protocol/state-management.md)
+reuse these principal, management, clock and transport owners through an explicit
+node-owned `Phase4Runtime`. Their current publication selectors are requested
+targets; the actual domain owner seals namespace/result authority before lookup
+and response publication. No permissive default runtime or new listener exists.
+
 ## Supported calls
 
 | Service | Supported calls | Standalone behavior |
 | --- | --- | --- |
-| Release | `PublishRelease`, `GetRelease`, `ListReleases`, `GetReleaseLifecycle`, `GetReleaseOperation`, `ChangeReleaseLifecycle`, `RenewReleaseEvidence` | Immutable publication, tenant-scoped metadata, durable lifecycle and bounded evidence renewal. |
+| Release | `PublishRelease`, `GetRelease`, `ListReleases`, `PrepareRelease`, `GetReleaseLifecycle`, `GetReleaseOperation`, `ChangeReleaseLifecycle`, `RenewReleaseEvidence` | Immutable publication, tenant-scoped metadata, durable lifecycle and bounded evidence renewal. |
 | Release (web) | `PublishWebPackage`, `GetWebPublication`, `GetWebOperation`, `ChangeWebLifecycle`, `RenewWebEvidence`, `PrepareWebPublication` | Exact componentless web publication, independent lifecycle, bounded operation recovery and optional shared renderer preparation. |
 | Deployment | `ApplyDeployment`, `GetDeployment`, `ListDeployments`, `DeleteDeployment`, `GetDeploymentOperation` | Atomic tenant-scoped versions, optional managed operation receipts and coherent state snapshots, and bounded pages. |
 | Trigger | `ApplyTrigger`, `GetTrigger`, `ListTriggers`, `DeleteTrigger`, `GetTriggerOperation` | [Closed HTTP routes](http-triggers.md), explicit tenant publication/deployment pins, atomic CAS and bounded historical receipts. Mutations require durable audit. |
 | Route | `GetRouteSnapshot` | Complete projection of the current catalog generation for one tenant. |
-| Node | `GetNode`, `ListNodes` | The one configured node's bounded inventory snapshot. |
+| Node | `GetNode`, `ListNodes`, `InspectActivationTree`, `InspectHttpTarget` | Configured node inventory, bounded authorized [activation history](activation-inspection.md) and [immutable target inspection](target-inspection.md). Inspection is descriptive and does not execute components or authorize mutations. |
 | Audit | `QueryPhase2Audit` | Bounded durable history when the node's optional audit owner is configured. |
 | Rollout | `StartRollout`, `ChangeRollout`, `EvaluateRollout`, `GetRollout`, `ListRollouts`, `GetRolloutOperation` | Optional audited stages and declared canary promotion over one tenant/service cohort. |
 | Policy | `ApplyPolicy`, `GetPolicy`, `ListPolicies`, `DeletePolicy`, `GetPolicyOperation`, `EvaluatePolicy` | Optional durable tenant-scoped capability policies and provider-binding metadata, CAS/replay, bounded pages and descriptive explanation. |
 | Capability | `ListCapabilities`, `ExplainCapabilityGrant` | Optional configured broker inspection: exact deployment bindings, policy/provider currentness, tenant resource usage and operator-only shared counters. Descriptive responses grant no authority. |
+| State | `MutateNamespace`, `InspectNamespace`, `SelectEntity`, `MutateState`, `PlanEffectMutation`, `GetStateOperationReceipt` | Explicit installed Phase 4 owner, current namespace/operator permissions and supported mutation selection. A declared mutation does not install backup/restore or another adapter. |
+| Transaction | `InvokeCommand`, `Query`, `LookupCommand`, `LookupCommit`, `GetEffect`, `ListEffectHistory`, `CancelCommand` | Installed command/fresh-query path and reserved original-result recovery, including bounded effect-history pages with current caller scope and physical response ownership. A continuation does not grant access. |
+| Dispatcher | `InspectDispatcher`, `ControlDispatcher`, `GetDispatcherOperation` | Explicit configured dispatch owner and current operator policy; original receipts distinguish control from provider acknowledgement. |
 
 `WatchDeployment`, `WatchRouteSnapshots`, `RegisterNode`, `ReportInventory`, and
 `Heartbeat` return explicit gRPC `Unimplemented`. They do not open an idle stream
 or report fabricated cluster state.
 
 An omitted audit owner makes both audit calls return `Unimplemented` after
-authentication and scope validation. See [durable audit](../phase-2-audit.md) and
+authentication and scope validation. See [durable audit](../deployment-audit.md) and
 the node's [durable audit settings](standalone-node.md#optional-durable-audit).
 
 `GetRelease` and `GetDeployment` return an absent optional record for both missing
@@ -54,7 +63,12 @@ owner, authenticated policy calls return `Unimplemented`.
 [Capability inspection](../runtime/capability-audit.md#bounded-management-inspection)
 shares the policy control runtime and response leases. It requires an explicit
 deployment within the authenticated tenant; node usage additionally requires the
-trusted operator claim. Missing inspection configuration returns `Unimplemented`.
+trusted operator claim. In node scope, the optional `stream_quarantined_connections`
+field reports retained connections already included in the stream owner and
+connection counts. The optional `stream_waiting_reads` field counts authorized
+reads currently waiting on their socket. An absent field means no usable observation. The samples
+can span a concurrent ownership change. [Stream inspection](../reference/standalone-streams.md)
+Missing inspection configuration returns `Unimplemented`.
 
 The listener supplies an `AuthenticatedInvocationContext` request extension,
 using the same principal boundary as the [invocation service](../protocol/invocation-service.md).
@@ -223,7 +237,7 @@ selection uses the restored base. Exact retained operation replay returns the
 original receipt without another mutation, including after restart. Rejections
 have bounded audit acknowledgement and no committed rollout receipt. Audit
 attempts preserve the requested target separately from a committed outcome's
-validated target and new route generation. See [atomic rollback](../phase-2-rollback.md)
+validated target and new route generation. See [atomic rollback](../deployment-rollback.md)
 for recovery and durability boundaries.
 
 ### Declared canary evaluation and promotion
@@ -334,7 +348,7 @@ critical publication audit begins only after the exact response and receipt
 preflight succeeds, before durable catalog mutation, on the bounded control
 worker outside lifecycle and authority fences. Consequently, a rejected
 response preflight can leave a verification diagnostic while leaving no
-critical mutation attempt. See [audit ordering and recovery](../phase-2-audit.md).
+critical mutation attempt. See [audit ordering and recovery](../deployment-audit.md).
 
 ### Typed contract metadata
 
@@ -458,7 +472,7 @@ encoding and retained HTTP frames. Full response and audit preflight precede
 durable audit acceptance; the mutation-start marker and synchronous commit have
 no intervening await. No deployment worker is added. Startup reconciles exact
 deployment receipts before the generic audit fallback, including with rollout
-RPCs disabled. See [operator workflows](../phase-2-operator-workflows.md).
+RPCs disabled. See [operator workflows](../package-operations.md).
 
 ## Audit acknowledgements and queries
 
@@ -514,7 +528,7 @@ work and retained response owners. A page allowance remains owned through
 conversion, delayed protobuf encoding and HTTP body/frame consumption or drop;
 transport-retained bytes still count. The absolute query deadline includes
 conversion and is at most five seconds. These calls do not perform audit work
-on the invocation path. See [durable audit](../phase-2-audit.md) for persistence,
+on the invocation path. See [durable audit](../deployment-audit.md) for persistence,
 loss accounting, producer scope and shutdown guarantees.
 
 ## Pages, routes, and inventory
@@ -576,3 +590,62 @@ The focused Linux test entry point is
 and servers over an in-memory duplex connection, real small directory catalogs,
 fixed authenticated fixture principals, and five-second transport/shutdown
 bounds. No guest workload, scale publication, or long-running soak is required.
+
+The bounded tenant administrator `NodeService.InspectActivationTree` query and
+`latent activation tree` command project retained lineage and safe producer
+observations. See [activation inspection](activation-inspection.md) for paging,
+retention, authority and execution-versus-cleanup semantics.
+
+## Exact publication preparation
+
+`PrepareRelease` is a separate bounded setup operation for an exact tenant
+publication and positive lifecycle generation. It shares the already configured
+preparation backend, sealed catalog source and compiler/cache accounting used by
+web renderer preparation. It neither fabricates a web renderer nor changes the
+existing web or target-inspection operations. An adapter without that backend
+returns `Unimplemented`.
+
+The tenant administrator is authenticated normally. The selected catalog entry,
+sealed eligibility scope, component, publication and generation must agree;
+currentness is checked before preparation and under the original fence again
+before success. The backend's complete preparation key is retained with that
+exact publication, including engine/configuration/target/CPU identity. Another
+publication containing the same component is not a cache authority alias.
+
+The independent setup wait accepts 1..300000 milliseconds and intersects the
+original authenticated transport expiry. Catalog lookup and the owned readiness
+future both use that same expiry. Timeout/cancellation drops the future and its
+readiness reservation; backend jobs retain their original physical/compiler
+accounting. Successful observation also drops its temporary readiness pin.
+Existing cache capacity, eviction and compiler budgets are unchanged. No guest
+invocation, cell assignment, provider operation or execution grant is requested.
+The normal standalone Wasmtime readiness implementation compiles immutable code
+without a guest Store. The reply is bounded publication/generation/component and
+`prepared: true`; it returns no opaque handle, code or authority and does not
+promise that an evictable entry will survive until a future invocation.
+
+The CLI is `release prepare --publication ID --lifecycle-generation N
+--maximum-wait-ms N`. Its body limit cannot extend the CLI/session timeout.
+Choose an explicit bounded **control** timeout (for example the existing global
+`--rpc-timeout-ms 300000`) for setup only. Subsequent invocations keep their
+original 120-second wall/control timeout, fuel, memory and provider ceilings.
+Preparing is not a workaround for those guest limits, an automatic retry, or a
+way to recover an uncertain previous invocation by executing it again.
+
+The source-bound native producer at `21b2c84c74881701149115dd8511063c85800b47`
+passed [run 39509107706](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39509107706):
+all five normal native products, 49 Rust controls and 15 Python controls, with no
+ignored or skipped tests. Its complete artifact `12305592299` was independently
+verified against the original Git native tree and 134 auxiliary files, including
+all 20 authoritative protocol files. This is native/API evidence; the producer
+did not compile or execute guest components. See the
+[fixed evidence record](../testing/evidence/release-preparation-native-2026-10-21.json).
+
+The earlier Java tenant campaigns' uncertain cold-preparation failures remain
+failed. The unchanged twelve-case tenant programme still needs actual execution
+with explicit preparation; the native controls provide no successful HTTP or
+cross-tenant guest execution evidence.
+
+## Publication maintenance
+
+ReleaseService exposes `GetPublicationRetention`, `MaintainPublications`, `AssessPublicationReclamation` and `GetPublicationMaintenanceOperation`. Mutations require tenant operator/admin authority and durable audit, exact sorted targets/generations, an operation ID and original fence. Reclamation also supplies a fresh fence and finite work bounds. See the [operator guide](../operations/publication-deletion.md).

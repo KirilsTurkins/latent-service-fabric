@@ -1,0 +1,61 @@
+name: .NET event wait host context
+
+on:
+  pull_request:
+    paths:
+      - 'sdk/dotnet-guest/tools/http-errors/**'
+      - 'sdk/dotnet-guest/tests/fixtures/task-wait-finite-il-control/**'
+      - 'sdk/dotnet-guest/probes/smoke/**'
+      - 'sdk/dotnet-guest/global.json'
+      - 'sdk/dotnet-guest/nuget.config'
+      - 'tools/dotnet_guest/**'
+      - 'tools/probe_dotnet_event_wait_context.py'
+      - '.github/workflows/dotnet-event-wait-context.yml'
+  push:
+    branches: ['feat/sdk-dotnet-manual-reset-wait-20261118']
+    paths:
+      - '.github/workflows/dotnet-event-wait-context.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dotnet-event-wait-host-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emitted-context:
+    name: Pinned emitted event-wait context on CLR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13.17'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.100'
+      - name: Check pinned receipts and actual emitted host projections
+        id: host-context
+        run: python3 -B tools/probe_dotnet_event_wait_context.py --output "$RUNNER_TEMP/dotnet-event-wait-host"
+      - name: Retain host-only results and bounded failure diagnostics
+        id: evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dotnet-event-wait-host-${{ github.sha }}
+          retention-days: 3
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/dotnet-event-wait-host/HOST-COMPLETE.json
+            ${{ runner.temp }}/dotnet-event-wait-host/HOST-FAILED.json
+            ${{ runner.temp }}/dotnet-event-wait-host/receipt-validation.json
+            ${{ runner.temp }}/dotnet-event-wait-host/infinite.json
+            ${{ runner.temp }}/dotnet-event-wait-host/finite.json
+            ${{ runner.temp }}/dotnet-event-wait-host/aggregate.json
+            ${{ runner.temp }}/dotnet-event-wait-host/logs/*.stdout.txt
+            ${{ runner.temp }}/dotnet-event-wait-host/logs/*.stderr.txt

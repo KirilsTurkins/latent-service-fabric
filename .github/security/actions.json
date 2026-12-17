@@ -1,0 +1,81 @@
+{
+  "schema": 2,
+  "actions": {
+    "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0": {
+      "snapshot": ".github/security/actions/Swatinem--rust-cache-d1527c8f67ef.yml.snapshot",
+      "sha256": "0bf18e525796c2e43b4cccbc5c914e745de700a4e56735f53a8f1b0e6504aa2a"
+    },
+    "actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8": {
+      "snapshot": ".github/security/actions/actions--attest-build-provenance-4d101475d8b2.yml.snapshot",
+      "sha256": "9fb3b3ecd703b994c45c0d18c62934ce095c6863b45240fc43a20d2dea58abc6"
+    },
+    "actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d": {
+      "snapshot": ".github/security/actions/actions--attest-508db95dd578.yml.snapshot",
+      "sha256": "9e4a1b808433f9ec87120b534e11fc35469a039bdbdc62b019441444c9ad0449"
+    },
+    "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9": {
+      "snapshot": ".github/security/actions/actions--cache--restore-55cc8345863c.yml.snapshot",
+      "sha256": "bb552a94cec165255080b7e13fe3d2051c6c79e321e99435b5859dc7de5e9057"
+    },
+    "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9": {
+      "snapshot": ".github/security/actions/actions--cache--save-55cc8345863c.yml.snapshot",
+      "sha256": "5da400e1a7551cee617339fd1a5281483d71e6c56d86dd117fbd354f047308ec"
+    },
+    "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1": {
+      "snapshot": ".github/security/actions/actions--checkout-3d3c42e5aac5.yml.snapshot",
+      "sha256": "d59219cb79590abdb877deaa14e3b65a00c05318bf5a6f3b989b9162b5d08c35"
+    },
+    "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346": {
+      "snapshot": ".github/security/actions/actions--deploy-pages-368f82528645.yml.snapshot",
+      "sha256": "64c44539fba53559a157b5de16c01d3ab91dbc999c1b98b5c0b2fc3528d5d059"
+    },
+    "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333": {
+      "snapshot": ".github/security/actions/actions--download-artifact-9000827ccba6.yml.snapshot",
+      "sha256": "e98559b7a31ba31be4709f20d22102dc2737fa630f69a339eb89981151e505fe"
+    },
+    "actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73": {
+      "snapshot": ".github/security/actions/actions--setup-dotnet-0f4a354dd554.yml.snapshot",
+      "sha256": "c96dc8e11d5e6f64fb48a3221e7b1446821955cdcbecb1bf5697c93e24d4f9f2"
+    },
+    "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5": {
+      "snapshot": ".github/security/actions/actions--setup-go-d8cbb8045d7f.yml.snapshot",
+      "sha256": "c8933dc2705820ff2c867f11ba9ab629a034dae1e74fcc87f581e78ed8814768"
+    },
+    "actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880": {
+      "snapshot": ".github/security/actions/actions--setup-java-d1374f8ac744.yml.snapshot",
+      "sha256": "438144b4f12c9816776d8a6157b3fdfe156ffe5eacb955dd7205b9dde16c5feb"
+    },
+    "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce": {
+      "snapshot": ".github/security/actions/actions--setup-node-8fccf151e3ba.yml.snapshot",
+      "sha256": "20ccd79458f29cad2bc186c3cc5247b2b3523230375c0e2453dce033979804a8"
+    },
+    "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0": {
+      "snapshot": ".github/security/actions/actions--setup-python-6d4fd22b2046.yml.snapshot",
+      "sha256": "0829b3f54d769f8b25cefd4d856c735bc8e097d6597835b838ebb4da497c838d"
+    },
+    "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f": {
+      "snapshot": ".github/security/actions/actions--upload-artifact-bbbca2ddaa5d.yml.snapshot",
+      "sha256": "c5979822866a72362e609844b6ebe77d4b7e759af68cc1c2c425dcf51481fab4"
+    },
+    "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9": {
+      "snapshot": ".github/security/actions/actions--upload-artifact-cf430e030ddb.yml.snapshot",
+      "sha256": "c5979822866a72362e609844b6ebe77d4b7e759af68cc1c2c425dcf51481fab4"
+    },
+    "actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9": {
+      "snapshot": ".github/security/actions/actions--upload-pages-artifact-fc324d354710.yml.snapshot",
+      "sha256": "f84e759011e0c497e696f5bce4ebb5fbe9bbdc5aea309b73795283fa139c1558"
+    },
+    "bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613": {
+      "snapshot": ".github/security/actions/bytecodealliance--actions--wasm-tools--setup-9152e710e9f7.yml.snapshot",
+      "sha256": "69066705f008bae4cc14ad69328d6e7d87562e6651b8ae713ff45be2ff1eb5b1"
+    },
+    "dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5": {
+      "snapshot": ".github/security/actions/dtolnay--rust-toolchain-4716b85f2fac.yml.snapshot",
+      "sha256": "79f143939c626525fa9e8f73156a1ac8c459a9ddb1ba2e56d48a9cb1363d226e"
+    },
+    "mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29": {
+      "snapshot": ".github/security/actions/mlugg--setup-zig-d1434d08867e.yml.snapshot",
+      "sha256": "d0a8fa6801f971be806354463755cc89754b903d4b3883f0ce93a5ca933a992a"
+    }
+  }
+}

@@ -340,3 +340,25 @@ async fn short_concurrent_churn_preserves_capacity_and_reclaims_all_tenants() {
     .await
     .expect("bounded churn must not hang");
 }
+
+#[tokio::test(start_paused = true)]
+async fn queued_permit_expires_only_on_its_admission_clock() {
+    let fixture = Fixture::new(1, 4, Duration::from_secs(1));
+    let scheduler = &fixture.scheduler;
+    let held = complete(scheduler.enqueue(fixture.request("held", "a"))).await;
+    let (mut request, _) = fixture.custom_request("controlled", "b", 10, 100, 65_536);
+    let origin = tokio::time::Instant::now().into_std();
+    let clock = Arc::new(latent_core::test_support::TestClock::new(0, origin, 1));
+    request.cancellation = Cancellation::with_clock("controlled", Some(clock.clone()));
+    let mut queued = scheduler.enqueue(request);
+    register(&mut queued);
+    tokio::time::advance(Duration::from_secs(1)).await;
+    register(&mut queued);
+    assert_eq!(scheduler.observations(CellClass::Tiny).queue_depth, 1);
+    clock.advance(Duration::from_millis(100));
+    assert_eq!(failure(queued).await, PlatformErrorCode::DeadlineExceeded);
+    assert_eq!(scheduler.observations(CellClass::Tiny).active_leases, 1);
+    assert_eq!(scheduler.observations(CellClass::Tiny).queue_depth, 0);
+    held.release().await.unwrap();
+    fixture.assert_no_quota();
+}

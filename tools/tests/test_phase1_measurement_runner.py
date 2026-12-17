@@ -14,6 +14,29 @@ import run_phase1_measurements as runner
 
 
 class MeasurementRunnerTests(unittest.TestCase):
+    def test_smoke_symbol_recipe_preserves_assertions_and_full_release_recipe(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            binary = root / 'latentd-collector'
+            artifact = json.dumps({'reason': 'compiler-artifact', 'executable': str(binary),
+                                   'profile': {'test': True}, 'target': {'name': 'latentd'}}).encode()
+            for profile in ('smoke', 'full'):
+                with patch.object(runner, 'bounded_run', side_effect=[b'', artifact]) as run:
+                    self.assertEqual(runner.build(profile, root, root, {}), binary)
+                arguments = run.call_args.args[0]
+                self.assertIn('--no-run', arguments)
+                self.assertIn('--locked', arguments)
+                if profile == 'smoke':
+                    self.assertEqual(arguments[0], 'cargo')
+                    self.assertIn('profile.test.debug=0', arguments)
+                    self.assertIn('profile.test.debug-assertions=true', arguments)
+                    self.assertIn('profile.test.overflow-checks=true', arguments)
+                    self.assertNotIn('--release', arguments)
+                else:
+                    self.assertIn('source tools/phase0_build_environment.sh; phase0_release_cargo "$@"', arguments)
+                    self.assertIn('--release', arguments)
+                    self.assertNotIn('--config', arguments)
+
     @unittest.skipUnless(sys.platform == "linux", "actual Linux process-group ownership")
     def test_group_cleanup_precedes_reaping_even_after_success(self):
         events = []
@@ -114,6 +137,38 @@ class MeasurementRunnerTests(unittest.TestCase):
             self.assertIsNone(environment.optional_text(path))
             path.write_bytes(b"a" * 16)
             self.assertIsNone(environment.optional_text(path, limit=15))
+
+    def test_source_git_status_retains_tracked_and_untracked_dirt_with_finite_metadata_budget(self):
+        result = subprocess.CompletedProcess([], 0, stdout=" M tracked\n?? untracked\n")
+        with patch.object(environment.subprocess, "run", return_value=result) as run:
+            self.assertEqual(
+                environment.git("status", "--porcelain", "--untracked-files=normal"),
+                "M tracked\n?? untracked",
+            )
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(
+            run.call_args.args[0],
+            ["git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"],
+        )
+        self.assertEqual(run.call_args.kwargs["timeout"], 60)
+        self.assertTrue(run.call_args.kwargs["check"])
+
+    def test_source_git_revision_keeps_the_original_short_probe_budget(self):
+        with patch.object(environment.subprocess, "run", return_value=
+                          subprocess.CompletedProcess([], 0, stdout="original-head\n")) as run:
+            self.assertEqual(environment.git("rev-parse", "HEAD"), "original-head")
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.kwargs["timeout"], 10)
+
+    def test_source_git_timeout_and_failure_never_become_a_clean_observation(self):
+        arguments = ["git", "status", "--porcelain", "--untracked-files=normal"]
+        for failure in (subprocess.TimeoutExpired(arguments, 60),
+                        subprocess.CalledProcessError(1, arguments)):
+            with self.subTest(failure=type(failure).__name__):
+                with patch.object(environment.subprocess, "run", side_effect=failure) as run:
+                    with self.assertRaises(type(failure)):
+                        environment.git(*arguments[1:])
+                self.assertEqual(run.call_count, 1)
 
 
 if __name__ == "__main__":

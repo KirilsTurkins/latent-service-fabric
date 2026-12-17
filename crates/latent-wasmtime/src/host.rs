@@ -10,17 +10,22 @@ pub(crate) mod accounting;
 pub(crate) mod blob;
 pub(crate) mod capabilities;
 pub(crate) mod clock;
-mod context;
+pub(crate) mod context;
 pub(crate) mod events;
 pub(crate) mod http;
+mod io_copy;
 mod logging;
 pub(crate) mod metrics;
+pub(crate) mod native;
+pub(crate) mod networking;
 mod owned_context;
 pub(crate) mod policy;
 pub(crate) mod random;
+pub(crate) mod runtime;
 pub(crate) mod secrets;
 pub(crate) mod service;
 pub(crate) mod streaming_http;
+pub(crate) mod transaction;
 mod web_identity;
 pub(crate) use logging::InvocationLogBuffer;
 pub use logging::{BoundedLogSink, CapturedLog, LogSinkError, StructuredLogSink};
@@ -106,6 +111,13 @@ impl TrackingLimiter {
         }
     }
 
+    fn discard_pending_memory_growth(&mut self) {
+        if let Some(pending) = self.pending_memory_growth.take() {
+            self.current_memory_bytes = self.current_memory_bytes.saturating_sub(pending.bytes);
+            self.peak_memory_bytes = pending.previous_peak_memory_bytes;
+        }
+    }
+
     #[cfg(test)]
     fn current_memory_bytes(&self) -> usize {
         self.current_memory_bytes
@@ -142,7 +154,7 @@ impl ResourceLimiter for TrackingLimiter {
                 .map(|budget| {
                     budget
                         .reserve_runtime_memory(aggregate as u64)
-                        .map_err(|error| wasmtime::Error::msg(error.to_platform_error().message))
+                        .map_err(wasmtime::Error::new)
                 })
                 .transpose()?;
             let previous_peak_memory_bytes = self.peak_memory_bytes;
@@ -157,11 +169,16 @@ impl ResourceLimiter for TrackingLimiter {
         Ok(allowed)
     }
 
+    fn memory_allocated(&mut self) {
+        self.confirm_memory_growth();
+    }
+
+    fn memory_allocation_failed(&mut self) {
+        self.discard_pending_memory_growth();
+    }
+
     fn memory_grow_failed(&mut self, error: wasmtime::Error) -> wasmtime::Result<()> {
-        if let Some(pending) = self.pending_memory_growth.take() {
-            self.current_memory_bytes = self.current_memory_bytes.saturating_sub(pending.bytes);
-            self.peak_memory_bytes = pending.previous_peak_memory_bytes;
-        }
+        self.discard_pending_memory_growth();
         self.limits.memory_grow_failed(error)
     }
 
@@ -171,8 +188,20 @@ impl ResourceLimiter for TrackingLimiter {
         desired: usize,
         maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
-        self.pending_memory_growth = None;
+        // A later table callback observes that the preceding permitted linear
+        // allocation completed. Confirm it before competing native admission.
+        self.confirm_memory_growth();
         self.limits.table_growing(current, desired, maximum)
+    }
+
+    fn table_allocating(
+        &mut self,
+        bytes: usize,
+    ) -> wasmtime::Result<Option<Box<dyn wasmtime::TableAllocation>>> {
+        match &self.budget {
+            Some(budget) => crate::native_tables::reserve(budget, bytes),
+            None => Ok(None),
+        }
     }
 
     fn table_grow_failed(&mut self, error: wasmtime::Error) -> wasmtime::Result<()> {
@@ -192,7 +221,7 @@ impl ResourceLimiter for TrackingLimiter {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(crate) struct ActivationHostContext {
     activation_id: ActivationId,
     root_activation_id: ActivationId,
@@ -204,6 +233,8 @@ pub(crate) struct ActivationHostContext {
     baggage: Metadata,
     deadline_unix_millis: Option<u64>,
     metadata: Metadata,
+    // Declared last: every retained String/map is destroyed before refund.
+    _context_memory: Option<latent_core::HostMemoryReservation>,
 }
 
 impl ActivationHostContext {
@@ -231,11 +262,19 @@ impl ActivationHostContext {
             baggage,
             deadline_unix_millis,
             metadata,
+            _context_memory: None,
         }
     }
 }
 
 pub(crate) struct HostState {
+    #[cfg(feature = "development-test-host")]
+    pub(crate) development_borrow_admission: Option<crate::development_borrow_admission::Observer>,
+    #[cfg(feature = "development-local-service-fixture")]
+    pub(crate) local_service_refusals: service::refusal::Observer,
+    pub(crate) runtime: Option<runtime::Table>,
+    pub(crate) runtime_limits: Option<latent_core::activation_runtime::RuntimeLimits>,
+    pub(crate) runtime_stop: Option<Arc<crate::containment::StopControl>>,
     context: ActivationHostContext,
     pub(crate) limiter: TrackingLimiter,
     pub(crate) logs: InvocationLogBuffer,
@@ -249,6 +288,7 @@ pub(crate) struct HostState {
     development_clock_readings: Option<crate::config::DevelopmentClockReadings>,
     host_call_timing: HostCallTiming,
     pub(crate) capabilities: capabilities::HostCapabilities,
+    pub(crate) transaction: transaction::Access,
 }
 
 /// In-guest host-import time. This is intentionally reported separately from
@@ -279,11 +319,30 @@ impl HostState {
             sink,
         );
         let mut limiter = TrackingLimiter::with_config(maximum_memory_bytes, config);
-        if accounting.budget().profile() == latent_core::BudgetProfile::Phase3 {
+        if accounting.budget().profile().supports_descendants() {
             limiter.budget = Some(accounting.budget().clone());
+            if let Some(limits) = config.activation_runtime {
+                accounting.budget().bind_runtime_profile(limits);
+            }
         }
+        let capabilities = capabilities::HostCapabilities::new(None, accounting.budget());
+        #[cfg(feature = "development-test-host")]
+        let development_borrow_admission =
+            crate::development_borrow_admission::Observer::for_activation(
+                &context.activation_id.0,
+                config.development_numeric_trap_observation,
+            );
         Self {
+            #[cfg(feature = "development-test-host")]
+            development_borrow_admission,
+            #[cfg(feature = "development-local-service-fixture")]
+            local_service_refusals: service::refusal::Observer::new(
+                config.development_local_service_refusals,
+            ),
             context,
+            runtime: None,
+            runtime_limits: config.activation_runtime,
+            runtime_stop: None,
             limiter,
             logs,
             accounting,
@@ -295,7 +354,8 @@ impl HostState {
             #[cfg(feature = "development-clock-fixture")]
             development_clock_readings: config.development_clock_readings,
             host_call_timing: HostCallTiming::default(),
-            capabilities: capabilities::HostCapabilities::default(),
+            capabilities,
+            transaction: transaction::Access::default(),
         }
     }
 
@@ -347,6 +407,42 @@ mod tests {
     use super::*;
 
     const WASM_PAGE_BYTES: usize = 64 * 1024;
+
+    #[test]
+    fn finite_default_table_limit_admits_go_minimum_and_rejects_excess() {
+        fn instantiate(minimum: u64, limit: usize) -> wasmtime::Result<()> {
+            let mut tables = wasm_encoder::TableSection::new();
+            tables.table(wasm_encoder::TableType {
+                element_type: wasm_encoder::RefType::FUNCREF,
+                table64: false,
+                minimum,
+                maximum: None,
+                shared: false,
+            });
+            let mut bytes = wasm_encoder::Module::new();
+            bytes.section(&tables);
+            let engine = wasmtime::Engine::default();
+            let module = wasmtime::Module::new(&engine, bytes.finish())?;
+            let config = WasmtimeConfig {
+                maximum_table_elements: limit,
+                ..WasmtimeConfig::default()
+            };
+            let mut store = wasmtime::Store::new(
+                &engine,
+                TrackingLimiter::with_config(WASM_PAGE_BYTES, &config),
+            );
+            store.limiter(|limiter| limiter);
+            wasmtime::Instance::new(&mut store, &module, &[]).map(|_| ())
+        }
+
+        // The pinned Go linker reserves 4096 table slots before its 6399 functions.
+        assert!(instantiate(10_495, 10_000).is_err());
+        let limit = WasmtimeConfig::default().maximum_table_elements;
+        assert_eq!(limit, 12_000);
+        instantiate(10_495, limit).expect("captured Go component table fits");
+        instantiate(12_000, limit).expect("exact finite default table limit");
+        assert!(instantiate(12_001, limit).is_err());
+    }
 
     #[test]
     fn java_exception_reservation_and_linear_memories_share_one_budget() {
@@ -423,3 +519,27 @@ mod tests {
             .is_err());
     }
 }
+
+#[cfg(test)]
+mod native_func_refs_tests;
+#[cfg(test)]
+mod native_host_future_tests;
+#[cfg(test)]
+mod native_linear_memory_tests;
+#[cfg(test)]
+mod native_registry_tests;
+#[cfg(test)]
+mod native_resource_types_tests;
+#[cfg(test)]
+mod native_store_tests;
+#[cfg(test)]
+mod native_table_tests;
+
+#[cfg(test)]
+mod native_context_reply_tests;
+
+#[cfg(test)]
+mod join_state_tests;
+
+#[cfg(test)]
+mod native_stream_outer_tests;

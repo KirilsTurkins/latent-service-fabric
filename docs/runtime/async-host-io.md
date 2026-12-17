@@ -1,9 +1,9 @@
 # Bounded asynchronous host I/O
 
-The current security baseline selects **Wasmtime 48.0.3**. References below to
-47.0.4 describe the earlier qualification, not the current supported dependency.
-See the [September security update](../development/wasmtime-security-update.md)
-for the Rust 1.95.0 minimum and prepared-artifact invalidation boundary.
+Use the engine pinned in [the toolchain baseline](../development/toolchain.md#selected-versions)
+and the committed Cargo lock. The [security upgrade record](../development/wasmtime-security-update.md)
+separates that current selection from dated qualification and native-artifact
+identities; an older receipt does not qualify a different engine.
 
 `latent_capabilities::broker::io` implements the shared ownership substrate for
 [#205](https://github.com/KirilsTurkins/latent-service-fabric/issues/205). A single
@@ -36,6 +36,27 @@ blocking job. Dropping a response waiter is not evidence that the job ended.
 The call, its staged inputs, buffers and streams retain the running slot and
 activation ownership until their actual destruction. There is no unbounded
 cleanup queue, filesystem I/O in a destructor or automatic transfer to a worker.
+
+## Future and callback backing
+
+The future itself can allocate before its first poll. Selected accounted paths
+therefore prepare the actual typed future/factory backing through the original
+admission before boxing, copying input, publishing queue state or dispatching
+effects. Producer and consumer poll futures, stream accept factories, buffered
+HTTP/blob/local-call callbacks and timer callbacks retain their own reservations;
+charging only the eventual payload would miss that storage.
+
+Completion closures, shared cells, task/ready-queue nodes and result channels
+also have physical owners. Captured values and weak allocations can outlive a
+returned result or Store. Their charge releases when the allocation actually
+retires, while accepted blocking work keeps its original I/O owner. A synchronous
+callback that needs no heap future can run directly in its original fiber context;
+that does not transfer its authority or waive the callback's other costs.
+
+These are selected paths in the maintained engine and broker, not a claim that
+every Rust future or fixed node allocation uses an activation ledger. See
+[engine memory profiles](wasmtime.md#selected-continuation-and-memory-profiles)
+and [resource budgets](resource-budgets.md).
 
 ## Deadlines, cancellation and waiting
 
@@ -76,6 +97,16 @@ blocking work, streams and retained consumers prevent a reusable report. The
 node's existing grace timeout reports quarantine if cleanup is not acknowledged.
 Reclaiming a retained response later does not automatically unquarantine a cell.
 Neither budget finalization nor a timeout response proves reclamation.
+
+[Continuation-eviction research](continuation-eviction-research.md) investigates
+a different handoff that would release a complete Store at approved durable
+boundaries. Ordinary provider suspension does not perform that handoff or make
+its pending future serializable.
+
+[Userfault paging](userfault-pager-research.md) is a different execution boundary:
+an unresolved memory fault blocks an OS thread rather than returning a pending
+host future. It needs independent bounded progress, failure and retirement proof;
+the existing async owner does not make a page fault cancellable.
 
 ## Buffers, backpressure and terminal behavior
 
@@ -140,7 +171,7 @@ These are logical ownership bounds, not total process RSS or allocator overhead.
 
 ## Executed profile and advisory boundary
 
-The conformance harness uses the reviewed Wasmtime 47.0.4 dependency, fuel,
+The maintained conformance harness uses the pinned Wasmtime dependency, fuel,
 hostcall-fuel and a bounded Store memory limiter. Its tiny test-only component
 uses an async-typed import, canonical async lowering, a real subtask and
 waitable-set suspension through `func_wrap_concurrent`. It deliberately delays

@@ -89,6 +89,27 @@ def counters(raw: bytes) -> dict[str, int]:
     return {name: decoded[name] for name in (*COUNTERS, *STATES)}
 
 
+def wait_for_recorded_idle(client, deployment, context):
+    """Observe outstanding audit work through the qualification's recorded client."""
+    from tools.phase2_operator_process import require as require_workflow
+
+    deadline = min(client.deadline, time.monotonic() + MAX_SECONDS)
+    for observation in range(MAX_OBSERVATIONS):
+        remaining = deadline - time.monotonic()
+        require_workflow(remaining > 0, f"{context}-deadline")
+        value = client.call("capability", "list", "--deployment", deployment,
+                            "--include-node-usage", timeout=min(1, remaining))
+        current = counters(json.dumps(value).encode("utf-8"))
+        require_workflow(time.monotonic() < deadline, f"{context}-deadline")
+        if not any(current.values()):
+            return
+        if observation + 1 < MAX_OBSERVATIONS:
+            remaining = deadline - time.monotonic()
+            require_workflow(remaining > 0, f"{context}-deadline")
+            time.sleep(min(0.05, remaining))
+    raise RuntimeError(f"{context}-observation-limit")
+
+
 def wait(cli: Path, config: Path, deployment: str, *, timeout_seconds=MAX_SECONDS) -> dict:
     require(type(timeout_seconds) in {int, float} and 0 < timeout_seconds <= MAX_SECONDS
             and math.isfinite(timeout_seconds), "audit-drain-deadline-invalid")

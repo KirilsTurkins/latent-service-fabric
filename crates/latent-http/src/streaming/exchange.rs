@@ -7,16 +7,19 @@ use crate::{
 };
 use latent_capabilities::broker::{
     http::HttpMethod,
-    io::{IoMemory, IoTransfer, IoTransferOptions},
+    io::{IoFuture, IoMemory, IoTransfer, IoTransferOptions},
     pools::{PoolAdmission, PoolCall, PooledConnection, ProviderClient},
     streaming_http::{
-        HttpBody, HttpUpload, StreamingHttpError as Error, STREAMING_HTTP_CAPABILITY,
+        HttpBody, HttpPhaseError, HttpPhaseFuture, HttpUpload, StreamingHttpError as Error,
+        PHASE_TIMING_CAPABILITY, STREAMING_HTTP_CAPABILITY,
     },
     AuditProviderOutcome, CapabilityCallCost, CapabilityStreamBudget,
 };
-use latent_core::{BoxFuture, BudgetDimension};
+use latent_core::BudgetDimension;
 use latent_policy::capability::ResourceTarget;
 use std::{
+    future::Future,
+    pin::Pin,
     sync::{atomic::Ordering, Arc},
     task::Poll,
 };
@@ -25,7 +28,7 @@ type Reply = http::Response<hyper::body::Incoming>;
 pub(super) struct Exchange {
     pub socket: Option<PooledConnection<Network>>,
     pub response: Option<Reply>,
-    reply: Option<BoxFuture<'static, Result<Reply, hyper::Error>>>,
+    reply: Option<IoFuture<'static, Result<Reply, hyper::Error>>>,
     sender: wire::Sender,
     pub input: Option<Arc<IoMemory>>,
     _scratch: [IoMemory; 3],
@@ -40,6 +43,27 @@ struct Upload {
     state: Option<Exchange>,
     length: Option<u64>,
 }
+// Once send may publish a chunk, an abandoned or failed write cannot leave
+// this original exchange available for a later write or finish.
+struct PendingWrite<'a> {
+    state: &'a mut Option<Exchange>,
+    disarmed: bool,
+}
+impl Drop for PendingWrite<'_> {
+    fn drop(&mut self) {
+        if !self.disarmed {
+            *self.state = None;
+        }
+    }
+}
+fn make_reply(
+    (sender, request): (
+        &mut hyper::client::conn::http1::SendRequest<wire::RequestBody>,
+        http::Request<wire::RequestBody>,
+    ),
+) -> impl std::future::Future<Output = Result<Reply, hyper::Error>> + Send + 'static {
+    sender.send_request(request)
+}
 pub(super) async fn open(
     inner: Arc<Inner>,
     input: RequestOwner,
@@ -50,9 +74,14 @@ pub(super) async fn open(
     let limits = inner.streaming.expect("stream profile");
     let ready = admission.wait().await?;
     let cost = cost(&inner, &input, length)?;
+    let capability = if inner.phase_timing {
+        PHASE_TIMING_CAPABILITY
+    } else {
+        STREAMING_HTTP_CAPABILITY
+    };
     let mut call = ready
         .dispatch(
-            STREAMING_HTTP_CAPABILITY,
+            capability,
             "open",
             ResourceTarget::Http {
                 origin: &input.destination.origin,
@@ -64,6 +93,9 @@ pub(super) async fn open(
         )
         .await?;
     let opening = async {
+        // The exact Hyper reply future is prepaid before channel/request,
+        // connection or send_request effects. Its sender arrives only later.
+        let reply_future = call.prepare_io_future_with(make_reply)?;
         let transfer = call.io().transfer(IoTransferOptions {
             maximum_chunk_bytes: limits.maximum_chunk_bytes,
             maximum_outstanding_chunks: limits.maximum_outstanding_chunks,
@@ -98,14 +130,25 @@ pub(super) async fn open(
                 input.destination.index,
             )
             .await?;
-        let mut socket = network::connect(
+        let reason = if inner.phase_timing {
+            Some(call.io().buffer(
+                latent_capabilities::broker::http::MAXIMUM_HTTP_REASON_BYTES,
+                128,
+            )?)
+        } else {
+            None
+        };
+        let mut socket = network::connect_with_reason(
             &inner.pools,
             &client,
             &call,
             destination,
             &answers,
             &inner.tls,
-            inner.config.limits.maximum_headers,
+            network::ResponseSettings {
+                maximum_headers: inner.config.limits.maximum_headers,
+                reason,
+            },
         )
         .await?;
         let Network::Http(connection) = socket.resource() else {
@@ -113,8 +156,8 @@ pub(super) async fn open(
         };
         connection.wrote.store(false, Ordering::Release);
         let wrote = Arc::clone(&connection.wrote);
-        connection.input = Some(Arc::clone(&input.memory));
-        let reply: BoxFuture<'static, _> = Box::pin(connection.sender.send_request(wire));
+        connection.input = Some(input.request.memory().clone());
+        let reply: IoFuture<'static, _> = reply_future.finish((&mut connection.sender, wire));
         Ok::<_, Error>((transfer, scratch, sender, socket, wrote, reply))
     }
     .await;
@@ -133,7 +176,13 @@ pub(super) async fn open(
             response: None,
             reply: Some(reply),
             sender,
-            input: Some(Arc::clone(&input.memory)),
+            input: Some(Arc::clone(
+                input
+                    .request
+                    .memory()
+                    .legacy()
+                    .expect("streaming remains preallocated"),
+            )),
             _scratch: scratch,
             transfer,
             call,
@@ -162,7 +211,7 @@ impl Exchange {
                 &mut connection.driver,
                 std::future::poll_fn(|cx| {
                     if let Some(future) = reply {
-                        if let Poll::Ready(value) = future.as_mut().poll(cx) {
+                        if let Poll::Ready(value) = Pin::new(future).poll(cx) {
                             *reply = None;
                             return Poll::Ready(value.map(|value| {
                                 *response = Some(value);
@@ -215,46 +264,150 @@ impl Drop for Exchange {
     }
 }
 impl HttpUpload for Upload {
-    fn write(&mut self, bytes: Vec<u8>) -> BoxFuture<'_, Result<(), Error>> {
-        Box::pin(async move {
-            let state = self.state.as_mut().ok_or(Error::InvalidState)?;
-            state.call.io().checkpoint()?;
-            if state.response.is_some() {
-                return Err(Error::InvalidState);
-            }
-            if self.length.is_some_and(|n| {
-                state
-                    .transfer
-                    .accepted_input_bytes()
-                    .saturating_add(bytes.len() as u64)
-                    > n
-            }) {
-                return Err(HttpError::RequestTooLarge.into());
-            }
-            // Admission and resident capacity precede queueing/polling the driver.
-            let chunk = state.transfer.input(bytes)?;
-            state.sender.send(chunk)?;
-            let result = state.progress(true).await;
-            if result.is_err() {
-                self.state = None;
-            }
-            result
-        })
+    fn write(&mut self, bytes: Vec<u8>) -> IoFuture<'_, Result<(), Error>> {
+        let Some(state) = self.state.as_ref() else {
+            return IoFuture::failed(Error::InvalidState);
+        };
+        let prepared = match state.call.prepare_io_future_with(Self::write_future) {
+            Ok(prepared) => prepared,
+            Err(error) => return IoFuture::failed(error.into()),
+        };
+        prepared.finish((self, bytes))
     }
-    fn finish(mut self: Box<Self>) -> BoxFuture<'static, Result<Box<dyn HttpBody>, Error>> {
-        Box::pin(async move {
-            let mut state = self.state.take().ok_or(Error::InvalidState)?;
-            state.call.io().checkpoint()?;
-            if self
-                .length
-                .is_some_and(|n| n != state.transfer.accepted_input_bytes())
-            {
-                return Err(Error::UnexpectedEof);
+    fn finish(self: Box<Self>) -> IoFuture<'static, Result<Box<dyn HttpBody>, Error>> {
+        let Some(state) = self.state.as_ref() else {
+            return IoFuture::failed(Error::InvalidState);
+        };
+        let prepared = match state.call.prepare_io_future_with(Self::finish_inner) {
+            Ok(prepared) => prepared,
+            Err(error) => return IoFuture::failed(error.into()),
+        };
+        prepared.finish(self)
+    }
+    fn finish_with_read_timeout(
+        self: Box<Self>,
+        timeout_millis: Option<u32>,
+    ) -> HttpPhaseFuture<'static, Box<dyn HttpBody>> {
+        if timeout_millis.is_none_or(|millis| millis == 0) {
+            return HttpPhaseFuture::legacy(self.finish());
+        }
+        let Some(state) = self.state.as_ref() else {
+            return HttpPhaseFuture::ready(Err(Error::InvalidState.into()));
+        };
+        if !state.inner.phase_timing {
+            return HttpPhaseFuture::ready(Err(HttpPhaseError::Unsupported));
+        }
+        let deadline =
+            match super::phase::Deadline::new(state.call.io().stop_handle(), timeout_millis) {
+                Ok(deadline) => deadline,
+                Err(error) => return HttpPhaseFuture::ready(Err(error)),
+            };
+        let prepared = match state.call.prepare_io_future_with(finish_with_deadline) {
+            Ok(prepared) => prepared,
+            Err(error) => return HttpPhaseFuture::ready(Err(error.into())),
+        };
+        let wrote = Arc::clone(&state.wrote);
+        // Keep the original prepaid input until the wrapper's final checkpoint.
+        let original_owner = state.input.clone();
+        let pending = self.finish();
+        HttpPhaseFuture::Direct(prepared.finish(TimedFinish {
+            pending,
+            deadline,
+            wrote,
+            original_owner,
+        }))
+    }
+}
+impl Upload {
+    fn write_future<'a>(
+        (this, bytes): (&'a mut Self, Vec<u8>),
+    ) -> impl std::future::Future<Output = Result<(), Error>> + Send + 'a {
+        this.write_inner(bytes)
+    }
+    async fn write_inner(&mut self, bytes: Vec<u8>) -> Result<(), Error> {
+        let state = self.state.as_mut().ok_or(Error::InvalidState)?;
+        state.call.io().checkpoint()?;
+        if state.response.is_some() {
+            return Err(Error::InvalidState);
+        }
+        if self.length.is_some_and(|n| {
+            state
+                .transfer
+                .accepted_input_bytes()
+                .saturating_add(bytes.len() as u64)
+                > n
+        }) {
+            return Err(HttpError::RequestTooLarge.into());
+        }
+        // Admission and resident capacity precede queueing/polling the driver.
+        let chunk = state.transfer.input(bytes)?;
+        // The guard keeps the existing exchange in place, but retires it if
+        // send or the in-flight progress future is abandoned or unwinds.
+        let mut pending = PendingWrite {
+            state: &mut self.state,
+            disarmed: false,
+        };
+        let state = pending.state.as_mut().expect("checked upload state");
+        if let Err(error) = state.sender.send(chunk) {
+            // send refused before publishing this chunk; retain the existing
+            // pre-dispatch behavior, including its accepted-input accounting.
+            pending.disarmed = true;
+            return Err(error);
+        }
+        // The real-provider control can pause this exact provider after its
+        // actual queue accepts the chunk. No test state exists in production.
+        #[cfg(test)]
+        {
+            let gate = state.inner.write_gate.lock().unwrap().take();
+            if let Some(gate) = gate {
+                let _ = gate.entered.send(());
+                let _ = gate.release.await;
             }
-            state.sender.end();
-            state.progress(false).await?;
-            super::response::begin(state).map(|body| Box::new(body) as Box<dyn HttpBody>)
-        })
+        }
+        let result = state.progress(true).await;
+        pending.disarmed = result.is_ok();
+        result
+    }
+    async fn finish_inner(mut self: Box<Self>) -> Result<Box<dyn HttpBody>, Error> {
+        let mut state = self.state.take().ok_or(Error::InvalidState)?;
+        state.call.io().checkpoint()?;
+        if self
+            .length
+            .is_some_and(|n| n != state.transfer.accepted_input_bytes())
+        {
+            return Err(Error::UnexpectedEof);
+        }
+        state.sender.end();
+        state.progress(false).await?;
+        let capture_reason = state.inner.phase_timing;
+        super::response::begin(state, capture_reason)
+            .map(|body| Box::new(body) as Box<dyn HttpBody>)
+    }
+}
+struct TimedFinish {
+    pending: IoFuture<'static, Result<Box<dyn HttpBody>, Error>>,
+    deadline: super::phase::Deadline,
+    wrote: Arc<std::sync::atomic::AtomicBool>,
+    original_owner: Option<Arc<IoMemory>>,
+}
+async fn finish_with_deadline(args: TimedFinish) -> Result<Box<dyn HttpBody>, HttpPhaseError> {
+    let original_owner = args.original_owner;
+    let result = args
+        .deadline
+        .wait(
+            args.pending,
+            HttpPhaseError::ReadTimeout {
+                external_completion_uncertain: true,
+            },
+        )
+        .await;
+    drop(original_owner);
+    match result {
+        Ok(result) => result.map_err(Into::into),
+        Err(HttpPhaseError::ReadTimeout { .. }) => Err(HttpPhaseError::ReadTimeout {
+            external_completion_uncertain: args.wrote.load(Ordering::Acquire),
+        }),
+        Err(error) => Err(error),
     }
 }
 
@@ -272,10 +425,18 @@ fn cost(
     framing[1..9].copy_from_slice(&length_bytes);
     framing[9..].copy_from_slice(&limits.maximum_output_bytes.to_le_bytes());
     let digest = metadata_digest.with_context(&framing)?;
+    let reason_metadata = if inner.phase_timing {
+        // The original head and its canonical-ABI result copy coexist during
+        // finish. Prepay both bounded capacities before provider dispatch.
+        2 * (latent_capabilities::broker::http::MAXIMUM_HTTP_REASON_BYTES + 128)
+    } else {
+        0
+    };
     Ok(CapabilityCallCost::new(
         4 * inner.config.limits.maximum_header_bytes
             + inner.config.limits.maximum_headers * 128
-            + 2048,
+            + 2048
+            + reason_metadata,
     )
     .with_typed_input_bytes(input.logical)
     .with_typed_request_digest(digest)

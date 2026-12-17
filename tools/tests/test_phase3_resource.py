@@ -352,6 +352,14 @@ class ProcTests(unittest.TestCase):
         self.assertEqual(network_counts(tables, {"101", "102", "103"}),
                          {"listeners": 1, "tcpConnections": 1, "udpSockets": 1})
 
+    def test_rollup_binds_real_units_and_rejects_duplicate_or_missing_fields(self):
+        from tools.phase3_resource_os import resident_rollup
+        data = "Rss: 22 kB\nPss: 12 kB\nPrivate_Clean: 0 kB\nPrivate_Dirty: 5 kB\nShared_Clean: 6 kB\nShared_Dirty: 1 kB\n"
+        self.assertEqual(resident_rollup(data)["privateDirtyBytes"], 5 * 1024)
+        for malformed in (data + "Rss: 12 kB", data.replace("12 kB", "12 MB"), data.replace("Pss:", "Other:")):
+            with self.assertRaises(WorkflowError):
+                resident_rollup(malformed)
+
     def test_stat_uses_final_parenthesis_and_preserves_start_identity(self):
         fields = ["S", "7", "8", "8"] + ["0"] * 15 + ["12345", "0", "0"]
         self.assertEqual(proc_stat("9 (contains ) parentheses) " + " ".join(fields))["startTimeTicks"], "12345")
@@ -364,7 +372,14 @@ class ProcTests(unittest.TestCase):
                               dict(os.environ), cancellation)
             try:
                 probe = Probe(process, file_identity(executable))
-                observed = probe.sample()
+                observed = probe.sample(root_residency=True)
+                root = next(row for row in observed["processTree"] if row["processId"] == probe.pid)
+                residency = root["residency"]
+                if "bytes" in residency:
+                    self.assertGreater(residency["bytes"]["rssBytes"], 0)
+                    self.assertGreaterEqual(residency["bytes"]["rssBytes"], residency["bytes"]["pssBytes"])
+                else:
+                    self.assertIn(residency["unavailable"], ("permission-denied", "smaps-rollup-unavailable"))
                 self.assertGreater(observed["metrics"]["processes"], 0)
                 self.assertGreater(observed["metrics"]["threads"], 0)
                 self.assertGreater(observed["metrics"]["rssBytes"], 0)

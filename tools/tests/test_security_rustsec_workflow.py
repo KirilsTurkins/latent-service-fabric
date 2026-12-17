@@ -75,7 +75,7 @@ class SecurityWorkflowTests(unittest.TestCase):
                     if step.get("uses", "").startswith("actions/checkout@"):
                         self.assertEqual(step["with"]["persist-credentials"], "false")
                     serialized = json.dumps(step)
-                    for forbidden in ("pull_request_target", "secrets.", "upload-artifact", "rust-cache", "actions/cache",
+                    for forbidden in ("pull_request_target", "secrets.", "upload-artifact", "rust-cache", "actions/cache", "actions/cache",
                                       "cargo build", "cargo test", "cargo install", "npm install", "npm ci", "python3 source/"):
                         self.assertNotIn(forbidden, serialized)
 

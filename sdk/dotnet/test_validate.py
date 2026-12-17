@@ -45,7 +45,8 @@ class SelectedGraphTests(unittest.TestCase):
 
     def test_exact_assets_graph_and_archive_hash_match_each_lock(self) -> None:
         graph = self.graph()
-        self.assertEqual(len(graph), 3)
+        self.assertEqual({row["project"] for row in graph}, set(validate.LOCKED))
+        self.assertEqual(len(graph), len(validate.LOCKED))
         self.assertEqual({item["version"] for item in graph}, {"1.2.3"})
         self.assertEqual({item["archiveSha512"] for item in graph}, {self.archive_hash})
         self.assertNotEqual(graph[0]["archiveSha512"], graph[0]["contentHash"])

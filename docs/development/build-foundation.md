@@ -1,9 +1,6 @@
 # Executable build foundation
 
-This document describes the maintained clean-checkout build foundation introduced
-in Phase 1 and used by the completed Phase 2 delivery surface. It turns the
-checked-in Rust, Protobuf, and WIT interfaces into compilable generated surfaces
-while retaining Phase 0 evidence as historical artifacts rather than live execution paths.
+Use the workspace lockfile and [toolchain baseline](toolchain.md) to build the maintained runtime and generated interfaces from a clean checkout.
 
 ## Scope
 
@@ -19,23 +16,19 @@ The foundation provides:
 
 Code generation runs only as a Cargo build step and writes generated Rust to `OUT_DIR`; linking its output allocates no runtime resources. The implemented scheduler, execution cells, adapters, and Linux service process are separate consumers of this foundation. See [the current API surface](../api-surface.md) and [standalone node](../reference/standalone-node.md) for their runtime ownership and startup boundaries.
 
+The [workspace package guide](workspace-packages.md) traces those consumers and
+links the complete [package README index](../../crates/README.md). Package pages
+describe their own modules, ownership, feature/target gates and source tests.
+
 ## Pinned Rust inputs
 
-The exact dependency baseline is recorded in both the root `Cargo.toml` and `tools/toolchain.toml`:
+Use the [selected toolchain versions](toolchain.md#selected-versions),
+root `Cargo.toml` and `tools/toolchain.toml` for the current Rust, engine,
+Protobuf and guest-generator pins. This page owns generation and build workflow;
+the central table owns version updates.
 
-| Area | Version |
-| --- | ---: |
-| Rust toolchain / MSRV | 1.97.1 / 1.95.0 |
-| Tokio | 1.53.1 |
-| Prost | 0.14.4 |
-| Tonic / Tonic Prost | 0.14.6 / 0.14.6 |
-| Tonic Prost Build | 0.14.6 |
-| Vendored `protoc` | 3.2.0 |
-| Tracing / tracing-subscriber | 0.1.44 / 0.3.23 |
-| Wasmtime | 48.0.3 |
-| `wit-bindgen` | 0.62.0 |
-
-The committed root `Cargo.lock` is authoritative. Local commands and CI use `--locked`; they do not silently replace the dependency graph.
+The committed root `Cargo.lock` is authoritative. Local commands and CI use
+`--locked`; they do not silently replace the dependency graph.
 
 ## Code-generation ownership
 
@@ -64,7 +57,7 @@ It emits bindings into `OUT_DIR` and exposes:
 - `latent_component_bindings::host::echo`;
 - `latent_component_bindings::guest::runtime` on Wasm targets.
 
-`latent-wasmtime` consumes the shared aggregate-runtime host bindings for its allowed context, log, and clock imports, plus the Phase 3 binding types for configured async local-service and HTTP adapters, and the shared echo host bindings for the retained Phase 0 signature check. Generic guest calls use Wasmtime's validated dynamic export indices. `latent-toolchain-smoke` consumes the shared aggregate runtime bindings for compile probes; its executable fixtures generate canonical ABI exports in their final guest crates from maintained WIT.
+`latent-wasmtime` consumes the shared aggregate-runtime host bindings for its allowed context, log, and clock imports, plus the binding types for configured async local-service and HTTP adapters, and the shared echo host bindings for the retained signature check. Generic guest calls use Wasmtime's validated dynamic export indices. `latent-toolchain-smoke` consumes the shared aggregate runtime bindings for compile probes; its executable fixtures generate canonical ABI exports in their final guest crates from maintained WIT.
 
 `latent-angular-renderer-adapter` is a fixed Wasm-only guest crate. It generates
 the public async web export and its private composition interface from maintained
@@ -82,6 +75,15 @@ Generated build products belong in ignored locations such as Cargo `OUT_DIR`, `t
 
 `tools/validate_foundation.py` resolves all workspace path dependencies and performs cycle detection before contract compilation. A cycle is a validation error with the concrete dependency path. Missing path dependencies remain covered by the repository validator.
 
+Optional, test, build, and target-specific edges participate even when Cargo's
+selected feature graph does not activate them. Upstream storage tests use
+`latent-test-process` for child ownership and resource observations; that neutral
+crate has no workspace dependencies. `latent-testkit` re-exports its exact
+process/probe types for existing harness callers. Storage must not depend on
+testkit, whose optional node harness points back through capability authority to
+storage. The [helper graph check](../../tools/check_testkit_dependencies.py)
+enforces both unconditional topology and independently selected dependency graphs.
+
 ## Test foundation
 
 `latent-testkit` exposes reusable primitives whose resources are created only by explicit calls:
@@ -91,13 +93,13 @@ Generated build products belong in ignored locations such as Cargo `OUT_DIR`, `t
 - `ProcessHarness` and `CapturedProcess` for command construction and output, plus `OwnedProcess` for capped asynchronous pipe capture, child watchdogs, and explicit wait/termination that reaps the child and joins its readers;
 - `CurrentProcessProbe` for portable current-process observations, and `ChildProcessProbe` for bounded Linux measurements tied to a retained child's PID/start time and owned socket inodes;
 - `BorrowedBackendHarness`, `InvocationConformanceSuite`, `ScopedNodeHarness`, and `ObservedInvariantProbe` for selected checks using supplied managers, backends, inventory and telemetry sources; and
-- versioned conformance records, fixed case definitions, shared work counters, and bounded serialization for the [selected Phase 1 profile](../testing/phase-1-conformance.md).
+- versioned conformance records, fixed case definitions, shared work counters, and bounded serialization for the selected profile.
 
-A test creates these utilities explicitly. Merely linking a service crate creates no thread, process, socket, listener, or runtime. The bounded profile records selected behavior and child resources; scaling, soak, calibrated-baseline and broader equivalence evidence remain outside that selected profile. The [Phase 1 completion report](../phase-1-completion.md) combines its coverage with the retained full measurements, controlled comparison and owning suites.
+A test creates these utilities explicitly. Merely linking a service crate creates no thread, process, socket, listener, or runtime. The bounded profile records selected behavior and child resources; scaling, soak, calibrated-baseline and broader equivalence evidence remain outside that selected profile.
 
 ## Clean-checkout sequence
 
-The supported reference environment is Linux or WSL. Install the pinned Rust toolchains and targets, Python 3.13.5, `wasm-tools` 1.254.0, Buf 1.72.0, and the language SDK prerequisites documented in [toolchain.md](toolchain.md). A system `protoc` is not required because Rust generation uses the pinned vendored binary.
+The supported reference environment is Linux or WSL. Install the pinned Rust toolchains and targets, Python 3.13.17, `wasm-tools` 1.256.0, Buf 1.75.0, and the language SDK prerequisites documented in [toolchain.md](toolchain.md). A system `protoc` is not required because Rust generation uses the pinned vendored binary.
 
 Run:
 
@@ -110,19 +112,15 @@ python3.13 -m venv .venv
 . .venv/bin/activate
 python -m pip install --requirement tools/requirements.lock
 
-make phase1-foundation
-make sdks
+make validate WORKSPACE_ROOT=target/make/foundation-review
 ```
 
-`make validate` is the equivalent complete command. The foundation-only command expands to:
-
-```bash
-cargo fmt --all --check
-cargo check --workspace --all-targets --all-features --locked
-cargo clippy --workspace --all-targets --all-features --locked
-cargo test --workspace --all-targets --all-features --locked
-tools/validate_contracts.sh
-```
+Use a clean tracked checkout and a fresh owned output root. The
+[Make command guide](make-commands.md) describes source/Rust/contracts/client
+checks followed by explicit workspace/AOT preparation, exact discovery and the
+separate workspace, doctest and signing result checks. `make validate-source`
+and `make check-rust` select narrower source and build/helper checks. Neither is
+a declaration of complete runtime, provider/browser or packaged acceptance.
 
 Focused generation checks are available as:
 
@@ -137,15 +135,13 @@ make guest-bindings
 `.github/workflows/ci.yml` runs for every pull request, pushes to `development`,
 and manual dispatches. Its Rust job verifies formatting, the whole workspace,
 host and guest Component Model bindings, RPC generation, Clippy and tests,
-followed by bounded Phase 2 operator, native-currentness, offline and resource
+followed by bounded operator, native-currentness, offline and resource
 workflows. Separate jobs verify the MSRV, repository contracts, catalog/routing
 regressions, OCI TLS/observed-build integration and all language SDK surfaces.
 
-`CI / Repository contracts` builds the maintained contract fixtures and runs the current repository contract checks. The retired Phase 0 executable outcome matrix and dedicated Phase 0 workflows are no longer part of current CI. The durable 100,000-release catalog probe still runs only when `CI` is dispatched with `run_catalog_scale: true`; ordinary checks leave it ignored.
+`CI / Repository contracts` builds the maintained contract fixtures and runs the current repository contract checks. The durable 100,000-release catalog probe still runs only when `CI` is dispatched with `run_catalog_scale: true`; ordinary checks leave it ignored.
 
-## Historical Phase 0 evidence
-
-The Phase 0 feasibility result remains part of the project history, but its spike, baseline, soak, calibration and gate runners are no longer maintained execution surfaces in the current tree. The checked-in evidence under `benchmarks/phase0`, together with its validators and aggregation code under `tools/`, remains available for integrity checks without being compiled into `latentd` or executed by normal CI.
+## Echo component reproducibility
 
 The maintained echo fixture and reproducibility commands remain supported because current contract, supply-chain and integration tests still consume that fixture:
 
@@ -153,5 +149,3 @@ The maintained echo fixture and reproducibility commands remain supported becaus
 | --- | --- | --- |
 | `make echo-capsule` | maintained | Build and validate the maintained echo component |
 | `make echo-capsule-reproducibility` | maintained | Verify same-host byte reproducibility |
-
-Reproducing an original Phase 0 workload requires checking out the exact source revision recorded by the corresponding retained evidence.

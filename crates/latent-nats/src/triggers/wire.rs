@@ -4,7 +4,7 @@ use crate::{
     protocol, EventError, Result,
 };
 
-pub(super) struct Frame {
+pub(crate) struct Frame {
     pub subject: String,
     pub reply: Option<String>,
     pub bytes: Vec<u8>,
@@ -45,11 +45,28 @@ impl Frame {
     }
 }
 
-pub(super) async fn receive(
+pub(crate) async fn receive(
     connection: &mut Connection,
     call: Scope<'_>,
     subjects: &[&str],
     maximum_payload: usize,
+) -> Result<Frame> {
+    receive_bounded(
+        connection,
+        call,
+        subjects,
+        maximum_payload,
+        maximum_payload + 8192,
+    )
+    .await
+}
+
+pub(super) async fn receive_bounded(
+    connection: &mut Connection,
+    call: Scope<'_>,
+    subjects: &[&str],
+    maximum_payload: usize,
+    maximum_frame: usize,
 ) -> Result<Frame> {
     for _ in 0..8 {
         let line = network::line(connection, call).await?;
@@ -97,7 +114,7 @@ pub(super) async fn receive(
         {
             return Err(EventError::Unavailable);
         }
-        let bytes = network::body_limit(connection, call, total, maximum_payload + 8192).await?;
+        let bytes = network::body_limit(connection, call, total, maximum_frame).await?;
         return Ok(Frame {
             subject: subject.to_owned(),
             reply: reply.map(str::to_owned),
@@ -114,7 +131,7 @@ fn number(value: &str) -> Result<usize> {
     value.parse().map_err(|_| EventError::Unavailable)
 }
 
-pub(super) async fn send(
+pub(crate) async fn send(
     connection: &mut Connection,
     call: Scope<'_>,
     subject: &str,

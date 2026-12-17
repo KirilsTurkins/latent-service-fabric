@@ -23,11 +23,61 @@ class FoundationRecipeTests(unittest.TestCase):
         self.foundation.validate_cargo_workflow(self.workflow)
         self.assertEqual(self.foundation.ERRORS, [])
 
+    def test_current_make_entrypoints_satisfy_foundation_without_the_retired_phase_alias(self):
+        self.foundation.validate_ci_and_docs(cargo.ROOT)
+        self.assertEqual(self.foundation.ERRORS, [])
+
+    def test_comment_only_make_targets_cannot_satisfy_the_foundation_contract(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            workflow = root / '.github/workflows/ci.yml'
+            workflow.parent.mkdir(parents=True)
+            workflow.write_text(self.workflow)
+            for name in self.foundation.REQUIRED_DOCS:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('fixture documentation')
+            (root / 'Makefile').write_text('\n'.join(
+                ('# ' if target == 'workspace-prepare' else '') + target + ':'
+                for target in self.foundation.REQUIRED_MAKE_TARGETS))
+            self.foundation.validate_ci_and_docs(root)
+            self.assertEqual(self.foundation.ERRORS, ['Makefile foundation target missing: workspace-prepare:'])
+
+    def test_unrelated_shell_continuation_does_not_mask_foundation(self):
+        import yaml
+        document = yaml.load(self.workflow, Loader=yaml.BaseLoader)
+        document["jobs"]["rust"]["steps"].insert(0, {
+            "name": "Unrelated multiline download",
+            "run": "curl --fail \\\n  --silent https://example.invalid/tool\n",
+        })
+        self.foundation.validate_cargo_workflow(yaml.safe_dump(document))
+        self.assertEqual(self.foundation.ERRORS, [])
+
     def test_comment_cannot_replace_binding_execution(self):
         self.foundation.validate_cargo_workflow(self.workflow.replace(
             "run: python3 tools/ci_cargo.py run bindings",
             "run: echo disabled # python3 tools/ci_cargo.py run bindings latent-rpc latent-component-bindings"))
         self.assertIn("CI workflow does not invoke foundation recipe: bindings", self.foundation.ERRORS)
+
+    def test_unrelated_multiline_shell_does_not_break_recipe_validation(self):
+        import yaml
+        document = yaml.load(self.workflow, Loader=yaml.BaseLoader)
+        document['jobs']['rust']['steps'].append({
+            'name': 'Unrelated multiline download',
+            'run': "printf '%s' \\\n  fixture\n",
+        })
+        self.foundation.validate_cargo_workflow(yaml.safe_dump(document))
+        self.assertEqual(self.foundation.ERRORS, [])
+
+    def test_unrelated_multiline_python_does_not_break_recipe_validation(self):
+        import yaml
+        document = yaml.load(self.workflow, Loader=yaml.BaseLoader)
+        document['jobs']['rust']['steps'].append({
+            'name': 'Unrelated multiline Python',
+            'run': "python3 -m unrelated \\\n  fixture\n",
+        })
+        self.foundation.validate_cargo_workflow(yaml.safe_dump(document))
+        self.assertEqual(self.foundation.ERRORS, [])
 
     def test_conditionally_skipped_binding_step_does_not_satisfy_foundation(self):
         self.foundation.validate_cargo_workflow(self.workflow.replace(
@@ -44,6 +94,29 @@ class FoundationRecipeTests(unittest.TestCase):
                     self.foundation.validate_cargo_workflow(self.workflow)
                 self.assertTrue(any("do not enforce command" in error for error in self.foundation.ERRORS))
 
+    def test_matrix_exclusions_missing_lanes_and_failure_masking_do_not_satisfy_foundation(self):
+        import yaml
+        for edit in ("missing", "excluded", "ignored-job", "ignored-step", "fail-fast", "wrong-lane"):
+            document = yaml.load(self.workflow, Loader=yaml.BaseLoader)
+            job = document["jobs"]["rust"]
+            binding = next(step for step in job["steps"] if step.get("name") == "Check generated RPC and Component Model bindings")
+            if edit == "missing":
+                job["strategy"]["matrix"]["lane"].remove("checks")
+            elif edit == "excluded":
+                job["strategy"]["matrix"]["exclude"] = [{"lane": "checks"}]
+            elif edit == "ignored-job":
+                job["continue-on-error"] = "true"
+            elif edit == "ignored-step":
+                binding["continue-on-error"] = "true"
+            elif edit == "fail-fast":
+                job["strategy"]["fail-fast"] = "true"
+            else:
+                binding["if"] = "matrix.lane == 'other'"
+            with self.subTest(edit=edit):
+                self.foundation.ERRORS.clear()
+                self.foundation.validate_cargo_workflow(yaml.safe_dump(document))
+                self.assertIn("CI workflow does not invoke foundation recipe: bindings", self.foundation.ERRORS)
+
     def test_workspace_locked_scope_is_not_optional(self):
         from dataclasses import replace
         invocation = self.foundation.RECIPES["workspace-check"][0]
@@ -58,7 +131,7 @@ class CargoRecipeTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        (self.root / "Cargo.toml").write_text('[workspace.package]\nrust-version = "1.94.1"\n')
+        (self.root / "Cargo.toml").write_text('[workspace.package]\nrust-version = "1.95.0"\n')
         (self.root / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97.1"\n')
         self.root_patch = mock.patch.object(cargo, "ROOT", self.root)
         self.root_patch.start()
@@ -107,7 +180,7 @@ class CargoRecipeTests(unittest.TestCase):
         ])
 
     def test_msrv_is_independent_and_comes_from_workspace_declaration(self):
-        self.assertEqual(self.commands("msrv"), [["cargo", "+1.94.1", "check", "--workspace", "--all-targets", "--all-features", "--locked"]])
+        self.assertEqual(self.commands("msrv"), [["cargo", "+1.95.0", "check", "--workspace", "--all-targets", "--all-features", "--locked"]])
         (self.root / "Cargo.toml").write_text('[workspace.package]\nrust-version = "1.95.0"\n')
         self.assertEqual(self.commands("msrv")[0][1], "+1.95.0")
         with self.assertRaises(ValueError):

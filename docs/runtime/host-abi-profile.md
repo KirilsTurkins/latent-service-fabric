@@ -1,12 +1,12 @@
 # Host ABI compatibility profiles
 
-The current security baseline selects **Wasmtime 48.0.3**. References below to
-47.0.4 describe the earlier qualification, not the current supported dependency.
-See the [September security update](../development/wasmtime-security-update.md)
-for the Rust 1.95.0 minimum and prepared-artifact invalidation boundary.
+Use the engine pinned in [the toolchain baseline](../development/toolchain.md#selected-versions)
+and the committed Cargo lock. The [security upgrade record](../development/wasmtime-security-update.md)
+separates that current selection from dated qualification and native-artifact
+identities; an older receipt does not qualify a different engine.
 
-`lsf-host-abi-phase3-v4` is the current generic recognition profile in
-`latent-core`. The [frozen matrix](../../wit/host-abi-phase3-v4.json) records its
+`lsf-host-abi-phase3-v5` is the current generic recognition profile in
+`latent-core`. The [frozen matrix](../../wit/host-abi-phase3-v5.json) records its
 exact interface identities, source hashes, function forms and installed bindings.
 [ADR-0031](../../adr/0031-version-host-abi-recognition-independently-of-provider-authority.md)
 and [RFC-0005](../../rfcs/0005-phase3-host-abi-profiles.md) define its ownership,
@@ -29,6 +29,29 @@ error and compatibility contract; [ADR-0032](../../adr/0032-use-bounded-owned-re
 | `latent:http/client@0.2.0` | supported, async import | configured [bounded HTTP adapter](outbound-http.md) |
 | `latent:telemetry/custom@0.1.0` | supported, synchronous WIT with cooperative audit waits | configured [shared custom metrics](custom-metrics.md) |
 | `latent:service/invoke@0.1.0` | supported, async import | configured [isolated local adapter](local-service-invocation.md) |
+| `latent:runtime/activation@0.1.0` | supported, activation ownership and waits | opt-in engine configuration and exact independent grant; language ports need separate qualification |
+| `latent:network/streams@0.1.0` | supported, exact owned connection/chunk resources | unavailable by default; [development TCP provider](../reference/standalone-streams.md) requires its explicit build feature and separate qualification |
+
+The standalone [provider configuration](../reference/standalone-providers.md)
+must install and bind the exact context, log or clock provider required by a
+capsule, even for built-in host implementations.
+
+## Optional host profiles
+
+V5 remains the generic default. Each higher stateless profile recognizes the
+preceding interfaces plus one more. Recognition alone gives the guest no
+provider, binding, budget or permission.
+
+| First profile | Additional interface | When to select it |
+| --- | --- | --- |
+| [V6](../../wit/host-abi-phase3-v6.json) | `latent:runtime-native/threads@0.1.0` | [Native thread registration](../reference/standalone-providers.md) for the selected threading runtime |
+| [V7](../../wit/host-abi-phase3-v7.json) | `latent:http/phase-timing@0.4.0` | [Independent connect and read limits](../testing/http-phase-timing.md) on an opted-in streaming HTTP provider |
+| [V8](../../wit/host-abi-phase3-v8.json) | `latent:network-nonblocking/streams@0.2.0` | [Pending connect and polling](outbound-stream-profile.md#optional-nonblocking-tcp-companion) alongside the original stream interface |
+| [V9](../../wit/host-abi-phase3-v9.json) | `latent:network-named-ipv4/addresses@0.1.0` | [Named IPv4 TCP](outbound-stream-profile.md#named-ipv4-addresses) with an address bound to the original endpoint |
+
+The separate [transaction profile](../../wit/host-abi-phase4-v1.json) uses
+[host-owned state and deferred effects](../component-development/transactional-authoring.md).
+A higher stream profile does not make immediate I/O available in a strict command.
 
 An inspected package has no provider authority. Wasmtime preparation rejects a
 required provider that has no installed owner. The generated host/guest
@@ -50,7 +73,9 @@ The v1 four-interface profile remains defined. Existing context/log/clock bytes
 and versions are unchanged. The legacy aggregate world at 0.1.0 and its Rust
 bindings remain available; the aggregate at 0.2.0 selects v2. The separate
 0.3.0 aggregate selects V3 and includes both HTTP package versions. The 0.4.0
-aggregate selects V4 and additionally includes both blob versions. V1/V2/V3
+aggregate selects V4 and additionally includes both blob versions. The 0.5.0
+aggregate selects V5 and adds activation ownership/waits and scoped outbound
+streams. V1/V2/V3/V4
 sources and identities remain unchanged. Binding staging
 loads only the referenced package versions to preserve generated module names.
 
@@ -71,11 +96,31 @@ exports so callers can wait for the canonical async import. Exact source, binary
 and contract metadata must agree, and production preparation requires an installed async
 adapter. The frozen host WIT and digest remain unchanged. V3 additionally accepts exact upload/body/chunk own/borrow resources only in
 `latent:http/streaming@0.3.0`. V4 additionally accepts exact chunk own/borrow
-positions in `latent:blob/blob@0.2.0`. Application exports still use the bounded value
+positions in `latent:blob/blob@0.2.0`. V5 accepts exact connection/chunk
+positions in `latent:network/streams@0.1.0`. Application exports still use the bounded value
 codec. Other resource identities, implicit futures/streams, maps, fixed lists
 and error-context remain rejected. [Blob tokens](local-blobs.md) retain their separate lifecycle;
-state and timer remain later-phase contracts. See the [streaming ownership and
+state uses the separately selected Phase 4 transaction profile described below. Runtime waits require their own exact
+capability and preserve the original activation deadline. Clock-read permission
+does not authorize a wait or any timer. See the [streaming ownership and
 limits](streaming-http.md).
+
+
+## Explicit transaction profile
+
+`lsf-host-abi-phase4-v1` has its own
+[frozen matrix](../../wit/host-abi-phase4-v1.json) and
+[transaction preparation contract](../protocol/transactions.md). It selects
+`latent:state/key-value@0.2.0` and `latent:intents/staging@0.1.0` for host-created
+commands and independent fresh queries. It does not broaden ordinary V5
+capability grants or authorize immediate application effects inside a strict
+command. Installing its compiler inputs does not install namespace authority,
+protected storage or dispatch providers.
+
+Use [the installed runtime](../development/installed-transaction-rpc.md) for node
+composition and [transactional authoring](../component-development/transactional-authoring.md)
+for guest inputs. A recognized import, signed component or successful preparation
+is separate from signed-node, client/application and packaged qualification.
 
 ## Cache identity and security
 
@@ -93,14 +138,15 @@ checked at invocation. The [sealed broker](capability-broker.md) and
 [exact binding compiler](capability-bindings.md) implement live policy, provider
 epoch and publication checks independently of ABI recognition.
 
-The baseline is Wasmtime 47.0.4 with guest generator wit-bindgen 0.60.0. No WASI
+The toolchain baseline pins the engine and guest generator independently. No WASI
 filesystem, HTTP or WASIp3 streams are installed. Expanding that surface requires
 an advisory reachability review. ABI compatibility does not establish a stronger
 [execution isolation profile](../../rfcs/0001-minimum-execution-isolation-profiles.md).
-External-capsule deployment enforcement belongs to #280; fixed external guest
-execution hosts remain unavailable.
+External-capsule deployments require their selected
+[execution security profile](execution-security-profiles.md). Separate-process
+guest execution hosts remain unavailable; ABI recognition does not provide one.
 
-Normal CI parses all four worlds, compiles native/Wasm generated bindings and tests
+Normal CI parses the maintained worlds, compiles native/Wasm generated bindings and tests
 real component/linker compatibility, wrong shapes/versions, missing providers,
 forged/stale descriptors, comparison limits and schema/source/generator parity.
 The fixtures allocate no dormant application resources and provide no provider

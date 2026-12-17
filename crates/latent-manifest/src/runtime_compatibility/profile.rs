@@ -17,6 +17,8 @@ pub struct RuntimeCompatibilityProfile {
     maximum_memory_bytes: u64,
     maximum_fuel: u64,
     renderer: Option<crate::RendererRequirement>,
+    c_cooperative_context: bool,
+    rust_cooperative_context: bool,
     digest: [u8; 32],
 }
 
@@ -62,6 +64,8 @@ impl RuntimeCompatibilityProfile {
             maximum_memory_bytes,
             maximum_fuel,
             renderer: None,
+            c_cooperative_context: false,
+            rust_cooperative_context: false,
             digest: [0; 32],
         };
         profile.digest = profile.fingerprint();
@@ -73,6 +77,36 @@ impl RuntimeCompatibilityProfile {
         &self.digest
     }
 
+    /// Trusted adapter fact only. The final-byte C proof and actual runtime
+    /// grants are independently required by the selected Wasmtime backend.
+    pub fn with_c_cooperative_context(mut self) -> Result<Self, PlatformError> {
+        if self.version.as_ref() != "48.0.11"
+            || self.renderer.is_some()
+            || self.rust_cooperative_context
+        {
+            return Err(incompatible("c-cooperative-context-profile-incompatible"));
+        }
+        self.c_cooperative_context = true;
+        self.digest = self.fingerprint();
+        Ok(self)
+    }
+
+    /// Distinct trusted Rust sync adapter fact. Original-object/component
+    /// authentication and actual runtime grants remain independent checks.
+    pub fn with_rust_cooperative_context(mut self) -> Result<Self, PlatformError> {
+        if self.version.as_ref() != "48.0.11"
+            || self.renderer.is_some()
+            || self.c_cooperative_context
+        {
+            return Err(incompatible(
+                "rust-cooperative-context-profile-incompatible",
+            ));
+        }
+        self.rust_cooperative_context = true;
+        self.digest = self.fingerprint();
+        Ok(self)
+    }
+
     /// The trusted adapter installs a renderer only after checking its engine
     /// and resource policy. This does not grant any capsule permission to run.
     pub fn with_renderer(
@@ -80,7 +114,7 @@ impl RuntimeCompatibilityProfile {
         renderer: crate::RendererRequirement,
     ) -> Result<Self, PlatformError> {
         renderer.validate()?;
-        if renderer != crate::RendererRequirement::angular() || self.version.as_ref() != "48.0.3" {
+        if renderer != crate::RendererRequirement::angular() || self.version.as_ref() != "48.0.11" {
             return Err(incompatible("renderer-profile-incompatible"));
         }
         self.renderer = Some(renderer);
@@ -148,11 +182,16 @@ impl RuntimeCompatibilityProfile {
         {
             return Err(incompatible("runtime-cpu-incompatible"));
         }
-        if manifest.execution.backend != ExecutionBackendKind::WasmComponent
-            || !matches!(
+        let supported_threading = if self.c_cooperative_context || self.rust_cooperative_context {
+            manifest.execution.threading == ThreadingModel::Cooperative
+        } else {
+            matches!(
                 manifest.execution.threading,
                 ThreadingModel::SingleThreaded | ThreadingModel::Reentrant
             )
+        };
+        if manifest.execution.backend != ExecutionBackendKind::WasmComponent
+            || !supported_threading
             || manifest.execution.state_model != StateModel::Stateless
         {
             return Err(incompatible("runtime-execution-incompatible"));
@@ -196,6 +235,12 @@ impl RuntimeCompatibilityProfile {
             }]);
             hash.update((renderer.profile_digest.len() as u64).to_le_bytes());
             hash.update(renderer.profile_digest.as_bytes());
+        }
+        if self.c_cooperative_context {
+            hash.update(b"c-context144-sync-cooperative-v1\0");
+        }
+        if self.rust_cooperative_context {
+            hash.update(b"rust-context40-sync-cooperative-v1\0");
         }
         hash.finalize().into()
     }

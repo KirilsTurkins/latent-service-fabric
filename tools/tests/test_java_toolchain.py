@@ -85,6 +85,27 @@ class BuildWiringTests(unittest.TestCase):
         self.assertEqual(open_.call_count, 2)
         sleep.assert_called_once_with(3)
 
+        throttles = [urllib.error.HTTPError("https://repo.test/jar", 429, "rate limit", {}, None)
+                     for _ in range(2)]
+        with mock.patch.object(build.urllib.request, "urlopen", side_effect=[*throttles, io.BytesIO(content)]) as open_, \
+                mock.patch.object(build.time, "sleep") as sleep:
+            self.assertEqual(build.download_locked("https://repo.test/jar", artifact), content)
+        self.assertEqual(open_.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [mock.call(15), mock.call(30)])
+
+    def test_locked_download_recovers_mirror_lag_and_shared_central_throttle(self):
+        artifact = {"size": 3, "sha256": hashlib.sha256(b"jar").hexdigest()}
+        urls = ["https://maven-central.storage-download.googleapis.com/maven2/group/jar",
+                "https://repo.maven.apache.org/maven2/group/jar",
+                "https://repository.jboss.org/nexus/repository/central/group/jar"]
+        replies = [urllib.error.HTTPError(urls[0], 404, "absent", {}, None),
+                   urllib.error.HTTPError(urls[1], 429, "busy", {}, None), io.BytesIO(b"jar")]
+        with mock.patch.object(build.urllib.request, "urlopen", side_effect=replies) as request, \
+                mock.patch.object(build.time, "sleep") as sleep:
+            self.assertEqual(build.download_locked(urls[1], artifact), b"jar")
+        self.assertEqual([call.args[0] for call in request.call_args_list], urls)
+        sleep.assert_called_once_with(30)
+
     def test_locked_download_does_not_retry_integrity_auth_or_unbounded_backoff(self):
         artifact = {"size": 3, "sha256": hashlib.sha256(b"jar").hexdigest()}
         for reply in [io.BytesIO(b"bad"), io.BytesIO(b"jar-extra"),
@@ -162,7 +183,7 @@ class BuildWiringTests(unittest.TestCase):
         match = re.fullmatch(r"(25)\.(\d+)\.(\d+)\.(\d+)\+(\d+)", sdk["java"])
         self.assertIsNotNone(match)
         major, minor, security, patch, build_number = map(int, match.groups())
-        expected = f"{major}.{minor}.{security}+{100 * patch + build_number}.0.LTS"
+        expected = f"{major}.{minor}.{security}+{100_000_000 * patch + build_number}.0.LTS"
         self.assertEqual(sdk["java_setup"], expected)
         java_workflows = []
         for path in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
@@ -171,17 +192,25 @@ class BuildWiringTests(unittest.TestCase):
                 java_workflows.append(path.name)
                 self.assertEqual(set(selectors), {expected}, str(path))
         self.assertIn("ci.yml", java_workflows)
-        self.assertEqual(java_workflows, ["ci.yml", "java-guest-feasibility.yml"])
+        self.assertEqual(java_workflows, [
+            "ci.yml", "developer-tools.yml", "java-guest-feasibility.yml",
+            "java-published-workers.yml", "java-scheduled-library.yml",
+        ])
         self.assertIn(sdk["java"], (ROOT / ".github/workflows/ci.yml").read_text())
 
     def test_gradle_test_requires_both_main_suites_without_ignoring_failures(self):
         gradle = (ROOT / "sdk/java-client/build.gradle.kts").read_text()
         task = re.search(r"tasks\.test\s*\{([^}]+)\}", gradle).group(1)
-        self.assertIn("dependsOn(semanticTest, transportTest)", task)
+        required = {"semanticTest", "transportTest", "transactionTransportTest"}
+        dependencies = re.search(r"dependsOn\(([^)]+)\)", task).group(1)
+        self.assertEqual({name.strip() for name in dependencies.split(",")}, required)
         self.assertIn("failOnNoDiscoveredTests.set(false)", task)
         self.assertNotIn("ignoreFailures", gradle)
         self.assertNotIn("isIgnoreExitValue", gradle)
-        self.assertIn("tasks.check { dependsOn(semanticTest, transportTest, verifyJavaBytecode) }", gradle)
+        check = re.search(r"tasks\.check\s*\{([^}]+)\}", gradle).group(1)
+        dependencies = re.search(r"dependsOn\(([^)]+)\)", check).group(1)
+        self.assertEqual({name.strip() for name in dependencies.split(",")},
+                         required | {"verifyJavaBytecode"})
 
     def test_gradle_and_shell_targets_cannot_drift_to_java21(self):
         gradle = (ROOT / "sdk/java-client/build.gradle.kts").read_text()

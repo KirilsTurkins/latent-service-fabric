@@ -9,8 +9,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def handoff(workflow):
-    """Select exactly one unconditional producer, preparation and consumer."""
-    steps = workflow["jobs"]["rust"]["steps"]
+    """Require the same current-job producer and AOT inputs in the tests lane."""
+    job = workflow["jobs"]["rust"]
+    if "tests" not in job.get("strategy", {}).get("matrix", {}).get("lane", []):
+        raise ValueError("AOT tests lane must remain required and fail closed")
+    steps = job["steps"]
     names = (
         "Build workspace binaries and test harnesses",
         "Prepare authenticated AOT test inputs",
@@ -23,8 +26,9 @@ def handoff(workflow):
         if len(matches) != 1:
             raise ValueError("missing or duplicate AOT handoff step")
         index, step = matches[0]
-        if "if" in step or step.get("continue-on-error", False):
-            raise ValueError("AOT handoff must remain unconditional and fail closed")
+        condition = "matrix.lane != 'checks'" if name == names[0] else "matrix.lane == 'tests'"
+        if step.get("if") != condition or step.get("continue-on-error", False):
+            raise ValueError("AOT handoff must remain required in its lane and fail closed")
         indices.append(index)
         selected.append(step["run"])
     if indices != sorted(indices):
@@ -49,16 +53,26 @@ class AotRecipeHandoffTests(unittest.TestCase):
         lines = [shlex.split(line) for line in test.splitlines()]
         self.assertEqual(lines[0], ['set', '-o', 'pipefail'])
         recipes = ['workspace-tests', 'doctests', 'signing-compatibility']
-        logs = ['ci-workspace-tests.log', 'ci-doctests.log', 'ci-signing-compatibility.log']
-        coverage = [None, 'explicit-doctests', 'signing-compatibility']
-        for index, (recipe, log, selection) in enumerate(zip(recipes, logs, coverage)):
-            self.assertEqual(lines[1 + index * 2], ['python3', 'tools/ci_cargo.py', 'run', recipe,
-                             '2>&1', '|', 'tee', '$RUNNER_TEMP/' + log])
-            expected = ['python3', 'tools/ci_suite_discovery.py']
-            if selection:
-                expected += ['--recipe', selection]
-            self.assertEqual(lines[2 + index * 2], expected + ['--execution-log', '$RUNNER_TEMP/' + log])
-        self.assertEqual(len(lines), 7)
+        sequence = ['workspace-tests', 'doctests-list', 'doctests',
+                    'signing-compatibility-list', 'signing-compatibility']
+        invocations = [(index, line[3]) for index, line in enumerate(lines)
+                       if line[:3] == ['python3', 'tools/ci_cargo.py', 'run']]
+        self.assertEqual([name for _, name in invocations], sequence)
+        validations = [(index, line) for index, line in enumerate(lines)
+                       if line[:2] == ['python3', 'tools/ci_suite_discovery.py']]
+        self.assertEqual(len(validations), 3)
+        self.assertLess(validations[0][0], invocations[1][0])
+        self.assertLess(validations[1][0], invocations[3][0])
+        for (run_index, recipe), (validation_index, command) in zip(
+                (invocations[0], invocations[2], invocations[4]), validations):
+            self.assertGreater(validation_index, run_index)
+            self.assertIn('--execution-log', command)
+            self.assertIn('--discovery-receipt', command)
+            if recipe == 'workspace-tests':
+                self.assertIn('--execution-receipt', command)
+            else:
+                self.assertIn('--discovery-log', command)
+        self.assertIn(['test', '$workspace_status', '-eq', '0'], lines)
         self.assertEqual([ci_cargo.RECIPES[name][0] for name in recipes], list(ci_cargo.RECIPES['test']))
 
     def test_only_aot_selectors_are_exported_from_the_prepared_manifest(self):
@@ -90,10 +104,26 @@ class AotRecipeHandoffTests(unittest.TestCase):
         aot = next(step for step in steps if step.get("name") == "Prepare authenticated AOT test inputs")
         for field, value in (("if", "false"), ("continue-on-error", True)):
             with self.subTest(field=field):
+                original = aot.get(field)
                 aot[field] = value
                 with self.assertRaisesRegex(ValueError, "fail closed"):
                     handoff(self.workflow)
-                del aot[field]
+                if original is None:
+                    del aot[field]
+                else:
+                    aot[field] = original
+
+    def test_missing_tests_lane_or_a_foreign_producer_is_rejected(self):
+        job = self.workflow["jobs"]["rust"]
+        lanes = job["strategy"]["matrix"]["lane"]
+        lanes.remove("tests")
+        with self.assertRaisesRegex(ValueError, "fail closed"):
+            handoff(self.workflow)
+        lanes.append("tests")
+        producer = next(step for step in job["steps"] if step.get("name") == "Build workspace binaries and test harnesses")
+        producer["if"] = "matrix.lane == 'provider'"
+        with self.assertRaisesRegex(ValueError, "fail closed"):
+            handoff(self.workflow)
 
 
 if __name__ == "__main__":

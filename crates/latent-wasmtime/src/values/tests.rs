@@ -9,9 +9,12 @@ use super::*;
 mod bounds;
 mod composites;
 mod differential;
+mod dynamic_memory;
+mod host_memory;
 #[cfg(target_os = "linux")]
 mod measurement;
 mod scalars;
+mod transactions;
 mod web;
 
 fn types() -> &'static BTreeMap<String, Type> {
@@ -48,7 +51,7 @@ fn decode(types: &[Type], json: &str) -> Vec<Val> {
 fn payload(result: EncodedResult) -> String {
     let bytes = match result {
         EncodedResult::Returned(bytes) => bytes,
-        EncodedResult::DeclaredError(error) => error.payload,
+        EncodedResult::DeclaredError(error) => error.payload.as_ref().to_vec(),
     };
     String::from_utf8(bytes).expect("JSON is UTF-8")
 }
@@ -70,3 +73,5 @@ fn rejects(ty: &Type, json: &str) {
     .expect_err("invalid input");
     assert_eq!(error.code, PlatformErrorCode::InvalidArgument, "{json}");
 }
+
+mod canonical;

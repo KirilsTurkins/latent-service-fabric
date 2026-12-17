@@ -25,7 +25,92 @@ def descriptor():
                           "packageRoot": "output/package"}, "scenarios": ["src/tests.json"]}
 
 
+def example_project(source):
+    source.mkdir()
+    folder = source / "src"
+    folder.mkdir()
+    (source / "latent.project.json").write_bytes(common.encode(descriptor()))
+    (folder / "tests.json").write_bytes(common.encode({"schemaVersion": "latent.dev.scenarios.v1", "scenarios": [{
+        "id": "greeting-0", "service": "examples/sample", "contract": "examples:greeting/api@1.0.0",
+        "function": "greet", "input": "src/in.json", "mediaType": "application/vnd.latent.wit-values.v1+json",
+        "expect": {"category": "success", "payload": "src/expected.json"}, "requires": [],
+        "timeoutMillis": 1000, "required": True, "fixtures": []}]}))
+    (folder / "in.json").write_bytes(b'["Kit"]')
+    (folder / "expected.json").write_bytes(b'["Hi Kit"]')
+    (folder / "source.rs").write_bytes(b'fn greet() {}')
+
+
 class NodeTestIdentity(unittest.TestCase):
+    def test_explicit_project_selects_exact_accepted_source_and_recipe_before_fixtures(self):
+        from tools.dev_workflow import aggregate_operator, build_client, cli, helper, node_scenarios
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root, source, other = base / "controller", base / "greeting", base / "shipping"
+            paths.new_directory(root)
+            workspace = state.workspace(root, "test-sample", create=True)
+            example_project(source)
+            example_project(other)
+            (other / "src/source.rs").write_bytes(b'fn ship() {}')
+            recipe, snapshot = build_client.selection(source)
+            expected = {"recipe": recipe, "source": snapshot}
+            calls = []
+
+            class Connection:
+                def call(self, operation, arguments, **options):
+                    calls.append((operation, arguments))
+                    return helper.test(workspace, arguments)
+
+            def select(*extra):
+                name = "transactional-aggregate-update" if "--with-aggregate-peer" in extra else "greeting-0"
+                return cli.dispatch(cli.parser().parse_args(["--state-root", str(root), "dev", "test",
+                    "--workspace", "test-sample", "--environment", "node", "--select", name, *extra]))
+
+            explicit = ["--project", str(source)]
+            arguments = {"environment": "node", "selection": ["greeting-0"]}
+            mismatch = "test-project-mismatch-rebuild-and-deploy"
+            with patch.object(cli, "_backend", return_value=(workspace, Connection())), \
+                    patch.object(aggregate_operator, "exercise") as fixture, patch.object(node_scenarios, "run") as run:
+                with self.assertRaisesRegex(common.DevError, mismatch) as absent:
+                    select(*explicit)
+                self.assertIn("dev deploy", absent.exception.diagnostics[0]["message"])
+                state.atomic(workspace, "project.json", {"trust": recipe, "snapshot": snapshot})
+                state.atomic(workspace, "last-build.json", {"receipt": {**expected, "recipe": common.digest(b"old")}})
+                with self.assertRaisesRegex(common.DevError, mismatch):
+                    select(*explicit)
+                state.atomic(workspace, "last-build.json", {"receipt": expected})
+                with self.assertRaisesRegex(common.DevError, mismatch):
+                    select("--project", str(other))
+                for name in ("src/source.rs", "src/expected.json", "latent.project.json"):
+                    file = source / name
+                    original = file.read_bytes()
+                    if name == "latent.project.json":
+                        changed = descriptor()
+                        changed["build"]["timeoutSeconds"] += 1
+                        file.write_bytes(common.encode(changed))
+                        self.assertEqual(build_client.selection(source)[1], snapshot)
+                    else:
+                        file.write_bytes(original + b" ")
+                    with self.assertRaisesRegex(common.DevError, mismatch):
+                        select(*explicit, "--with-aggregate-peer", "--allow-transaction-commands")
+                    file.write_bytes(original)
+                with patch.object(helper.build, "accepted", side_effect=common.DevError("build-receipt-modified")):
+                    with self.assertRaisesRegex(common.DevError, "build-receipt-modified"):
+                        select(*explicit, "--with-aggregate-peer", "--allow-transaction-commands")
+                for extra in (["--artifacts", str(source)], ["--portable-bundle", "a" * 64], ["--controlled-development"]):
+                    with self.assertRaisesRegex(common.DevError, "portable-inputs-require-portable-environment"):
+                        select(*extra)
+                fixture.assert_not_called()
+                run.assert_not_called()
+                with self.assertRaises(common.DevError):
+                    helper.test(workspace, {**arguments, "expectedProject": {"recipe": recipe}})
+                select(*explicit)
+                self.assertEqual(calls[-1], ("test", {**arguments, "expectedProject": expected}))
+                run.assert_called_once_with(workspace, arguments)
+                select()
+                self.assertEqual(calls[-1], ("test", arguments))
+                self.assertEqual(run.call_count, 2)
+                self.assertEqual({name for name, _ in calls}, {"test"})
+
     def test_confirmed_target_uses_the_observed_route_generation(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -246,9 +331,9 @@ class Transports(unittest.TestCase):
             self.assertIn(required, command)
         import shlex
         remote = shlex.split(command[-1])
-        self.assertEqual(remote[:3], ["/usr/local/bin/python3.13", "-I", "-c"])
+        self.assertEqual(remote[:4], ["/usr/local/bin/python3.13", "-I", "-B", "-c"])
         self.assertEqual(remote[-3:], ["/opt/latent-dev/helper.pyz", config["helperSha256"], "rpc"])
-        self.assertIn("hashlib.file_digest", remote[3])
+        self.assertIn("hashlib.file_digest", remote[4])
         with self.assertRaises(common.DevError):
             backend.command({**config, "host": "node;do-bad-things"})
 
@@ -293,7 +378,166 @@ class Transports(unittest.TestCase):
             self.assertEqual(rejected.stdout, b"")
 
 
+class SupervisorCompilerInventory(unittest.TestCase):
+    def test_actual_supervisor_start_disables_bytecode_in_an_isolated_child(self):
+        import subprocess
+        import zipfile
+        from tools.dev_workflow import service
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            helper = root / "helper.pyz"
+            with zipfile.ZipFile(helper, "w") as archive:
+                archive.writestr("__main__.py",
+                    "import json,sys\nprint(json.dumps([sys.flags.isolated,sys.dont_write_bytecode,sys.argv[1:]]))\n")
+            ready = {"state": "ready"}
+            with patch.object(service.checks, "preflight"), \
+                    patch.object(service, "request", side_effect=[FileNotFoundError(), ready]), \
+                    patch.object(service, "disconnected"), \
+                    patch.object(service, "wait_for_restart_lease"), \
+                    patch.object(service, "guest_instance", return_value={"bootId": "control"}), \
+                    patch.object(service.paths, "read", return_value=b'{"securityProfile":"local-experimental-v1"}'), \
+                    patch.object(service.state, "atomic"), \
+                    patch.object(service.subprocess, "Popen") as spawn:
+                spawn.return_value.poll.return_value = None
+                self.assertEqual(service.start(root, helper), ready)
+            spawn.assert_called_once()
+            argv = spawn.call_args.args[0]
+            self.assertEqual(argv, [sys.executable, "-I", "-B", str(helper), "supervise", str(root)])
+            cache = root / "untrusted-cache-prefix"
+            completed = subprocess.run(argv, cwd=root, check=True, capture_output=True, text=True, timeout=10,
+                env={**spawn.call_args.kwargs["env"], "PYTHONPATH": str(root / "ambient-modules"),
+                     "PYTHONPYCACHEPREFIX": str(cache)})
+            self.assertEqual(json.loads(completed.stdout), [1, True, ["supervise", str(root)]])
+            self.assertFalse(cache.exists())
+
+    def test_interrupted_install_blocks_ordinary_startup_before_runtime_preflight(self):
+        from tools.dev_workflow import service
+        from tools.native_runtime.layout import Layout
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            layout = Layout.local(root / "runtime")
+            layout.prefix.mkdir()
+            layout.transaction.write_bytes(b"{}")
+            with patch.object(service.checks, "preflight") as preflight:
+                with self.assertRaisesRegex(common.DevError, "workspace-start-installation-state-refused"):
+                    service.start(root, root / "helper.pyz")
+                preflight.assert_not_called()
+
+    def test_explicit_recovery_validates_the_predecessor_and_selects_the_owned_supervisor(self):
+        from tools.dev_workflow import service
+        from tools.native_runtime.common import InstallError
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            helper = root / "helper.pyz"
+            ready = {"state": "ready", "originalAfterRefusedUpgrade": True}
+            with (patch.object(service, "node_identity", return_value=(1000, 1000)),
+                  patch.object(service.lifecycle, "require_local_start") as validate,
+                  patch.object(service.checks, "preflight") as preflight,
+                  patch.object(service, "request", side_effect=[FileNotFoundError(), ready]),
+                  patch.object(service, "disconnected"), patch.object(service, "wait_for_restart_lease"),
+                  patch.object(service, "guest_instance", return_value={"bootId": "control"}),
+                  patch.object(service.paths, "read", return_value=b'{"securityProfile":"local-experimental-v1"}'),
+                  patch.object(service.state, "atomic"), patch.object(service.subprocess, "Popen") as spawn):
+                validate.side_effect = InstallError("no-refused-rootless-upgrade")
+                with self.assertRaisesRegex(common.DevError, "workspace-start-installation-state-refused"):
+                    service.start(root, helper, original_after_refused_upgrade=True)
+                preflight.assert_not_called()
+                spawn.assert_not_called()
+                validate.side_effect = None
+                spawn.return_value.poll.return_value = None
+                self.assertEqual(service.start(root, helper, original_after_refused_upgrade=True), ready)
+            self.assertTrue(validate.call_args.kwargs["original_after_refused_upgrade"])
+            self.assertEqual(spawn.call_args.args[0][-2:], [str(root), "--original-after-refused-upgrade"])
+
+
 class OfflineInputs(unittest.TestCase):
+    def test_interrupted_transfer_verifies_each_prefix_and_sends_only_missing_bytes(self):
+        import base64
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            payload = root / "compiler"
+            payload.write_bytes(b"01234567" * assets.CHUNK + b"tail")
+            attestation = root / "attestation"
+            attestation.write_bytes(b"signed")
+            sources = {"release/attestation": attestation, "release/compiler": payload}
+            received = {}
+            sent = []
+
+            class Connection:
+                def call(inner, operation, arguments, **options):
+                    identity = arguments["identity"]
+                    if operation == "asset-begin":
+                        return {"identity": identity, "complete": False, "maxChunkBytes": assets.MAX_CHUNK,
+                                "received": {name: {"size": len(data), "sha256": common.digest(data)}
+                                             for name, data in received.items()}}
+                    if operation == "asset-finish":
+                        return {"identity": identity, "complete": True, "directory": "/verified"}
+                    self.assertEqual(operation, "asset-chunk")
+                    name = arguments["path"]
+                    data = received.setdefault(name, bytearray())
+                    self.assertEqual(arguments["offset"], len(data))
+                    data.extend(base64.b64decode(arguments["bytes"], validate=True))
+                    sent.append((name, arguments["offset"], len(data)))
+                    if len(sent) == 2:
+                        raise TimeoutError("lost reply after write")
+                    return {"identity": identity, "path": name, "offset": len(data)}
+
+            with self.assertRaises(TimeoutError):
+                assets.transfer(Connection(), sources)
+            self.assertEqual(sent, [("release/attestation", 0, 6), ("release/compiler", 0, assets.MAX_CHUNK)])
+            partial = received["release/compiler"]
+            # An interrupted append may leave any number of durable bytes.
+            offset = assets.MAX_CHUNK - 17
+            del partial[offset:]
+            partial[0] ^= 1
+            with self.assertRaisesRegex(common.DevError, "conflicting-replay"):
+                assets.transfer(Connection(), sources)
+            self.assertEqual(len(sent), 2)
+            partial[0] ^= 1
+            assets.transfer(Connection(), sources)
+            self.assertEqual(sent[2:], [("release/compiler", offset, payload.stat().st_size)])
+            self.assertEqual(partial, payload.read_bytes())
+
+    def test_older_helper_keeps_one_mib_chunk_limit(self):
+        import base64
+
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = Path(temporary) / "runtime"
+            payload.write_bytes(b"R" * (2 * assets.CHUNK + 1))
+            sizes = []
+
+            class Legacy:
+                def call(inner, operation, arguments, **options):
+                    identity = arguments["identity"]
+                    if operation == "asset-begin":
+                        return {"identity": identity, "complete": False}
+                    if operation == "asset-chunk":
+                        size = len(base64.b64decode(arguments["bytes"], validate=True))
+                        self.assertLessEqual(size, assets.CHUNK)
+                        sizes.append(size)
+                        return {"identity": identity, "path": arguments["path"], "offset": sum(sizes)}
+                    self.assertEqual(operation, "asset-finish")
+                    return {"identity": identity, "complete": True, "directory": "/verified"}
+
+            self.assertTrue(assets.transfer(Legacy(), {"release/runtime": payload})["complete"])
+            self.assertEqual(sizes, [assets.CHUNK, assets.CHUNK, 1])
+
+    def test_resume_rejects_bad_offsets_unknown_paths_and_unbounded_chunks(self):
+        record = {"identity": "input", "files": [{"path": "trust/key", "size": 6}]}
+        initial = {"identity": "input", "complete": False}
+        prefix = {"size": 6, "sha256": common.digest(b"signed")}
+        for extra in ({"maxChunkBytes": True}, {"maxChunkBytes": 0}, {"maxChunkBytes": assets.MAX_CHUNK + 1},
+                      {"received": []}, {"received": {"release/key": prefix}}, {"complete": 1},
+                      {"received": {"trust/key": prefix}, "complete": True},
+                      *({"received": {"trust/key": dict(prefix, size=size)}} for size in (True, -1, 7)),
+                      {"received": {"trust/key": dict(prefix, sha256="fake")}}):
+            with self.subTest(extra=extra), self.assertRaises(common.DevError):
+                assets.resume_plan({**initial, **extra}, record)
+
     def test_manifest_rejects_oversized_aliases_and_paths(self):
         for names in (("release/A", "release/a"), ("trust/../escape",), ("unrelated/input",)):
             files = [{"path": name, "size": 1, "sha256": common.digest(b"a"), "executable": False} for name in names]
@@ -311,11 +555,14 @@ class OfflineInputs(unittest.TestCase):
             value = {"schemaVersion": "latent.dev.inputs.v1", "files": [{"path": "trust/gh", "size": len(raw),
                 "sha256": common.digest(raw), "executable": True}]}
             value["identity"] = common.digest(common.encode(value))
-            assets.receive(root, "asset-begin", value)
+            start = assets.receive(root, "asset-begin", value)
+            self.assertEqual(assets.resume_plan(start, value), (assets.MAX_CHUNK, {}))
             first = {"identity": value["identity"], "path": "trust/gh", "offset": 0,
                      "bytes": base64.b64encode(raw[:6]).decode()}
             assets.receive(root, "asset-chunk", first)
             self.assertEqual(assets.receive(root, "asset-chunk", first)["offset"], 6)
+            resumed = assets.receive(root, "asset-begin", value)
+            self.assertEqual(resumed["received"], {"trust/gh": {"size": 6, "sha256": common.digest(raw[:6])}})
             with self.assertRaisesRegex(common.DevError, "conflicting-replay"):
                 assets.receive(root, "asset-chunk", {**first, "bytes": base64.b64encode(b"wrong!").decode()})
             with self.assertRaisesRegex(common.DevError, "chunk-gap"):
@@ -327,6 +574,7 @@ class OfflineInputs(unittest.TestCase):
             path = Path(result["directory"]) / "trust/gh"
             self.assertEqual(path.read_bytes(), raw)
             self.assertEqual(path.stat().st_mode & 0o777, 0o700)
+            self.assertTrue(assets.receive(root, "asset-begin", value)["complete"])
             path.write_bytes(b"tampered")
             with self.assertRaisesRegex(common.DevError, "content-mismatch"):
                 assets.receive(root, "asset-finish", {"identity": value["identity"]})
@@ -362,6 +610,35 @@ class WslOwnership(unittest.TestCase):
 
 
 class EditorDiagnostics(unittest.TestCase):
+    def test_maintained_build_negotiates_link_failure_and_preserves_old_adapters(self):
+        import subprocess
+        import time
+        from tools.dev_workflow import build
+
+        detail = {"kind": "missing-declared-import", "interface": "outside:weather/forecast@1.0.0",
+                  "hostAbiProfile": "lsf-host-abi-phase3-v5"}
+        value = descriptor()
+        value["language"] = "go"
+        value["template"]["ownerIssue"] = project.LANGUAGES["go"]
+        value["build"].update(argv=project.guest_recipe_arguments("go"), workingDirectory="app", outputRoot="output",
+                              adapter={"language": "go", "ownerIssue": project.LANGUAGES["go"], "version": "1"})
+        for fields in ({}, {"linkDiagnostic": detail}):
+            with self.subTest(fields=fields), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                source = root / "source"
+                (source / "app").mkdir(parents=True)
+                tools = {"python": root / "python", "recipe": root / "recipe.py"}
+                response = {"schemaVersion": "latent.dev.compiler-result.v1", "language": "go",
+                            "ownerIssue": project.LANGUAGES["go"], "cleanup": "reaped",
+                            "code": "compiler-input-or-build-failed", **fields}
+                result = subprocess.CompletedProcess([], 1, common.encode(response), b"")
+                with patch.object(build.process, "run", return_value=result) as run, self.assertRaises(common.DevError) as error:
+                    build.compile_recipe(root, source, value, {"files": [], "identity": common.digest(b"input")},
+                                         tools, time.monotonic() + 20, lambda: None)
+                self.assertEqual(run.call_args.kwargs["env"]["LSF_DEV_LINK_DIAGNOSTIC"], "1")
+                self.assertEqual(error.exception.code, "guest-build-failed-last-deployment-retained")
+                self.assertEqual(error.exception.link_fields(), fields)
+
     def test_watch_diagnostic_batches_finish_on_failure_success_and_untrusted_input(self):
         from contextlib import redirect_stderr
         import io
@@ -421,14 +698,14 @@ class EditorDiagnostics(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="lsf spaces-") as temporary:
             root = Path(temporary)
             working = root / "src"
-            inputs = {"src/Grüße.rs", "src/business.cs"}
+            inputs = {"src/GrÃƒÆ’Ã‚Â¼ÃƒÆ’Ã…Â¸e.rs", "src/business.cs"}
             rust = {"reason": "compiler-message", "message": {"level": "error", "message": "wrong type\nsecond line",
-                "code": {"code": "E0308"}, "spans": [{"file_name": "Grüße.rs", "line_start": 12, "column_start": 3, "is_primary": True}]}}
+                "code": {"code": "E0308"}, "spans": [{"file_name": "GrÃƒÆ’Ã‚Â¼ÃƒÆ’Ã…Â¸e.rs", "line_start": 12, "column_start": 3, "is_primary": True}]}}
             output = ("\x1b[31mbusiness.cs(7,2): error CS1002: expected semicolon\x1b[0m\r\n"
                       "../../secret.rs:1:1: error: unrelated\r\n" + json.dumps(rust, ensure_ascii=False) + "\r\n").encode()
             records = diagnostics.collect(b"", output, root, working, inputs)
             self.assertEqual([(record["path"], record["line"], record["column"]) for record in records],
-                             [("src/business.cs", 7, 2), ("src/Grüße.rs", 12, 3)])
+                             [("src/business.cs", 7, 2), ("src/GrÃƒÆ’Ã‚Â¼ÃƒÆ’Ã…Â¸e.rs", 12, 3)])
             for record, line in zip(records, diagnostics.editor_lines(diagnostics.for_host(records, root))):
                 match = re.fullmatch(editor.PATTERN, line)
                 self.assertIsNotNone(match)
@@ -470,7 +747,7 @@ class EditorDiagnostics(unittest.TestCase):
             selected = descriptor()
             executable = Path(sys.executable).resolve()
             selected["build"].update(argv=["python", "-I", "fail.py"], hostTargets=["windows-x86_64", "linux-x86_64"],
-                tools=[{"name": "python", "path": executable.name, "version": "3.13.5",
+                tools=[{"name": "python", "path": executable.name, "version": "3.13.17",
                         "sha256": paths.digest_file(executable.parent, executable.name, 268435456)[0]}])
             record, _content = snapshot.observe(source, ["src"])
             paths.write_new(source / "snapshot.json", common.encode(record))
@@ -600,6 +877,73 @@ class ScenarioReports(unittest.TestCase):
         for replacement in ({"purpose": "release"}, {"sourceCommit": "development"}, {"workflow": "unreviewed.yml"}):
             with self.assertRaises(common.DevError):
                 bundle.policy({**policy, **replacement}, "0.1.0-alpha.4", allow_candidate=True)
+
+
+class BackendCompilerInventory(unittest.TestCase):
+    def test_headless_sdk_omits_tk_native_extension_and_preserves_other_extensions(self):
+        from tools import dev_tool_distribution as distribution
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix, payload = root / "prefix", root / "payload"
+            library = Path("lib/python3.13")
+            extensions = library / "lib-dynload"
+            kept = "_ssl.cpython-313-x86_64-linux-gnu.so"
+            tk = ("_tkinter.cpython-313-x86_64-linux-gnu.so", "_tkinter.so")
+            for name in (Path("bin/python3.13"), Path("lib/libpython3.so"), Path("lib/libpython3.13.so.1.0"),
+                         library / "LICENSE.txt", library / "os.py", library / "tkinter/__init__.py",
+                         *(extensions / module for module in (*tk, kept))):
+                path = prefix / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(name.as_posix().encode())
+
+            distribution.python(payload, prefix)
+            shipped = payload / "sdk/python"
+            self.assertFalse((shipped / library / "tkinter").exists())
+            self.assertEqual({p.name for p in (shipped / extensions).iterdir()}, {kept})
+            self.assertEqual((shipped / extensions / kept).read_bytes(), (prefix / extensions / kept).read_bytes())
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux delivered CPython compiler inventory")
+    def test_actual_helper_preserves_delivered_python_inventory_and_old_command_is_rejected(self):
+        from tools import dev_tool_distribution as distribution
+        from tools.build_dev_frontend import helper as build_helper
+        from tools.dev_workflow import protocol, tool_inventory
+        import subprocess
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            payload = root / "payload"
+            payload.mkdir()
+            for name in distribution.python(payload, Path(sys.prefix)):
+                (payload / name).chmod(0o700)
+            revision = "1" * 40
+            distribution.compiler_inventory(payload, revision, "java")
+            descriptor = {"language": "java", "hostAbi": common.HOST_ABI,
+                "template": {"ownerIssue": project.LANGUAGES["java"], "revision": revision},
+                "build": {"inventory": {"path": "guest-tools.json",
+                    "sha256": common.digest((payload / "guest-tools.json").read_bytes())}, "tools": []}}
+            before = tool_inventory.check(payload, descriptor, "linux-x86_64")
+            helper = root / "helper.pyz"
+            identity = build_helper(helper)
+            argv = backend.guest_command(str(payload / "sdk/bin/python"), str(helper), identity, "rpc")
+            sent = protocol.request("hello", "test-python-inventory", {})
+            environment = {"PATH": "/nonexistent", "HOME": str(root), "LANG": "C.UTF-8",
+                "PYTHONPYCACHEPREFIX": str(root / "ambient-bytecode")}
+            observed = subprocess.run(argv, input=common.encode(sent), capture_output=True,
+                cwd=root, env=environment, timeout=30)
+            self.assertEqual(observed.returncode, 0, observed.stderr)
+            protocol.negotiate(protocol.result(common.decode(observed.stdout), sent))
+            self.assertEqual(tool_inventory.check(payload, descriptor, "linux-x86_64"), before)
+            self.assertFalse(list(payload.rglob("__pycache__")))
+            self.assertFalse((root / "ambient-bytecode").exists())
+            original = argv.copy()
+            original.remove("-B")
+            control = subprocess.run(original, input=common.encode(sent), capture_output=True,
+                cwd=root, env=environment, timeout=30)
+            self.assertEqual(control.returncode, 0, control.stderr)
+            protocol.negotiate(protocol.result(common.decode(control.stdout), sent))
+            self.assertTrue(list(payload.rglob("__pycache__")))
+            with self.assertRaisesRegex(common.DevError, "guest-tool-unrecorded-directory"):
+                tool_inventory.check(payload, descriptor, "linux-x86_64")
 
 
 if __name__ == "__main__":

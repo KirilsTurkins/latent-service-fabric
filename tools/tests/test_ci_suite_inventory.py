@@ -3,6 +3,7 @@ import copy
 import json
 from pathlib import Path
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -16,15 +17,27 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(set(data['boundaries']), registry.BOUNDARIES)
         self.assertIn('--doc', data['recipes']['explicit-doctests']['run'])
         self.assertIn('ed25519-dalek/legacy_compatibility', data['recipes']['signing-compatibility']['run'])
-        self.assertEqual(len([s for s in data['suites'] if s['mode'] == 'custom']), 2)
+        custom = {s['id'] for s in data['suites'] if s['mode'] == 'custom'}
+        self.assertEqual(custom, {'latent-wasmtime.test.aot-sandbox',
+                                  'latent-wasmtime.test.aot-supervisor',
+                                  'latent-wasmtime.test.runtime-owner-storage-witness'})
         self.assertEqual(len({s['id'] for s in data['suites']}), len(data['suites']))
+
+    def test_toolchain_smoke_examples_have_registered_sources(self):
+        manifest = 'tools/toolchain-smoke/Cargo.toml'
+        with (registry.ROOT / manifest).open('rb') as source:
+            examples = tomllib.load(source)['example']
+        declared = {example['name']: example['path'] for example in examples}
+        registered = {suite['target']: suite['source'] for suite in registry.load()['suites']
+                      if suite.get('manifest') == manifest and suite.get('kind') == 'example'}
+        self.assertEqual(registered, declared)
 
     def test_invalid_registrations_are_rejected(self):
         data = registry.load()
         changes = [lambda d: d.update(schemaVersion='next'),
                    lambda d: d['suites'].append(d['suites'][0]),
                    lambda d: d['suites'][0].update(timeoutSeconds=0),
-                   lambda d: d['suites'][0].update(mode='libtest', minimumCases=0),
+                   lambda d: d['suites'][0].update(mode='libtest', requiredCases=['']),
                    lambda d: d['suites'][0].update(manifest='../foreign'),
                    lambda d: d['suites'][0].update(mode='custom', listContract='libtest'),
                    lambda d: d['selections']['operator-fixture'].update(names=[])]
@@ -41,7 +54,13 @@ class InventoryTests(unittest.TestCase):
         with patch('subprocess.Popen', side_effect=AssertionError('selection spawned a command')):
             for fixture in fixtures['cases']:
                 with self.subTest(case=fixture['name']):
-                    decision = ci_profile.classify_paths(fixture['paths'])
+                    graph = registry.workspace(registry.ROOT)
+                    for owner, dependencies in fixture.get('reverseDependencies', {}).items():
+                        package = graph[owner]
+                        graph[owner] = registry.Package(package.name, package.directory,
+                                                        package.dependencies | set(dependencies))
+                    with patch.object(registry, 'workspace', return_value=graph):
+                        decision = ci_profile.classify_paths(fixture['paths'])
                     self.assertEqual(decision.profile, fixture['profile'])
                     self.assertEqual(decision.renderer, fixture['renderer'])
                     if 'packages' in fixture: self.assertEqual(list(decision.fast_packages), fixture['packages'])
@@ -55,12 +74,18 @@ class InventoryTests(unittest.TestCase):
 
     def test_a_new_reverse_dependency_prevents_filename_allowlist_bypass(self):
         graph = registry.workspace(registry.ROOT)
+        original = ci_profile.classify_paths(['crates/latent-workflows/src/lib.rs'])
+        self.assertEqual(original.profile, 'fast')
+        self.assertFalse(original.renderer)
+        self.assertTrue(original.fast_packages)
+        self.assertLess(set(original.fast_packages), set(registry.load()['fastPackages']))
         node = graph['latent-node']
-        graph['latent-node'] = registry.Package(node.name, node.directory, node.dependencies | {'latent-state'})
+        graph['latent-node'] = registry.Package(node.name, node.directory, node.dependencies | {'latent-workflows'})
         with patch.object(registry, 'workspace', return_value=graph):
-            decision = ci_profile.classify_paths(['crates/latent-state/src/lib.rs'])
-        self.assertEqual(decision.profile, 'full')
-        self.assertTrue(decision.renderer)
+            expanded = ci_profile.classify_paths(['crates/latent-workflows/src/lib.rs'])
+        self.assertEqual(expanded.profile, 'full')
+        self.assertTrue(expanded.renderer)
+        self.assertLess(set(original.fast_packages), set(expanded.fast_packages))
 
     def test_workspace_alias_inherited_optional_dev_build_and_platform_edges(self):
         with tempfile.TemporaryDirectory() as directory:

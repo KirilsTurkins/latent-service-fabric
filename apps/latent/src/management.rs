@@ -6,9 +6,12 @@ pub(crate) mod capabilities;
 mod execute;
 mod node;
 pub(crate) mod phase2;
+pub(crate) mod phase4;
 pub(crate) mod policies;
 mod prepare;
 mod response;
+pub(crate) mod retention;
+mod target_inspection;
 #[cfg(test)]
 mod tests;
 pub(crate) mod triggers;
@@ -22,7 +25,7 @@ use crate::error::Failure;
 fn invalid_manifest() -> Failure {
     Failure::local(
         "invalid-manifest",
-        "The manifest is not a valid Phase 1 document.",
+        "The manifest is invalid for the selected compatibility profile.",
     )
 }
 

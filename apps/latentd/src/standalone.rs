@@ -1,6 +1,7 @@
 //! Fixed node-owned composition for the standalone stateless runtime.
 
 mod audit;
+mod effects;
 pub mod http;
 mod load;
 #[cfg(all(test, target_os = "linux"))]
@@ -13,8 +14,12 @@ mod providers;
 mod rollouts;
 mod shutdown;
 mod start;
+mod startup_observation;
+mod state;
 mod telemetry;
 pub mod transport;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod triggers;
 
 use std::net::SocketAddr;
 use std::sync::atomic::AtomicUsize;
@@ -33,10 +38,38 @@ use latent_wasmtime::{WasmtimeBackend, WasmtimeComponentEngineFactory};
 use latent_wire::invocation::{ActivationCleanupOwner, ActivationCleanupSnapshot};
 
 pub use audit::AuditShutdownReport;
+pub use effects::{
+    DispatcherControlError, DispatcherControlJob, DispatcherControlLookup,
+    DispatcherControlRequest, DispatcherSnapshot, EffectRuntime, EffectShutdownReport,
+    PreparedDispatcherControl,
+};
 pub use policies::PolicyShutdownReport;
+#[cfg(all(
+    target_os = "linux",
+    target_arch = "x86_64",
+    feature = "development-outbound-streams"
+))]
+pub use providers::StreamControlStatus;
 pub use providers::{ProviderDescriptor, ProviderShutdownReport};
 pub use rollouts::RolloutShutdownReport;
 pub use shutdown::ShutdownReport;
+pub use startup_observation::StartupFailureReport;
+pub(crate) use startup_observation::{
+    deferred_event_binding_reason, observe_startup, protected_startup_reason,
+};
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) use state::check_retained;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) use state::inspection::host_failure_reason as transaction_host_failure_reason;
+pub use state::StateRetirementReport;
+pub use state::{ConfiguredEventEffectInspection, ConfiguredHttpEffectInspection};
+pub use state::{
+    NativeDeferredEffectHostInspection, NativeHttpCallerInspection, NativeTransactionHostInspection,
+};
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub use state::{NativeRecoveryReport, NativeRecoveryRequest};
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub use triggers::{TriggerShutdownReport, TriggerStatus};
 
 /// Runtime builder callbacks count actual node-owned runtime and blocking threads.
 #[derive(Default)]
@@ -52,6 +85,13 @@ pub struct StandaloneNode {
     transport: Option<transport::Transport>,
     http: Option<http::HttpOwner>,
     audit: Option<audit::AuditRuntime>,
+    effects: Option<effects::EffectRuntime>,
+    state: Option<state::StandaloneStateRuntime>,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    triggers: Option<triggers::TriggerOwner>,
+    // Present only during protected startup. Failed service installation keeps
+    // the original boot cutoff instead of manufacturing a new drain interval.
+    startup_deadline: Option<std::time::Instant>,
     rollouts: Option<rollouts::RolloutRuntime>,
     policies: Option<policies::PolicyRuntime>,
     providers: Option<Box<providers::ProviderRuntime>>,
@@ -90,6 +130,12 @@ impl Drop for CapabilityLifetime {
 
 struct SupplyChainLifetime(Option<Arc<latent_policy::supply_chain::SupplyChainAuthority>>);
 impl SupplyChainLifetime {
+    fn close_admission(&self) {
+        if let Some(authority) = &self.0 {
+            authority.close_admission();
+        }
+    }
+
     fn retire(&self) {
         if let Some(authority) = &self.0 {
             authority.retire();
@@ -145,6 +191,11 @@ impl StandaloneNode {
             .as_ref()
             .is_some_and(|transport| !transport.is_finished())
             && self.http.as_ref().is_none_or(|http| !http.is_finished())
+            && self.state.as_ref().is_none_or(|state| {
+                self.effects
+                    .as_ref()
+                    .is_some_and(|effects| state.is_running(effects))
+            })
     }
 }
 

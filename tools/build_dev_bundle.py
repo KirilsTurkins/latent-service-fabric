@@ -14,7 +14,7 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import native_runtime_build
-from tools.dev_distribution import assemble, file_digest, frontend_files
+from tools.dev_distribution import assemble, file_digest, frontend_files, program_package
 from tools.dev_workflow.common import HOST_ABI, PROTOCOL, encode, require
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,8 +64,8 @@ def main() -> int:
         shutil.copyfile(source, path)
     python = json.loads((payload / "python-inventory.json").read_bytes())
     python_packages = [{"SPDXID": "SPDXRef-cpython", "name": "CPython", "versionInfo": python["python"],
-        "filesAnalyzed": False, "downloadLocation": "https://www.python.org/ftp/python/3.13.5/" +
-            ("python-3.13.5-amd64.exe" if suffix else "Python-3.13.5.tar.xz"),
+        "filesAnalyzed": False, "downloadLocation": "https://www.python.org/ftp/python/3.13.17/" +
+            ("python-3.13.17-amd64.exe" if suffix else "Python-3.13.17.tar.xz"),
         "licenseDeclared": "Python-2.0", "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION",
         "comment": "Redistributed Python and native dependency licenses: " + python["pythonLicense"]}]
     for index, package in enumerate(python["packages"]):
@@ -79,18 +79,22 @@ def main() -> int:
             "versionInfo": package["version"], "downloadLocation": "NOASSERTION", "filesAnalyzed": False,
             "licenseDeclared": "NOASSERTION", "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION",
             "comment": "Observed Linux library package; redistributed terms: " + package["licenseFile"]})
+    project = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]
+    programs = [program_package("latent-dev", "bin/" + frontend_name, record["frontendSha256"], project, commit),
+                program_package("latent-dev-helper", "helper.pyz", record["helperSha256"], project, commit)]
+    require(file_digest(payload / "bin" / frontend_name)[0] == record["frontendSha256"]
+            and file_digest(payload / "helper.pyz")[0] == record["helperSha256"], "frontend-staged-bytes-changed")
     sbom["name"] = "LSF " + args.target + " developer frontend and portable test host"
     sbom["documentNamespace"] = "https://github.com/KirilsTurkins/latent-service-fabric/dev-" + args.target + "-sbom/" + commit
-    sbom["packages"].extend(python_packages)
+    sbom["packages"].extend(programs + python_packages)
     sbom["relationships"].extend({"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES",
-                                  "relatedSpdxElement": item["SPDXID"]} for item in python_packages)
+                                  "relatedSpdxElement": item["SPDXID"]} for item in programs + python_packages)
     (payload / "sbom.spdx.json").write_bytes(encode(sbom))
     (payload / "build-provenance.json").write_bytes(encode({"schemaVersion": "latent.dev.build-provenance.v1",
         "sourceCommit": commit, "target": args.target, "hostAbi": HOST_ABI, "protocol": PROTOCOL,
         "frontend": record, "portable": portable_record, "cargoLockSha256": file_digest(ROOT / "Cargo.lock")[0],
         "qualification": "build-and-native-subset-only", "publicRelease": False}))
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
-    value = assemble(payload, output / "candidate", commit=commit, version=version, target=args.target, epoch=epoch,
+    value = assemble(payload, output / "candidate", commit=commit, version=project["version"], target=args.target, epoch=epoch,
                      executables={"bin/" + frontend_name, "bin/" + portable_name})
     print(encode({"target": value["target"], "sourceCommit": commit, "archive": value["archive"],
                   "publisherAuthenticated": False}).decode(), end="")

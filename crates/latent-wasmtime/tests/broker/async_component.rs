@@ -164,7 +164,8 @@ fn guest_module() -> Module {
         Instruction::I32Load(MemArg {
             offset: 0,
             align: 2,
-            memory_index: 0,
+            target: wasm_encoder::MemArgTarget::Memory(0),
+            ordering: None,
         }),
         Instruction::End,
     ] {

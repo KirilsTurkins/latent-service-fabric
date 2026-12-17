@@ -1,13 +1,44 @@
 # Guest SDK capability reference
 
-The current security baseline selects **Wasmtime 48.0.3**. References below to
-47.0.4 describe the earlier qualification, not the current supported dependency.
-See the [September security update](../development/wasmtime-security-update.md)
-for the Rust 1.95.0 minimum and prepared-artifact invalidation boundary.
+Use the current engine and compiler pins in the
+[toolchain baseline](../development/toolchain.md#selected-versions).
+Earlier qualification receipts retain their original engine and source identities;
+the [security update record](../development/wasmtime-security-update.md) explains
+prepared-artifact invalidation across engine changes.
 
 For your first application, follow [Creating a capsule](creating-a-capsule.md).
 It has one shared workflow and selectable examples for all six languages. This
 reference explains the SDKs' capability types, ownership and runtime limits.
+To use code from another project, start with [Add a library to your capsule](application-dependencies.md#add-a-library-to-your-capsule).
+It covers the native declaration, lock review, offline build, runtime grants,
+and checks on the deployed handler for all six languages.
+The [dependency compatibility report](library-compatibility.md) distinguishes
+final import checks, missing runtime support and observations that still need
+actual execution evidence.
+The [packaged resource profile](packaged-resources.md) defines immutable declared
+bytes, bounded logical paths and source/dependency/package identity checks.
+The [server source contract](server-source.md) defines finite listener-free
+endpoint declarations and authenticated trigger selection; language lowering
+and real ingress qualification remain explicit per-profile requirements.
+
+The explicit [transactional aggregate authoring path](transactional-authoring.md)
+adds scoped state/query and deferred intent facades for all six guest languages.
+It selects `lsf-host-abi-phase4-v1` and captures an exact `TransactionBinding`
+companion. Stateless authoring remains the default. Run the
+[six guest checks](../testing/guest-runtime-checks.md#verify-a-stateful-change-across-the-six-guests)
+to verify execution and cleanup on Linux. Check [external clients](../testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
+separately against the installed node.
+
+Rust transaction projects select the `latent-guest` feature `transaction`, which
+enables the exact transaction guest bindings. The maintained transactional
+template captures this selection in its Cargo manifest and authoring validation.
+The default SDK leaves these bindings disabled. `latent-component-bindings`
+also exposes `guest-activation` for the separate activation world; a Wasm guest
+selects either the activation `capsule@0.5.0` world or the SDK-only
+`transaction-bindings@0.5.0` staging world. The binding generator gives the
+transaction SDK this private metadata world while keeping the public Phase 4
+WIT profile and transaction host ABI unchanged. These build selections confer
+no installed state, provider or invocation authority.
 
 [Packaged application development](../start/application-development.md)
 is the starting point for installing their compilers and creating a project.
@@ -29,13 +60,24 @@ External client interfaces in Go, TypeScript, Java, .NET, C and Rust are separat
 from guest execution profiles. They do not establish general Go/JVM/.NET/JS guest
 support or a Node.js/WASI environment inside an LSF activation.
 
+## Library runtime and network profiles
+
+The common wrappers below cover direct SDK calls. A library using ordinary
+threads, timers or sockets also needs a compatible [runtime](runtime-capabilities.md).
+Follow [network access](../how-to/choose-network-access.md) to choose between
+typed HTTP and TCP. Check the [host profile](../runtime/host-abi-profile.md#optional-host-profiles)
+for native threads, per-operation HTTP timers, polling or named addresses.
+
 ## Exact toolchain and host surface
 
 Use the pins in [tools/toolchain.toml](../../tools/toolchain.toml): Rust 1.97.1,
-`wit-bindgen` 0.62.0, `wasm-tools` 1.254.0, Python 3.13.5 and Zig 0.16.0 for C.
+the Rust `wit-bindgen` macro 0.63.0, the separately pinned CLI generator 0.62.0, `wasm-tools` 1.256.0, Python 3.13.17 and Zig 0.16.0 for C.
 Rust guests target `wasm32-unknown-unknown`. The C reactor uses Zig's libc and
-64 KiB stack without importing WASI. Node and compiler use Wasmtime 47.0.4.
-The generated aggregate is `latent:platform/capsule@0.4.0` (host profile V4).
+64 KiB stack without importing WASI. The node and compiler use the workspace-pinned
+Wasmtime engine. The maintained capability examples below generate
+`latent:platform/capsule@0.4.0` (host profile V4). The separately selected V5 and
+transaction worlds are described in the [host ABI matrix](../runtime/host-abi-profile.md);
+this example profile does not install those additional providers.
 Each example imports only the capability it needs; the service callee has none.
 
 | SDK module | Exact WIT interface | Ownership and failure contract |

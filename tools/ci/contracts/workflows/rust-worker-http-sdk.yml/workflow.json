@@ -1,0 +1,46 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "rust-worker-http-sdk-${{ github.ref }}"
+    },
+    "name": "Signed Rust worker HTTP through the ordinary SDK",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          ".github/workflows/rust-worker-http-sdk.yml",
+          "crates/latent-component-threading/src/rust_component/worker_http.rs",
+          "crates/latent-component-threading/src/rust_objects.rs",
+          "sdk/rust-standard-runtime/**",
+          "tools/rust_wasi_http_inputs.py",
+          "tools/qualify_rust_worker_http.py",
+          "tools/rust_atomic_loops.py",
+          "tools/rust_standard_thread_profile.py",
+          "tools/sdk_runtime_costs.py",
+          "tools/sdk_http_qualification.py",
+          "tools/sdk_http_cases.py",
+          "tools/sdk_managed_runtime.py"
+        ]
+      },
+      "push": {
+        "branches": [
+          "sdk/689-ordinary-two-pool-http-20261203"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-worker-http"
+  ],
+  "reviewReason": "Run the signed two-pool default HTTP client for changes to worker compilation and SDK cost attribution",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/rust-worker-http-sdk.yml"
+}

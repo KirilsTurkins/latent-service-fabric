@@ -272,7 +272,7 @@ receipts and derived aggregate inputs remain in their respective archives.
 The codec package uses gzip level 9 and three parts of 50,000,000, 50,000,000
 and 24,498,938 B, within the unchanged 198 MB compressed bound.
 
-The [collection method](../../../../docs/testing/phase-1-measurements.md#typed-codec-experiments)
+The [collection method](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md#typed-codec-experiments)
 defines one exact-source build, fresh smoke/full copies and separate RPC/codec
 collection. The corrected codec full collection executed from the clean
 `9a2749f` harness with its retained copied builds:

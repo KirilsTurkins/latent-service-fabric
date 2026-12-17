@@ -1,13 +1,10 @@
 # Security baseline
 
-This is the operator runbook for [#282](https://github.com/KirilsTurkins/latent-service-fabric/issues/282).
-The [coordinator](../../.github/workflows/security-baseline.yml) reuses the existing
-[RustSec worker](../../.github/workflows/security-rustsec.yml), rather than adding a
-second advisory schedule. It adds SDK inventory, redacted secret checks, reviewed
-source/workflow rules, expiring exceptions and bounded canaries. Deployment and
-finding triage remain explicit gates. Default-branch activation, both-ref scans
-and required-check enforcement are recorded in the
-[dated evidence ledger](security-baseline-evidence.md#verified-activation-22-september-2026).
+The [security workflow](../../.github/workflows/security-baseline.yml) runs
+the [RustSec worker](../../.github/workflows/security-rustsec.yml), SDK inventory,
+redacted secret checks, source and workflow rules, expiry checks and canaries.
+Follow the [monitoring runbook](../operations/maintained-security-monitoring.md)
+to check registration, branch protection and completed scans for each branch.
 
 ## Events and scope
 
@@ -57,8 +54,8 @@ digests before execution, then the exact version. It uses prebuilt binaries, not
 
 External actions keep the [#281 immutable action policy](workflow-action-pins.md):
 checkout `3d3c42e5aac5ba805825da76410c181273ba90b1` and setup-python
-`5fda3b95a4ea91299a34e894583c3862153e4b97`. Only static/canary jobs install the
-reviewed PyYAML 6.0.3 CPython 3.13 wheel from the
+`6d4fd22b20465ccc0f7354476588e8df7c9ca0e0`. Only static/canary jobs install the
+reviewed PyYAML 6.0.5 CPython 3.13 wheel from the
 [hash-locked requirements](../../.github/security/requirements.txt), with binary
 wheels, `--no-deps` and `--require-hashes`. Docs-only scanning needs no Python
 package installation. Tool updates require a new upstream identity/digest review
@@ -83,7 +80,7 @@ manifests without running package managers, builds, setup scripts or SDK code.
 | Surface | Advisory coverage and boundary |
 | --- | --- |
 | Root workspace and reviewed isolated native-VM fixture | RustSec scans every tracked `Cargo.lock`, with separate lock hashes and findings; every workspace member and isolated fixture must appear in its lock |
-| TypeScript SDK, renderer example and isolated documentation website npm manifests/locks | OSV for every resolved direct/transitive/dev entry; registry.npmjs.org HTTPS sources only |
+| TypeScript SDK, renderer example and isolated documentation website npm manifests/locks | OSV for every resolved direct/transitive/dev entry; registry.npmjs.org HTTPS inputs and the exact independently verified source derivations described below |
 | `tools/requirements.lock`, source scanner requirements, and caller scanner requirements | OSV exact PyPI versions; unresolved ranges/options fail |
 | Go client and generator modules | OSV for the complete recorded `go list -m -json all` graph and its exact Go standard-library version; normalized manifest/sum hashes, per-module checksums and generator bindings must agree |
 | Java client and generators | OSV Maven coordinates for every pinned runtime/generator archive, including supported platforms; the reviewed Gradle manifest hash binds the data-only graph to its build logic |
@@ -105,6 +102,45 @@ without a new lock. The legacy C interface allowance binds every C-tree path and
 normalized file digest to one of two reviewed historical trees; adding transport
 code cannot silently preserve that allowance. NuGet source configuration files
 and custom `dependencies.lock.json` files participate in manifest discovery.
+
+The [website toolchain](website.md) builds a deterministic
+`npm-12.2.3-lsf-bundle-v9` distribution. The
+[repair policy](../../.github/security/npm-source-repairs.json)
+identifies the exact input files for the npm bundle, the website
+and the framework examples. The [independent verifier](../../tools/security_npm_sources.py)
+downloads authenticated archives as data, checks complete file bytes
+before and after each source change, reconstructs the distributions
+and checks all three locks. It executes neither the builder nor the
+downloaded packages.
+
+The upstream glob and minimatch packages take part in normal advisory
+scanning. Changes to the npm consumers preserve workspace selection and
+adapt the tar stream API. They confer no advisory exemptions. Each
+replacement has a fixed version, dependency graph and installation
+path. Reject nested copies and unexpected archive members. Preserve
+the nested yallist 4 dependency used by minipass-pipeline when
+removing the obsolete root copy.
+
+The [source manifest](../../website/toolchain/source.json) records the
+exact versions, including undici and ip-address. Use the
+[installation sequence](website.md#toolchain-and-installation) to
+prepare the bundle and check the installed modules before using npm.
+
+The cache repair retains legitimate public freshness and permitted stale reuse,
+while preventing security-zeroed private, non-storable, cookie-bearing or
+proxy-revalidated responses from becoming reusable through `max-stale`. The
+braces repair bounds parser nesting and each of compile, expand and stringify
+before recursive traversal, including supplied ASTs. Names, upstream versions,
+dependency graphs, licenses and all unchanged file bytes remain intact.
+
+OSV still receives every original package/version identity. Reports retain the
+raw advisory observation hashes, total OSV finding count and exact
+`source_remediated_findings`. Only the verified fixed braces distribution resolves
+[GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm) at its
+reviewed OSV modification timestamp. A changed revision, a new advisory, an
+unverified lock or any source/repair/distribution drift remains blocking. This
+resolution is proof of changed source bytes; no advisory exception or scanner
+ignore is added. It does not assert that upstream braces 3.0.3 is fixed.
 
 [The SDK readers](../../tools/security_sdk_graphs.py) execute no Go, Gradle,
 MSBuild, C compiler, Python package or project code. Ordinary SDK CI must separately
@@ -209,8 +245,7 @@ packages are built or launched to perform these scans.
 `@KirilsTurkins` owns security triage and routes dependency findings to the
 affected SDK/example/runtime maintainer. [CODEOWNERS](../../.github/CODEOWNERS)
 routes control, policy, fixture and runbook changes for review; it is not itself
-proof that branch protection enforces a review. The parent Phase 3 reviewer
-centrally audits the exact PR head and decides merges, promotion and issue closure.
+proof that branch protection enforces a review.
 
 1. Treat suspected live credentials privately under the [security policy](../../SECURITY.md)
    and the enabled private vulnerability-reporting channel. Notify the credential
@@ -226,11 +261,14 @@ centrally audits the exact PR head and decides merges, promotion and issue closu
    and exact-head checks. No automation approves or merges dependency/workflow code.
 
 [Dependabot configuration](../../.github/dependabot.yml) proposes weekly updates
-to `development`, capped at three open version PRs per entry. Default-branch Cargo,
-npm and scanner-pip entries use zero version PRs while allowing security proposals.
-The seven-day cooldown affects version updates, not security fixes. GitHub security
-updates target the default branch; `target-branch: development` does not change
-that. These semantics were checked against the official
+only to `development`, capped at three open version PRs per entry. Every entry
+explicitly names that target. The seven-day cooldown applies to version updates.
+GitHub security updates always target the default branch; `target-branch` cannot
+redirect them. Automatic security PRs are therefore disabled while the default
+branch is `release`. Vulnerability alerts and the security baseline's advisory
+scans remain enabled. `python tools/security_settings.py --enable` preserves this
+policy; it enables automatic security PRs only if the default branch itself is
+`development`. These semantics follow the official
 [Dependabot options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference).
 The nonstandard `tools/requirements.lock` and scanner binary pins retain a manual,
 owned update process; OSV still checks their declared package graphs. Dependabot
@@ -246,26 +284,15 @@ are accepted. Expiry is exclusive at UTC midnight, with a maximum 30-day lifetim
 expired or future entries fail every invocation, including docs-only scope checks.
 An expired unused entry must still be removed or explicitly re-reviewed.
 
-The initial policy proposed one compatibility waiver: zizmor
-`self-repository` on the exact job-level local RustSec call, expiring **2026-10-03**.
-GitHub resolves this reusable workflow at the caller commit, unlike a mutable
-workspace-relative action step. #281 currently validates `./` references, not the
-new `$/` syntax recommended by zizmor 1.30.1. The parent reviewed that exact call
-in PR #363. Update the pin policy or re-review before expiry; adding an exception
-file alone is not approval. The same reviewed policy now includes 16 exact
-noncredential secret-rule occurrences: one labelled API-journal digest, one
-synthetic environment-variable name and fourteen historical preparation lookup
-identities. Their producer/ownership review and clean snapshot results are in the
-[evidence ledger](security-baseline-evidence.md). They expire on 2026-10-03 and
-cannot match a changed file, scanner location or rule. No dependency exception,
-general digest exemption or path allowlist exists.
+Use the [exception registry](../../.github/security/exceptions.json) to check
+the rule, source identity, owner and expiry for each exception. Reproduce the
+finding with the pinned scanner before renewing a record. If the file,
+location or content changes, triage the new finding independently. Do not
+copy raw matches into a review or a public log.
 
 ## Settings and operator commands
 
-The authorized operator enabled and verified alerts, security-update proposals,
-secret scanning/push protection and private reporting on 2026-09-19. The
-[evidence snapshot](security-baseline-evidence.md) distinguishes those live states
-from pending default-branch deployment and required-check configuration.
+Check current settings before relying on alerts or push protection.
 Read-only inventory uses an authenticated operator with repository-admin visibility:
 
 ```powershell
@@ -301,47 +328,10 @@ and 2 for unavailable/invalid data. The [fixture guide](../../tools/security_fix
 describes harmless pass/fail coverage, including why canary success means expected
 bad fixtures were rejected rather than that vulnerable input was accepted.
 
-## Rustls handshake boundary update
+## Updating a shared TLS dependency
 
-[RUSTSEC-2026-0285](https://github.com/RustSec/advisory-db/blob/main/crates/rustls/RUSTSEC-2026-0285.md),
-published on 2026-09-14, affects Rustls 0.23.13 through 0.23.44. The outbound HTTP
-and OCI clients previously pinned 0.23.44 and now pin the reviewed
-[0.23.45 patch](https://github.com/rustls/rustls/releases/tag/v%2F0.23.45).
-`Cargo.lock` selects the same patched version for the shared TLS dependency graph.
-
-The upstream finding concerns accepting TLS 1.3 handshake messages at the wrong
-encryption level. The handshake transcript remains authenticated; this update
-is not evidence of an LSF interception exploit. Rebuild node and client binaries
-and validate actual TLS success/rejection and HTTP/OCI cancellation behavior.
-The advisory gate must pass with the updated lockfile; no suppression is added.
-
-## Phase 3 acceptance handoff
-
-[#240](https://github.com/KirilsTurkins/latent-service-fabric/issues/240) requires
-#282 alongside [#238 integrated adversarial evidence](https://github.com/KirilsTurkins/latent-service-fabric/issues/238).
-Before the parent can claim acceptance, it must review exact exceptions and
-findings, audit the final PR head, promote controls normally to default `release`,
-retain both-ref manual and scheduled results without changing locks, and require
-`Security baseline result` alongside the existing `CI result` once deployed.
-The 2026-09-22 API verification confirms both contexts are required on
-`development`, bound to the GitHub Actions application. Existing strictness and
-the `CI result` requirement were preserved. The older 2026-09-19 snapshot below
-remains historical evidence of the pre-activation state.
-
-The renderer's initial advisory matches are removed by a reviewed, exact
-`@bytecodealliance/weval` 0.5.0 override, without changing the renderer's AOT-disabled
-profile or ComponentizeJS version. Older `release` lock findings, completed
-full-snapshot secret triage and remaining deployment/evidence gaps are listed in the
-[evidence ledger](security-baseline-evidence.md), not silently excepted. A real
-fork execution and synthetic server push rejection were not performed by this
-delivery; static fork-permission fixtures and enabled-service API state should
-not be described as those tests. Parent review determines the remaining evidence
-needed for acceptance. No scan certifies guest isolation, provider safety,
-capability authorization or production hardening.
-
-
-## Maintained release C surface review, 21 September 2026
-
-The `release` snapshot `af3e8680d4132bd99b3299e300af147e53b7fa80` contains exactly two C SDK files: `sdk/c/include/latent/latent.h` (9,873 bytes) and `sdk/c/tests/invocation_identity.c` (18,088 bytes). The header declares the client interface; the C11 fixture supplies a local semantic test implementation. Their includes are the local header and C standard headers. They have no transport implementation, package-manager graph or external library imports to submit as resolved packages.
-
-The normalized file-list identity is `2e038c2e1fe43415f70cbe2771532c8c07f354faf14a87a202a2d9f6975ed61f`. The file digests are respectively `882e771526895cd9474ba15da800ec700167506be06bb8230799afb84fe53473` and `7d9872e216cab4e093c0bf8c74229291a589fc0e96a817aee283b25a4229fd6e`. This exact historical surface is added to the existing reviewed legacy inventory. Any changed, added or removed file fails that identity check; a present dependency lock must pass the normal resolved-graph validator. This is an inventory classification, not an advisory exception or executable transport qualification.
+Review the resolved versions in `Cargo.lock` for the node and its HTTP and
+OCI clients. Rebuild the affected binaries and test certificate validation,
+handshake failure and cancellation. Run the advisory check with the updated
+lockfile. A passing dependency scan alone cannot establish runtime isolation
+or correct capability authorization.

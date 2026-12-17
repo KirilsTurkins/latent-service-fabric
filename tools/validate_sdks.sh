@@ -25,7 +25,7 @@ python3 tools/check_tool_versions.py
     python3 sdk/go/generate.py --check
     cd sdk/go
     go test -timeout 30s ./...
-    go test -race -timeout 60s ./transport -run 'TestCancellationQueueAndReservedRecovery|TestConcurrentCloseReapsPendingAndQueuedCalls|TestFailedStartupAndAdoptedConnectionOwnership'
+    go test -race -timeout 60s ./transport -run 'TestCancellationQueueAndReservedRecovery|TestConcurrentCloseReapsPendingAndQueuedCalls|TestFailedStartupAndAdoptedConnectionOwnership|TestTransaction'
 )
 
 npm --prefix sdk/typescript-client run build -- --noEmit

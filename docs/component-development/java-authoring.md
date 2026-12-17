@@ -1,13 +1,29 @@
 # Java compiler and runtime profile
 
+For application Maven/local JARs and their separately reviewed offline closure,
+follow [Java application JARs](java-dependencies.md). The source-only workflow
+below remains supported.
+
+For ordinary `HttpServer` registration with a compiler-generated web entrypoint,
+see the [Java server profile](java-httpserver.md). Check its supported members
+and ingress lifecycle separately from typed RPCs. To exercise a Java guest
+through the installed toolkit, follow the [stateful walkthrough](../learn/create-a-stateful-capsule.mdx).
+
 For application development, use [Creating a capsule](creating-a-capsule.md).
 That shared tutorial has all six language choices and uses `dev init`, `build`,
 `deploy` and `test`. You do not need the source-build commands below for it.
+
+For IDE roots and the offline javac check, use the
+[installed editor command](../development/editor-task-integration.md#java) after `dev init`.
 
 This reference is for compiler integration, custom package signing and direct
 node admission. The complete source recipe is retained here for developers who
 need to work below the packaged workflow.
 
+To expose selected typed operations through shared HTTP ingress, use the
+[maintained Java adapter generator](java-http-composition.md). It keeps the
+typed domain contract, includes explicit private-operation exclusions and
+checks stale source-bound generation before building.
 
 Create an independent Java project, edit its typed contract, and run its signed
 package on a local node. Your application lives outside the LSF checkout and
@@ -19,8 +35,8 @@ budget does not change node defaults; cancellation and shorter caller deadlines
 remain enforced. The opt-in build profile optimizes compiler implementation
 libraries while retaining host debug assertions and checked arithmetic.
 
-Use Linux x86-64, Python 3.13.5, Rust 1.97.1 and Temurin JDK
-25.0.4.1+1 (the CI distribution identifier is `25.0.4+101.0.LTS`).
+Use Linux x86-64, Python 3.13.17, Rust 1.97.1 and Temurin JDK
+25.0.5.1+2 (the CI distribution identifier is `25.0.5+100000002.0.LTS`).
 Set `JAVA_HOME` to that JDK and put its `bin` first on `PATH`.
 The maintained TeaVM 0.15.0 C backend compiles Java to a Wasm component;
 no JVM is deployed. Install the other pinned compiler tools from the LSF checkout:
@@ -28,9 +44,9 @@ no JVM is deployed. Install the other pinned compiler tools from the LSF checkou
 ```sh
 JAVA_TOOLS=$(mktemp -d "${TMPDIR:-/tmp}/lsf-java-tools.XXXXXXXX")
 curl --fail --location --max-time 180 \
-  https://services.gradle.org/distributions/gradle-9.1.0-bin.zip \
+  https://services.gradle.org/distributions/gradle-9.9.3-bin.zip \
   --output "$JAVA_TOOLS/gradle.zip"
-printf '%s  %s\n' a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806 "$JAVA_TOOLS/gradle.zip" | sha256sum --check --strict
+printf '%s  %s\n' 4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b "$JAVA_TOOLS/gradle.zip" | sha256sum --check --strict
 unzip -q "$JAVA_TOOLS/gradle.zip" -d "$JAVA_TOOLS"
 curl --fail --location --max-time 180 \
   https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz \
@@ -38,9 +54,9 @@ curl --fail --location --max-time 180 \
 printf '%s  %s\n' 87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171 "$JAVA_TOOLS/wasi-sdk.tar.gz" | sha256sum --check --strict
 tar -xzf "$JAVA_TOOLS/wasi-sdk.tar.gz" -C "$JAVA_TOOLS"
 export WASI_SDK_PATH="$JAVA_TOOLS/wasi-sdk-29.0-x86_64-linux"
-export PATH="$JAVA_TOOLS/gradle-9.1.0/bin:$PATH"
+export PATH="$JAVA_TOOLS/gradle-9.9.3/bin:$PATH"
 cargo install --locked wit-bindgen-cli --version 0.62.0
-cargo install --locked wasm-tools --version 1.254.0
+cargo install --locked wasm-tools --version 1.256.0
 cargo --config .cargo/managed-guest.toml build --locked -p latent -p latentd --bins \
   -p latent-packaging --example package --example capsule_contracts \
   -p latent-policy --example capsule_authoring
@@ -75,10 +91,18 @@ files and update the selected world in `capsule-project.json` when renaming
 the contract. Keep the SDK files unchanged. The build rejects SDK drift,
 path escapes and unsupported contract shapes. Put additional `.java` sources beneath `src`.
 Your entry class `dev.latent.app.Capsule` implements the generated
-`dev.latent.generated.Bindings.Exports`. The supported build captures Java source,
-not arbitrary JARs, application Gradle scripts or Maven projects. The compiler's
-70-JAR closure is version-locked and checksum-verified; downloaded application
-dependencies, JNI, reflection-based loading and dynamic class loading are not supported.
+`dev.latent.generated.Bindings.Exports`. The build captures Java source and explicitly
+reviewed [application JARs](java-dependencies.md). The compiler's 70-JAR closure
+is version-locked and checksum-verified. Application JARs have a separate
+captured lock; arbitrary unreviewed JARs, application Gradle scripts and Maven
+projects are rejected. Reachable JNI, reflection-based loading and dynamic class
+loading still require compatible compiler/runtime support and emitted-component
+evidence.
+
+Each Java project captures the SDK's exact `latent:clock@0.1.0` definition in
+`wit/deps/clock`, so WIT inspection can resolve the declared monotonic and wall
+clock imports before compiler staging. The operator grants those clocks when
+deploying the capsule.
 
 The `word-count` and `shipping` templates provide equivalent Java implementations
 of [Creating a capsule](creating-a-capsule.md). Choose another project directory
@@ -86,6 +110,25 @@ and replace `greeting` in the creation command with either template name.
 `http-status` adds a typed, asynchronous HTTP call; its import still needs an
 installed provider and an explicit deployment grant. Creating a project grants
 no network access.
+
+When authoring an inbound buffered web application, validate the actual response
+before returning the generated record with the development SDK's
+[`BufferedWebResponseValidator`](../../sdk/java-guest/runtime/dev/latent/guest/BufferedWebResponseValidator.java).
+Its fixed local reasons explain reserved host headers and bounded body/header,
+redirect, media and cookie rules before live traffic. The
+[SDK example](../../sdk/java-guest/README.md#inbound-buffered-web-responses-development)
+and [complete ownership table](../security/browser-boundary.md#response-headers)
+show the supported contract. Dynamically calculated responses still require
+execution and current host validation; a declared safe header list does not
+qualify an application or change the shipped `same-origin` referrer policy.
+
+Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers canonical imported owners, `Unsigned64`, try-with-resources and the captured profile, schema and binding companion. The host owns commitment. Use the [signed Java transaction guide](../testing/java-transaction-qualification.md) to prepare compiler outputs, run the installed node, recover original results and verify that a rejected command discards its staged work. The tutorial below retains its existing stateless profile.
+
+The compiler selects the Phase 4 compatibility catalogue only after checking the
+captured profile, binding links, schema and exact State and intents WIT. This
+recognizes their declared ABI in the report; provider installation, current
+grants and signed execution remain separate checks. Ordinary projects retain
+the stateless catalogue.
 
 ## 2. Build and package the project
 
@@ -108,6 +151,64 @@ The output includes `component.wasm`, `capsule.json`, `contracts.json`,
 `wit-lock.json`, `deployment.json`, `package/` and `build-observation.json`.
 Full-width WIT integers retain their original types; application errors remain
 `result` values. Unsupported WIT types fail explicitly during contract derivation.
+
+Pass `--runtime-profile teavm-activation-fibers-v1` or
+`--runtime-profile teavm-activation-fibers-io-v1` to `java_capsule.py new`.
+The SDK records the choice in `capsule-project.json` and creates the activation
+WIT imports and async API exports. Source builds, installed builds and watches
+read the same setting. An existing project can still supply the profile to
+`build`. A conflicting project and command-line selection produces an error.
+
+For an ordinary TCP client, create a project with
+`python tools/java_capsule.py new ./mail --template greeting --socket-addresses numeric-ipv4`.
+Use `publication-scoped-named-ipv4` when the endpoint grant is tied to a hostname.
+Both choices select the fiber I/O runtime. The generated world declares the
+stream interface and includes the versioned resolver companion for named endpoints.
+The numeric template requests one outbound operation and the named template
+requests two. The operator grants the intended destination at deployment.
+
+An existing activation world must declare `latent:runtime/activation@0.1.0` and
+`latent:clock/monotonic@0.1.0`. The compiler preserves the application's original
+Java classes and stages the SDK's runtime substitutions, continuation handling
+and owned dispatch. It records source origins and the selected checkpoint class
+index in `source-origins.json` and `runtime-profile.json`; both become signed
+build materials after the entire build succeeds. The compatibility check captures
+the frozen V5 ABI from the declared WIT surface. Operator provider installation
+and grants remain separate requirements.
+
+For this activation profile, the enum reflection guard accepts at most 256 enum
+classes, 256 constants per class and 4096 constants in total. The preprocessed
+and sealed C input is limited to 16 MiB by default. The opt-in
+[managed service profile](java-dependencies.md#managed-service-initialization)
+accepts a translation unit up to 96 MiB under the same enum limits.
+Builds exceeding these bounds, or using
+generated C syntax the guard cannot verify, are refused; other Java compiler
+profiles are unaffected. The separate experimental diagnostic compiler variants
+are not qualified for this guarded activation build.
+For the fiber integer-unboxing path, the compiler also refuses an activation
+build if its captured reachable classes include a subclass of TeaVM's substituted
+`java.lang.Integer`, or if their inheritance cannot be verified. Other virtual
+calls retain their existing progress checks.
+
+When the activation graph reaches TeaVM's `Date` initializer, its bounded native
+lowering requires the fully authenticated promoted `lsf-private-scalar-v1` WASI
+compiler and the reviewed UTC libc. The separately accepted version-only official
+SDK does not qualify for this path. Alternate Date initializer callers, additional
+native definitions of the protected time symbols, mismatched generated C or
+unverifiable link inputs fail compilation. Each owned link object is limited to
+16 MiB and their combined bytes with the copied runtime libraries to 64 MiB; the
+existing build deadline and activation limits are unchanged. This restriction is
+applied when the initializer is reached, and does not qualify timer execution.
+
+Keep the selected world and exported contracts in the project tenant's namespace.
+The isolated example signer uses tenant `examples`. See
+[Java activation fibers](../runtime/java-activation-fibers.md) for scheduling,
+initialization, accepted work and failure handling.
+
+`--read-only-cache /path/to/modules-2` selects a verified immutable Gradle
+dependency cache. Gradle writes locks and updates to the build's private home.
+Choose one cache mode per build. The runtime budget remains independent
+of compiler caching.
 
 ## 3. Sign for this local experiment
 
@@ -358,3 +459,197 @@ SDK binding drift means the SDK and generator pins disagree; do not edit the loc
 to bypass it. A denied publication commonly means the policy expired, the exact
 source approval differs, or an evidence file is missing. A denied HTTP call
 requires checking the deployment grant, provider binding and allowed destination.
+<!-- Immutable resource compiler and bounded signed application qualification. -->
+
+Captured JAR lookup bytes and declared `capsule-resources.json` bytes select the
+SDK's `java-immutable-classloader-v2` compiler port. Standard
+`ClassLoader.getResourceAsStream(String)` and `Class.getResourceAsStream` open
+the captured bytes. Class-relative names, leading slashes and array classes
+follow the class library's lookup rules. A missing stream lookup returns
+`null`. A null name raises `NullPointerException`.
+
+Use `ClassLoader.getSystemResources(name)` or call `getResources(name)` on the
+application's system class loader to enumerate captured entries. Names are case
+sensitive. A present name yields one URL and a missing name yields an empty
+enumeration. Each `openStream()` or `openConnection().getInputStream()` reads
+the original bytes from the beginning. The URL handler reads the captured
+entry from guest memory. Enumerating an inherited lookup on a different
+loader raises `UnsupportedOperationException`. A custom loader can override
+the method.
+
+JAR manifests, `META-INF/INDEX.LIST`, module descriptors, signatures and legal
+metadata retain their own JAR identity. The
+[JAR index](https://docs.oracle.com/en/java/javase/17/docs/specs/jar/jar.html#jar-index)
+is a class-loading hint; it does not replace the captured native dependency
+graph. Each original and selected JAR retains its exact index bytes, while the
+merged immutable-resource namespace excludes those indexes. Ordinary duplicate
+classes and resources still fail. Resolve and review again if an older capture
+treated an index as an application resource; the changed selection fails closed.
+
+Each successful open owns a fresh byte array and `ByteArrayInputStream`.
+Resources use the existing guest heap and fuel budgets. Capture bounds do not
+guarantee that opening a large resource fits a particular invocation's heap.
+The original class-library JAR, SDK transformation source, generated literal
+sources and resource digests are bound to compiler evidence. Existing projects
+keep their immutable SDK locks; selecting a new SDK port requires a reviewed
+SDK snapshot rather than modifying an old vendored lock.
+
+Check the [resource and dependency workflow](../testing/java-library-ingestion.md)
+when a JAR loads data during initialization.
+
+A private Maven feed uses the environment pair
+`LSF_REGISTRY_<REPOSITORY_ID>_USERNAME` and
+`LSF_REGISTRY_<REPOSITORY_ID>_PASSWORD` only during explicit resolution. Uppercase
+the declared repository ID and replace hyphens with underscores. Both values
+must be present together; embedded URL credentials are rejected. The resolver
+passes credentials only to its acquisition task and keeps them out of its
+declarations, receipts and compiler input.
+
+For a feed with a private certificate issuer, add the repository using
+`--repository-ca registry/public-ca.pem`. This names a project-owned public PEM
+certificate, relative to the application directory. The resolver imports it
+into a fresh private copy of the pinned JDK truststore and captures both the
+certificate and trust derivation identities. It leaves the JDK and machine
+trust settings unchanged. A changed certificate invalidates the reviewed native
+inputs; resolve and review again. Private keys and uncaptured or transient paths
+are rejected, and the private truststore is destroyed with the resolution stage.
+
+For a private repository, check resolution with missing credentials and
+an untrusted issuer as well as a valid identity. Stop the repository and
+repeat offline verification. Review changes to JAR or trust material
+before accepting an updated capture. Keep credentials and private keys
+out of the project.
+
+Contributors can repeat the selected pure-library, resource and declared-error
+boundary with the separate [native dependency control](../testing/java-library-ingestion.md).
+It captures two public direct libraries, their transitive closure and two
+independent local JARs before a network-disabled compile and signed node run.
+
+## Source-pinned compiler profile and measured component construction
+
+The Java SDK builder can seal the authenticated `lsf-private-scalar-v1`
+compiler and sysroot into the existing `sdk/managed.zip` distribution, together
+with its canonical inventory, source-bound qualification receipts and notices.
+The installer expands regular files and checks the installed inventory
+and compiler profile. The builder also accepts the explicit WASI SDK 29
+path. For a construction failure, check the selected inputs and
+[compiler diagnostics](../runtime/java-activation-fibers.md#compiler-diagnostics-and-measured-construction).
+
+Prepared compiler inputs use the existing untrusted compiler archive cache,
+under `LSF_DEV_COMPILER_CACHE/java-prepared/<sha256>.archive`. Successful
+acquisition retains only the exact source-pinned producer archive and public
+compiler receipt. Every cache hit rechecks both complete sizes and digests;
+cache contents do not provide new provenance or compiler authority. A complete
+verified hit works without an origin token after the original Actions
+artifacts expire. CI restores and saves this finite pair with a key bound to
+the checked-in profile.
+
+Actions cache can be evicted and is branch-scoped; it is not an evergreen
+archive or release. A cold build after origin expiry must restore those exact
+entries or supply the existing builder-only `LSF_DEV_JAVA_COMPILER_INPUT`
+directory containing `producer.zip` and `public-compiler.json`. Both files must
+match the checked-in identities. Missing or altered inputs fail closed;
+there is no alternate compiler, permissive version gate or automatic rebuild.
+
+## Concurrent socket reads and writes
+
+A socket can have one read and one write in progress. To check a library
+that shares the connection, let the peer hold its reply until a sibling
+has written on the same socket. Confirm the original pending read and
+the single connection independently.
+
+A sibling can call `Socket.close()` while a read or write is blocked. Grant
+`shutdown` and `close` on the same endpoint. The SDK marks the Java socket
+closed, requests shutdown, and waits for the pending operation to return before
+consuming its connection handle. An interrupted write can leave a prefix at
+the peer. Angus Mail exercises this path through its own scheduled write timeout.
+
+## Use the default TCP socket factory
+
+Libraries can call `javax.net.SocketFactory.getDefault()` under the Java TCP
+socket profile. All five `createSocket` overloads use the projectâ€™s outbound
+stream capability. With the no-argument overload, call `connect` when the
+remote endpoint is known. When an overload takes a local endpoint, use port
+zero and a null or wildcard address so that the provider can select it.
+
+A host string uses the selected profileâ€™s endpoint rules. An `InetAddress`
+created from caller-supplied bytes uses the numeric grant for those bytes.
+An optional label survives `InetSocketAddress.getHostString()`. To use a
+hostname grant, pass the actual hostname to the hostname-enabled profile.
+
+The provider owns the local endpoint and kernel buffers. An explicit bind or
+positive send/receive buffer-size request raises `SocketException`, and an
+invalid size raises `IllegalArgumentException`. Libraries may inspect the
+default `ServerSocketFactory`. Creating a listening socket raises
+`SocketException` before the provider opens a connection.
+
+On both stock JDK 25 and the signed numeric component, each overload sent
+byte 42, closed the output side, and read byte 43 followed by EOF. Each signed
+exchange charged one outbound request. The hostname-only grant denied the
+same caller-supplied address before peer contact.
+
+A signed Angus Mail client and an independently signed JAR resource service
+also ran on a node with one execution cell. After the peer read the request and
+closed before replying, the other tenant could read its own UTF-8 resource.
+The same service ran after a sibling closed a pending read and after Angus
+timed out a pending write. Fresh mail exchanges succeeded after the resource
+service trapped. Each service needed its own grants. The resource service
+used only its two clock grants and made zero network contacts in seven calls.
+
+### A direct read and a scheduled read on the same cell
+
+The signed Java workload retains a 32 KiB array while it waits on an ordinary
+socket, either on its calling thread or in a task submitted through
+`Executors.newSingleThreadScheduledExecutor()`. The peer releases the read
+after the node observes one pending read and one live connection. Both calls
+returned the stock JDK checksum of 4,177,920. Two local calls measured the
+same computation without opening a connection.
+
+The direct read used 22,834,493 fuel and the scheduled read used 23,629,837.
+Both reported a guest peak of 15,131,114 bytes. The process samples cover the
+entire single-cell node before the call, while the read was pending, and after
+completion. The timing and memory values describe this run.
+
+The Java socket check reads each retained audit record from a fixed journal
+snapshot. A scheduled Angus Mail call returned the same eight stream events
+with 128-record and single-record pages. Both scans covered all 332 retained
+records. The single-record query took 89 pages.
+
+## Completed logical threads
+
+After a healthy worker finishes on the TeaVM activation profile, the runtime releases
+its thread registry entry once host settlement, pool cleanup and join notification
+have all completed. A caller that retains the Thread can still join it again.
+Starting it again throws `IllegalThreadStateException`. A failed or uncertain
+settlement keeps its original owner through cleanup.
+
+A worker and its captured data can remain reachable until the join callback
+returns. Check collection after the scheduler runs again. Use a fresh
+activation to check that worker-local state cannot reach the next tenant.
+
+## Ordinary scheduled executors and published timers
+
+Select the [Java fiber runtime](../runtime/java-activation-fibers.md#executors-and-futures)
+for ordinary scheduled work. Libraries such as Commons TimedSemaphore can
+use their default factory. Allow capacity for the scheduled executor,
+timer and worker. A submission after shutdown can be rejected. Check
+the [scheduled library cases](../../.github/workflows/java-scheduled-library.yml)
+when changing a library or its initialization path.
+
+### Buffer lifetime across a scheduled mail task
+
+A scheduled callback can retain an application buffer while it waits on an
+ordinary Angus Mail socket. The stock JDK 25 and the signed TeaVM component
+both retained a 256 KiB array through a collection while the task was queued.
+After the peer released the read, the callback verified all 262,144 bytes.
+Once the future completed and the executor shut down, another collection
+cleared the weak reference to the array. Each collection also cleared its
+own independent weak reference.
+
+The node observed one pending read, one granted connection and four committed
+stream operations. Its activation memory meter peaked at 14,776,854 bytes.
+Broker, I/O and connection counters returned to zero. The measured process
+memory, compiler heap setting and peer events are recorded alongside the
+stock result.
+
+The installed test runs collection and its subsequent SMTP call on a fresh node with the same 4,096-record journal and 8 MiB metadata budget. Both the collection and the fresh call must commit a connect, write, read and close. A separately signed tenant also runs after collection and after revocation.

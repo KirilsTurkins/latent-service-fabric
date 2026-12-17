@@ -15,6 +15,63 @@ fn derive(source: &str) -> Result<CapsuleContractInputs, PlatformError> {
 }
 
 #[test]
+fn shared_type_interfaces_and_world_inclusion_preserve_shapes_without_host_authority() {
+    let wit = "package example:author@1.2.3; interface types { type sequence = u64; record row { id: sequence, text: string } } interface api { use types.{row}; run: func(value: row) -> row; } world shared { export api; } world service { include shared; }";
+    let derived = derive(wit).unwrap();
+    assert!(derived.imports().is_empty());
+    assert_eq!(derived.exports(), &["example:author/api@1.2.3"]);
+    let metadata =
+        decode_contract_metadata(derived.contracts(), ContractMetadataLimits::default()).unwrap();
+    assert_eq!(
+        metadata[0].interfaces[0].functions[0].parameters[0].value_type,
+        ValueType::Record("row".into())
+    );
+    for extra in [
+        "resource authority;",
+        "type deferred = future<string>;",
+        "hidden: func();",
+    ] {
+        let changed = wit.replace("interface types {", &format!("interface types {{ {extra}"));
+        assert!(derive(&changed).is_err(), "{extra}");
+    }
+}
+
+#[test]
+fn foreign_world_inclusion_preserves_names_shapes_and_dependency_limits() {
+    let selected =
+        "package example:selected@1.2.3; world service { include example:author/service@1.2.3; }";
+    let files: BTreeMap<_, _> = [
+        ("wit/selected.wit".into(), selected.as_bytes()),
+        ("wit/app.wit".into(), WIT.as_bytes()),
+    ]
+    .into();
+    let derived = derive_capsule_contracts(
+        "example:selected/service@1.2.3",
+        &files,
+        SemanticLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(derived.contracts(), derive(WIT).unwrap().contracts());
+    assert_eq!(derived.exports(), &["example:author/api@1.2.3"]);
+    assert_eq!(
+        derived.wit_lock().packages[1].dependencies,
+        ["example:author@1.2.3"]
+    );
+    let missing = BTreeMap::from([("wit/selected.wit".into(), selected.as_bytes())]);
+    assert!(derive_capsule_contracts(
+        "example:selected/service@1.2.3",
+        &missing,
+        SemanticLimits::default(),
+    )
+    .is_err());
+    let limits = SemanticLimits {
+        max_name_bytes: "service".len() - 1,
+        ..SemanticLimits::default()
+    };
+    assert!(derive_capsule_contracts("example:selected/service@1.2.3", &files, limits).is_err());
+}
+
+#[test]
 fn complete_full_width_scalar_and_result_contract_is_derived_from_source() {
     let derived = derive(WIT).unwrap();
     assert_eq!(derived.exports(), &["example:author/api@1.2.3"]);
@@ -217,4 +274,43 @@ fn source_order_is_irrelevant_and_utf8_documentation_is_digest_bound() {
     assert_eq!(a.contracts(), b.contracts());
     let plain = derive(WIT).unwrap();
     assert_ne!(a.contracts(), plain.contracts());
+}
+
+#[test]
+fn phase_nominal_owner_supports_normal_contract_derivation_without_legacy_operations() {
+    let old = latent_core::PHASE3_HOST_ABI_V3
+        .interface("latent:http/streaming@0.3.0")
+        .unwrap()
+        .wit;
+    let nominal: String = old
+        .lines()
+        .filter(|line| !line.contains(": async func"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    let phase = latent_core::PHASE3_HOST_ABI_V7
+        .interface("latent:http/phase-timing@0.4.0")
+        .unwrap()
+        .wit;
+    let source = WIT.replace(
+        "world service {",
+        "world service { import latent:http/phase-timing@0.4.0;",
+    );
+    let files = BTreeMap::from([
+        ("wit/app.wit".into(), source.as_bytes()),
+        ("wit/deps/old/package.wit".into(), nominal.as_bytes()),
+        ("wit/deps/phase/package.wit".into(), phase.as_bytes()),
+    ]);
+    let result = derive_capsule_contracts(WORLD, &files, SemanticLimits::default()).unwrap();
+    assert_eq!(result.exports(), &["example:author/api@1.2.3"]);
+    assert_eq!(
+        result.imports(),
+        &[
+            "latent:http/phase-timing@0.4.0",
+            "latent:http/streaming@0.3.0"
+        ]
+    );
+    let changed = nominal.replace("resource chunk;", "resource chunk; type hidden = u32;");
+    let mut changed_files = files.clone();
+    changed_files.insert("wit/deps/old/package.wit".into(), changed.as_bytes());
+    assert!(derive_capsule_contracts(WORLD, &changed_files, SemanticLimits::default()).is_err());
 }

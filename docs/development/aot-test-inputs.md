@@ -10,6 +10,12 @@ intentionally misbehaving worker is **not** evidence of production containment.
 
 Use the pinned toolchain on Linux x86_64 and a clean tracked checkout. The default
 recipe is debug/all-features, including opt-in parent-side timing instrumentation.
+The current preparation profile is `debug-all-features-v10`; its exact feature
+closure comes from [the input owner](../../tools/aot_test_inputs.py), including
+the selected Go timer-overlap and network-read witnesses. The manifest schema
+remains `latent.aot-test-inputs.v1`. Former v8/v9 profiles are rejected rather than relabeled;
+rebuild and prepare new inputs after a feature/cohort change. Test-only observers
+and diagnostics do not enable those profiles on an ordinary production node.
 GNU `objcopy` is needed only during preparation. No extra worker is built: Cargo's
 actual compiler and custom supervisor executables are copied with debug sections
 removed. The cached Cargo originals are neither stripped nor replaced.
@@ -139,12 +145,11 @@ authority keys, executable paths and child diagnostics.
 One successful A/B/reuse sample demonstrates the measured workload, not a stable
 percentage promise across machines. Compare execution savings with the complete
 one-time build/preparation and repeated validation costs; moving work into a
-preparation step alone is not a speedup. Retain new observations separately from
-historical Phase 2/3 security evidence.
+preparation step alone is not a speedup.
 
 ## Retained Linux observation: 20 September 2026
 
-The [new retained observation](evidence/aot-inputs-20260920.json) records run
+The [new retained observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/evidence/aot-inputs-20260920.json) records run
 [35516517404](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35516517404)
 on implementation commit `e8fee1fa1eb7aa3dbd2b5807df75ce6926f6e069`. The same 40
 cases passed with original, prepared and reused inputs (120 case completions).

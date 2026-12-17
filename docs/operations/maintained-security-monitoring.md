@@ -93,8 +93,7 @@ timeout --kill-after=5s 30s gh api \
 
 Expect the coordinator file on `release`, an active workflow registration, and
 both `CI result` and `Security baseline result` among development's required
-checks. The [activation record](../development/security-baseline-evidence.md)
-retains the actual manual and scheduled runs. Refresh the commands above before
+checks. Refresh the commands above before
 relying on repository settings, which can change independently of the source.
 
 The parent promotes the reviewed implementation and patched dependency graphs
@@ -215,8 +214,5 @@ temporary review files only from the operator-created private directory after
 checking its identity; do not delete another worktree, shared scanner state,
 retained native backups, protected trust or any user's workloads.
 
-The [activation record](../development/security-baseline-evidence.md) contains
-the executed manual/scheduled coverage and the earlier read-only checkpoint.
-The [guide review](../development/operator-guide-acceptance.md) is accepted.
-Those records preserve their original scope; use the live inventory and the
-selected run's results for a new monitoring decision.
+Use the live inventory and the selected run's results for each monitoring
+decision. Repository settings can change independently of the source.

@@ -1,0 +1,11 @@
+{
+  "exports": [
+    "examples:libfetch/api@0.1.0"
+  ],
+  "imports": [
+    "latent:http/streaming@0.3.0",
+    "latent:runtime-native/threads@0.1.0",
+    "latent:runtime/activation@0.1.0"
+  ],
+  "world": "examples:libfetch/probe@0.1.0"
+}

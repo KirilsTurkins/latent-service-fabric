@@ -1,11 +1,9 @@
 # Bounded Java client
 
-`dev.latent.sdk.transport.RpcClient` implements `Management.ClientProfile`. The
-obsolete `LatentClient`, older invocation records and compatibility constructors
-have been removed during alpha. The eight executable operations are Invoke, Cancel,
-GetActivation, GetPolicy, ListPolicies, ListCapabilities, ApplyPolicy and
-GetPolicyOperation. This is a native HTTP/2 gRPC client, not a CLI subprocess,
-JSON bridge, guest-language runtime or direct provider client.
+`dev.latent.sdk.transport.RpcClient` implements `Management.ClientProfile`
+over HTTP/2 gRPC. Its ten operations are Invoke, Cancel, GetActivation,
+InspectActivationTree, GetPolicy, ListPolicies, ListCapabilities, ApplyPolicy,
+GetPolicyOperation and InspectHttpTarget.
 
 The [shared profile](../profile/README.md) defines the operation/model contract.
 `src/main/java` remains the dependency-free model surface; `src/transport/java`
@@ -16,7 +14,7 @@ Their existence does not make additional management RPCs supported client APIs.
 ## Clean build
 
 The build and minimum runtime baseline is **Java 25**. Repository qualification
-uses **Eclipse Temurin 25.0.4.1+1** and Python 3.13.5, pinned in
+uses **Eclipse Temurin 25.0.5.1+2** and Python 3.13.17, pinned in
 `tools/toolchain.toml`. Main sources, generated protocol classes, examples and
 tests all target non-preview Java 25 class files (69.0). The new SDK JAR cannot
 run on Java 21: upgrade the consuming application's build/runtime before adopting
@@ -54,7 +52,7 @@ class directory/dependency path for embedding. No Gradle or Maven installation
 is needed for this standalone path. Both builds check every produced SDK class
 header and reject empty outputs, a stale target or preview bytecode.
 
-The optional Gradle path requires **Gradle 9.1.0 or newer**; CI installs 9.1.0
+The optional Gradle path requires **Gradle 9.1.0 or newer**; CI installs 9.9.3
 with the distribution SHA-256 from `tools/toolchain.toml`. It uses the same
 locked preparation and explicitly selected Temurin 25 compiler/test launcher.
 Automatic JDK downloads/discovery are disabled; `JAVA_HOME` must identify the
@@ -74,7 +72,7 @@ See [toolchain setup and evidence](../../docs/development/toolchain.md#java-25-s
 
 The flat [dependency lock](dependencies.lock.json) pins every dependency and
 both native generators by HTTPS Maven Central path, exact size and SHA-256:
-gRPC-Java 1.84.0 and protobuf/protoc 3.25.9. A missing artifact is downloaded
+gRPC-Java 1.86.0 and protobuf/protoc 4.37.0. A missing artifact is downloaded
 with a finite timeout/size; a mismatching cached artifact is rejected, not used
 or silently replaced. Builds do not resolve version ranges or invoke remote
 Gradle plugins. Generation uses the repository's authoritative protobuf files.
@@ -89,8 +87,8 @@ python3 sdk/java-client/tools/lock_dependencies.py
 The last two commands emit reviewable `apply_patch` updates; they do not rewrite
 tracked files. Updating dependency versions is an explicit lock-review task.
 Upstream API/dependency references are the pinned
-[gRPC-Java sources](https://github.com/grpc/grpc-java/tree/v1.84.0) and
-[published protobuf dependency](https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/3.25.9/protobuf-java-3.25.9.pom).
+[gRPC-Java sources](https://github.com/grpc/grpc-java/tree/v1.86.0) and
+[published protobuf dependency](https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/4.37.0/protobuf-java-4.37.0.pom).
 
 ## Configure and call
 
@@ -215,6 +213,12 @@ outcome stays distinct from audit failure. An absent operation receipt or
 NotFound from GetActivation/GetPolicyOperation is Unknown, not proof of
 nonexecution; both exceptional lookups preserve the original recovery ID.
 
+Socket-write confirmation and outcome knowledge remain separate. Once a real
+RPC stream exists, a lost response or local cancellation leaves execution
+Unknown even if write confirmation has not arrived. A trailers-only response
+confirms dispatch, but supplies no durable transaction outcome. Cancellation
+before an HTTP/2 stream can be created remains NotDispatched.
+
 ApplyPolicy requires explicit `expectedGeneration`, including zero for create,
 and the caller's nonempty operation ID. Authentication/authorization and document
 validation remain node-owned. No client identity generation, authorization,
@@ -252,7 +256,7 @@ inside that application framing. Payload bytes otherwise remain opaque to the
 transport. The example does not make provider HTTP/blob requests itself.
 
 `dev.latent.sdk.examples.ProviderWorkflow` is the native participant for the
-[shared separate-node workflow](https://github.com/KirilsTurkins/latent-service-fabric/blob/feat/sdk-real-node-qualification/docs/testing/sdk-provider-workflow.md):
+[shared separate-node workflow](../../docs/testing/sdk-provider-workflow.md):
 
 ```sh
 python3 tools/run_sdk_provider_workflow.py \
@@ -264,7 +268,7 @@ python3 tools/run_sdk_provider_workflow.py \
 
 ### Java 25 dependency launch profile
 
-The pinned Protobuf 3.25.9 uses `sun.misc.Unsafe` memory access, and the shaded
+The pinned Protobuf 4.37.0 uses `sun.misc.Unsafe` memory access, and the shaded
 Netty dependency probes a native library. Java 25 allows those operations by
 default but emits JVM warnings to stderr. The normal Gradle and standalone
 transport suites deliberately keep those warnings visible and pass without
@@ -302,5 +306,55 @@ the runner gets one bounded JSON result and no stderr on success. Failures use
 fixed redacted stage/category diagnostics. It does not alter server audit policy
 or provider grants.
 
-See [validation evidence](EVIDENCE.md). Controlled TCP tests are not real-node
-qualification; parent-owned exact-head CI and acceptance review remain required.
+## Commands, queries and recovery
+
+`RpcClient` also implements `dev.latent.sdk.TransactionClient`. Its sixteen
+current StateService, TransactionService and DispatcherService methods return
+typed `CompletableFuture<TransactionClient.ClientResponse<T>>` values using the
+same channel, authentication configuration, admission and bounded executor.
+`TransactionClient.clientFailure(error)` recovers original command, activation,
+operation and caller preconditions independently from the transport failure.
+Only a validated durable record can supply a technical-abort fence. Cancellation
+and an unavailable or aborted transport never resubmit a mutation.
+
+Unsigned fields retain all 64 bits in `long`; use `Long.toUnsignedString` and
+`Long.compareUnsigned` when displaying or comparing them. Optional fields retain
+presence. Byte buffers, metadata and preconditions are snapshotted before the
+asynchronous call. Replies use read-only owned buffers. Configured request and
+response ceilings can be below the protocol's 2 MiB ceiling; the decoded graph
+has a separate 8 MiB, 4096-node bound. Page cursors remain significant when a
+byte-bounded page contains fewer entries than its requested limit.
+
+`TransactionTransportTest` runs five bounded suites, including four actual HTTP/2 suites, through the maintained
+standalone `build.py test` and Gradle test tasks. To exercise Java against
+a signed guest, follow the [separate-node recovery workflow](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks).
+To select an authenticated client bundle for an application, follow the
+[installation guide](../../docs/learn/install-a-transaction-client.mdx).
+
+### Recover an Order Draft after restart
+
+The [Java recovery example](src/example/java/dev/latent/sdk/examples/OrderDraftRecovery.java)
+connects to the installed signed Rust Order Draft node. It looks up the original
+commit by key and receipt ID, verifies that both notifications belong to the
+original attempt, recovers a separate durable rejection, and checks that another
+subject in the same tenant cannot recover the commit. The final query uses the
+opaque committed version as its minimum and sends no durable command key.
+
+Run the [signed Order Draft workflow](../../docs/operations/run-stateful-order-draft.md)
+with the Rust guest first. Keep the Alice namespace incarnation,
+current authorization publication, original commit and rejection keys, the
+committed record's command and attempt IDs, and the installed Alice route name.
+Supply the two client tokens in
+order (Alice, then Bob) through private standard input, one LF-terminated line
+each. Keep that input out of logs, process arguments, and source control.
+
+```sh
+python3 sdk/java-client/tools/build.py build
+java -cp sdk/java-client/build/latent-java-client.jar dev.latent.sdk.examples.OrderDraftRecovery \
+  "$ENDPOINT" "$INCARNATION" "$PUBLICATION" "$COMMITTED_KEY" "$REJECTED_KEY" \
+  "$COMMAND_ID" "$ATTEMPT_ID" "$ROUTE" < "$PRIVATE_CREDENTIAL_INPUT"
+```
+
+Use the node's numeric loopback management endpoint with the `http://` scheme.
+All [six recovery examples](../../docs/development/transaction-clients.md#recover-an-order-draft-after-restart)
+accept these inputs.

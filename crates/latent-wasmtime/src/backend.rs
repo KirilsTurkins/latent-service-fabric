@@ -38,6 +38,7 @@ use crate::timing::{InvocationTimingStore, InvocationTimingStoreSnapshot, Phase0
 use crate::{surface, values, ContextExposurePolicy, WasmtimeEngineProfile, WasmtimeHostServices};
 
 mod admission;
+mod call_phase;
 #[cfg(test)]
 mod dispatch_tests;
 mod input;
@@ -51,6 +52,8 @@ mod result_lifetime_tests;
 mod start;
 use preparation_context::PreparationContext;
 mod store;
+mod transaction_access;
+use call_phase::CallPhase;
 use owned::WasmtimePreparedUse;
 pub use preparation::PreparationActivitySnapshot;
 use preparation::{Compilation, ComponentIntegrity, PreparationCounters};
@@ -72,6 +75,7 @@ pub(crate) struct PreparedRuntime {
     imports: Vec<ContractId>,
     authentication: Option<ArtifactPreparationIdentity>,
     eligibility: Option<ReleaseUseEligibility>,
+    threading: crate::component_threading::Authentication,
     metadata_bytes: usize,
     image_bytes: usize,
     // Runtime-owned costs retire only after all native and metadata fields.
@@ -112,6 +116,10 @@ pub(crate) struct SharedRuntime {
     preparation: Arc<PreparationCounters>,
     pub(crate) preparation_observer: PreparationObserver,
     pub(crate) invocation_input_observer: InvocationInputObserver,
+    #[cfg(feature = "development-test-host")]
+    development_trap_observer: crate::development_trap_observer::DevelopmentTrapObserver,
+    #[cfg(feature = "development-test-host")]
+    development_join_cause: crate::development_trap_observer::DevelopmentJoinCauseObserver,
     preparation_context: Arc<PreparationContext>,
 }
 impl SharedRuntime {
@@ -198,6 +206,13 @@ impl SharedRuntime {
             preparation,
             preparation_observer,
             invocation_input_observer: InvocationInputObserver::new(),
+            #[cfg(feature = "development-test-host")]
+            development_trap_observer:
+                crate::development_trap_observer::DevelopmentTrapObserver::for_engine_configuration(
+                    config.development_numeric_trap_observation,
+                ),
+            #[cfg(feature = "development-test-host")]
+            development_join_cause: Default::default(),
             preparation_context,
             compiler,
         })
@@ -238,6 +253,29 @@ impl WasmtimeBackend {
             .as_ref()
             .map_or_else(Default::default, |pool| pool.observer().snapshot())
     }
+    /// Explicitly arm one fixed numeric original-error record for a test harness.
+    #[cfg(feature = "development-test-host")]
+    pub fn arm_development_trap_observation(
+        &self,
+    ) -> Result<crate::DevelopmentTrapGuard<'_>, PlatformError> {
+        self.shared.development_trap_observer.arm()
+    }
+
+    /// Explicit test-host arming for one of three closed diagnostic activations.
+    /// The caller supplies the actual signed component digest and exact export.
+    #[cfg(feature = "development-test-host")]
+    pub fn arm_development_join_cause_observation(
+        &self,
+        activation: &str,
+        component: &str,
+        contract: &str,
+        export: &str,
+    ) -> Result<crate::DevelopmentJoinCauseGuard<'_>, PlatformError> {
+        self.shared
+            .development_join_cause
+            .arm(activation, component, contract, export)
+    }
+
     /// Bounded stage observations that do not retain a runtime owner.
     #[must_use]
     pub fn preparation_observer(&self) -> PreparationObserver {
@@ -318,7 +356,7 @@ impl WasmtimeBackend {
     pub fn prepare_development_test(
         &self,
         input: &latent_artifacts::DevelopmentTestArtifact,
-        key: &PreparationKey,
+        key: &'_ PreparationKey,
     ) -> Result<PreparedComponent, PlatformError> {
         let job = self.shared.preparation_observer.begin(&key.release);
         let runtime = self.prepare_runtime_with_integrity(
@@ -399,10 +437,11 @@ impl WasmtimeBackend {
         validation.complete();
         // The reservation lives through all synchronous compilation and validation,
         // including unwind. No store or component instance is created here.
-        let reservation = match self.shared.cache.begin(
+        let reservation = match self.shared.cache.begin_with_verification(
             handle.clone(),
             artifact.component_bytes.len(),
             reserved_metadata,
+            self.config.thread_verification_bytes(),
         )? {
             PrepareAccess::Hit(runtime) => {
                 if runtime.eligibility != eligibility {
@@ -428,15 +467,23 @@ impl WasmtimeBackend {
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the original invocation owners and bounded host result observation at one execution boundary"
+    )]
     async fn invoke_inner_timed(
         &self,
         mut request: ExecutionRequest,
-        cancellation: &dyn ExecutionCancellation,
+        ownership: transaction_access::InvocationOwnership<'_>,
         timing: &mut Phase0InvocationTiming,
         prepared: Option<WasmtimePreparedUse>,
         input_trace: Option<&InputTrace>,
         capability_observer: &mut Option<latent_capabilities::broker::CapabilitySessionObserver>,
+        host_result: &mut latent_executor::HostResultDisposition,
+        native_stack_observer: &mut Option<crate::native_stacks::StackContextHandle>,
+        runtime_retirement: &mut store::RuntimeRetirement,
     ) -> Result<GuestOutcome, PlatformError> {
+        let cancellation = ownership.cancellation;
         let setup_started = Instant::now();
         let _active_invocation = self.shared.resources.active_invocation();
 
@@ -495,33 +542,48 @@ impl WasmtimeBackend {
             Err(outcome) => return Ok(outcome),
         };
         let function = self.requested_function(&runtime, &request)?;
-        let temporary_buffer_guard = self.shared.resources.temporary_buffer();
-        let raw_input = input::RawInvocationInput::new(
-            std::mem::take(&mut request.activation.input),
-            input_trace,
-        );
-        let input = values::decode_params(
-            &function.params,
-            raw_input.bytes(),
-            &request.activation.input_media_type,
-            self.config.value_codec_limits,
-        )?;
-
-        let capabilities = self
-            .shared
-            .capabilities
-            .as_ref()
-            .map(|owner| {
-                let publication = runtime.eligibility.as_ref().ok_or_else(|| {
-                    platform_error(
-                        PlatformErrorCode::PermissionDenied,
-                        "capability publication owner required",
-                        false,
-                    )
-                })?;
-                owner.open_session(&request, cancellation, publication, accounting.deadline())
-            })
-            .transpose()?;
+        let transaction = ownership.transaction.host();
+        let needs_transaction = runtime
+            .surface
+            .imports
+            .contains(crate::surface::transaction::STATE)
+            || runtime
+                .surface
+                .imports
+                .contains(crate::surface::transaction::INTENTS);
+        if needs_transaction && transaction.is_none() {
+            return Err(platform_error(
+                PlatformErrorCode::PermissionDenied,
+                "scoped transaction execution owner required",
+                false,
+            ));
+        }
+        if let Some(host) = transaction {
+            if !self.config.transactional_state
+                || !needs_transaction
+                || host.activation_id() != &request.activation.activation_id
+                || !host.budget().is_same_instance(accounting.budget())
+            {
+                return Err(platform_error(
+                    PlatformErrorCode::PermissionDenied,
+                    "transaction execution owner mismatch",
+                    false,
+                ));
+            }
+        }
+        let capabilities = match self
+            .capability_session(
+                &runtime,
+                &request,
+                cancellation,
+                &stop,
+                accounting.deadline(),
+            )
+            .await?
+        {
+            Ok(session) => session,
+            Err(outcome) => return Ok(outcome),
+        };
         *capability_observer = capabilities
             .as_ref()
             .map(latent_capabilities::broker::CapabilitySession::observer);
@@ -533,31 +595,92 @@ impl WasmtimeBackend {
             ));
         }
 
+        // Current capability authority is established before transferring or
+        // decoding input. A denied request owns no admitted codec allocation.
+        let codec_budget = accounting.budget().clone();
+        let temporary_buffer_guard = self.shared.resources.temporary_buffer();
+        let raw_input = input::RawInvocationInput::new_accounted(
+            std::mem::take(&mut request.activation.input),
+            input_trace,
+            &codec_budget,
+        )?;
+        let input = values::decode_params_accounted(
+            &function.params,
+            raw_input.bytes(),
+            &request.activation.input_media_type,
+            runtime.surface.value_codec_limits,
+            &codec_budget,
+        )?;
+
+        // Preparation retains the original signature/fuel ceiling. Actual
+        // native result allocations are admitted at their allocator seam.
+        let mut output =
+            values::OwnedValues::output_accounted(function.results.len(), &codec_budget)?;
+        let result_memory = output.lift_memory();
+
         let contained_execution_started = self.shared.clock.monotonic_now();
         let host_state_guard = self.shared.resources.host_state();
         let store_guard = self.shared.resources.store();
-        let mut store =
-            AccountedStore::new(self.invocation_store(request, &stop, accounting, capabilities)?);
+        #[cfg(feature = "development-test-host")]
+        let development_join_claim = self.shared.development_join_cause.claim(
+            &request.activation.activation_id.0,
+            runtime
+                .descriptor
+                .metadata
+                .get("component-digest")
+                .map(String::as_str),
+            &request.activation.target.contract.0,
+            &request.activation.target.function.0,
+        );
+        let mut store = self.invocation_store(
+            request,
+            &stop,
+            accounting,
+            capabilities,
+            ownership.transaction,
+            &runtime,
+            runtime_retirement,
+        )?;
+        *native_stack_observer = store
+            .data()
+            .runtime
+            .as_ref()
+            .and_then(|runtime| runtime.native_stacks.clone());
         // Decoding and every borrowed validation have completed. The Store now
         // owns only the moved context; destroy the actual raw input before call.
         raw_input.release(InvocationInputDropReason::BeforeGuestCall);
 
         let component_instance_guard = self.shared.resources.component_instance();
-        let mut output = vec![Val::Bool(false); function.results.len()];
         if let Some(trace) = input_trace {
             trace.stage(InvocationInputPhase::BeforeCallExport);
         }
-        let call_result = call_export(
+        let native_stack_scope = native_stack_observer.clone();
+        let mut call_phase = CallPhase::Instantiate;
+        output.begin_lift();
+        let call = call_export(
             &runtime,
             function,
             &mut store,
-            &input,
-            &mut output,
+            input.as_slice(),
+            output.as_mut_slice(),
+            result_memory,
             timing,
             setup_started,
             input_trace,
-        )
-        .await;
+            &mut call_phase,
+        );
+        let call_result = match native_stack_scope {
+            Some(scope) => crate::native_stacks::scoped(scope, call)?.await,
+            None => call.await,
+        };
+        #[cfg(feature = "rust-thread-trap-diagnostic")]
+        if let Err(error) = &call_result {
+            crate::rust_thread_fault::record(&runtime.threading, error);
+        }
+        #[cfg(feature = "java-checkpoint-gc-trap-diagnostic")]
+        if let Err(error) = &call_result {
+            crate::java_checkpoint_gc_fault::record(&runtime.threading, error);
+        }
         // Wasmtime 47's safe dynamic call completes canonical ABI post-return
         // before resolving, including propagation of post-return traps.
         let component_post_return_started = Instant::now();
@@ -569,8 +692,37 @@ impl WasmtimeBackend {
                 .as_micros(),
         )
         .unwrap_or(u64::MAX);
-        let (consumption, accounting_error) =
-            invocation_accounting(&mut store, wall_time_micros, timing);
+        let codec_capacity_error = output.finish_lift(call_result.is_ok()).err();
+        #[cfg(feature = "development-test-host")]
+        self.shared.development_join_cause.capture(
+            development_join_claim,
+            call_result.is_ok(),
+            codec_capacity_error.is_none(),
+            &function.results,
+            if call_result.is_ok() && codec_capacity_error.is_none() {
+                output.as_slice()
+            } else {
+                &[]
+            },
+        );
+        #[cfg(feature = "development-test-host")]
+        self.shared
+            .development_trap_observer
+            .capture_borrow_admission(
+                store
+                    .data()
+                    .development_borrow_admission
+                    .as_ref()
+                    .and_then(crate::development_borrow_admission::Observer::snapshot),
+            );
+        let lift_proven = codec_capacity_error.is_none();
+        let runtime_error = store
+            .data_mut()
+            .runtime
+            .as_mut()
+            .and_then(|runtime| runtime.finalize().err());
+        let lifecycle_error = runtime_error.as_ref().or(codec_capacity_error.as_ref());
+        store.runtime_finalized(lifecycle_error.is_none(), lift_proven);
         let memory_exhausted = call_result
             .as_ref()
             .err()
@@ -578,8 +730,60 @@ impl WasmtimeBackend {
         timing.component_post_return_micros = elapsed_micros(component_post_return_started);
 
         let encoded = call_result.as_ref().ok().map(|()| {
-            values::encode_result(&function.results, &output, self.config.value_codec_limits)
+            values::encode_result_accounted(
+                &function.results,
+                output.as_slice(),
+                runtime.surface.value_codec_limits,
+                &codec_budget,
+            )
         });
+        // Encoding owns real host buffers too. Observe the original ledger only
+        // after its successful allocations, while input, lifted values, output
+        // bytes, guest linear memory and native stacks still coexist.
+        let (consumption, accounting_error) =
+            invocation_accounting(&mut store, wall_time_micros, timing);
+        #[cfg(feature = "development-test-host")]
+        if let Err(error) = &call_result {
+            self.shared.development_trap_observer.capture(error);
+        }
+        // Capture the execution winner before cleanup signals unfinished child
+        // owners. Cleanup cancellation cannot replace an existing trap, resource
+        // failure, or bounded lifecycle failure with a different terminal cause.
+        let mut outcome =
+            if call_result.is_ok() && accounting_error.is_none() && lifecycle_error.is_some() {
+                drop(call_result);
+                drop(encoded);
+                Ok(GuestOutcome::Trapped {
+                    trap: latent_executor::GuestTrap {
+                        code: "runtime-lifecycle-unproven".into(),
+                        message: "runtime-lifecycle-unproven".into(),
+                        guest_backtrace: Vec::new(),
+                        metadata: Metadata::new(),
+                        diagnostic: runtime_error
+                            .as_ref()
+                            .and_then(latent_core::diagnostic::ActivationDiagnostic::from_error),
+                    },
+                    consumption,
+                })
+            } else {
+                // Only the actual successful call and host codec failure select
+                // this closed disposition. Trap text/metadata are diagnostics.
+                if accounting_error.is_none()
+                    && call_result.is_ok()
+                    && matches!(encoded.as_ref(), Some(Err(_)))
+                {
+                    *host_result = latent_executor::HostResultDisposition::UnavailableAfterReturn;
+                }
+                classify_call_result(
+                    call_result,
+                    encoded,
+                    &stop,
+                    memory_exhausted,
+                    consumption,
+                    accounting_error,
+                )
+            };
+        call_phase.annotate(&mut outcome);
         // Cleanup order is intentional: after the guest call and its
         // component-model post-return complete, the actual component instance,
         // store/host state, temporary input, and all activation-owned guards
@@ -594,16 +798,7 @@ impl WasmtimeBackend {
         drop(temporary_buffer_guard);
         timing.activation_resource_reclamation_micros = elapsed_micros(reclamation_started);
 
-        let outcome = reclamation::finish(runtime, instance_permit, timing, || {
-            classify_call_result(
-                call_result,
-                encoded,
-                &stop,
-                memory_exhausted,
-                consumption,
-                accounting_error,
-            )
-        });
+        let outcome = reclamation::finish(runtime, instance_permit, timing, || outcome);
 
         let reusable_proof_started = Instant::now();
         drop(stop);
@@ -649,13 +844,20 @@ impl WasmtimeBackend {
         Ok(function)
     }
 
-    fn invocation_store(
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Transfer the original retirement evidence at Store construction before fallible setup"
+    )]
+    fn invocation_store<'a>(
         &self,
         request: ExecutionRequest,
         stop: &Arc<StopControl>,
         accounting: InvocationAccounting,
         capabilities: Option<latent_capabilities::broker::CapabilitySession>,
-    ) -> Result<Store<HostState>, PlatformError> {
+        mut transaction: transaction_access::GuestAccess,
+        runtime: &PreparedRuntime,
+        retirement: &'a mut store::RuntimeRetirement,
+    ) -> Result<AccountedStore<'a>, PlatformError> {
         let effective_memory = request
             .budget
             .memory_bytes
@@ -676,9 +878,12 @@ impl WasmtimeBackend {
             ));
         }
 
-        let host_context =
-            ActivationHostContext::from_request(request, accounting.deadline().unix_millis());
-        let initial_fuel = accounting.initial_fuel();
+        let host_context = ActivationHostContext::from_request_accounted(
+            request,
+            accounting.deadline().unix_millis(),
+            accounting.budget(),
+        )?;
+        let mut initial_fuel = accounting.initial_fuel();
         let mut host_state = HostState::with_config(
             host_context,
             maximum_memory_bytes,
@@ -690,13 +895,77 @@ impl WasmtimeBackend {
             self.shared.log_sink.clone(),
         );
 
-        host_state.capabilities = crate::host::capabilities::HostCapabilities::new(capabilities);
+        host_state.capabilities = crate::host::capabilities::HostCapabilities::new(
+            capabilities,
+            host_state.accounting.budget(),
+        );
+        if let Some(transaction) = transaction.take_host() {
+            host_state.transaction = crate::host::transaction::Access::attach(transaction);
+            host_state.transaction.blob_provider = self
+                .shared
+                .capabilities
+                .as_ref()
+                .and_then(|runtime| runtime.blobs().ok());
+        }
         host_state.currentness_read_wait = self.shared.currentness_read_wait.clone();
+        host_state.runtime_stop = Some(Arc::clone(stop));
         if self.config.java_guest {
             host_state.limiter.reserve_exception_heap()?;
         }
-        let mut store = Store::new(&self.engine, host_state);
-        store.set_hostcall_fuel(self.config.hostcall_fuel);
+        if self.config.owned_native_stacks {
+            crate::host::runtime::prepare_native_stack(
+                &mut host_state,
+                self.config.async_stack_bytes,
+                if self.config.owned_native_threads {
+                    self.config
+                        .activation_runtime
+                        .expect("validated original runtime")
+                        .native_owners
+                        .saturating_sub(1) as usize
+                } else {
+                    0
+                },
+                !self.config.owned_native_threads,
+                #[cfg(any(
+                    feature = "development-rust-http-combined",
+                    feature = "development-rust-worker-http"
+                ))]
+                runtime
+                    .threading
+                    .uses_combined_http_stacks()
+                    .then_some((&runtime.threading, &runtime.descriptor)),
+            )?;
+            // Native admission was charged before the first engine counter is
+            // installed. Its original fuel is never copied into a fresh allowance.
+            initial_fuel = host_state
+                .accounting
+                .budget()
+                .remaining_at(self.shared.clock.monotonic_now())
+                .cpu_fuel;
+            host_state.accounting.reset_fuel_watermark(initial_fuel);
+        }
+        let store = if matches!(
+            host_state.accounting.budget().profile(),
+            latent_core::BudgetProfile::Phase3 | latent_core::BudgetProfile::Phase4
+        ) {
+            #[cfg(not(feature = "rust-thread-trap-diagnostic"))]
+            let memory = crate::native_tables::binding(host_state.accounting.budget())
+                .map_err(native_store_error)?;
+            #[cfg(feature = "rust-thread-trap-diagnostic")]
+            let memory = crate::native_tables::binding_with_observer(
+                host_state.accounting.budget(),
+                crate::rust_thread_fault::scheduler_observer(&runtime.threading),
+            )
+            .map_err(native_store_error)?;
+            Store::try_new_with_memory_binding(&self.engine, host_state, memory)
+                .map_err(native_store_error)?
+        } else {
+            Store::new(&self.engine, host_state)
+        };
+        // Setup failures after Store creation must use the same physical
+        // destruction order and cannot escape without a retirement disposition.
+        let mut store = AccountedStore::new(store, retirement);
+        store.set_hostcall_fuel(runtime.surface.hostcall_fuel);
         store.limiter(|state| &mut state.limiter);
         store.set_fuel(initial_fuel).map_err(|error| {
             platform_error(
@@ -733,17 +1002,26 @@ impl WasmtimeBackend {
         imports: &[latent_executor::BoundImport],
         required: &BTreeSet<String>,
     ) -> Result<(), PlatformError> {
-        // Validated component surfaces admit at most the four known host
-        // interfaces. Count each required contract exactly once without a
-        // temporary allocated set, preserving arbitrary binding order.
-        if imports.len() != required.len()
-            || !required.iter().all(|name| {
-                imports
-                    .iter()
-                    .filter(|import| import.contract == *name)
-                    .count()
-                    == 1
-            })
+        use latent_capabilities::broker::network::{
+            named_ipv4, nonblocking::INTERFACE, STREAM_CAPABILITY,
+        };
+        // The signed companion and its original stream owner share one scoped
+        // binding. A separate or substitute companion grant cannot satisfy it.
+        let companion = required.contains(INTERFACE);
+        let named = required.contains(named_ipv4::INTERFACE);
+        if (named && !companion)
+            || (companion && !required.contains(STREAM_CAPABILITY))
+            || imports.len() != required.len() - usize::from(companion) - usize::from(named)
+            || !required
+                .iter()
+                .filter(|name| !matches!(name.as_str(), INTERFACE | named_ipv4::INTERFACE))
+                .all(|name| {
+                    imports
+                        .iter()
+                        .filter(|import| import.contract == *name)
+                        .count()
+                        == 1
+                })
             || imports.iter().any(|import| import.opaque_handle.is_empty())
         {
             return Err(platform_error(
@@ -832,6 +1110,25 @@ impl ExecutionBackend for WasmtimeBackend {
         Box::pin(self.prepare_ready_repository(repository, key, Some(wait)))
     }
 
+    fn canonicalize_transaction_input<'a>(
+        &'a self,
+        ready: latent_executor::PreparedReadiness,
+        envelope: &'a latent_activation::ActivationEnvelope,
+        budget: &'a latent_core::ActivationBudget,
+        wait: &'a dyn latent_executor::PreparationReadWait,
+    ) -> BoxFuture<
+        'a,
+        Result<
+            (
+                latent_executor::PreparedReadiness,
+                latent_executor::CanonicalTransactionInput,
+            ),
+            PlatformError,
+        >,
+    > {
+        Box::pin(self.canonicalize_readiness_input(ready, envelope, budget, wait))
+    }
+
     fn materialize_ready(
         &self,
         ready: latent_executor::PreparedReadiness,
@@ -848,6 +1145,13 @@ impl ExecutionBackend for WasmtimeBackend {
     }
     fn backend_id(&self) -> &str {
         &self.profile.id
+    }
+
+    fn inspect_ready(
+        &self,
+        ready: latent_executor::PreparedReadiness,
+    ) -> Result<latent_executor::PreparationInspection, PlatformError> {
+        self.inspect_readiness(ready)
     }
 
     fn preparation_key(
@@ -946,7 +1250,46 @@ impl ExecutionBackend for WasmtimeBackend {
     }
 }
 
+fn native_store_error(error: wasmtime::Error) -> PlatformError {
+    if let Some(error) = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<latent_core::BudgetError>())
+    {
+        return error.to_platform_error();
+    }
+    platform_error(
+        if error.is::<wasmtime::OutOfMemory>() {
+            PlatformErrorCode::ResourceExhausted
+        } else {
+            PlatformErrorCode::Internal
+        },
+        "native invocation Store construction failed",
+        false,
+    )
+}
+
 fn is_memory_limit_error(error: &wasmtime::Error) -> bool {
+    if error.chain().any(|cause| {
+        if let Some(error) = cause.downcast_ref::<crate::values::LiftMemoryError>() {
+            let error = &error.0;
+            if error.code == PlatformErrorCode::ResourceExhausted
+                && error.details.iter().any(|detail| {
+                    detail.fields.get("dimension").map(String::as_str) == Some("memory-bytes")
+                })
+            {
+                return true;
+            }
+        }
+        matches!(
+            cause.downcast_ref::<latent_core::BudgetError>(),
+            Some(latent_core::BudgetError::Exhausted {
+                dimension: latent_core::BudgetDimension::MemoryBytes,
+                ..
+            })
+        )
+    }) {
+        return true;
+    }
     let message = error.to_string().to_ascii_lowercase();
     message.contains("aggregate linear-memory budget exceeded")
         || message.contains("memory minimum size")
@@ -997,25 +1340,43 @@ async fn call_export(
     store: &mut Store<HostState>,
     input: &[Val],
     output: &mut [Val],
+    result_memory: Option<Arc<dyn wasmtime::component::DynamicValueMemory>>,
     timing: &mut Phase0InvocationTiming,
     setup_started: Instant,
     input_trace: Option<&InputTrace>,
+    call_phase: &mut CallPhase,
 ) -> wasmtime::Result<()> {
+    runtime
+        .threading
+        .check_before_instantiation(&runtime.descriptor)
+        .map_err(|_| wasmtime::Error::msg("component-thread-authentication-failed"))?;
     match runtime.pre.instantiate_async(&mut *store).await {
         Ok(instance) => {
             timing.backend_setup_micros = elapsed_micros(setup_started);
             let guest_call_started = Instant::now();
+            *call_phase = CallPhase::ExportLookup;
             let result = match instance.get_func(&mut *store, function.index) {
                 Some(func) => {
+                    *call_phase = CallPhase::CallAndPostReturn;
                     if let Some(trace) = input_trace {
                         trace.stage(InvocationInputPhase::GuestCallStart);
                     }
-                    func.call_async(&mut *store, input, output).await
+                    match result_memory {
+                        Some(memory) => {
+                            func.call_async_with_memory(&mut *store, input, output, memory)
+                                .await
+                        }
+                        None => func.call_async(&mut *store, input, output).await,
+                    }
                 }
                 None => Err(wasmtime::Error::msg(
                     "validated component function index is absent",
                 )),
             };
+            #[cfg(feature = "development-go-timer-overlap")]
+            if let Some(table) = &store.data().runtime {
+                table.development_export_finished();
+            }
             timing.guest_call_micros = elapsed_micros(guest_call_started);
             result
         }
@@ -1028,7 +1389,7 @@ async fn call_export(
 
 fn classify_call_result(
     call_result: wasmtime::Result<()>,
-    encoded: Option<Result<values::EncodedResult, PlatformError>>,
+    encoded: Option<Result<values::EncodedResult<latent_core::ResultPayload>, PlatformError>>,
     stop: &StopControl,
     memory_exhausted: bool,
     consumption: BudgetConsumption,
@@ -1039,6 +1400,7 @@ fn classify_call_result(
         drop(call_result);
         return Ok(GuestOutcome::Trapped {
             trap: latent_executor::GuestTrap {
+                diagnostic: latent_core::diagnostic::ActivationDiagnostic::from_error(&error),
                 code: "budget-accounting-failed".to_owned(),
                 message: bounded_text(&error.message, MAX_DIAGNOSTIC_BYTES),
                 guest_backtrace: Vec::new(),
@@ -1050,7 +1412,7 @@ fn classify_call_result(
     match call_result {
         Ok(()) => match encoded.expect("successful call encoded its values") {
             Ok(values::EncodedResult::Returned(output)) => Ok(GuestOutcome::Returned {
-                output,
+                output: (output).into(),
                 output_media_type: values::MEDIA_TYPE.to_owned(),
                 consumption,
             }),
@@ -1059,6 +1421,7 @@ fn classify_call_result(
             }
             Err(error) => Ok(GuestOutcome::Trapped {
                 trap: latent_executor::GuestTrap {
+                    diagnostic: latent_core::diagnostic::ActivationDiagnostic::from_error(&error),
                     code: if error.code == PlatformErrorCode::ResourceExhausted {
                         "result-limit-exceeded"
                     } else {
@@ -1098,7 +1461,10 @@ fn invocation_accounting(
     } = store.data().host_call_timing();
     let consumption = BudgetConsumption {
         cpu_fuel: store.data().accounting.native_fuel_consumed(remaining_fuel),
-        peak_memory_bytes: store.data().limiter.peak_memory_bytes(),
+        // Terminal backend reports contain this execution's own guest memory.
+        // Native owners already contribute to the shared original ledger;
+        // finalization adds them once while their actual storage remains live.
+        peak_memory_bytes: peak_memory,
         wall_time_micros,
         log_bytes: store.data().logs.bytes(),
         ..BudgetConsumption::default()

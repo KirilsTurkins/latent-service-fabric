@@ -1,0 +1,65 @@
+{
+  "definition": {
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false
+        }
+      },
+      {
+        "name": "Install kernel build dependencies",
+        "run": "sudo apt-get update\nsudo apt-get install --yes build-essential flex bison bc libelf-dev libssl-dev patch\n"
+      },
+      {
+        "if": "matrix.machine != 'uml'",
+        "name": "Install QEMU for the emulated kernel",
+        "run": "sudo apt-get install --yes --no-install-recommends qemu-system-x86"
+      },
+      {
+        "name": "Fetch the pinned Linux source",
+        "run": "curl --fail --location --retry 2 --proto '=https' --max-time 300 \\\n  https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.113.tar.xz \\\n  --output \"$RUNNER_TEMP/linux-6.12.113.tar.xz\"\n"
+      },
+      {
+        "env": {
+          "LSF_TEST_MACHINE": "${{ matrix.machine }}"
+        },
+        "name": "Boot the kernel and check final frees",
+        "run": "python3 -B tools/qualify_stream_linux_lifetime.py \\\n  --linux-archive \"$RUNNER_TEMP/linux-6.12.113.tar.xz\" \\\n  --output \"$RUNNER_TEMP/lifetime\" --machine \"$LSF_TEST_MACHINE\" --jobs \"$(nproc)\"\n"
+      },
+      {
+        "name": "Publish the bootable kernel and corresponding source",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "compression-level": 0,
+          "if-no-files-found": "error",
+          "name": "stream-lifetime-${{ matrix.machine }}",
+          "path": "${{ runner.temp }}/lifetime/linux-6.12.113-stream-lifetime-${{ matrix.machine }}.tar.gz\n${{ runner.temp }}/linux-6.12.113.tar.xz\n"
+        }
+      },
+      {
+        "if": "failure()",
+        "name": "Retain the kernel log on failure",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "ignore",
+          "name": "stream-lifetime-${{ matrix.machine }}-build-log",
+          "path": "${{ runner.temp }}/lifetime/kunit.log\n${{ runner.temp }}/lifetime/build/test.log\n"
+        }
+      }
+    ],
+    "strategy": {
+      "fail-fast": false,
+      "matrix": {
+        "machine": "${{ fromJSON(inputs.machine == 'uml' && '[\"uml\"]' || inputs.machine == 'x86' && '[\"x86\"]' || inputs.machine == 'q35' && '[\"q35\"]' || '[\"x86\",\"q35\"]') }}"
+      }
+    },
+    "timeout-minutes": 40
+  },
+  "jobId": "lifetime",
+  "kind": "job",
+  "reviewReason": "Boot all userspace cases on an isolated emulated CPU and keep the separate Q35 suite. UML remains available for manual dispatch.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/stream-linux-allocation-lifetime.yml"
+}

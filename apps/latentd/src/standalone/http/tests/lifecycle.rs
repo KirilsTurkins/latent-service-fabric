@@ -46,7 +46,10 @@ async fn clean_http_shutdown_rebinds_the_same_port_after_server_closed_connectio
 async fn failed_http_bind_retires_started_rpc_and_catalog_owners() {
     let root = TempDir::new().unwrap();
     let occupied = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let rpc = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    // This test must reopen the exact RPC endpoint after rollback. Other
+    // fixtures and their outbound clients draw ephemeral ports on 127.0.0.1.
+    // Use a separate loopback address so their binds cannot steal this one.
+    let rpc = TcpListener::bind("127.0.0.2:0").await.unwrap();
     let rpc_address = rpc.local_addr().unwrap();
     drop(rpc);
     let mut value = config(&root);
@@ -63,10 +66,13 @@ async fn failed_http_bind_retires_started_rpc_and_catalog_owners() {
     )
     .await;
     assert!(matches!(result, Err(e) if e.message == "http-ingress-owner-unavailable"));
-    drop(occupied);
-    // Reusing both exact ports and the same durable directories proves startup
-    // did not leave a listener or a catalog lock owned by an orphaned task.
+    // HTTP never acquired the occupied port. Keep the external listener held
+    // and choose a fresh HTTP port so another parallel test cannot claim that
+    // port between releasing it and restarting the node. Reusing the exact RPC
+    // port and durable directories still checks the owners that did start.
+    value["httpIngress"]["bind"] = json!("127.0.0.1:0");
     let fixture = Fixture::start(root, value, None).await;
+    drop(occupied);
     assert_eq!(call(&fixture, "/").await.0, 404);
     fixture.shutdown().await;
 }
@@ -74,12 +80,21 @@ async fn failed_http_bind_retires_started_rpc_and_catalog_owners() {
 #[tokio::test]
 async fn tls_configuration_refuses_readable_or_symlinked_private_keys() {
     use std::os::unix::fs::{symlink, PermissionsExt};
-    let root = TempDir::new().unwrap();
+    // A private TMPDIR ancestor legitimately protects a readable key. Put the
+    // refusal fixture on the actual traversable Linux path used by the
+    // protected-file tests, then control this directory's search permissions.
+    let root = TempDir::new_in("/tmp").unwrap();
     let (certificate, key) = super::network::tls_files(&root);
     let mut value = config(&root);
     value["httpIngress"]["transport"] =
         json!({"mode":"tls", "certificateFile":certificate, "privateKeyFile":key});
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+    std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    serde_json::from_value::<NodeConfig>(value.clone())
+        .unwrap()
+        .derive()
+        .unwrap();
+    std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(serde_json::from_value::<NodeConfig>(value.clone())
         .unwrap()
         .derive()

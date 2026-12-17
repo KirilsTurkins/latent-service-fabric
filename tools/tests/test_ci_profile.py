@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,7 +14,433 @@ from unittest.mock import patch
 from tools import ci_profile as profile
 
 
+class TypeScriptQualificationTriggerTests(unittest.TestCase):
+    def test_recipe_and_direct_toolchain_inputs_select_both_events(self) -> None:
+        from fnmatch import fnmatchcase
+        from tools.ci_lane_inventory import workflow_model
+        from tools.typescript_guest.build import RECIPE
+
+        root = Path(__file__).resolve().parents[2]
+        workflow = workflow_model((root / ".github/workflows/typescript-guest.yml").read_text(encoding="utf-8"))
+        events = workflow["on"]
+        self.assertEqual(events["push"]["branches"], ["development"])
+        paths = events["pull_request"]["paths"]
+        self.assertEqual(paths, events["push"]["paths"])
+        self.assertEqual(len(paths), len(set(paths)))
+
+        def matches(pattern: str, source: str) -> bool:
+            # GitHub's '*' matches within a path segment, whereas '**' here
+            # is used only as a terminal directory wildcard.
+            self.assertFalse(pattern.startswith("!"))
+            if pattern.endswith("/**"):
+                return source.startswith(pattern[:-2])
+            pattern_parts, source_parts = pattern.split("/"), source.split("/")
+            return len(pattern_parts) == len(source_parts) and all(
+                fnmatchcase(part, glob) for part, glob in zip(source_parts, pattern_parts))
+
+        inputs = set(RECIPE) | {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "tools/requirements.lock"}
+        for source in sorted(inputs):
+            with self.subTest(source=source):
+                self.assertTrue(any(matches(pattern, source) for pattern in paths), source)
+        self.assertFalse(any(matches(pattern, "docs/unrelated.md") for pattern in paths))
+
+        # The retained source evidence must contain the recipe that the
+        # qualification used, as well as its transaction-contract program.
+        import shlex
+        step = next(step for step in workflow["jobs"]["boundary"]["steps"]
+                    if step.get("name") == "Capture immutable qualification source inputs")
+        commands = step["run"].replace("\\" + "\n", " ").splitlines()
+        archive = next(line.strip() for line in commands if line.strip().startswith("git archive "))
+        arguments = shlex.split(archive)
+        included = arguments[arguments.index("--") + 1:]
+        for source in sorted(set(RECIPE) | {"sdk/transaction-contract"}):
+            with self.subTest(archived_source=source):
+                self.assertTrue(any(source == item or source.startswith(item + "/") for item in included), source)
+
+
+class GoQualificationTriggerTests(unittest.TestCase):
+    def test_base64_reference_is_triggered_bounded_and_retained(self) -> None:
+        from tools.ci_lane_inventory import workflow_model
+
+        root = Path(__file__).resolve().parents[2]
+        workflow = workflow_model((root / ".github/workflows/go-guest.yml").read_text(encoding="utf-8"))
+        for event in ("pull_request", "push"):
+            paths = workflow["on"][event]["paths"]
+            self.assertIn("tools/tests/go_checkpoint_base64_reference.py", paths)
+            self.assertIn("tools/tests/fixtures/go-checkpoint-base64/**", paths)
+
+        steps = workflow["jobs"]["upstream-probe"]["steps"]
+        ownership = next(step for step in steps
+                         if step.get("name") == "Qualify standard Go activation ownership and result drain")
+        self.assertIn("python3 -m unittest tools.tests.test_go_runtime_overlay", ownership["run"].splitlines())
+        checkpoints = next(step for step in steps
+                           if step.get("name") == "Qualify compiler checkpoints against unchanged CPU source and native Go")
+        lines = checkpoints["run"].splitlines()
+        command = ('GOCACHE="$("$RUNNER_TEMP/go-guest-tools/go/bin/go" env GOCACHE)" '
+                   'timeout --signal=TERM --kill-after=10s 300s python3 -B '
+                   'tools/tests/go_checkpoint_base64_reference.py '
+                   '--go "$RUNNER_TEMP/go-guest-tools/go/bin/go" --node "$(command -v node)" '
+                   '| tee "$RUNNER_TEMP/go-base64-reference.json"')
+        self.assertEqual(lines.count(command), 1)
+        self.assertLess(lines.index("set -o pipefail"), lines.index(command))
+        self.assertNotIn("if", checkpoints)
+        artifact = next(step for step in steps if step.get("name") == "Retain successful and failed upstream observations")
+        self.assertEqual(artifact.get("if"), "always()")
+        self.assertIn("${{ runner.temp }}/go-base64-reference.json", artifact["with"]["path"].splitlines())
+
+    def test_recipe_and_direct_toolchain_inputs_select_both_events_and_are_archived(self) -> None:
+        from fnmatch import fnmatchcase
+        import shlex
+        from tools.ci_lane_inventory import workflow_model
+        from tools.go_capsule_build import RECIPE
+
+        root = Path(__file__).resolve().parents[2]
+        workflow = workflow_model((root / ".github/workflows/go-guest.yml").read_text(encoding="utf-8"))
+        events = workflow["on"]
+        self.assertEqual(events["push"]["branches"], ["development"])
+        self.assertEqual(set(events["pull_request"]["paths"]), set(events["push"]["paths"]))
+
+        def matches(pattern: str, source: str) -> bool:
+            # '*' stays within a segment; the existing '**' patterns select
+            # an entire directory below their terminal slash.
+            self.assertFalse(pattern.startswith("!"))
+            if pattern.endswith("/**"):
+                return source.startswith(pattern[:-2])
+            pattern_parts, source_parts = pattern.split("/"), source.split("/")
+            return len(pattern_parts) == len(source_parts) and all(
+                fnmatchcase(part, glob) for part, glob in zip(source_parts, pattern_parts))
+
+        inputs = set(RECIPE) | {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "tools/requirements.lock"}
+        # The maintained timer host doubles and their pinned upstream source and
+        # license are directly read by the Go qualification owner.
+        from tools.tests.go_timer_reset_host_controls import TIME_SOURCE, GO_LICENSE, CONTROL
+        inputs |= {"tools/tests/go_timer_reset_host_controls.py", "tools/go_timer_runtime_control.py",
+                   "tools/tests/fixtures/go_timer_runtime_mock.go.txt",
+                   "tools/tests/fixtures/go_timer_runtime_mock_host.js"}
+        inputs |= {path.relative_to(root).as_posix() for path in (TIME_SOURCE, GO_LICENSE, CONTROL)}
+        for event in ("pull_request", "push"):
+            paths = events[event]["paths"]
+            self.assertFalse(any(pattern.startswith("!") for pattern in paths))
+            for source in sorted(inputs):
+                with self.subTest(event=event, source=source):
+                    self.assertTrue(any(matches(pattern, source) for pattern in paths), source)
+            self.assertFalse(any(matches(pattern, "docs/unrelated.md") for pattern in paths))
+
+        # Both designated Go owners must actually run the existing guarded
+        # timer host control; unrelated Python matrices keep its existing skip.
+        for source, job, name in (
+                (".github/workflows/go-guest.yml", "upstream-probe",
+                 "Qualify the full standard timer oracle under current managed-v5 ownership"),
+                (".github/workflows/go-synchronization-reference.yml", "synchronization",
+                 "Check exact managed-v5 standard timer and GC evidence controls")):
+            owner = workflow_model((root / source).read_text(encoding="utf-8"))
+            selected = next(step for step in owner["jobs"][job]["steps"] if step.get("name") == name)
+            lines = selected["run"].splitlines()
+            self.assertEqual(lines[0], "command -v go >/dev/null")
+            self.assertIn("python3 -m unittest tools.tests.test_go_managed_timers", lines[1])
+
+        step = next(step for step in workflow["jobs"]["upstream-probe"]["steps"]
+                    if step.get("name") == "Capture immutable qualification source inputs")
+        commands = step["run"].replace("\\" + "\n", " ").splitlines()
+        archive = next(line.strip() for line in commands if line.strip().startswith("git archive "))
+        arguments = shlex.split(archive)
+        included = arguments[arguments.index("--") + 1:]
+        for source in sorted(inputs | {"sdk/transaction-contract"}):
+            with self.subTest(archived_source=source):
+                self.assertTrue(any(source == item or source.startswith(item + "/") for item in included), source)
+
+
+class CQualificationTriggerTests(unittest.TestCase):
+    def test_c_and_rust_build_inputs_select_both_events(self) -> None:
+        from fnmatch import fnmatchcase
+        from tools import build_guest_capsules, c_capsule_build, c_capsule_project
+        from tools.ci_lane_inventory import workflow_model
+
+        root = Path(__file__).resolve().parents[2]
+        workflow = workflow_model((root / ".github/workflows/c-guest-authoring.yml").read_text(encoding="utf-8"))
+        events = workflow["on"]
+        self.assertIn("development", events["push"]["branches"])
+        paths = events["pull_request"]["paths"]
+        self.assertEqual(paths, events["push"]["paths"])
+        self.assertEqual(len(paths), len(set(paths)))
+
+        def matches(pattern: str, source: str) -> bool:
+            self.assertFalse(pattern.startswith("!"))
+            if pattern.endswith("/**"):
+                return source.startswith(pattern[:-2])
+            pattern_parts, source_parts = pattern.split("/"), source.split("/")
+            return len(pattern_parts) == len(source_parts) and all(
+                fnmatchcase(part, glob) for part, glob in zip(source_parts, pattern_parts))
+
+        # The same job compiles standalone authored C projects and the signed
+        # C and Rust guests, and separately compiles the transaction contract.
+        inputs = set(c_capsule_build.RECIPE) | set(c_capsule_project.authoring_inputs(root))
+        inputs.update(json.loads(build_guest_capsules.source_inputs()))
+        for directory in ("sdk/profile", "sdk/transaction-contract"):
+            inputs.update(path.relative_to(root).as_posix()
+                          for path in (root / directory).rglob("*") if path.is_file())
+        for source in sorted(inputs):
+            with self.subTest(source=source):
+                self.assertTrue(any(matches(pattern, source) for pattern in paths), source)
+        self.assertFalse(any(matches(pattern, "docs/unrelated.md") for pattern in paths))
+
+
+class RustQualificationTriggerTests(unittest.TestCase):
+    def test_rust_project_and_combined_guest_inputs_select_both_events(self) -> None:
+        from fnmatch import fnmatchcase
+        from tools import build_guest_capsules, rust_capsule_build, rust_capsule_project
+        from tools.ci_lane_inventory import workflow_model
+
+        root = Path(__file__).resolve().parents[2]
+        workflow = workflow_model((root / ".github/workflows/rust-capsule-authoring.yml").read_text(encoding="utf-8"))
+        events = workflow["on"]
+        self.assertEqual(events["push"]["branches"], ["development"])
+        paths = events["pull_request"]["paths"]
+        self.assertEqual(paths, events["push"]["paths"])
+        self.assertEqual(len(paths), len(set(paths)))
+
+        def matches(pattern: str, source: str) -> bool:
+            self.assertFalse(pattern.startswith("!"))
+            if pattern.endswith("/**"):
+                return source.startswith(pattern[:-2])
+            pattern_parts, source_parts = pattern.split("/"), source.split("/")
+            return len(pattern_parts) == len(source_parts) and all(
+                fnmatchcase(part, glob) for part, glob in zip(source_parts, pattern_parts))
+
+        # Standalone projects copy these SDK sources and root files; their
+        # qualification also builds the combined signed Rust and C guests.
+        inputs = set(rust_capsule_build.selected_recipe(root))
+        inputs.update(json.loads(build_guest_capsules.source_inputs()))
+        inputs.update({"Cargo.toml", "rust-toolchain.toml", "LICENSE", "NOTICE"})
+        for directory in (*rust_capsule_project.SDK_DIRECTORIES, "sdk/profile", "sdk/transaction-contract"):
+            inputs.update(path.relative_to(root).as_posix()
+                          for path in (root / directory).rglob("*") if path.is_file())
+        for source in sorted(inputs):
+            with self.subTest(source=source):
+                self.assertTrue(any(matches(pattern, source) for pattern in paths), source)
+        self.assertFalse(any(matches(pattern, "docs/unrelated.md") for pattern in paths))
+
+
 class ClassificationTests(unittest.TestCase):
+    def test_sparse_selector_keeps_ignore_rules_available_offline(self) -> None:
+        # A blob-filtered checkout may not have the root ignore blob locally.
+        # The selector imports Python before checking whether its checkout is clean.
+        import yaml
+        workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
+        for name, job in (("ci.yml", "profile"), ("c-guest-authoring.yml", "tooling-selection"),
+                          ("java-guest-feasibility.yml", "tooling-selection"),
+                          ("rust-capsule-authoring.yml", "tooling-selection")):
+            workflow = yaml.safe_load((workflows / name).read_text(encoding="utf-8"))
+            patterns = workflow["jobs"][job]["steps"][0]["with"]["sparse-checkout"].splitlines()
+            self.assertIn("/.gitignore", patterns, name)
+        for include_ignore in (False, True):
+            with self.subTest(include_ignore=include_ignore), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                def git(*args, env=None):
+                    return subprocess.run(["git", *args], cwd=root, env=env, check=True,
+                                          text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.strip()
+                git("init", "-q")
+                git("config", "user.name", "CI fixture")
+                git("config", "user.email", "fixture@example.invalid")
+                (root / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
+                (root / "tools").mkdir()
+                (root / "tools/probe.py").write_text("value = 1\n", encoding="utf-8")
+                git("add", ".")
+                git("commit", "-qm", "fixture")
+                blob = git("rev-parse", "HEAD:.gitignore")
+                git("sparse-checkout", "init", "--no-cone")
+                (root / ".git/info/sparse-checkout").write_text(
+                    "/tools/\n" + ("/.gitignore\n" if include_ignore else ""), encoding="utf-8")
+                git("read-tree", "-mu", "HEAD")
+                blob_path = root / ".git/objects" / blob[:2] / blob[2:]
+                blob_path.chmod(0o600)
+                blob_path.unlink()
+                git("config", "remote.origin.promisor", "true")
+                git("config", "remote.origin.partialclonefilter", "blob:none")
+                env = {**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
+                env.pop("PYTHONDONTWRITEBYTECODE", None)
+                subprocess.run([sys.executable, "-c", "import tools.probe"], cwd=root, env=env, check=True)
+                status = git("status", "--porcelain", "--untracked-files=normal", env=env)
+                self.assertEqual(status == "", include_ignore)
+
+    def test_workflow_sparse_checkouts_load_the_complete_suite_case_inventory(self) -> None:
+        # Use the actual Git patterns and isolated Python processes: the outer
+        # checkout must not supply an omitted module or additive case fragment.
+        import shutil
+        import sys
+        import yaml
+
+        root = Path(__file__).resolve().parents[2]
+        workflow = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
+        source_paths = [Path("tools/ci_profile.py"), Path("tools/ci_result.py"),
+                        Path("tools/ci_suite_inventory.py"),
+                        Path("tools/ci/suites.json")]
+        for directory in ("tools/ci/suites.d",):
+            fragments = sorted((root / directory).glob("*.json"))
+            self.assertTrue(fragments, directory)
+            source_paths.extend(path.relative_to(root) for path in fragments)
+        expected = profile.registry.load()
+        outputs = profile.Decision("full", "manual-dispatch", 0).outputs()
+        required = json.loads(outputs["expected_jobs"])
+        results = {name: {"result": "success" if name in required else "skipped"}
+                   for name in profile.registry.ALL_JOBS}
+        results["profile"]["outputs"] = outputs
+        for job in ("profile", "result"):
+            with self.subTest(job=job), tempfile.TemporaryDirectory() as temporary:
+                checkout = workflow["jobs"][job]["steps"][0]["with"]
+                self.assertIs(checkout["sparse-checkout-cone-mode"], False)
+                if job == "profile":
+                    self.assertEqual(checkout["fetch-depth"], 0)
+                base = Path(temporary)
+                repo = base / "checkout"
+                repo.mkdir()
+                for name in source_paths:
+                    destination = repo / name
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(root / name, destination)
+                # Keep the local Git fixture independent of ambient config,
+                # hooks, credentials, Python paths and network transports.
+                config = base / "gitconfig"
+                config.write_text("")
+                environment = {key: value for key, value in os.environ.items()
+                               if not key.startswith(("GIT_", "GITHUB_"))
+                               and key not in {"PYTHONPATH", "CI_JOB_RESULTS"}}
+                environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=str(config),
+                                   GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="file",
+                                   PYTHONDONTWRITEBYTECODE="1", CI_JOB_RESULTS=json.dumps(results))
+
+                def command(*argv: str, stdin: str | None = None) -> subprocess.CompletedProcess:
+                    return subprocess.run(argv, cwd=repo, env=environment, input=stdin,
+                                          text=True, stdout=subprocess.PIPE,
+                                          stderr=subprocess.PIPE, timeout=30, check=False)
+
+                for arguments in (("init", "--quiet"), ("add", "."),
+                                  ("-c", "user.name=CI fixture", "-c", "user.email=fixture@example.invalid",
+                                   "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "selector inputs"),
+                                  ("sparse-checkout", "set", "--no-cone", "--stdin")):
+                    result = command("git", *arguments, stdin=checkout["sparse-checkout"]
+                                     if arguments[0] == "sparse-checkout" else None)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                if job == "profile":
+                    event, output = base / "event.json", base / "output.txt"
+                    event.write_text("{}")
+                    result = command(sys.executable, "-I", "-B", "tools/ci_profile.py",
+                                     "--event-name", "workflow_dispatch", "--event-path", str(event),
+                                     "--repo", str(repo), "--github-output", str(output))
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("profile=full\n", output.read_text())
+                else:
+                    result = command(sys.executable, "-I", "-B", "tools/ci_result.py")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    # Retain the aggregate's fail-closed behavior as well.
+                    failed = json.loads(json.dumps(results))
+                    failed["docs"]["result"] = "failure"
+                    environment["CI_JOB_RESULTS"] = json.dumps(failed)
+                    result = command(sys.executable, "-I", "-B", "tools/ci_result.py")
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("unexpected-job-result:docs:failure", result.stderr)
+                result = command(sys.executable, "-I", "-B", "-c",
+                                 "import json,sys; sys.path.insert(0,'.'); "
+                                 "from tools.ci_suite_inventory import load; "
+                                 "print(json.dumps(load(),sort_keys=True))")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                # An import-only fix can still silently omit cases: compare
+                # the complete effective inventory with the normal checkout.
+                self.assertEqual(json.loads(result.stdout), expected)
+
+    def test_sparse_profile_and_result_checkouts_load_complete_catalogue(self) -> None:
+        import hashlib
+        import sys
+        from tools.ci_lane_inventory import workflow_model
+
+        root = profile.registry.ROOT
+        model = workflow_model((root / ".github/workflows/ci.yml").read_text())
+        expected = hashlib.sha256(json.dumps(profile.registry.load(), sort_keys=True).encode()).hexdigest()
+        # Do not inherit a partial clone's object store, refs or Git configuration.
+        environment = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+        environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                           GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1",
+                           GIT_AUTHOR_NAME="CI fixture", GIT_AUTHOR_EMAIL="fixture@example.invalid",
+                           GIT_COMMITTER_NAME="CI fixture", GIT_COMMITTER_EMAIL="fixture@example.invalid")
+        environment.pop("PYTHONPATH", None)
+        environment.pop("PYTHONHOME", None)
+        for job in ("profile", "result"):
+            with self.subTest(job=job), tempfile.TemporaryDirectory() as temporary:
+                checkout = next(step for step in model["jobs"][job]["steps"]
+                                if "sparse-checkout" in step.get("with", {}))
+                patterns = checkout["with"]["sparse-checkout"]
+                self.assertIn("/tools/", patterns.splitlines())
+                sparse = Path(temporary) / "checkout"
+                sparse.mkdir()
+                def run(*arguments, input=None, status=0):
+                    result = subprocess.run(arguments, cwd=sparse,
+                                            input=input, env=environment, capture_output=True,
+                                            text=True, timeout=30)
+                    self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                    return result.stdout + result.stderr
+                # Populate a standalone Git fixture from current source bytes, not
+                # historical/promisor objects. This set is independent of the checkout
+                # patterns, so missing inputs cannot silently redefine the full catalogue.
+                sources = [root / "tools" / name for name in (
+                    "ci_profile.py", "ci_result.py", "ci_suite_inventory.py")]
+                sources.append(root / "tools/ci/suites.json")
+                for suffix in (".d",):
+                    sources.extend(sorted((root / "tools/ci/suites.json").with_suffix(suffix).glob("*.json")))
+                for source in sources:
+                    destination = sparse / source.relative_to(root)
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    destination.write_bytes(source.read_bytes())
+                excluded = sparse / "not-selected.txt"
+                excluded.write_text("The sparse checkout must remove this tracked file.\n")
+                run("git", "-c", "init.templateDir=", "init", "--quiet")
+                run("git", "add", "--all")
+                run("git", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=" + os.devnull,
+                    "commit", "--quiet", "-m", "Current CI catalogue fixture")
+                self.assertEqual(run("git", "remote").strip(), "")
+                probe = ("import hashlib,json,sys; from pathlib import Path; "
+                         "sys.path.insert(0,str(Path.cwd())); "
+                         "from tools import ci_suite_inventory as registry; "
+                         "actual=hashlib.sha256(json.dumps(registry.load(),sort_keys=True).encode()).hexdigest(); "
+                         f"assert actual == {expected!r}, 'incomplete-catalogue'; print(actual)")
+                self.assertEqual(run(sys.executable, "-I", "-c", probe).strip(), expected)
+                run("git", "sparse-checkout", "set", "--no-cone", "--stdin", input=patterns)
+                run("git", "checkout", "--quiet", "--detach", "HEAD")
+                self.assertFalse(excluded.exists())
+                observed = run(sys.executable, "-I", "-c", probe)
+                self.assertEqual(observed.strip(), expected)
+                if job == "profile":
+                    event = Path(temporary) / "event.json"
+                    event.write_text("{}\n")
+                    output = Path(temporary) / "outputs.txt"
+                    summary = Path(temporary) / "summary.md"
+                    result = run(sys.executable, "-I", "tools/ci_profile.py", "--event-name", "workflow_dispatch",
+                                 "--event-path", str(event), "--github-output", str(output),
+                                 "--github-step-summary", str(summary))
+                    self.assertIn("CI profile: full", result)
+                    self.assertIn("profile=full\n", output.read_text())
+                else:
+                    outputs = profile.Decision("full", "workflow-dispatch", 0).outputs()
+                    required = json.loads(outputs["expected_jobs"])
+                    results = {name: {"result": "success" if name in required else "skipped"}
+                               for name in profile.registry.ALL_JOBS}
+                    results["profile"]["outputs"] = outputs
+                    environment["CI_JOB_RESULTS"] = json.dumps(results)
+                    self.assertIn("Required CI jobs passed:", run(sys.executable, "-I", "tools/ci_result.py"))
+                    results["docs"]["result"] = "failure"
+                    environment["CI_JOB_RESULTS"] = json.dumps(results)
+                    self.assertIn("unexpected-job-result:docs:failure",
+                                  run(sys.executable, "-I", "tools/ci_result.py", status=1))
+
+                # A missing loader or suite fragment must not match the full
+                # inventory, even though the checkout normally includes tools/.
+                fragment = next((sparse / "tools/ci/suites.d").glob("*.json"))
+                for missing in (sparse / "tools/ci_suite_inventory.py", fragment):
+                    with self.subTest(missing=missing.name):
+                        contents = missing.read_bytes()
+                        missing.unlink()
+                        run(sys.executable, "-I", "-c", probe, status=1)
+                        missing.write_bytes(contents)
+
     def test_website_sources_use_only_the_site_and_documentation_jobs(self) -> None:
         for path in ("website/package-lock.json", "website/docusaurus.config.ts", "website/src/pages/index.tsx",
                      "website/plugins/examples/remark.mjs", "website/src/css/theme.css", "website/content/coverage.json",
@@ -236,6 +663,13 @@ class GitHistoryTests(unittest.TestCase):
         head = self.commit()
         result = profile.classify_event("push", {"before": self.base, "after": head}, self.repo)
         self.assertEqual((result.profile, result.changed_files), ("full", 2))
+
+    def test_java_source_push_keeps_normal_qualification_selected(self) -> None:
+        self.write("sdk/java-guest/runtime/Thread.java", "class Thread {}\n")
+        head = self.commit()
+        result = profile.classify_event("push", {"before": self.base, "after": head}, self.repo)
+        self.assertEqual((result.profile, result.changed_files), ("full", 1))
+        self.assertNotEqual(result.reason, "isolated-tooling:documentation-validator-tests")
 
     def test_rename_from_code_to_documentation_includes_deleted_source(self) -> None:
         self.write("src/original.rs", "same bytes\n")

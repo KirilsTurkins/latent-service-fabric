@@ -40,7 +40,31 @@ trigger resource
   → source acknowledgement
 ```
 
-Acknowledgement occurs only according to the trigger's delivery contract. Trigger events carry stable event and idempotency identifiers so duplicate delivery is safe where component logic supports it. A broker's durable consumer position does not provide an LSF state/effect transaction or exactly-once external execution.
+Acknowledgement follows the installed trigger's delivery contract. The generic
+`TriggerEvent` declaration has an optional idempotency key; it does not supply
+deduplication. The ordinary NATS adapter starts fresh stateless activations with
+no host command key. Applications needing duplicate protection must retain
+their own stable input identity. The standalone node currently refuses the
+transactional inbox configuration. A broker may redeliver a message whose
+activation completed before its acknowledgement reached the broker.
+
+## Transaction ingress and acknowledgement
+
+The explicitly installed [transaction HTTP profile](../development/transaction-http-v1.md)
+maps direct command, fresh-query and original-result routes onto the same
+runtime. Commands retain the original `Idempotency-Key`, canonical request and
+edit preconditions; the host validates its bounded result representation before
+durable completion. Current data permission is checked through response writes.
+A lost HTTP reply cannot undo a committed command or authorize a new key.
+
+The ordinary [NATS trigger](../runtime/nats-triggers.md) is a stateless delivery
+profile and does not itself install transactional inbox/outbox semantics.
+The [inbox design](state-and-effects.md#incoming-identity-formats-and-linked-retention)
+ties acknowledgement to a committed outcome or durable rejection. Its
+[standalone installation gate](../runtime/nats-triggers.md#transactional-inbox-status)
+remains closed. On the outbound path, a signed command may stage a
+[deferred JetStream publication](../development/deferred-jetstream.md).
+Inspect the original effect to learn whether the broker acknowledged it.
 
 ## Planned durable timers
 

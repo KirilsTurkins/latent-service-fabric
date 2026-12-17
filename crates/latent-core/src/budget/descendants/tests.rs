@@ -2,7 +2,7 @@ use super::*;
 use std::sync::{atomic::AtomicBool, Barrier};
 
 #[derive(Default)]
-struct Signal(
+pub(super) struct Signal(
     AtomicBool,
     std::sync::Mutex<Option<std::task::Waker>>,
     AtomicBool,
@@ -30,7 +30,7 @@ impl BudgetCancellationProbe for Signal {
         }
     }
 }
-fn request(fuel: u64, memory: u64, calls: u32) -> ResourceBudget {
+pub(super) fn request(fuel: u64, memory: u64, calls: u32) -> ResourceBudget {
     ResourceBudget {
         cpu_fuel: fuel,
         memory_bytes: memory,
@@ -45,7 +45,7 @@ fn request(fuel: u64, memory: u64, calls: u32) -> ResourceBudget {
         effect_count: 0,
     }
 }
-fn root(limits: DelegationLimits) -> (ActivationBudget, Arc<Signal>, ClockSample) {
+pub(super) fn root(limits: DelegationLimits) -> (ActivationBudget, Arc<Signal>, ClockSample) {
     let sample = ClockSample::new(1000, Instant::now());
     let requested = request(1000, 1000, 32);
     let grant = EffectiveActivationBudget::admit_profile_at(
@@ -62,18 +62,41 @@ fn root(limits: DelegationLimits) -> (ActivationBudget, Arc<Signal>, ClockSample
     budget.enable_descendants(limits, signal.clone()).unwrap();
     (budget, signal, sample)
 }
-fn reserve(
+pub(super) fn reserve(
     parent: &ActivationBudget,
     requested: &ResourceBudget,
     sample: ClockSample,
 ) -> Result<ChildBudgetDelegation, PlatformError> {
     parent.delegate_at(requested, requested, parent.granted(), None, sample)
 }
-fn accept(pending: ChildBudgetDelegation, sample: ClockSample) -> ChildBudgetOwner {
+pub(super) fn accept(pending: ChildBudgetDelegation, sample: ClockSample) -> ChildBudgetOwner {
     let grant = pending.grant();
     pending
         .accept(&grant, Arc::new(Signal::default()), sample.monotonic())
         .unwrap()
+}
+
+#[test]
+fn nested_usage_is_unavailable_during_settlement_and_recovers() {
+    let (parent, _, sample) = root(DelegationLimits::default());
+    let read = || parent.try_descendant_snapshot().unwrap().unwrap();
+    let before = read();
+    let child = accept(
+        reserve(&parent, &request(100, 400, 0), sample).unwrap(),
+        sample,
+    );
+    child.accounting().observe_peak_memory(160).unwrap();
+    let live = read();
+    assert_eq!(live.live_children, 1);
+    assert_eq!(live.reserved_memory_bytes, 400);
+    assert_eq!(live.live_observed_child_memory_bytes, 160);
+    parent.with_test_accounting_lock(|| {
+        assert!(parent.try_descendant_snapshot().is_err());
+        assert_eq!(parent.try_session_memory(), None);
+    });
+    assert_eq!(read(), live);
+    let _ = child.finish(None, sample.monotonic());
+    assert_eq!(read(), before);
 }
 
 #[test]
@@ -237,6 +260,28 @@ fn parent_cancellation_and_terminal_state_cancel_children_without_early_refunds(
     drop(late);
     assert_eq!(parent.outstanding_reservations(), 0);
     assert_eq!(parent.finalize_at(None, sample.monotonic()), frozen);
+}
+
+#[test]
+fn explicit_scope_cancellation_signals_children_without_finalization_or_refund() {
+    let (parent, _, sample) = root(DelegationLimits::default());
+    let child = accept(
+        reserve(&parent, &request(100, 100, 1), sample).unwrap(),
+        sample,
+    );
+    let retained = child.accounting().clone();
+    let before = parent.snapshot_at(sample.monotonic());
+    parent.cancel_descendants().unwrap();
+    assert!(child.accounting().descendant_is_cancelled());
+    assert!(reserve(&parent, &request(1, 1, 0), sample).is_err());
+    assert!(parent.finalized().is_none());
+    assert_eq!(parent.snapshot_at(sample.monotonic()), before);
+    assert_eq!(parent.outstanding_reservations(), 1);
+    let _ = child.finish(None, sample.monotonic());
+    assert_eq!(parent.outstanding_reservations(), 1);
+    drop(retained);
+    assert_eq!(parent.outstanding_reservations(), 0);
+    assert!(parent.finalized().is_none());
 }
 
 #[test]
@@ -510,5 +555,87 @@ fn terminal_notification_wakes_waiting_descendant_without_releasing_ownership() 
     assert_eq!(parent.outstanding_reservations(), 1);
     drop(waiting);
     drop(ledger);
+    assert_eq!(parent.outstanding_reservations(), 0);
+}
+
+#[test]
+fn retained_completion_ignores_only_own_terminal_and_never_reopens_execution() {
+    let (budget, signal, sample) = root(DelegationLimits::default());
+    let _ = budget.finalize_at(None, sample.monotonic());
+    assert!(budget.descendant_is_cancelled());
+    assert!(!budget.retained_authority_is_cancelled_at(sample.monotonic()));
+    assert!(budget.reserve_host_memory(1).is_err());
+    assert!(reserve(&budget, &request(1, 1, 0), sample).is_err());
+    assert!(budget.retained_authority_is_cancelled_at(
+        sample.monotonic() + std::time::Duration::from_secs(2)
+    ));
+    signal.0.store(true, Ordering::Release);
+    assert!(budget.retained_authority_is_cancelled_at(sample.monotonic()));
+}
+
+#[test]
+fn retained_completion_keeps_original_cancelled_and_terminal_ancestor_fences() {
+    for cancelled in [false, true] {
+        let (parent, signal, sample) = root(DelegationLimits::default());
+        let child = accept(
+            reserve(&parent, &request(100, 100, 0), sample).unwrap(),
+            sample,
+        );
+        let ledger = child.accounting().clone();
+        let _ = ledger.finalize_at(None, sample.monotonic());
+        assert!(!ledger.retained_authority_is_cancelled_at(sample.monotonic()));
+        if cancelled {
+            signal.0.store(true, Ordering::Release);
+        } else {
+            let _ = parent.finalize_at(None, sample.monotonic());
+        }
+        assert!(ledger.retained_authority_is_cancelled_at(sample.monotonic()));
+        assert_eq!(parent.outstanding_reservations(), 1);
+        drop(child);
+        drop(ledger);
+        assert_eq!(parent.outstanding_reservations(), 0);
+    }
+}
+
+#[test]
+fn host_memory_resize_confirms_parent_peak_and_retains_terminal_child_capacity() {
+    let (parent, _, sample) = root(DelegationLimits::default());
+    parent.observe_peak_memory(100).unwrap();
+    let child = accept(
+        reserve(&parent, &request(100, 600, 0), sample).unwrap(),
+        sample,
+    );
+    let mut memory = child.accounting().reserve_host_memory(100).unwrap();
+    memory.confirm();
+    assert_eq!(
+        parent.snapshot_at(sample.monotonic()).peak_memory_bytes,
+        200
+    );
+    memory.grow(200).unwrap();
+    assert_eq!(
+        parent.snapshot_at(sample.monotonic()).peak_memory_bytes,
+        200
+    );
+    memory.confirm();
+    assert_eq!(
+        parent.snapshot_at(sample.monotonic()).peak_memory_bytes,
+        400
+    );
+    memory.shrink(200);
+    assert_eq!(
+        parent.snapshot_at(sample.monotonic()).peak_memory_bytes,
+        400
+    );
+    assert_eq!(child.accounting().host_memory_bytes(), 200);
+    let terminal = child.finish(None, sample.monotonic());
+    assert_eq!(terminal.consumption().peak_memory_bytes, 300);
+    assert!(memory.grow(1).is_err());
+    assert_eq!(parent.descendant_snapshot().unwrap().live_descendants, 1);
+    drop(memory);
+    assert_eq!(parent.descendant_snapshot().unwrap().live_descendants, 0);
+    assert_eq!(
+        parent.snapshot_at(sample.monotonic()).peak_memory_bytes,
+        400
+    );
     assert_eq!(parent.outstanding_reservations(), 0);
 }

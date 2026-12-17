@@ -131,7 +131,8 @@ fn record_module() -> wasm_encoder::Module {
         function.instruction(&Instruction::I32Store(MemArg {
             offset: 0,
             align: 2,
-            memory_index: 0,
+            target: wasm_encoder::MemArgTarget::Memory(0),
+            ordering: None,
         }));
     }
     function.instruction(&Instruction::I32Const(1024));
@@ -213,7 +214,6 @@ fn dynamic_record_lifting_charges_host_allocations_before_acceptance() {
                 };
                 assert_eq!(fields.len(), 10);
             }
-            run.post_return(&mut store).unwrap();
         }
     }
 }

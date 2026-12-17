@@ -41,8 +41,9 @@ untrusted Wasm. `angular-ssr-component-v1` now validates the composed public
 adapter with separate finite binary-work ceilings and the unchanged public WIT
 limits. The [installed renderer](../runtime/angular-renderer-runtime.md) requires
 an explicit node profile. The original private synchronous qualification ABI
-still fails the public interface check. Checked web publication is not yet a
-callable capsule or deployment grant; #226 supplies that authority integration.
+still fails the public interface check. Publication alone cannot make a capsule
+callable. [Install the renderer](../runtime/angular-renderer-runtime.md) and
+authorize the selected deployment before directing traffic to it.
 
 Immutable publication and evidence bytes are staged under the bounded catalog
 writer before taking the final policy fence. This lets the existing control

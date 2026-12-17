@@ -17,6 +17,24 @@ TUTORIAL_CASES = {
         ([0, True], [{"err": "Choose between 1 and 100 items."}], 3)]),
 }
 
+# This infinite loop proves request-fuel exhaustion. Keep its request below
+# the package ceiling so a busy runner's one-second wall deadline does not
+# win before the intended fuel limit; all other recovery calls keep their budget.
+RUST_FAULT_FUEL = 1_000_000
+
+
+def go_greeting_boundaries(client, target, result):
+    """Match the remaining helper table rows without changing cross-language counts."""
+    limit = '\u00e9' * 50
+    cases = [('', 'err', 'Please enter a name.'), ('\t\u2003\n', 'err', 'Please enter a name.'),
+             ('\u2003' + limit + '\t', 'ok', 'Hello, ' + limit + '!'),
+             (limit + 'a', 'err', 'Use a name of at most 100 bytes.')]
+    result['goGreetingBoundaries'] = []
+    for ordinal, (argument, arm, value) in enumerate(cases):
+        row = call(client, target, 'greeting', 'greet', [argument], f'go-greeting-edge-{ordinal}')
+        assert_value(client, row, [{arm: value}], 0 if arm == 'ok' else 3)
+        result['goGreetingBoundaries'].append(row)
+
 
 def tutorials(client, targets, result):
     for template, (function, cases) in TUTORIAL_CASES.items():
@@ -30,14 +48,39 @@ def tutorials(client, targets, result):
         row = call(client, targets[template], template, function, first[0], f"authoring-{template}-warm")
         result["invocations"].append(row)
         assert_value(client, row, first[1])
+    if result.get("language") == "go":
+        go_greeting_boundaries(client, targets["greeting"], result)
 
 
 def faults(client, target, probe, result, population, *, language="rust"):
+    rust_baselines = []
     for ordinal, which in enumerate((0, 1, 0, 2, 0, 3, 0)):
-        row = call(client, target, "recovery", "run", [which], f"authoring-fault-{ordinal}")
+        selected = target
+        baseline_revision = None
+        if language == "rust" and which == 3:
+            ceiling = target["budget"]["cpuFuel"]
+            require(type(ceiling) is int and ceiling > 0, "authoring-fuel-budget")
+            selected = {**target, "budget": {**target["budget"], "cpuFuel": min(ceiling, RUST_FAULT_FUEL)}}
+            require(len(rust_baselines) == 3, "authoring-fuel-baseline")
+            for baseline in rust_baselines:
+                data = baseline["response"]["data"]
+                revision = data.get("resolvedRevision")
+                fuel = data["consumption"]["cpuFuel"]
+                require(baseline["processReaped"] is True and type(revision) is dict
+                        and all(type(revision.get(key)) is str and revision[key]
+                                for key in ("publicationId", "releaseDigest", "revisionId"))
+                        and (type(fuel) is int or type(fuel) is str and fuel.isascii() and fuel.isdecimal())
+                        and 0 < int(fuel) <= selected["budget"]["cpuFuel"] // 100,
+                        "authoring-fuel-baseline")
+                if baseline_revision is None:
+                    baseline_revision = revision
+                require(revision == baseline_revision, "authoring-fuel-baseline")
+        row = call(client, selected, "recovery", "run", [which], f"authoring-fault-{ordinal}")
         result["invocations"].append(row)
         if which == 0:
             assert_value(client, row, [1])
+            if language == "rust" and ordinal < 5:
+                rust_baselines.append(row)
         else:
             require(row["exitCode"] == 4 and row["response"]["category"] == "platform-failure"
                     and row["response"]["outcomeKnown"], "authoring-fault-not-observed")
@@ -46,6 +89,14 @@ def faults(client, target, probe, result, population, *, language="rust"):
             # exception, not a host ResourceLimiter rejection. Test both.
             expected = "guest-trap" if which == 1 or language == "java" and which == 2 else "resource-exhausted"
             require(code == expected, "authoring-fault-classification")
+            if language == "rust" and which == 3:
+                details = row["response"]["error"].get("details")
+                require(row["processReaped"] and row["response"]["data"]["terminalState"] == "resource_exhausted"
+                        and row["response"]["data"].get("resolvedRevision") == baseline_revision
+                        and type(details) is list
+                        and {"kind": "activation.fuel-exhausted", "fields": {"dimension": "cpu-fuel"}} in details
+                        and int(row["response"]["data"]["consumption"]["cpuFuel"]) == selected["budget"]["cpuFuel"],
+                        "authoring-fuel-exhaustion-evidence")
         require(int(row["response"]["data"]["consumption"]["peakMemoryBytes"]) <= target["budget"]["memoryBytes"],
                 "authoring-guest-memory-bound")
         result["samples"].append(sample(client, probe, "after-fault-" + str(which), population))
@@ -90,11 +141,14 @@ def http_cases(client, node, fixture, target, publication, port, control, probe,
         assert_value(client, row, [{"err": {"case": "permission-denied"}}] if ordinal == 1 else [{"ok": 201}],
                      3 if ordinal == 1 else 0)
         result["providerIdle"].append(provider_idle(client))
+    # NativeAOT can spend over 100 ms dispatching a warm call. Its one-second
+    # test deadline stays below the peer's three-second physical-close limit.
+    deadline_millis = min(target["budget"]["wallTimeLimitMillis"], 1000 if result["language"] == "dotnet" else 100)
     for kind in ("deadline", "cancel", "disconnect"):
         selected = "hold-" + kind
         mode(control, selected)
         process = start_call(client, target, "http-status", "check", [allowed], "authoring-" + kind,
-                             wall=100 if kind == "deadline" else None)
+                             wall=deadline_millis if kind == "deadline" else None)
         try:
             rendezvous(client, control, "started-" + selected)
             if kind != "deadline":

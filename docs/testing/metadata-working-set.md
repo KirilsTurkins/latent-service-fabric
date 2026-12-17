@@ -2,7 +2,7 @@
 
 This boundary addresses issue #430. It does not change production ceilings,
 remove persistence or fsync, replace the 100,000-publication catalog acceptance
-job, or issue any Phase 2/3 resource qualification.
+job, or issue a resource qualification.
 
 ## Inputs and coverage
 
@@ -69,31 +69,21 @@ The qualification runner rejects this variable and inherited child-mode/root
 variables, including empty values, so a diagnostic or standalone child cannot
 masquerade as the full suite.
 
-## CI ownership and the #427 dependency
+## CI ownership
 
-The existing `tools/ci_rust_artifacts.py` inventory registers
-`metadata-working-set` with the exact package, library target, source, test name,
-Linux support, prerequisites, a physical-exclusive resource class and a 930-second
-outer timeout. It reuses Cargo's successful current-job artifact inventory and its
-existing exact ignored-test discovery; it does not glob binaries or introduce a
-second classifier. The normal workspace invocation skips only the ignored large
-parent; all small correctness, observation-validation, and existing grouping tests
-remain ordinary tests.
+The [test selector](../../tools/test.py) runs
+`selection.metadata-working-set` for the full CI profile on Linux. It uses
+the current job's Cargo test inventory to locate the exact ignored parent.
+The physical measurement runs exclusively with a 930-second outer timeout.
+The small correctness, observation-validation and grouping tests remain
+ordinary workspace tests.
 
-The Rust job runs the explicit suite once for **every full CI profile**, with no
-optional step condition or continue-on-error. The existing classifier selects full
-for catalog/compiler/resource-accounting changes and unknown/non-documentation
-paths. No classifier, `CI result` aggregation, branch protection, manual phase gate,
-or catalog-scale job is modified. The browser/runtime setup is not needed by the
-focused local commands, although the existing full Rust CI job retains its other
-requirements.
-
-At the inspected development baseline, #427's replacement suite inventory is not
-implemented. This change extends the existing inventory owner rather than inventing
-a competing classifier or pretending that final #427 classification is complete.
-When #427 lands, carry this stable suite identity, exact selector, full-profile
-requirement, timeout and resource class into its inventory. Do not narrow its
-selection without the conservative transitive coverage qualification required there.
+Keep the exact package, library target and parent name in the suite inventory.
+The [local selector controls](../../tools/tests/test_local_tests.py) check
+the CI prepare, check and run commands against that inventory. The
+[measurement controls](../../tools/tests/test_metadata_working_set.py)
+cover artifact selection and the observation contract. A locally compiled
+binary from a different source tree cannot replace the selected job's artifact.
 
 ## Process and observation contract
 
@@ -167,7 +157,7 @@ LSF_METADATA_RETAIN=canonical cargo test -p latent-control-store --lib --all-fea
 ## Supported-host validation
 
 The exact source, host, commands, exit statuses, observations and stage costs are
-retained in [the validation record](evidence/metadata-working-set-430.json). Full
+retained in [the validation record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/metadata-working-set-430.json). Full
 logs and the successful Cargo inventory are attached to the Actions run identified
 in that record. This is focused validation, not a claim of full repository CI.
 

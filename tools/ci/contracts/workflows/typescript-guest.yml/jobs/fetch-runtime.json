@@ -1,0 +1,138 @@
+{
+  "definition": {
+    "env": {
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "name": "Finite signed default Fetch and one-shot JSON bodies",
+    "needs": [
+      "boundary",
+      "source-splicer",
+      "promise-library",
+      "fetch-component"
+    ],
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false
+        }
+      },
+      {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
+        "uses": "actions/setup-node",
+        "with": {
+          "node-version": "24.22.3"
+        }
+      },
+      {
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
+        "with": {
+          "version": "1.256.0"
+        }
+      },
+      {
+        "name": "Check signed Fetch evidence, real adapter bodies and controlled peer",
+        "run": "python3 -m unittest tools.tests.test_typescript_fetch_runtime -v"
+      },
+      {
+        "name": "Install the existing isolated compiler boundary",
+        "run": "sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
+      },
+      {
+        "name": "Install the original locked compiler namespace",
+        "run": "python3 tools/typescript_capsule.py install-tools \"$RUNNER_TEMP/typescript-signed-fetch-tools\""
+      },
+      {
+        "name": "Check strict AbortSignal event types and unchanged signed Fetch source",
+        "run": "python3 tools/check_typescript_abort_event_types.py --tools \"$RUNNER_TEMP/typescript-signed-fetch-tools\""
+      },
+      {
+        "name": "Check actual generated task entry and original waiter invariants",
+        "run": "python3 -m unittest tools.tests.test_typescript_idle_tasks tools.tests.test_typescript_async_waiters -v"
+      },
+      {
+        "name": "Check actual native import carrier and typed await retirement",
+        "run": "LSF_TYPESCRIPT_FRONTEND=\"$RUNNER_TEMP/typescript-signed-fetch-tools\" python3 -m unittest tools.tests.test_typescript_native_await -v"
+      },
+      {
+        "name": "Check exact native metadata contention and cleanup before signed Fetch",
+        "run": "LSF_TYPESCRIPT_FRONTEND=\"$RUNNER_TEMP/typescript-signed-fetch-tools\" python3 -m unittest tools.tests.test_typescript_native_task_meta -v"
+      },
+      {
+        "name": "Read the existing native qualification from this exact run",
+        "uses": "actions/download-artifact",
+        "with": {
+          "name": "typescript-fetch-native-input-${{ github.sha }}",
+          "path": "${{ runner.temp }}/typescript-signed-fetch-native"
+        }
+      },
+      {
+        "name": "Read the source compiler from this exact run",
+        "uses": "actions/download-artifact",
+        "with": {
+          "name": "typescript-source-splicer-input-${{ github.sha }}",
+          "path": "${{ runner.temp }}/typescript-signed-fetch-splicer"
+        }
+      },
+      {
+        "name": "Read the actual import engine from this exact run",
+        "uses": "actions/download-artifact",
+        "with": {
+          "name": "typescript-fetch-engine-input-${{ github.sha }}",
+          "path": "${{ runner.temp }}/typescript-signed-fetch-engine"
+        }
+      },
+      {
+        "name": "Build, sign and invoke actual default Fetch through the typed HTTP provider",
+        "run": "python3 tools/qualify_typescript_fetch_runtime.py --tools \"$RUNNER_TEMP/typescript-signed-fetch-tools\" --engine \"$RUNNER_TEMP/typescript-signed-fetch-engine\" --splicer \"$RUNNER_TEMP/typescript-signed-fetch-splicer\" --prepared-qualification \"$RUNNER_TEMP/typescript-signed-fetch-native\" --output \"$RUNNER_TEMP/typescript-signed-fetch\""
+      },
+      {
+        "name": "Compare original Nodemailer byte streams on stock Node and the signed scheduler",
+        "run": "python3 tools/qualify_typescript_nodemailer_streams.py \\\n  --tools \"$RUNNER_TEMP/typescript-signed-fetch-tools\" \\\n  --engine \"$RUNNER_TEMP/typescript-signed-fetch-engine\" \\\n  --splicer \"$RUNNER_TEMP/typescript-signed-fetch-splicer\" \\\n  --prepared-qualification \"$RUNNER_TEMP/typescript-signed-fetch-native\" \\\n  --output \"$RUNNER_TEMP/typescript-signed-mime\"\n"
+      },
+      {
+        "name": "Compare stock and signed TCP socket pipes with both requested fuel budgets",
+        "run": "python3 tools/qualify_typescript_socket_pipes.py \\\n  --tools \"$RUNNER_TEMP/typescript-signed-fetch-tools\" \\\n  --engine \"$RUNNER_TEMP/typescript-signed-fetch-engine\" \\\n  --splicer \"$RUNNER_TEMP/typescript-signed-fetch-splicer\" \\\n  --prepared-qualification \"$RUNNER_TEMP/typescript-signed-fetch-native\" \\\n  --output \"$RUNNER_TEMP/typescript-signed-socket-pipes\"\n"
+      },
+      {
+        "if": "startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))",
+        "name": "Run signed Promise retirement and limit cases on the current Fetch engine",
+        "run": "python3 tools/qualify_typescript_scheduler.py \\\n  --tools \"$RUNNER_TEMP/typescript-signed-fetch-tools\" \\\n  --engine \"$RUNNER_TEMP/typescript-signed-fetch-engine\" \\\n  --splicer \"$RUNNER_TEMP/typescript-signed-fetch-splicer\" \\\n  --prepared-qualification \"$RUNNER_TEMP/typescript-signed-fetch-native\" \\\n  --output \"$RUNNER_TEMP/typescript-signed-fetch/scheduler\"\n"
+      },
+      {
+        "if": "startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))",
+        "name": "Retain the signed HTTP reports without the compiler workspace",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "error",
+          "name": "sdk-http-typescript-${{ github.sha }}",
+          "path": "${{ runner.temp }}/typescript-signed-fetch/qualification.json\n${{ runner.temp }}/typescript-signed-fetch/node/qualification.json\n${{ runner.temp }}/typescript-signed-fetch/scheduler/qualification.json\n${{ runner.temp }}/typescript-signed-fetch/scheduler/*/node/qualification.json\n",
+          "retention-days": 7
+        }
+      },
+      {
+        "if": "always()",
+        "name": "Retain finite signed Fetch attempts and exact input identities",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "warn",
+          "name": "typescript-signed-fetch-${{ github.sha }}",
+          "path": "${{ runner.temp }}/typescript-signed-fetch/*.json\n${{ runner.temp }}/typescript-signed-fetch/build/*.json\n${{ runner.temp }}/typescript-signed-fetch/build/logs/**\n${{ runner.temp }}/typescript-signed-fetch/build/component.wasm\n${{ runner.temp }}/typescript-signed-fetch/node/*.json\n${{ runner.temp }}/typescript-signed-fetch/node/controls/*.json\n${{ runner.temp }}/typescript-signed-fetch/scheduler/*.json\n${{ runner.temp }}/typescript-signed-fetch/scheduler/*/node/qualification.json\n${{ runner.temp }}/typescript-signed-fetch/scheduler/*/node/FAILED.json\n${{ runner.temp }}/typescript-signed-fetch/scheduler/*/build/BUILD-FAILED.json\n${{ runner.temp }}/typescript-signed-mime/*.json\n${{ runner.temp }}/typescript-signed-mime/build/BUILD-*.json\n${{ runner.temp }}/typescript-signed-mime/build/typescript-streams-selection.json\n${{ runner.temp }}/typescript-signed-socket-pipes/qualification.json\n${{ runner.temp }}/typescript-signed-socket-pipes/*.stdout\n${{ runner.temp }}/typescript-signed-socket-pipes/*.stderr\n${{ runner.temp }}/typescript-signed-socket-pipes/prepared/typescript-node-net-service/BUILD-COMPLETE.json\n${{ runner.temp }}/typescript-signed-socket-pipes/prepared/typescript-node-net-service/typescript-net-selection.json\n",
+          "retention-days": 7
+        }
+      }
+    ],
+    "timeout-minutes": 25
+  },
+  "jobId": "fetch-runtime",
+  "kind": "job",
+  "reviewReason": "Install Ubuntu build prerequisites using the signed Ubuntu index without unrelated third-party feeds",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/typescript-guest.yml"
+}

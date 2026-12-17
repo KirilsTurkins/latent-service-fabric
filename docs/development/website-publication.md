@@ -36,21 +36,21 @@ publisher code from the dispatch's immutable release commit and pinned Actions,
 with candidate site files treated as data. The single concurrency group does
 not cancel an active deployment. Each job has a ten-minute bound. Site archives
 are limited to 128 MiB compressed, 256 MiB expanded, 6000 entries and 8 MiB per
-file. Only the root `search-index.json` may use up to 16 MiB, accommodating the
-current guides and retained release snapshots. The archive selector and the
-protected deployment recheck both enforce that exact path and bound; nested or
-differently cased names receive no exception. Paths, duplicates, symlinks and
-special files fail closed. These limits do
-not alter runtime budgets or turn website files into a package authority.
+file. For rollback to an older site with one combined index, only the root
+`search-index.json` may use up to 16 MiB. New [per-version indexes](website-discovery.md)
+fit the ordinary 8 MiB limit. The archive selector and the protected deployment
+both check the exact path and size. They reject unsafe paths, duplicates,
+symlinks and special files. These checks are independent of runtime budgets
+and package authentication.
 
 The live `publication.json` records the source, CI run/attempt, exact artifact
 identity, complete site-tree digest and publisher run/attempt/source. The
 publisher checks that record, direct routes and the source manifest, then an
 unprivileged real browser verifies home/nested navigation, an actual image,
 version switching, a source-backed Rust example, copied code, selected-version
-search, catalogue filtering and a real missing-route 404. The older alpha's
-missing SDK examples remain unavailable; development code is never presented as
-historical alpha code.
+search, catalogue filtering and a real missing-route 404. Each version uses
+its own example inventory. An example missing from a release remains
+unavailable in that channel.
 
 ## Restore a known complete site
 
@@ -81,8 +81,5 @@ workflow/branch/attempt sources, missing and substituted artifacts, path attacks
 size limits, dirty/wrong/synthetic site identities, staged-byte tampering and
 stale publication/rollback guards. These synthetic cases do not publish a site.
 
-The [20 September publication evidence](website-publication-evidence.md) records
-the actual protected deployment, live browser checks and controlled redeployment
-of the known complete artifact required by #355. The final guide coverage and human pedagogy review remain owned by
-#345 and its content tickets. GitHub Pages serves static documentation; it does
-not host an LSF runtime or management credentials.
+GitHub Pages serves static documentation. Keep runtime configuration and
+management credentials out of the published files.

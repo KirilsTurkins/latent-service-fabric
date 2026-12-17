@@ -1,5 +1,6 @@
 //! Bounded standalone management adapters over the local catalogs and inventory.
 
+mod activations;
 mod audit;
 mod authentication;
 mod bounds;
@@ -15,6 +16,7 @@ mod release;
 mod resource;
 mod rollouts;
 mod routes;
+mod target_inspection;
 mod triggers;
 
 use std::fmt;
@@ -30,7 +32,9 @@ use tonic::{Request, Response, Status};
 use crate::invocation::PrincipalPolicy;
 
 pub use audit::AuditResponseService;
-pub use authentication::{LocalManagementPolicy, ManagementOperation, ManagementPolicy};
+pub use authentication::{
+    LocalManagementPolicy, ManagementDecision, ManagementOperation, ManagementPolicy,
+};
 use bounds::{identifier, RequestBudget};
 pub use deployment::{
     control_budget_from_proto, control_budget_to_proto, deployment_from_proto,
@@ -41,9 +45,10 @@ pub use latent_rpc::control::v1 as proto;
 pub use limits::ManagementLimits;
 pub use policies::PolicyResponseService;
 pub use release::{
-    release_descriptor_from_proto, release_descriptor_to_proto, MAX_WEB_MUTATION_WAIT_MILLIS,
-    MAX_WEB_PREPARATION_WAIT_MILLIS, WEB_EVIDENCE_RPC_PATH, WEB_PREPARATION_RPC_PATH,
-    WEB_PUBLICATION_RPC_PATH,
+    release_descriptor_from_proto, release_descriptor_to_proto,
+    MAX_RELEASE_PREPARATION_WAIT_MILLIS, MAX_WEB_MUTATION_WAIT_MILLIS,
+    MAX_WEB_PREPARATION_WAIT_MILLIS, RELEASE_PREPARATION_RPC_PATH, WEB_EVIDENCE_RPC_PATH,
+    WEB_PREPARATION_RPC_PATH, WEB_PUBLICATION_RPC_PATH,
 };
 pub use resource::parse_inspection_resource;
 pub use rollouts::RolloutResponseService;
@@ -67,11 +72,13 @@ pub struct ManagementServices {
 pub struct ManagementServiceAdapter {
     services: ManagementServices,
     limits: ManagementLimits,
+    manifest_profile: latent_manifest::ManifestValidationProfile,
     policies: Option<latent_policy::capability::PolicyControlHandle>,
     capabilities: Option<capabilities::Inspection>,
     http: Option<Arc<latent_control_store::DirectoryDeploymentRepository>>,
     web: Option<Arc<latent_artifacts::DirectoryArtifactRepository>>,
     web_backend: Option<Arc<dyn latent_executor::ExecutionBackend>>,
+    activations: Option<latent_node::LocalActivationJournal>,
 }
 
 impl ManagementServiceAdapter {
@@ -96,12 +103,33 @@ impl ManagementServiceAdapter {
         Ok(Self {
             services,
             limits,
+            manifest_profile: latent_manifest::ManifestValidationProfile::default(),
             policies: None,
             capabilities: None,
             http: None,
             web: None,
             web_backend: None,
+            activations: None,
         })
+    }
+
+    /// Select the composition root's existing manifest profile. Requests cannot
+    /// change this immutable selection or create catalog or execution authority.
+    #[must_use]
+    pub const fn with_manifest_profile(
+        mut self,
+        profile: latent_manifest::ManifestValidationProfile,
+    ) -> Self {
+        self.manifest_profile = profile;
+        self
+    }
+
+    /// Attach the manager's existing bounded journal. This opens no observer,
+    /// worker, durable payload log, or per-deployment resource.
+    #[must_use]
+    pub fn with_activation_journal(mut self, journal: latent_node::LocalActivationJournal) -> Self {
+        self.activations = Some(journal);
+        self
     }
 
     /// Attach the single policy owner checked by node/catalog composition.
@@ -143,6 +171,10 @@ impl ManagementServiceAdapter {
     #[must_use]
     pub const fn limits(&self) -> &ManagementLimits {
         &self.limits
+    }
+
+    pub(crate) fn shared_services(&self) -> ManagementServices {
+        self.services.clone()
     }
 
     fn authenticate<T>(
@@ -210,12 +242,16 @@ impl ManagementServiceAdapter {
     }
 
     #[must_use]
-    pub fn node_server(self) -> proto::node_service_server::NodeServiceServer<Self> {
+    pub fn node_server(
+        self,
+    ) -> DeploymentResponseService<proto::node_service_server::NodeServiceServer<Self>> {
         let input = self.limits.max_request_bytes;
         let output = self.limits.max_response_bytes;
-        proto::node_service_server::NodeServiceServer::new(self)
-            .max_decoding_message_size(input)
-            .max_encoding_message_size(output)
+        DeploymentResponseService::new(
+            proto::node_service_server::NodeServiceServer::new(self)
+                .max_decoding_message_size(input)
+                .max_encoding_message_size(output),
+        )
     }
 
     #[must_use]

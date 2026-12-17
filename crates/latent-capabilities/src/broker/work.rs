@@ -1,16 +1,17 @@
-use super::session::{HandleEntry, SessionCore, Stats};
+use super::session::{HandleEntryOwner, SessionCoreOwner, StatsOwner};
 use super::{
     busy, capacity, denied, error, stopped, CapabilitySession, Charge, GuestCapabilityHandle, Kind,
-    PlatformError,
+    PlatformError, RetiredCapabilitySession,
 };
 use latent_core::{ActivationBudget, BudgetDimension, BudgetReservationGroup, PlatformErrorCode};
-use latent_policy::capability::ResourceTarget;
+use latent_policy::capability::{ResourceTarget, SealedPolicyDecision};
 use std::{
     future::Future,
     sync::{atomic::Ordering, Arc},
     time::{Duration, Instant},
 };
-use zeroize::Zeroizing;
+pub(super) mod native_buffer;
+use native_buffer::NativeBuffer;
 
 mod pending;
 pub(super) use pending::PendingWork;
@@ -112,7 +113,7 @@ impl CapabilityCallCost {
 }
 
 struct WorkLifetime {
-    stats: Arc<Stats>,
+    stats: StatsOwner,
     active: bool,
     buffer_bytes: usize,
     _slot: Charge,
@@ -128,13 +129,13 @@ impl Drop for WorkLifetime {
     }
 }
 struct Work {
-    audit: Option<Box<super::audit::CallAudit>>,
+    audit: Option<super::audit::CallAuditOwner>,
     required_audit: bool,
     input_size: usize,
     pending_budget: Option<BudgetReservationGroup>,
-    input: Zeroizing<Vec<u8>>,
-    row: Arc<HandleEntry>,
-    session: Arc<SessionCore>,
+    input: NativeBuffer,
+    row: HandleEntryOwner,
+    session: SessionCoreOwner,
     id: u64,
     deadline: Instant,
     maximum_output_bytes: usize,
@@ -145,24 +146,47 @@ struct Work {
     metadata: Charge,
     lifetime: WorkLifetime,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AuthorityCheck {
+    RequiredDispatch,
+    Operation,
+    IdleStream,
+}
+
 impl Work {
     fn recheck_dispatch(&mut self) -> Result<(), PlatformError> {
-        let core = Arc::clone(&self.session);
-        let row = Arc::clone(&self.row);
+        self.recheck_authority(AuthorityCheck::RequiredDispatch)
+    }
+    fn recheck_authority(&mut self, check: AuthorityCheck) -> Result<(), PlatformError> {
+        let core = self.session.clone();
+        let row = self.row.clone();
         let live = core.owner.live.try_read().map_err(|_| busy())?;
         let binding = &core.plan.bindings[row.binding];
         let installed = binding.provider.live.try_read().map_err(|_| busy())?;
-        let state = core.state.try_lock().map_err(|_| busy())?;
-        if !*live
-            || !*installed
-            || state
+        let _scope = core.active_call_scope.try_read().map_err(|_| busy())?;
+        if core.state.is_poisoned() {
+            return Err(busy());
+        }
+        if !*live || !*installed {
+            return Err(denied());
+        }
+        // Only a call awaiting its first required-audit dispatch needs the
+        // lookup to stay published. Accepted calls retain their original row.
+        let require_audit = check == AuthorityCheck::RequiredDispatch;
+        let _lookup = if require_audit {
+            let state = core.state.try_lock().map_err(|_| busy())?;
+            if state
                 .slots
                 .get(usize::from(row.id.wire_parts().0))
                 .and_then(Option::as_ref)
-                .is_none_or(|current| !Arc::ptr_eq(current, &row))
-        {
-            return Err(denied());
-        }
+                .is_none_or(|current| !HandleEntryOwner::ptr_eq(current, &row))
+            {
+                return Err(denied());
+            }
+            Some(state)
+        } else {
+            None
+        };
         let dimensions = super::stream_budget::policy_bytes(
             self.input_size,
             self.maximum_output_bytes,
@@ -175,27 +199,40 @@ impl Work {
             dimensions,
             self.stream_budget.is_some(),
         )?;
-        if !decision.requires_audit() {
+        if require_audit && !decision.requires_audit() {
             return Err(denied());
         }
+        let deadline = self.deadline;
+        let check_deadline = || {
+            core.check()?;
+            if core.owner.clock.monotonic_now() >= deadline {
+                return Err(error(
+                    PlatformErrorCode::DeadlineExceeded,
+                    "capability-call-deadline",
+                ));
+            }
+            Ok(())
+        };
         core.plan.with_routes(&mut || {
-            core.owner.policies.with_current_dependencies(
-                &decision,
-                core.plan.dependencies_for(row.binding),
-                &mut |_, _| {
-                    core.check()?;
-                    if core.owner.clock.monotonic_now() >= self.deadline {
-                        return Err(error(
-                            PlatformErrorCode::DeadlineExceeded,
-                            "capability-call-deadline",
-                        ));
-                    }
+            let dependencies = core.plan.dependencies_for(row.binding);
+            if check == AuthorityCheck::IdleStream {
+                if self.pending_budget.is_some() {
+                    return Err(denied());
+                }
+                core.owner
+                    .policies
+                    .observe_current_dependencies(&decision, dependencies)?;
+                return check_deadline();
+            }
+            core.owner
+                .policies
+                .with_current_dependencies(&decision, dependencies, &mut |_, _| {
+                    check_deadline()?;
                     if let Some(reservation) = self.pending_budget.take() {
                         reservation.commit().map_err(|e| e.to_platform_error())?;
                     }
                     Ok(())
-                },
-            )
+                })
         })
     }
 }
@@ -205,6 +242,82 @@ impl Work {
 pub struct ProviderCall {
     work: Option<Work>,
 }
+
+/// Retains the exact completed blob read's source for command acceptance.
+/// It can only check current authority over bytes the provider already opened.
+pub struct RetainedBlobRead {
+    session: SessionCoreOwner,
+    row: HandleEntryOwner,
+    dimensions: (u64, u64),
+    deadline: Instant,
+}
+
+/// Borrowed only while the original local provider and scoped read are current.
+pub struct RetainedBlobPolicy<'borrow, 'input>(pub(crate) &'borrow SealedPolicyDecision<'input>);
+
+impl RetainedBlobRead {
+    pub fn check_retired(&self, retired: &RetiredCapabilitySession) -> Result<(), PlatformError> {
+        self.with_retired_policy(retired, |_| ())
+    }
+
+    /// Only the original binding and namespace can share an acceptance policy.
+    #[must_use]
+    pub fn same_policy_scope(&self, other: &Self) -> bool {
+        self.row.binding == other.row.binding
+            && matches!(
+                (self.row.resource.target(), other.row.resource.target()),
+                (ResourceTarget::Blob { namespace: a }, ResourceTarget::Blob { namespace: b }) if a == b
+            )
+            && super::session::Shared::ptr_eq(&self.session, &other.session)
+    }
+
+    #[must_use]
+    pub fn deadline(&self) -> Instant {
+        self.deadline
+    }
+
+    /// Keep the specific native provider, broker and route current while the
+    /// command coordinator includes this decision in its short policy fence.
+    pub fn with_retired_policy<T>(
+        &self,
+        retired: &RetiredCapabilitySession,
+        action: impl FnOnce(&RetainedBlobPolicy<'_, '_>) -> T,
+    ) -> Result<T, PlatformError> {
+        let core = &self.session;
+        retired.check(core)?;
+        let ResourceTarget::Blob { namespace } = self.row.resource.target() else {
+            return Err(denied());
+        };
+        let live = core.owner.live.try_read().map_err(|_| busy())?;
+        let binding = &core.plan.bindings[self.row.binding];
+        let installed = binding.provider.live.try_read().map_err(|_| busy())?;
+        let _scope = core.active_call_scope.try_read().map_err(|_| busy())?;
+        if !*live || !*installed || core.state.is_poisoned() {
+            return Err(denied());
+        }
+        let decision = core.retired_blob_decision(self.row.binding, namespace, self.dimensions)?;
+        let mut action = Some(action);
+        let mut accepted = None;
+        core.plan.with_routes(&mut || {
+            let dependencies = core.plan.dependencies_for(self.row.binding);
+            core.owner
+                .policies
+                .observe_current_dependencies(&decision, dependencies)?;
+            retired.check(core)?;
+            if core.owner.clock.monotonic_now() >= self.deadline {
+                return Err(error(
+                    PlatformErrorCode::DeadlineExceeded,
+                    "capability-call-deadline",
+                ));
+            }
+            accepted = Some(action.take().ok_or_else(denied)?(&RetainedBlobPolicy(
+                &decision,
+            )));
+            Ok(())
+        })?;
+        accepted.ok_or_else(denied)
+    }
+}
 /// Bounded owned preparation for asynchronous host adapters. Only `dispatch`
 /// exposes the affine provider call, after any required journal admission and
 /// the final authority recheck. No public DTO can construct this owner.
@@ -213,7 +326,7 @@ pub struct CapabilityDispatch {
     _lookup: Option<LookupOwner>,
 }
 struct LookupOwner {
-    core: Arc<SessionCore>,
+    core: SessionCoreOwner,
     id: GuestCapabilityHandle,
 }
 impl Drop for LookupOwner {
@@ -246,7 +359,7 @@ impl CapabilityDispatch {
 /// Bytes and their original activation/handle/buffer ownership are inseparable.
 /// All response bytes are zeroed before their reservation is released.
 struct ResultLifetime {
-    stats: Arc<Stats>,
+    stats: StatsOwner,
     buffer_bytes: usize,
 }
 impl Drop for ResultLifetime {
@@ -258,11 +371,11 @@ impl Drop for ResultLifetime {
     }
 }
 pub struct OwnedCapabilityResponse {
-    audit: Option<Box<super::audit::CallAudit>>,
+    audit: Option<super::audit::CallAuditOwner>,
     deadline: Instant,
-    bytes: Zeroizing<Vec<u8>>,
-    pub(super) session: Arc<SessionCore>,
-    _row: Arc<HandleEntry>,
+    bytes: NativeBuffer,
+    pub(super) session: SessionCoreOwner,
+    _row: HandleEntryOwner,
     id: u64,
     _bytes: Charge,
     _metadata: Charge,
@@ -294,16 +407,71 @@ impl OwnedCapabilityResponse {
     }
 }
 impl ProviderCall {
+    pub(super) fn retain_completed_blob_read(&mut self) -> Result<RetainedBlobRead, PlatformError> {
+        self.check()?;
+        let work = self.work.as_ref().expect("affine call");
+        let binding = &work.session.plan.bindings[work.row.binding];
+        if binding.provider.capability != super::blob::BLOB_CAPABILITY
+            || work.row.operation != "open"
+            || !matches!(work.row.resource.target(), ResourceTarget::Blob { .. })
+            || work.stream_budget.is_some()
+            || work.pending_budget.is_some()
+        {
+            return Err(denied());
+        }
+        Ok(RetainedBlobRead {
+            session: work.session.clone(),
+            row: work.row.clone(),
+            dimensions: super::stream_budget::policy_bytes(
+                work.input_size,
+                work.maximum_output_bytes,
+                None,
+            )?,
+            deadline: work.deadline,
+        })
+    }
+    pub(super) fn is_original_stream_connect(&self) -> bool {
+        self.is_original_stream_operation("connect")
+    }
+
+    pub(super) fn is_original_stream_operation(&self, operation: &str) -> bool {
+        let work = self.work.as_ref().expect("affine call");
+        let provider = &work.session.plan.bindings[work.row.binding].provider;
+        provider.capability == super::network::STREAM_CAPABILITY
+            && provider.profile == super::network::STREAM_PROFILE
+            && work.row.operation == operation
+    }
+
+    /// Revalidate the accepted call's original pinned publication, provider and
+    /// policy dependencies immediately before a later physical operation. This
+    /// cannot widen its resource, mint charges, or replay an earlier dispatch.
+    pub fn recheck_authority(&mut self) -> Result<(), PlatformError> {
+        self.check()?;
+        self.work
+            .as_mut()
+            .expect("affine call")
+            .recheck_authority(AuthorityCheck::Operation)
+    }
+    pub(super) fn observe_idle_stream(&mut self) -> Result<(), PlatformError> {
+        if !self.is_original_stream_connect() {
+            return Err(denied());
+        }
+        self.check()?;
+        self.work
+            .as_mut()
+            .expect("affine call")
+            .recheck_authority(AuthorityCheck::IdleStream)
+    }
     pub(super) fn stream_budget(&self) -> Option<super::CapabilityStreamBudget> {
         self.work.as_ref().expect("affine call").stream_budget
     }
-    pub(super) fn session_core(&self) -> Arc<SessionCore> {
-        Arc::clone(&self.work.as_ref().expect("affine call").session)
+    pub(super) fn session_core(&self) -> SessionCoreOwner {
+        self.work.as_ref().expect("affine call").session.clone()
     }
-    pub(super) fn take_audit(&mut self) -> Option<Box<super::audit::CallAudit>> {
+    pub(super) fn take_audit(&mut self) -> Option<super::audit::CallAuditOwner> {
         self.work.as_mut().expect("affine call").audit.take()
     }
-    pub(super) fn restore_audit(&mut self, audit: Box<super::audit::CallAudit>) {
+    pub(super) fn restore_audit(&mut self, audit: super::audit::CallAuditOwner) {
         let work = self.work.as_mut().expect("affine call");
         debug_assert!(work.audit.is_none());
         work.audit = Some(audit);
@@ -410,6 +578,15 @@ impl ProviderCall {
         }
     }
 
+    /// Original broker-selected source tenant and service, for trusted child
+    /// registration. This identity grants no independent journal authority; the
+    /// adapter must retain this live call and its original activation ledger.
+    #[must_use]
+    pub fn local_invocation_source(&self) -> (&latent_core::TenantId, &latent_core::ServiceId) {
+        let source = &self.work.as_ref().expect("affine call").session.plan.target;
+        (&source.tenant, &source.service)
+    }
+
     #[must_use]
     pub fn root_activation_id(&self) -> &latent_core::ActivationId {
         &self
@@ -483,8 +660,8 @@ impl ProviderCall {
     pub fn is_cancelled(&self) -> bool {
         self.check().is_err()
     }
-    pub(super) fn same_session(&self, session: &Arc<SessionCore>) -> bool {
-        Arc::ptr_eq(&self.work.as_ref().expect("affine call").session, session)
+    pub(super) fn same_session(&self, session: &SessionCoreOwner) -> bool {
+        SessionCoreOwner::ptr_eq(&self.work.as_ref().expect("affine call").session, session)
     }
     #[must_use]
     pub fn maximum_output_bytes(&self) -> usize {
@@ -518,7 +695,7 @@ impl ProviderCall {
         {
             return Err(capacity());
         }
-        let data = Zeroizing::new(bytes.to_vec());
+        let data = NativeBuffer::copy(self.budget_accounting(), bytes)?;
         let Work {
             audit,
             required_audit: _,
@@ -541,7 +718,7 @@ impl ProviderCall {
         drop(input_bytes);
         session.stats.results.fetch_add(1, Ordering::AcqRel);
         let result_lifetime = ResultLifetime {
-            stats: Arc::clone(&session.stats),
+            stats: session.stats.clone(),
             buffer_bytes: maximum_output_bytes,
         };
         lifetime.buffer_bytes = input_size;
@@ -572,7 +749,7 @@ impl CapabilitySession {
     ) -> Result<CapabilityDispatch, PlatformError> {
         let handle = self.bind(capability, operation, resource)?;
         let lookup = LookupOwner {
-            core: Arc::clone(&self.core),
+            core: self.core.clone(),
             id: handle,
         };
         let call = self.start_call(handle, operation, resource, input, cost, true)?;
@@ -641,7 +818,7 @@ impl CapabilitySession {
             drop(failure);
             error(code, "capability-provider-failed")
         })?;
-        if !Arc::ptr_eq(&response.session, &self.core) || response.id != id {
+        if !SessionCoreOwner::ptr_eq(&response.session, &self.core) || response.id != id {
             return Err(denied());
         }
         response.finish_audit().await;
@@ -680,7 +857,7 @@ impl CapabilitySession {
             .slots
             .get(usize::from(handle.wire_parts().0))
             .and_then(Option::as_ref)
-            .is_none_or(|current| !Arc::ptr_eq(current, &row))
+            .is_none_or(|current| !HandleEntryOwner::ptr_eq(current, &row))
         {
             return Err(denied());
         }
@@ -738,29 +915,30 @@ impl CapabilitySession {
         }
         cost.validate_minimum(operation, &binding.provider.minimum_call_charges)?;
         let budget_reservation = cost.reserve(&self.core.budget)?;
+        let input = NativeBuffer::copy(&self.core.budget, input)?;
+        let prepared = if cost.typed_input_bytes != 0 && cost.typed_request_digest.is_none() {
+            if let Some(configuration) = &self.core.owner.audit {
+                configuration.note_dropped();
+            }
+            None // Optional diagnostics cannot assert a digest of omitted typed inputs.
+        } else {
+            super::audit::CallAudit::prepare(&self.core, row.binding, operation, required_audit)?
+        };
         let id = super::session::next_incarnation()?;
-        let audit = if self.core.owner.audit.is_some() || required_audit {
-            if cost.typed_input_bytes != 0 && cost.typed_request_digest.is_none() {
-                if let Some(configuration) = &self.core.owner.audit {
-                    configuration.note_dropped();
-                }
-                None // Optional diagnostics must never assert a digest of omitted typed inputs.
-            } else {
-                super::audit::CallAudit::prepare(
-                    &self.core,
-                    row.binding,
+        let audit = if let Some(prepared) = prepared {
+            prepared.capture(
+                &self.core,
+                row.binding,
+                operation,
+                resource,
+                super::audit::request_digest(
                     operation,
                     resource,
-                    super::audit::request_digest(
-                        operation,
-                        resource,
-                        input,
-                        cost.typed_request_digest,
-                    ),
-                    required_audit,
-                    id,
-                )?
-            }
+                    &input,
+                    cost.typed_request_digest,
+                ),
+                id,
+            )?
         } else {
             None
         };
@@ -769,9 +947,9 @@ impl CapabilitySession {
             required_audit,
             input_size,
             pending_budget: budget_reservation,
-            input: Zeroizing::new(input.to_vec()),
-            row: Arc::clone(&row),
-            session: Arc::clone(&self.core),
+            input,
+            row: row.clone(),
+            session: self.core.clone(),
             id,
             deadline: self.core.owner.clock.monotonic_now(),
             maximum_output_bytes: cost.maximum_output_bytes,
@@ -781,7 +959,7 @@ impl CapabilitySession {
             result,
             metadata,
             lifetime: WorkLifetime {
-                stats: Arc::clone(&self.core.stats),
+                stats: self.core.stats.clone(),
                 active: false,
                 buffer_bytes: input_size + cost.maximum_output_bytes,
                 _slot: call_slot,

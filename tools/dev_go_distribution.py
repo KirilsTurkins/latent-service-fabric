@@ -15,19 +15,20 @@ from tools.dev_distribution import file_digest
 from tools.dev_managed_distribution import extract, pack
 from tools.dev_workflow.common import encode, require
 from tools.rust_capsule_build import Commands
+from tools.go_guest.runtime import prepare_compiler
 
 ROOT = Path(__file__).resolve().parents[1]
-REVISION = "148dba505f8c6c64ad84db777cfde5e34e25098b"
+REVISION = "3498fa6b61333ed8dcceee139b3c6940d9fe6975"
 SOURCES = {
-    "go": {"url": "https://github.com/dicej/go/releases/download/go1.27.1-wasi-on-idle/go-linux-amd64-bootstrap.tbz",
-        "version": "go1.27.1-wasi-on-idle", "maximum": 63536422,
-        "sha256": "sha256:4b4fcbbab5b5b0a45433112aa51c64a54007b24f1efd05b67018ca2cf8633e2c"},
-    "componentize-go": {"url": "https://github.com/bytecodealliance/componentize-go/releases/download/v0.4.3/componentize-go-linux-amd64.tar.gz",
-        "version": "0.4.3", "maximum": 5068079,
-        "sha256": "sha256:1061d845f550df5d9477612a7d458a31b1e2b8bdc95823704e42e5064deb0c52"},
+    "go": {"url": "https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz",
+        "version": "go1.27.5", "maximum": 70771336,
+        "sha256": "sha256:174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"},
+    "componentize-go": {"url": "https://github.com/bytecodealliance/componentize-go/releases/download/v0.5.4/componentize-go-linux-amd64.tar.gz",
+        "version": "0.5.4", "maximum": 5112285,
+        "sha256": "sha256:51083f38c1a4b50887e6e53b94aa14fe3b55c3f18faaee0c47c7f136f7417486"},
     "componentize-go-source": {"url": "https://codeload.github.com/bytecodealliance/componentize-go/tar.gz/" + REVISION,
-        "version": REVISION, "maximum": 136067,
-        "sha256": "sha256:a664d9c56573015552b21b9ce753ba16797b3e33dfb31140620dbb950d8310c8"},
+        "version": REVISION, "maximum": 139170,
+        "sha256": "sha256:ff7a1c8212f82d39eba7a6f56ca0ccc9ad41bb8373cec185666d6a59bd4296ec"},
 }
 
 
@@ -49,7 +50,7 @@ def generator_inventory(source: Path, commands: Commands, payload: Path, epoch: 
             item["downloadLocation"] = "git+https://github.com/bytecodealliance/componentize-go@" + REVISION
         else:
             require(origin.startswith("git+https://github.com/bytecodealliance/wit-bindgen?")
-                and origin.endswith("#4f9a02d74cec9257c14ba9b160fa787a3523fd0b"), "unreviewed-generator-git-dependency")
+                and origin.endswith("#4a6406d2523716cf0a8b37da1ac2ce68b14d21ee"), "unreviewed-generator-git-dependency")
             directory = Path(package["manifest_path"]).parent
             checkout = Path(commands.run("generator-license-root", "git", "-C", directory, "rev-parse", "--show-toplevel").decode().strip())
             observed = commands.run("generator-license-revision", "git", "-C", checkout, "rev-parse", "HEAD").decode().strip()
@@ -90,7 +91,7 @@ def prepare(payload: Path, output: Path, download, epoch: int) -> dict:
     # Compiler and standard-library sources are needed; upstream regression test
     # fixtures are not compiler inputs and may intentionally use invalid names.
     go = output / "go-tools"
-    shutil.copytree(original, go, ignore=shutil.ignore_patterns("testdata", "*_test.go", ".git"))
+    prepare_compiler(original, go)
     workspace = output / "go-dependencies"
     workspace.mkdir()
     module = workspace / "project"
@@ -103,7 +104,7 @@ def prepare(payload: Path, output: Path, download, epoch: int) -> dict:
         GOMODCACHE=str(workspace / "modules"))
     commands = Commands(module, workspace, environment)
     require(commands.run("generator-version", generator / "bin/componentize-go", "--version").strip()
-        == b"componentize-go 0.4.3", "generator-version")
+        == b"componentize-go 0.5.4", "generator-version")
     commands.run("capture-locked-modules", go / "bin/go", "mod", "download", "all")
     require((module / "go.sum").read_bytes() == (ROOT / "sdk/go-guest/runtime-deps/go.sum").read_bytes(), "Go-lock-changed")
     sbom = generator_inventory(source, commands, payload, epoch)

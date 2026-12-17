@@ -4,6 +4,9 @@ For application development, use [Creating a capsule](creating-a-capsule.md).
 That shared tutorial has all six language choices and uses `dev init`, `build`,
 `deploy` and `test`. You do not need the source-build commands below for it.
 
+For clangd headers and a compilation database, use the
+[installed editor command](../development/editor-task-integration.md#c) after `dev init`.
+
 This reference is for compiler integration, custom package signing and direct
 node admission. The complete source recipe is retained here for developers who
 need to work below the packaged workflow.
@@ -13,8 +16,19 @@ Create an independent C project, edit its typed contract, and run its signed
 package on a local node. Your application lives outside the LSF checkout and
 uses a pinned copy of the maintained guest SDK.
 
-Use Linux, Python 3.13.5, Zig 0.16.0, Rust 1.97.1 for the host tools,
-wasm-tools 1.254.0 and wit-bindgen-cli
+New C tool bundles also retain the exact SDK, WIT and template inputs used by
+their advanced `recipe/tools/c_capsule.py new` command. Run it with the bundle's
+`sdk/bin/python -I -B` outside the checkout. All six creators use the same captured
+SDK selection as source authoring, including the transactional schema/profile.
+These inputs participate in the existing authenticated tool inventory; changing
+the created vendor files still invalidates the SDK lock. This command grants no
+runtime authority and does not replace the shared frontend workflow above.
+The [installed library qualification](../testing/c-installed-library.md) records
+source-candidate compilation and declaration-review checks separately from release
+authentication and frontend watch operation.
+
+Use Linux, Python 3.13.17, Zig 0.16.0, Rust 1.97.1 for the host tools,
+wasm-tools 1.256.0 and wit-bindgen-cli
 0.62.0. Follow the [toolchain setup](../development/toolchain.md), install
 `tools/requirements.lock` in your Python environment, and run these commands
 from the LSF repository root. The build tools are compiled once:
@@ -59,12 +73,297 @@ headers in `src`; the build compiles the captured `.c` files with no external
 library search paths. Includes relative to an application's source file work
 normally. Absolute includes are outside this supported captured-source recipe.
 
+For outside-project source libraries, captured public headers/resources and
+verified Wasm static archives, follow [Captured C libraries](c-dependencies.md).
+Resolve and review their immutable dependency closure before building; the
+managed compiler host provides the finite source/archive recipe.
+
 The `word-count` and `shipping` templates provide equivalent C implementations
 of [Creating a capsule](creating-a-capsule.md). Choose another project directory
 and replace `greeting` in the creation command with either template name.
 `http-status` adds a typed, asynchronous HTTP call; its import still needs an
 installed provider and an explicit deployment grant. Creating a project grants
 no network access.
+
+Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers generated C owners, callback-frame retirement, the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
+
+## Ordinary libfetch HTTP profile
+
+The opt-in `c-libfetch-http-v1` profile provides the pinned FreeBSD libfetch
+frontend over `latent:http/streaming@0.3.0`. Create a fresh project with the
+cooperative threading profile:
+
+```sh
+python3 tools/c_capsule.py new "$LSF_C_PROJECTS/my-fetch" --template greeting \
+  --threading-profile c-context144-sync-cooperative-v1
+```
+
+In its `capsule-project.json`, select `"runtimeProfile": "c-libfetch-http-v1"`.
+The finite HTTP fixture uses these existing configuration fields:
+
+```json
+{
+  "runtimeProfile": "c-libfetch-http-v1",
+  "threadingProfile": "c-context144-sync-cooperative-v1",
+  "limits": {
+    "memoryBytes": 33554432,
+    "wallTimeLimitMillis": 5000,
+    "cpuFuel": 1000000000,
+    "logBytes": 0,
+    "outboundRequests": 3
+  }
+}
+```
+
+These are fields within the existing project document, not a replacement for
+its name, world or compiler settings. Keep the captured SDK unchanged. The
+profile derives the HTTP import; admission still requires the actual streaming
+provider, its destination restrictions and explicit deployment grants. No
+ambient socket authority is installed.
+
+Include `<fetch.h>` and use `fetchGetURL(url, "A")`, then ordinary `fread`,
+`ferror` and `fclose` on the returned read-only `FILE *`. The URL parser and
+parsed-URL GET entrypoints accept an optional `url_stat`. Content-Length supplies
+the size when present. An absent length yields `-1`. Last-Modified supplies
+both times in seconds since the Unix epoch. The parser accepts an HTTP date
+with GMT or UTC. Missing, repeated or invalid dates yield `0`. Standalone `fetchStat`/`fetchStatURL` use an independently authorized
+HEAD and close the response body before returning metadata. They require a
+HEAD grant; a GET grant does not imply one. For a constructed URL, the backend
+omits a literal fragment from the request target without changing the caller's
+URL; query bytes and percent-encoded characters remain intact. The provider
+still applies its existing destination and encoded-path restrictions. Test
+the HEAD path separately from a GET-only grant. In the denied case the
+peer should see no contact.
+
+For an ordinary GET with a positive `url->offset`, the backend sends a single
+open-ended byte `Range`; the HTTP destination must explicitly allow the `range`
+request header as well as the GET path. A valid 206 must include a single
+well-formed `Content-Range`. A supplied `Content-Length` must agree with it.
+For a chunked response the stream checks the decoded bytes against the range.
+Truncated or excess data sets `ferror` and preserves the valid prefix for the
+caller. The URL reports the actual start and range length, and `url_stat`
+reports the complete representation size when known.
+The start may be earlier than requested; a known complete size must end at the
+last returned byte.
+If the server ignores the request and returns 200, the actual offset is zero.
+Malformed or inconsistent partial responses and 416 are errors, with no retry.
+The signed Stat/Range run exercised a valid 206, an ignored Range returning
+200, a denied alternate path, an unsolicited 206 and a response that ended
+before the requested offset. It also exercised HEAD 404 with a declared length
+of 2^63 bytes and preserved the HTTP error. The peer observed nine requests
+and no mutations across the twelve cases. The node retired all measured
+physical owners after each case. A separate node refused entry with its HTTP
+provider absent.
+
+The signed chunked-response run read the 51 bytes declared by a valid
+Content-Range and checked their checksum. A response one byte short and a
+response one byte long each exposed the expected prefix and set the C stream
+error. The peer saw one request for each case. Across all fifteen
+provider-backed cases it saw twelve requests and zero mutations, and the
+node retired every measured physical and provider owner. A separate node
+refused the call before entry with its HTTP provider absent.
+
+`fetchReqHTTP` supports bounded string request bodies for its declared HTTP
+methods. The empty flags string and `A` retain their usual behavior. GET and HEAD also accept `i`. HTTP/HTTPS transport
+and TLS validation belong to the typed provider; socket and OpenSSL APIs are
+not exposed. FTP/file schemes, redirects, list
+options, authentication callbacks, proxy configuration and writable FILE streams
+refuse explicitly. Independent sharing of one FILE across threads is not qualified.
+
+For a conditional GET or HEAD, set the parsed URL's `ims_time` and pass the
+`i` flag. A nonzero timestamp sends one `If-Modified-Since` header in GMT.
+The HTTP destination must allow that header for the selected method and path.
+A 304 closes the response and reports `FETCH_OK` and `Not Modified`. As in
+FreeBSD libfetch, `fetchXGet` returns `NULL` and `fetchStat` returns `-1`
+for this outcome. The usual stream is available when the representation changed.
+
+In the signed run, conditional GET and HEAD each received a bodyless 304.
+A GET with an older timestamp read the two response bytes `ok`. A GET for a
+denied path made zero peer requests. All twenty invocations retired every
+measured physical and provider owner.
+
+Projects selecting `c-libfetch-relative-redirect-v1` may follow one root-relative
+HTTP Location on a bodyless GET or HEAD. The original host, port and scheme
+remain the destination. The next request receives its own path authorization
+and spends a second request from the invocation budget. The first response
+body closes before the next request opens. A failed close preserves its error.
+The libfetch caller retains its original URL.
+
+The supported statuses are 301, 302, 307 and 308. The ordinary `A` flag
+suppresses 302 and 307. A second redirect, POST redirect, missing Location,
+absolute URL or network-path reference returns `FETCH_MOVED` and `ENOTSUP`.
+A duplicate Location, backslash or control character returns `FETCH_PROTO`
+and `EINVAL`. The two existing libfetch profiles continue to report redirects
+as unsupported. The signed programme exercised sixteen calls with twenty-one
+primary requests, one POST mutation and zero alternate-origin contacts.
+
+The typed profile accepts credentials from the configured provider. A URL user
+or password, a netrc descriptor or an application authentication callback yields
+`FETCH_PROTO` and `ENOTSUP` before dispatch. The signed client sent an ordinary
+eight-byte `fetchReqHTTP` POST with its media type, one Content-Length and
+the provider's Authorization header. The peer committed the body once. Libfetch
+reported the 307 redirect to the application and a subsequent GET succeeded.
+
+Two ordinary `fetchGet` calls can keep separate response streams open in one
+invocation. Each needs its own outbound request grant. The caller can read the
+second binary body first, then read or close the first `FILE *`. With one
+request available, the second open reports `FETCH_MEMORY` and `ENOMEM`, and
+the first stream stays readable. Two held bodies used 41,116 broker buffer
+bytes in the signed fixture, compared with 20,558 for one held body.
+
+Two tenants can use the same compiled libfetch component on one execution
+cell. Each needs its own publication, runtime grants and typed HTTP provider
+binding. The two providers in the signed run used separate credential files
+and HTTP origins. After one tenant abandoned a response, the other read its
+own two-byte binary payload. A 2 MiB activation failed before contact, and
+the other tenant then read its own payload under its original 32 MiB limit.
+Both installations passed ten invocations. Each peer accepted only its tenant's
+requests, and every invocation finished with zero measured physical owners
+and active provider counters.
+
+`fetchTimeout` selects a request timeout in whole seconds. A timeout after
+the peer received the request and before response headers arrived returned
+`FETCH_UNKNOWN` and `EIO`. The client made one request and the provider
+retained the uncertain outcome. When the peer supplied five body bytes and
+held the rest, `fread` returned those five bytes, set the stream error and
+reported `FETCH_TIMEOUT` with `ETIMEDOUT`. An earlier activation deadline
+terminated the invocation with `deadline-exceeded`. Each case spent one
+outbound request. A fresh activation then read metadata successfully.
+
+A signed run used the original libfetch `fetchReqHTTP` entry point to send
+three POSTs with `Content-Type: text/plain; charset=utf-8`. The peer observed
+the exact value on the echoed POST, the POST that lost its response after
+commit, and the POST cancelled after commit. Each POST reached the peer once.
+The next activation sent a successful GET with no Content-Type header.
+Every activation retired its physical owners and active provider counters.
+
+Both HTTP profiles lower a fatal `exit(int)` request to an activation trap.
+C process completion/status, `atexit` callbacks and exit-time stdio flushing
+remain unsupported. Original owners remain retained through the activation's
+Store cleanup; fatal-exit and exhaustion behavior require separate qualification.
+
+The selected file ABI returns real errors: `open`, `close`, `fstat`, `mmap`,
+`munmap`, `realpath` and `getcwd` fail with `ENOTSUP`; `glob` returns `GLOB_NOSYS`
+with `ENOSYS`. It provides no directory, descriptor, file contents or successful
+empty result. `globfree` retains its real physical deallocation behavior.
+
+For libraries that also need ordinary libc clock/entropy support, select
+`"runtimeProfile": "c-libfetch-clock-entropy-v1"` through the same normal project
+configuration. The maintained profile automatically selects the HTTP and existing
+clock/entropy backends; applications do not copy internal SDK sources. Install
+explicit `activation-wall-v1` / `now-unix-millis`,
+`activation-monotonic-v1` / `now-nanos`, and `system-random-v1` / `bytes` providers
+and grants alongside the HTTP and cooperative-runtime grants. Selecting the
+HTTP-only profile still grants no clocks or entropy. No ambient WASI or socket
+authority is introduced.
+
+The cooperative C verifier accepts original cores up to 1 MiB, with up to
+1,152 original functions and 1,176 after transformation, including imports.
+Each core may contain up to 163,840 operators, with at most 8,192 in any
+function. Additional functions and branch-table labels consume part of the
+same call-graph budget. See the [verification limits](../development/c-thread-preparation.md)
+for how these costs fit within the 48 MiB reservation.
+
+The ordinary call can suspend its cooperative logical pthread while another
+logical pthread progresses. This does not turn the 32 MiB fixture memory limit
+into an independent thread or FILE allowance. The FILE and its cookie use real
+guest libc allocation inside the original Store's linear-memory envelope.
+Closing the cookie releases its body/cookie owners; libc then frees the FILE.
+The original Store backing remains charged until its actual cleanup, and host
+HTTP upload, body and chunk owners have separate lifetimes.
+
+The [paired signed programme](../testing/evidence/c-http-pair-signed-2026-10-31.json)
+covers two independently maintained clients on the same expanded profile: the
+unchanged pinned FreeBSD `fetch.c` frontend through ordinary libfetch APIs, and
+25 unchanged libucl materials through its constructor, parser and
+transitive URL-include calls. The HTTP/libc backend is LSF-maintained; this is not
+the full upstream FreeBSD socket/TLS implementation. Ten signed cases passed:
+libfetch normal/404/denied/early-close/sibling and libucl normal/404/denied/file/glob.
+All ten retirements were idle and both nodes shut down cleanly and were reaped.
+The sibling result is source/peer-bound; native poll-Pending was not observed.
+
+The libucl caller registered a context macro around its ordinary URL include.
+The first callback used caller-owned state. The second inspected the parsed HTTP
+response, then created and disposed a nested parser while the outer callback
+was running. The missing URL, denied URL, file and glob cases each returned
+after the first callback. Both rebuilt clients passed all ten signed cases.
+
+## Plain HTTP with neon
+
+Select `c-stream-nonblocking-stdio-v2` and grant the TCP endpoint used by
+the application. The checked build of neon 0.37.1 uses its public
+`ne_session_create`, `ne_request_create` and `ne_request_dispatch` calls.
+Its configure script links the SDK's socket and resolver objects and selects
+18 original source files for plain HTTP on numeric IPv4 endpoints.
+
+Inspect both the result of `ne_request_dispatch` and `ne_get_status`.
+A delivered HTTP 404 returns `NE_OK` and exposes the response body. An
+HTTP 204 completes with an empty body. Keep a buffer passed to
+`ne_set_request_body_buffer` alive through dispatch. For a non-idempotent POST,
+clear `NE_REQFLAG_IDEMPOTENT`. If the peer accepts the body and closes before
+sending a response, the application receives an error and the external write
+may already have happened.
+
+The stock and signed clients read a chunked binary response and sent a binary
+POST. Two independently captured applications produced different component
+digests. Each released its stream owners after every call, including the lost
+response. The qualification records guest fuel and memory, plus node process
+samples before, during and after a held response.
+
+For pull-based reads, call `ne_begin_request`, read successive blocks with
+`ne_read_response_block`, then call `ne_end_request` after EOF. A signed
+client using two-byte buffers retained five bytes when the peer closed before
+the declared response length. The next read returned an error. When the client
+called `ne_close_connection` after two bytes, the peer observed the close.
+Two complete requests on a single `ne_session` used one physical connection
+and one outbound connection charge.
+
+## Paused libcurl response callbacks
+
+The receive callback may return `CURL_WRITEFUNC_PAUSE` to suspend delivery.
+When the progress callback calls `curl_easy_pause(handle, CURLPAUSE_CONT)`,
+libcurl can invoke the receive callback again before `curl_easy_pause` returns.
+Keep its userdata and destination buffer alive through that call. In the signed
+and native clients, the callback accepted the same five binary bytes exactly
+once after resumption. When it rejected the redelivery, `curl_easy_pause`
+returned `CURLE_WRITE_ERROR`. The progress callback then requested cancellation
+and `curl_easy_perform` returned `CURLE_ABORTED_BY_CALLBACK`.
+
+### Request body copies and the activation memory limit
+
+Libcurl's `CURLOPT_POSTFIELDS` borrows the caller's buffer until the transfer
+finishes or the application replaces it. `CURLOPT_COPYPOSTFIELDS` allocates
+its own copy when the option is set. Both buffers draw on the activation's
+memory budget before any request reaches the peer.
+
+With a 32 MiB activation limit, libcurl copied a 4 MiB buffer and accepted an
+8 MiB borrowed buffer. Replacing either with a four-byte copied POST body sent
+one request and returned HTTP 201. Copying that same 8 MiB buffer exhausted the
+activation's memory budget before dispatch. The caller received
+`resource-exhausted` for `memory-bytes` and the peer received zero requests.
+A fresh activation then sent the four-byte body successfully.
+
+On stock Linux with a 32 MiB data limit, the 8 MiB copy succeeded. The 18 MiB
+copy returned `CURLE_OUT_OF_MEMORY`, and the same handle then sent a small POST.
+On the signed node the 18 MiB case reached the activation memory limit before
+dispatch. After each of the 8 MiB and 18 MiB copy failures, an independently
+signed pthread application acquired the same single cell and returned its
+initial counter. Both calls left zero queued activations and stream owners.
+
+### Returning with an accepted HTTP worker
+
+An activation that returns from its C export drains pthreads it already
+accepted. A worker can finish its pending HTTP call, run its write callback
+with the original userdata and release its easy handle. Place that state
+in storage that outlives the returning C frame. A new pthread requested
+during drain receives `EAGAIN`.
+
+Two signed nodes ran the same libcurl worker with three caller lifetimes.
+The caller that joined the worker allowed a nested pthread to run. When the
+caller returned an application success or error immediately, the accepted
+worker still read all four response bytes, closed the connection and updated
+the original result before delivery. The subsequent independent tenant
+received its own initial state on the same cell.
 
 ## 2. Build and package the project
 
@@ -261,8 +560,20 @@ canonical async task frames. An imported effect is allowed only
 by host policy. Pending calls retain their budget until the host releases them;
 cancelling a subtask never proves an external effect did not occur.
 
+The opt-in [standard clock and entropy profile](c-standard-facilities.md)
+describes ordinary libc calls, captured profile selection and its current
+qualification boundary.
+
 If a build fails, inspect `BUILD-FAILED.json` and `logs/` in that attempt's output.
 SDK binding drift means the SDK and generator pins disagree; do not edit the lock
 to bypass it. A denied publication commonly means the policy expired, the exact
 source approval differs, or an evidence file is missing. A denied HTTP call
 requires checking the deployment grant, provider binding and allowed destination.
+
+Concrete captured C dependency refusals retain a bounded origin and static code
+in the compatibility report: unsupported target, native/archive object ABI,
+unqualified object/runtime profile, captured C++ source and unobserved build
+commands. These are pre-compilation input-validation observations, labelled
+`model`; they do not claim guest execution. Unknown compiler failures and guest
+process/syscall assumptions remain unresolved rather than inferred from names.
+This reporting does not qualify general C++, POSIX, sockets or the full C runtime.

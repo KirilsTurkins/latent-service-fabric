@@ -34,9 +34,16 @@ def run(command: list[str], cwd: Path, *, timeout: float = 30, maximum: int = MA
     argv = build_process._validate(command, cwd, selected, timeout, maximum)
     owner, failure, result = None, None, None
     deadline = time.monotonic() + timeout
-    with tempfile.TemporaryFile() as source, owned_cancellation() as cancellation:
-        source.write(stdin)
-        source.seek(0)
+    try:
+        source = tempfile.TemporaryFile()
+    except OSError:
+        raise DevError("owned-process-stdin-unavailable") from None
+    with source, owned_cancellation() as cancellation:
+        try:
+            require(source.write(stdin) == len(stdin), "owned-process-stdin-incomplete")
+            source.seek(0)
+        except OSError:
+            raise DevError("owned-process-stdin-unavailable") from None
         try:
             with cancellation.defer():
                 owner = build_process._new_owner()
@@ -48,6 +55,8 @@ def run(command: list[str], cwd: Path, *, timeout: float = 30, maximum: int = MA
                         check()
                 def defer(self):
                     return cancellation.defer()
+                def check_after_exit(self):
+                    cancellation.check()
             output, errors = build_process._capture(owner, deadline, maximum, Observation())
             result = subprocess.CompletedProcess(argv, owner.process.returncode, output, errors)
         except BaseException as error:
@@ -56,7 +65,8 @@ def run(command: list[str], cwd: Path, *, timeout: float = 30, maximum: int = MA
             if owner is not None:
                 with cancellation.defer():
                     try:
-                        if failure is not None and graceful and os.name == "posix" and owner.process is not None:
+                        if (failure is not None and graceful and os.name == "posix"
+                                and owner.process is not None and not owner.finished):
                             # Maintained language recipes own nested process groups.
                             # Give their signal handlers time to reap those children
                             # before the outer owner performs its final group sweep.

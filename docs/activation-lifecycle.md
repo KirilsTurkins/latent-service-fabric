@@ -1,6 +1,6 @@
 # Local activation lifecycle
 
-`latent_node::LocalActivationManager` composes the stateless Phase 1 lifecycle:
+`latent_node::LocalActivationManager` composes the stateless lifecycle:
 request validation, pinned routing and policy, admission, fair scheduling,
 repository-backed owned preparation, capability binding, contained execution,
 accounting, and terminal publication. Its dependencies are Rust ports and
@@ -105,7 +105,7 @@ Store, guest memory, bindings, budget and cancellation registration. No public
 `Suspended` phase is introduced, and an active waiting guest is not treated as a
 dormant deployment.
 
-Phase 3 extends that ownership with bounded nested operations:
+The runtime extends that ownership with bounded nested operations:
 
 | Transition | Ownership rule |
 | --- | --- |
@@ -149,7 +149,7 @@ shared activation budget, and affine scheduler assignment. The execution
 backend obtains the same ledger through `ExecutionCancellation::budget_accounting`.
 Host log charges and observed CPU/memory consumption survive failures and drops;
 the owner finalizes only after execution resources and cell disposition settle.
-Phase 3 descendant and provider owners extend the same rule: a parent finalizer
+Child and provider owners extend the same rule: a parent finalizer
 cannot refund reservations, provider slots or retained bytes that are still
 owned by running cleanup work. Accepted explicit cancellation takes precedence
 over deadline expiration at terminal publication. A raw transport disconnect
@@ -211,6 +211,13 @@ The same principle applies to future provider and descendant work: a watchdog
 expiry is evidence that cleanup exceeded its bound, not proof that the underlying
 owner has physically retired.
 
+Cell disposition and admission-quota release are separate from retained memory
+retirement. A result, provider future, callback or native worker can still own
+its original selected memory reservation after Store destruction or terminal
+publication. Only actual backing retirement releases that charge; a cell reuse
+proof does not refund all live result bytes. See
+[physical memory ownership](runtime/resource-budgets.md#accounting).
+
 The trusted `ActivationHandle::interrupt_for_cleanup` port marks
 `ActivationTransportInterruption::Disconnected` or `DeadlineExceeded` and returns
 the same handle for continued polling. It preserves the original invocation,
@@ -248,9 +255,9 @@ watchdog; the suite performs no scale or soak workload.
 cargo test -p latent-node --test activation_lifecycle --locked
 ```
 
-The retained Phase 0 suites continue to test their original containment
+The retained containment suites continue to test their original containment
 composition. Test-only payload controls remain in the containment guest fixture;
 product dispatch passes such bytes unchanged to the selected export. Real
 Wasmtime owned-preparation and drop tests additionally exercise the runtime
 behind this port. These checks do not replace the native reclamation and scale
-evidence required by the [Phase 1 completion gate](roadmap.md).
+evidence required by the [ completion gate](roadmap.md).

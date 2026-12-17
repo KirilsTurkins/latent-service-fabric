@@ -1,37 +1,31 @@
 # Exact CI suites and host correctness
 
-The current integration was refreshed against development
-`9a99d1f364eb0c5d09b879fa857811820c8bb005`, plus the publication lease
-regression from #458 at `7b3d9a4b1d3635538572e2203aaf737d939b35ed`: a successful whole-workspace
-all-target/all-feature build and exact executable listings found **165 targets,
-2,831 libtest cases and 149 explicit ignores**. The raw current discovery and binary
-identities are in `tools/ci/evidence/current-discovery.json`; the older baseline
-receipt remains historical. The two custom harness contracts are counted separately from libtest. The
-compiler supervisor now provides an exact 23-case custom listing and completion
-records; the sandbox retains its separate fixed completion marker. This is build/discovery evidence, not an ordinary
-execution PASS. The shared deterministic tests moved to `latent-core`; their
-compatibility tests, current AOT input validation, Angular fixture and physical
-metadata owner are registered without dropping their execution contracts.
+The catalogue is `tools/ci/suites.json` plus bounded suite fragments under
+`tools/ci/suites.d/`. It declares target identities, recipes, prerequisites,
+explicit ignores and narrowly required qualification cases. Ordinary case names
+come from the prepared executable. `tools/test.py list` and `plan` are offline
+metadata views; they do not guess undiscovered cases or imply execution.
 
-Website and MDX selection now retains the required site job in every profile,
-including the host correctness profile. The aggregate independently checks the
-complete job set. The reviewed command map preserves all 97 original required
-run blocks and covers 129 current blocks plus 70 delegated script owners. The
-temporary upstream-discovery workflow has been retired; the maintained CI owns
-future build, discovery and execution receipts.
+Website validation is required in every profile, including host correctness.
+The result aggregator independently checks the complete expected job set.
+Workflow command contracts preserve current run blocks and delegated owners;
+completed migration evidence remains archived. Their current counts come from
+`tools/ci_coverage.py`, not a copied count in a guide. See the
+[ownership-local contract guide](ci-command-contracts.md) for scoped review.
 
+The retained `tools/ci/evidence/current-discovery.json` filename denotes an
+original build/discovery snapshot at `9a99d1f3`, not current-head qualification.
+The later publication regression and shared-helper/AOT integrations retained
+separate exact sources and cases. Earlier host execution receipts below also
+keep their original source; the maintained CI produces fresh discovery and
+execution receipts for subsequent changes.
 
-The repaired runner also completed the actual narrow five-package selection:
-formatting, Cargo check, Clippy, build/discovery and all **88 active host tests**
-passed. Cargo's diagnostic stderr is retained separately from its JSON artifact
-stdout under one combined output bound. Source-file identities use explicit
-`sha256` fields; scanning the updated inventory with pinned Gitleaks 8.30.1
-reported no leaks. The complete maintained CI remains required.
-
-The versioned contracts live in `tools/ci/suites.json` and
-`tools/ci/commands.json`. The former identifies Cargo artifacts and exact test
-names; the latter records the before/after required commands, their conditions,
-and delegated script owners. They extend `tools/ci_profile.py` and
+The versioned contracts live in the suite catalogue and its fragments, and in
+`tools/ci/contracts/`. The catalogue identifies Cargo artifacts and explicit qualification selections;
+the latter shards workflow policy and per-job commands. Delegated scripts and
+test controllers use owner review and generated source evidence; Python cases
+are discovered from current modules.
+See the [contract update and rebase guide](ci-command-contracts.md). They extend `tools/ci_profile.py` and
 `tools/ci_rust_artifacts.py`; they do not introduce another change classifier.
 
 ## Boundaries and rollout
@@ -41,7 +35,7 @@ and delegated script owners. They extend `tools/ci_profile.py` and
 | Host correctness | Bounded value, admission, scheduling, routing, metadata and interface tests; selected reverse dependents | `tools/ci_fast.py`, required `fast` job |
 | Runtime contracts | The entire existing ordinary workspace invocation, containment, trust, RPC and component contracts | Existing `rust` and `contracts` jobs, with exact artifact discovery |
 | Product integration | Real provider services, browser isolation, Angular build/admission and live hydration, OCI and SDK integration | Existing provider/browser runners and their existing CI jobs |
-| Physical/full qualification | Bounded Phase 2 resource gate plus explicitly dispatched large catalog, native and measurement campaigns | Existing resource, native and qualification workflows and event conditions |
+| Physical/full qualification | Bounded resource measurements plus explicitly dispatched large catalog, native and measurement campaigns | Existing resource, native and qualification workflows and event conditions |
 
 Fast feedback is **additional** for runtime-sensitive changes. Passing it does
 not satisfy a selected runtime, provider, browser, security, SDK or resource job.
@@ -51,43 +45,67 @@ The 100,000-release catalog campaign remains explicitly dispatched; the bounded
 resource gate remains required in the full profile. Release/security workflows
 retain their original triggers and commands. Branch protection is not changed.
 
-Only source changes whose *entire reverse-dependent closure* is confined to the
-currently isolated state/effects/commit/workflows interface packages can select
-the host-only profile. Their shared core suite is nonempty; their test-free
-interface artifacts are explicitly registered as compile-only, not presented as
-passing tests. As soon as a runtime package depends on one of these interfaces,
-the manifest-derived closure selects full validation. This is intentionally a
-small initial rollout, not a claim that provider-only changes are host-only.
+Only source changes whose *entire reverse-dependent closure* fits the current
+`narrowPackages` allowlist can select the host-only profile. The larger
+`fastPackages` set supplies candidate feedback for full changes too; it is not a
+host-only permission list. Current state/core edits require full validation,
+while an isolated workflows edit can remain narrow. The actual manifests decide,
+not the package's historical interface role. Empty test targets must be explicitly
+compile-only; they cannot become successful zero-test execution. Provider-only
+changes are not implicitly host-only.
 
 ## Exact selection and discovery
 
 Every workspace/all-targets/all-features test artifact has a stable ID, manifest,
-target kind/name/source, platform, feature/target recipe, prerequisites, timeout
-and resource class. The exact expected test list and ignored list are committed.
-Renamed, missing, newly ignored, unregistered and ambiguous test selections fail.
-A new test needs a reviewed inventory update; a stale expected name cannot
-silently turn into a successful zero-test invocation. Explicit selected ignored
-cases are recorded once in the inventory and consumed by the existing artifact
-runner. Provider fixture creation and cleanup stay with their existing runners.
+target kind/name/source, platform, recipe, prerequisites, timeout and resource
+class. Ordinary libtest cases are discovered from that prepared executable.
+Empty required suites, unexpected ignore changes, missing explicit obligations,
+missing targets and ambiguous artifacts fail. Compile-only targets remain
+explicit. Named selected ignored cases and fixture-backed obligations retain
+their existing owners. Adding or renaming an ordinary test needs no catalogue
+case-name or count edit.
 
-The artifact and exact-list primitives are reused from issue #238 / PR #374's
-`tools/phase3_security_artifacts.py` at `d70057996e1ec86bdb892184d80e1c60e4c1f791`.
-Its accepted registered target kinds and Cargo-owned example directory are
-extended to cover the complete workspace. Its security case matrix is **not** copied or replaced. Merging that
-work should retain this shared selector module rather than introduce a second
-security runner.
+The [artifact reader](../../tools/ci_rust_artifacts.py) and shared discovery owner
+validate exact Cargo package/target/source, executable and runtime-library
+identities. Security selections consume the same primitives while retaining
+their own case matrix. Do not introduce a competing selector or replace a real
+security/runtime case with an inventory-only success.
 
-Both `harness = false` AOT executables have an explicit **no-list** contract,
-source identity and exact success marker. They are never called with `--list` or
-libtest arguments. Their execution remains in the ordinary full Cargo command;
-a subsequent check requires both real markers exactly once. An empty custom
-executable or a zero-test libtest summary cannot substitute for either harness.
+The two `harness = false` AOT executables have distinct contracts. The supervisor
+implements the registered **custom-list** protocol with exact custom case names
+and completion records. The sandbox declares listing **unsupported** and uses
+its separate production sandbox success marker. Neither is treated as ordinary
+libtest or a successful zero-test target. Full Cargo execution and the prepared
+AOT runner retain their exact listing/completion checks; see
+[prepared AOT inputs](../development/aot-test-inputs.md).
 
 The admission and scheduler compile-fail doctests remain a separate required
 invocation. The signing suite still runs separately with
-`ed25519-dalek/legacy_compatibility`. Their result contracts require two one-case
-doctest summaries and the five compatibility cases respectively. They are not
-assumed to run under `--all-targets`.
+`ed25519-dalek/legacy_compatibility`. Each package or harness is listed and
+its current discovered cases are compared with execution. Five named signing
+security controls remain explicit obligations; additional ordinary cases need
+no count update. Neither invocation is assumed to run under `--all-targets`.
+
+### Ordinary test additions and merge review
+
+Add ordinary tests in their owning source. Discovery records the current cases;
+full workspace execution is compared with that discovery, including allowed
+nested harness output, and a mismatch or failed case fails the job. Review test
+source changes normally. Explicit ignored cases, special fixture requirements,
+custom harnesses and selected security/resource obligations still require their
+small owner declarations and their actual execution. Independent ordinary test
+additions do not need a shared case fragment or numeric total.
+
+```sh
+python3 -m unittest tools.tests.test_ci_suite_fragments tools.tests.test_ci_suite_inventory tools.tests.test_ci_suite_discovery
+```
+
+Synthetic runner fixtures copy the primary catalogue and the `suites.d/`
+fragment directory. Validate the source catalogue before copying, preserve its
+bytes, and compare the loaded inventory at the destination. The owned-runner
+regression detects omitted suite owners and refuses duplicate fragments before
+writing a partial fixture. These fixture checks do not
+replace the native ownership or signed-runtime campaigns.
 
 ## Affected inputs and offline selection
 
@@ -98,9 +116,11 @@ packages. The actual build artifact list is checked again for Wasmtime,
 Cranelift, renderer and `latent-testkit` dependencies; convenience helpers cannot
 quietly enlarge the host-only build into a runtime-fixture build.
 
-WIT, Protobuf, fixtures, scripts, SDK sources, MDX, unknown paths and shared build
-infrastructure conservatively select full validation. Existing documentation-only
-rules are unchanged. Website validation/publication remains owned by issue #355.
+WIT, Protobuf, fixtures, scripts, SDK sources, unknown paths and shared build
+infrastructure conservatively select full validation. Pure reviewed website/MDX
+changes select the website profile; mixing them with product inputs selects full.
+Approved prose/SVG changes retain the docs profile. Every profile requires the
+website validation job; publication remains a separate operation.
 The deterministic fixtures cover Rust-only, provider-only, renderer, docs/MDX,
 mixed, deletion/rename, protocol, fixture, manifest and unknown changes.
 
@@ -118,20 +138,30 @@ unexpected skips fail the gate. Only intentionally unselected jobs may report
 
 ## Execution evidence and contributor commands
 
-Run the bounded tooling regression suite without a Rust build:
+Run the bounded tooling regression suite on Linux x86_64 without a Rust build.
+Python runner/process fixtures can still require Linux ownership, Bash and
+filesystem behavior; running Python on Windows does not qualify those paths:
 
 ```sh
-python3 -m unittest tools.tests.test_ci_profile tools.tests.test_ci_rust_artifacts tools.tests.test_ci_suite_inventory tools.tests.test_ci_suite_discovery tools.tests.test_ci_result tools.tests.test_ci_coverage
+python3 -m unittest tools.tests.test_ci_profile tools.tests.test_ci_rust_artifacts tools.tests.test_ci_suite_inventory tools.tests.test_ci_suite_discovery tools.tests.test_ci_result tools.tests.test_ci_coverage tools.tests.test_ci_contracts
 python3 tools/ci_coverage.py
 ```
 
-The existing classifier emits the selected package JSON. The execution command
-consumes it; it is not a preview or a classifier:
+For an explicitly selected host-only workflows change, derive the current
+package JSON from the existing classifier. The following execution command
+consumes that selection; it is not itself a preview or classifier. It compiles
+and executes tests and needs the pinned Linux toolchain:
 
 ```sh
+packages="$(python3 - <<'PYCODE'
+from tools.ci_profile import classify_paths
+decision = classify_paths(['crates/latent-workflows/src/lib.rs'])
+assert decision.profile == 'fast'
+print(decision.outputs()['fast_packages'])
+PYCODE
+)"
 GITHUB_SHA="$(git rev-parse HEAD)" python3 tools/ci_fast.py \
-  --packages-json '["latent-commit","latent-core","latent-effects","latent-state","latent-workflows"]' \
-  --output target/ci-fast
+  --packages-json "$packages" --output target/ci-fast
 ```
 
 Use the pinned toolchain. Receipts include exact executed command arguments,
@@ -142,6 +172,11 @@ retains workspace discovery and ordinary/custom execution logs separately. On a
 full change, the fast job additionally executes the genuinely narrow
 reverse-dependent regression fixture and retains a separate receipt. That replay
 does not waive the full affected CI jobs.
+
+## Historical discovery and execution
+
+These observations retain their recorded sources and original package roles.
+They do not define current counts, package selections or runtime support.
 
 Baseline GitHub Actions run `35516070488` successfully built and discovered the
 workspace at `047035f5d6007b8f4f1e84ff3ddd02a529ae3077`: **160 executable targets,
@@ -163,8 +198,8 @@ discovery evidence.
 
 | Observed selection | Selected packages | Compiled package identities | Active cases | Cargo test build | Listed test execution |
 | --- | --- | --- | --- | --- | --- |
-| [Affected host set](../evidence/ci-suite-inventory-35553538203/affected.json) | 14 | 95 | 358 | 24.947669 s | 1.258160 s |
-| [Narrow reverse dependents](../evidence/ci-suite-inventory-35553538203/narrow.json) | 5 | 21 | 88 | 3.049295 s | 0.070497 s |
+| [Affected host set](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/ci-suite-inventory-35553538203/affected.json) | 14 | 95 | 358 | 24.947669 s | 1.258160 s |
+| [Narrow reverse dependents](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/ci-suite-inventory-35553538203/narrow.json) | 5 | 21 | 88 | 3.049295 s | 0.070497 s |
 
 The narrow selection contains `latent-commit`, `latent-core`, `latent-effects`,
 `latent-state` and `latent-workflows`. Its actual dependency list contains no
@@ -183,10 +218,14 @@ scopes; they do not substitute for those separately executed jobs.
 
 ## Before/after command review
 
-The baseline is `50f003dd006e0786494936c49e55dc683cf26fd6`. All **97 existing required
-run blocks** are represented in `commands.json`, including delegated shell/Python
-owners and all native/security/measurement workflows. No old command is deleted.
-The four changed blocks and same-change replacements are:
+The original rollout baseline was `50f003dd006e0786494936c49e55dc683cf26fd6`.
+The later reviewed snapshot at development
+`2c52ff1a9d260da2fbcd81aa0c420926a5820d98` contains **88 historical replacement
+obligations and 208 current run blocks**. Issue #732 migrates those exact records
+without resetting them to source discovery; all historical relationships remain
+active in their destination job contracts. The archived snapshot is
+`tools/ci/history/commands-v1.json`, not a validation input. The original
+four replacement categories remain:
 
 | Original block | After this change | Coverage preserved |
 | --- | --- | --- |
@@ -205,8 +244,8 @@ when `fast` omits `contracts`; the full profile still runs them once through
 The inventories and this map are review inputs: the validator does not
 silently regenerate or bless modified commands, ignored cases or test lists.
 
-The integration with merged #449 preserves its three inventory-owned process
-contracts and every OCI/renderer prerequisite, normal/fault check and diagnostic
-upload. Deterministic dependency checks remain in the documentation job. The
-supervisor completion validator was checked against the actual failing CI log:
-all 23 cases and the separate production sandbox marker are present.
+The catalogue retains its three inventory-owned OCI/renderer process contracts,
+their prerequisites, normal/fault controls and diagnostics. Deterministic
+dependency checks remain in the documentation job. Completion is checked against
+the actual current listing and execution logs, never inferred from an earlier
+successful or failing workflow.

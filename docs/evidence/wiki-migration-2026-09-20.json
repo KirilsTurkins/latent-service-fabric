@@ -368,7 +368,7 @@
       "mode": "100644",
       "kind": "page",
       "disposition": "archived-historical-page",
-      "destination": "docs/phase-1-extension-completion.md",
+      "destination": "docs/testing/kubernetes-comparison.md",
       "sourcePath": "wiki/pages/Performance-and-Infrastructure.md",
       "sourceReference": "https://github.com/KirilsTurkins/latent-service-fabric/blob/d1035a50d2fd99b076c74dd958ca4437d909f2ec/wiki/pages/Performance-and-Infrastructure.md",
       "headings": [
@@ -392,7 +392,7 @@
       "mode": "100644",
       "kind": "page",
       "disposition": "archived-historical-page",
-      "destination": "docs/phase-0-spike.md",
+      "destination": "docs/development/standalone-quickstart.md",
       "sourcePath": "wiki/pages/Phase-0-Runbook.md",
       "sourceReference": "https://github.com/KirilsTurkins/latent-service-fabric/blob/d1035a50d2fd99b076c74dd958ca4437d909f2ec/wiki/pages/Phase-0-Runbook.md",
       "headings": [
@@ -418,7 +418,7 @@
       "mode": "100644",
       "kind": "page",
       "disposition": "archived-historical-page",
-      "destination": "docs/phase-0-completion.md",
+      "destination": "docs/architecture/overview.md",
       "sourcePath": "wiki/pages/Phase-0-Status.md",
       "sourceReference": "https://github.com/KirilsTurkins/latent-service-fabric/blob/d1035a50d2fd99b076c74dd958ca4437d909f2ec/wiki/pages/Phase-0-Status.md",
       "headings": [
@@ -439,7 +439,7 @@
       "mode": "100644",
       "kind": "page",
       "disposition": "archived-historical-page",
-      "destination": "docs/phase-1-completion.md",
+      "destination": "docs/roadmap.md",
       "sourcePath": "wiki/pages/Phase-1-Status.md",
       "sourceReference": "https://github.com/KirilsTurkins/latent-service-fabric/blob/d1035a50d2fd99b076c74dd958ca4437d909f2ec/wiki/pages/Phase-1-Status.md",
       "headings": [

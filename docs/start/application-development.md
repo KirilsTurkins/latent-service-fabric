@@ -5,6 +5,12 @@ node. The `latent-dev` toolkit creates the project and manages the compiler,
 node and credentials. You do not need to build LSF or install a language compiler
 on your desktop.
 
+The greeting uses the **standard** toolkit selection. Once it works, choose a
+new **transaction** workspace to [commit state and stage an effect](../learn/create-a-stateful-capsule.mdx).
+To call a separate node on Linux, [install a client](../learn/install-a-transaction-client.mdx)
+without a guest compiler. See [Changes since alpha.5](development-changes.md)
+for library capture, approved generators and composition checks.
+
 Follow this path once, choosing your language and OS inside the guides:
 
 1. [Get the developer tools](developer-setup.md).
@@ -18,6 +24,22 @@ Keep [Developer commands](../how-to/developer-commands.md) nearby for daily work
 It explains `init`, `build`, `up`, `deploy`, `test`, `invoke`, `logs`, `recover`,
 `down` and the other development commands. The separate [Operator CLI](../reference/operator-cli.md)
 is for administering nodes and deployments directly.
+
+## Choose a stateful example
+
+The beta examples use different contracts. Pick one before preparing the
+namespace or installing an external client.
+
+| Your goal | What to use | What a successful command does |
+| --- | --- | --- |
+| Check a fresh native server | [Bundled counter](../installation.md#check-a-native-counter-after-installation) with the operator CLI | Adds a delta and returns a count. No broker is needed. |
+| Build a guest from source | [Transactional aggregate](../learn/create-a-stateful-capsule.mdx) in a new transaction workspace | Changes the count and stages an event for a private JetStream stream. |
+| Edit from a browser or separate process | [Order Draft](../operations/run-stateful-order-draft.md) with the [client editor](../learn/call-a-stateful-capsule.mdx) or [Angular frontend](../learn/recover-a-draft.mdx) | Updates the draft and summary together and stages two notifications, one for HTTPS and one for JetStream. |
+
+Keep the server and workspace counter exercises on separate installations.
+They use the same example namespace but take different inputs. The draft
+editor expects the installed `edit` and `query` operations for Alice.
+Changing the client language leaves the deployed guest and its route unchanged.
 
 ## Choose a language
 
@@ -49,7 +71,7 @@ of behavior and do not replace real-node tests. An [optional devcontainer](../co
 provides a terminal client for a selected SSH node.
 
 The supported Linux host needs kernel 6.8 or newer and the selected helper's
-Python 3.13.5 interpreter. Mac, Lima, Apple Silicon and ARM64 are not supported by
+Python 3.13.17 interpreter. Mac, Lima, Apple Silicon and ARM64 are not supported by
 this toolkit. For a persistent server, follow [native installation](../installation.md).
 
 ## Trust your project before building

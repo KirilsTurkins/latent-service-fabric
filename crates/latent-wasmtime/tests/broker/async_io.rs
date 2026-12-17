@@ -195,7 +195,7 @@ impl Harness {
     }
 }
 fn engine() -> (Engine, Component) {
-    assert_eq!(latent_wasmtime::WASMTIME_VERSION, "48.0.3");
+    assert_eq!(latent_wasmtime::WASMTIME_VERSION, "48.0.11");
     let mut config = Config::new();
     config
         .wasm_component_model(true)
@@ -208,7 +208,7 @@ fn engine() -> (Engine, Component) {
 }
 fn outcome() -> GuestOutcome {
     GuestOutcome::Returned {
-        output: vec![],
+        output: (vec![]).into(),
         output_media_type: support::MEDIA.into(),
         consumption: BudgetConsumption::default(),
     }
@@ -267,7 +267,7 @@ async fn canonical_async_cancellation_and_shutdown_stop_delivery_and_acknowledge
         if shutdown {
             harness.io.retire();
         } else {
-            harness.control.probe.0.store(true, Ordering::Release);
+            harness.control.probe.cancel();
         }
         assert!(tokio::time::timeout(Duration::from_secs(2), invoke)
             .await

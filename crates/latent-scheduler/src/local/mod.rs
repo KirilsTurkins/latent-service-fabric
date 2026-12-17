@@ -17,7 +17,8 @@ use std::time::{Duration, Instant};
 
 use latent_admission::{AdmissionPermit, LocalQuotaProvider};
 use latent_core::{
-    ActivationId, BoxFuture, ErrorDetail, Metadata, NodeId, PlatformError, PlatformErrorCode,
+    ActivationClock, ActivationId, BoxFuture, ErrorDetail, Metadata, NodeId, PlatformError,
+    PlatformErrorCode,
 };
 use tokio::sync::oneshot;
 
@@ -27,13 +28,19 @@ use crate::{
 };
 use assignment::PendingAssignment;
 pub use assignment::ScheduledActivation;
-use state::{ClassState, Entry, Inner, Registration, State, WaitRegistration};
+use state::{ClassState, DispatchTurn, Entry, Inner, Registration, State, WaitRegistration};
 
 /// Capability supplied by the activation lifecycle owner. Implementations must
 /// observe and request cancellation in that owner's existing registry, with
 /// durable wakeup semantics; the scheduler creates no cancellation registry.
 pub trait SchedulingCancellation: Send + Sync {
     fn activation_id(&self) -> &ActivationId;
+
+    /// Clock used by the lifecycle owner to admit this request. A standalone
+    /// scheduler uses its Tokio clock when no owner supplies another domain.
+    fn admission_clock(&self) -> Option<&dyn ActivationClock> {
+        None
+    }
     fn is_cancelled(&self) -> bool;
     /// True only when this request first installs cancellation.
     fn request_cancellation(&self) -> bool;
@@ -153,7 +160,6 @@ impl LocalScheduler {
                 config,
                 quotas,
                 pools,
-                dispatch: Mutex::new(()),
                 state: Mutex::new(State {
                     classes,
                     live: BTreeMap::new(),
@@ -211,13 +217,7 @@ impl LocalScheduler {
         let (sender, mut receiver) = oneshot::channel();
         let sequence = self.register_request(class, request, sender)?;
         let mut registration = WaitRegistration::new(Arc::clone(&self.inner), id, sequence);
-        let timeout = async move {
-            if let Some(deadline) = deadline {
-                tokio::time::sleep_until(tokio::time::Instant::from_std(deadline)).await;
-            } else {
-                std::future::pending::<()>().await;
-            }
-        };
+        let timeout = wait_for_permit_deadline(deadline, cancellation.admission_clock());
         tokio::pin!(timeout);
         loop {
             let dispatched = self.inner.pump(class);
@@ -267,7 +267,9 @@ impl LocalScheduler {
         if request.cancellation.is_cancelled() {
             return Err(error(PlatformErrorCode::Cancelled, "cancelled"));
         }
-        request.permit.ensure_schedulable_at(now())
+        request
+            .permit
+            .ensure_schedulable_at(permit_now(request.cancellation.as_ref()))
     }
 
     /// Atomically admits the waiter into the bounded class queue. The caller
@@ -278,6 +280,19 @@ impl LocalScheduler {
         request: AdmittedSchedulingRequest,
         sender: oneshot::Sender<Result<PendingAssignment, PlatformError>>,
     ) -> Result<u64, PlatformError> {
+        self.register_owned_request(class, request, sender, false)
+            .map(|(sequence, _)| sequence)
+    }
+
+    /// An immediate request owns its fair pass before the queue becomes
+    /// visible to another pump; no caller waits for a competing publication.
+    fn register_owned_request(
+        &self,
+        class: CellClass,
+        request: AdmittedSchedulingRequest,
+        sender: oneshot::Sender<Result<PendingAssignment, PlatformError>>,
+        immediate: bool,
+    ) -> Result<(u64, Option<DispatchTurn>), PlatformError> {
         let mut state = self.inner.lock();
         if state.shutdown {
             return Err(error(PlatformErrorCode::Unavailable, "shutdown"));
@@ -290,6 +305,13 @@ impl LocalScheduler {
             ));
         }
         let queue = state.classes.get_mut(&class).expect("configured class");
+        if immediate && queue.dispatching {
+            queue.counters.rejected = queue.counters.rejected.saturating_add(1);
+            return Err(error(
+                PlatformErrorCode::ResourceExhausted,
+                "immediate-capacity-unavailable",
+            ));
+        }
         if queue.depth >= self.inner.config.queue_capacity_per_class[&class] {
             queue.counters.rejected = queue.counters.rejected.saturating_add(1);
             return Err(error(PlatformErrorCode::ResourceExhausted, "queue-full"));
@@ -321,7 +343,14 @@ impl LocalScheduler {
                 sender,
             });
         registration.queued_at = Some(slot);
-        Ok(sequence)
+        let dispatch = immediate.then(|| {
+            classes
+                .get_mut(&class)
+                .expect("configured class")
+                .dispatching = true;
+            DispatchTurn::new(Arc::clone(&self.inner), class)
+        });
+        Ok((sequence, dispatch))
     }
 }
 
@@ -394,6 +423,29 @@ fn class_named(name: &str) -> Option<CellClass> {
         "extra-large" => Some(CellClass::ExtraLarge),
         _ => None,
     }
+}
+
+fn permit_now(owner: &dyn SchedulingCancellation) -> Instant {
+    owner
+        .admission_clock()
+        .map_or_else(now, ActivationClock::monotonic_now)
+}
+
+async fn wait_for_permit_deadline(deadline: Option<Instant>, clock: Option<&dyn ActivationClock>) {
+    let Some(deadline) = deadline else {
+        return std::future::pending().await;
+    };
+    if let Some(clock) = clock.filter(|clock| !clock.uses_system_monotonic()) {
+        loop {
+            let remaining = deadline.saturating_duration_since(clock.monotonic_now());
+            if remaining.is_zero() {
+                return;
+            }
+            // An injected clock can move independently of Tokio's timer wheel.
+            tokio::time::sleep(remaining.min(Duration::from_millis(5))).await;
+        }
+    }
+    tokio::time::sleep_until(tokio::time::Instant::from_std(deadline)).await;
 }
 
 fn now() -> Instant {

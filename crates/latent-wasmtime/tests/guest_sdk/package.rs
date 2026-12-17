@@ -107,7 +107,50 @@ pub struct Signers {
     now: u64,
 }
 impl Signers {
+    /// Only the normal TypeScript package and this harness's unused echo callee.
+    /// Preserve their actual distinct build observations under one ephemeral key.
+    pub fn typescript_with_echo_fixture() -> Self {
+        let mut selected = Self::new(TYPESCRIPT_CAPSULE_BUILD_TYPE);
+        let mut document: serde_json::Value =
+            serde_json::from_slice(&selected.policy_document).unwrap();
+        assert_eq!(
+            document["builder"]["requirements"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            document["builder"]["requirements"][0]["buildType"],
+            TYPESCRIPT_CAPSULE_BUILD_TYPE
+        );
+        let mut echo = document["builder"]["requirements"][0].clone();
+        echo["buildType"] = json!(PROVENANCE_BUILD_TYPE);
+        document["builder"]["requirements"]
+            .as_array_mut()
+            .unwrap()
+            .push(echo);
+        document["builderRevocations"]["policyDigest"] = json!(BuilderPolicy::from_json(
+            &serde_json::to_vec(&document["builder"]).unwrap(),
+            ProvenanceLimits::default(),
+        )
+        .unwrap()
+        .digest()
+        .to_string());
+        selected.policy_document = serde_json::to_vec(&document).unwrap();
+        selected.policy = SupplyChainPolicy::from_json(&selected.policy_document).unwrap();
+        selected
+    }
+
     pub fn new(build_type: &str) -> Self {
+        Self::with_tenant(build_type, None)
+    }
+
+    pub fn for_tenant(build_type: &str, tenant: &TenantId) -> Self {
+        Self::with_tenant(build_type, Some(tenant.0.as_str()))
+    }
+
+    fn with_tenant(build_type: &str, tenant: Option<&str>) -> Self {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -128,7 +171,8 @@ impl Signers {
             builder_public,
         )
         .unwrap();
-        let policy_document = policy_document(now, &publisher_public, &builder_public, build_type);
+        let policy_document =
+            policy_document(now, &publisher_public, &builder_public, build_type, tenant);
         Self {
             publisher,
             builder,
@@ -141,6 +185,96 @@ impl Signers {
         &self,
         bundle: &PackageBundle,
         observation: &BuildObservation,
+    ) -> PackageAdmissionUpload {
+        self.upload_for_tenant(bundle, observation, &TenantId("tests".into()))
+    }
+
+    /// Test-only adversarial envelope: sign exact raw OCI/config bytes and
+    /// verify the signatures independently. Semantic admission still occurs
+    /// only through the normal enforced catalog.
+    pub fn adversarial_upload(
+        &self,
+        input: latent_packaging::BundleInput,
+        observation: &BuildObservation,
+    ) -> PackageAdmissionUpload {
+        let subject = PackageSigningSubject::from_package(
+            &input.manifest,
+            &input.configuration,
+            PackageLimits::default(),
+        )
+        .unwrap();
+        let validity = SignatureValidity {
+            issued_at: self.now,
+            expires_at: self.now + 1200,
+        };
+        let signature = self
+            .publisher
+            .sign_package(&subject, validity, SignatureLimits::default())
+            .unwrap();
+        let provenance = self
+            .builder
+            .sign_build(&subject, observation, validity, ProvenanceLimits::default())
+            .unwrap();
+        let policy: serde_json::Value = serde_json::from_slice(&self.policy_document).unwrap();
+        let publisher = PublisherPolicy::from_json(
+            &serde_json::to_vec(&policy["publisher"]).unwrap(),
+            SignatureLimits::default(),
+        )
+        .unwrap();
+        let revocations = RevocationSnapshot::from_json(
+            &serde_json::to_vec(&policy["publisherRevocations"]).unwrap(),
+            SignatureLimits::default(),
+        )
+        .unwrap();
+        PublisherVerifier::new(
+            PublisherTrust::new(publisher, revocations).unwrap(),
+            SignatureLimits::default(),
+            self.now,
+        )
+        .unwrap()
+        .verify_package(&subject, signature.as_ref(), self.now)
+        .unwrap();
+        let builder = BuilderPolicy::from_json(
+            &serde_json::to_vec(&policy["builder"]).unwrap(),
+            ProvenanceLimits::default(),
+        )
+        .unwrap();
+        let revocations = BuilderRevocationSnapshot::from_json(
+            &serde_json::to_vec(&policy["builderRevocations"]).unwrap(),
+            ProvenanceLimits::default(),
+        )
+        .unwrap();
+        BuilderVerifier::new(
+            BuilderTrust::new(builder, revocations).unwrap(),
+            ProvenanceLimits::default(),
+            self.now,
+        )
+        .unwrap()
+        .verify_package(&subject, provenance.as_ref(), self.now)
+        .unwrap();
+        PackageAdmissionUpload {
+            manifest: input.manifest,
+            configuration: input.configuration,
+            layers: input.layers,
+            signatures: vec![AdmissionEvidence {
+                manifest: signature.manifest_bytes().to_vec(),
+                configuration: b"{}".to_vec(),
+                payload: signature.payload_bytes().to_vec(),
+            }],
+            provenance: vec![AdmissionEvidence {
+                manifest: provenance.manifest_bytes().to_vec(),
+                configuration: b"{}".to_vec(),
+                payload: provenance.payload_bytes().to_vec(),
+            }],
+            sboms: vec![],
+        }
+    }
+
+    pub fn upload_for_tenant(
+        &self,
+        bundle: &PackageBundle,
+        observation: &BuildObservation,
+        tenant: &TenantId,
     ) -> PackageAdmissionUpload {
         let subject = PackageSigningSubject::from_package(
             bundle.manifest_bytes(),
@@ -176,7 +310,7 @@ impl Signers {
         latent_policy::supply_chain::verify_package_once(
             &self.policy,
             latent_policy::supply_chain::PackageVerificationRequest {
-                tenant: &TenantId("tests".into()),
+                tenant,
                 package: bundle,
                 evidence: &evidence,
                 unix_seconds: self.now,
@@ -248,6 +382,7 @@ fn policy_document(
     publisher: &[u8; 32],
     builder: &[u8; 32],
     build_type: &str,
+    tenant: Option<&str>,
 ) -> Vec<u8> {
     let publisher = json!({"formatVersion":1,"scope":"tests","generation":1,"validFrom":now - 60,"validUntil":now + 3600,
             "maxSignatureLifetimeSeconds":2000,"maxProofAgeSeconds":60,
@@ -270,8 +405,15 @@ fn policy_document(
     .unwrap()
     .digest()
     .to_string();
+    let mut tenants = vec![
+        json!({"tenant":"tests","publishers":["guest-publisher"]}),
+        json!({"tenant":"tenant-a","publishers":["guest-publisher"]}),
+    ];
+    if let Some(tenant) = tenant.filter(|tenant| !matches!(*tenant, "tests" | "tenant-a")) {
+        tenants.push(json!({"tenant":tenant,"publishers":["guest-publisher"]}));
+    }
     let policy = json!({"formatVersion":1,"generation":1,"scope":"tests","validFrom":now - 60,"validUntil":now + 3600,
-            "tenants":[{"tenant":"tests","publishers":["guest-publisher"]},{"tenant":"tenant-a","publishers":["guest-publisher"]}], "publisher":publisher,"builder":builder,
+            "tenants":tenants, "publisher":publisher,"builder":builder,
             "publisherRevocations":{"formatVersion":1,"scope":"tests","policyDigest":publisher_digest,"generation":1,"validFrom":now - 60,"validUntil":now + 3600,"revokedKeys":[],"revokedPublishers":[]},
             "builderRevocations":{"formatVersion":1,"scope":"tests","policyDigest":builder_digest,"generation":1,"validFrom":now - 60,"validUntil":now + 3600,"revokedKeys":[],"revokedBuilders":[]},
             "sbom":{"formatVersion":1,"embedded":"required","detached":"optional","requireSource":[],"requireLicense":[]}});
@@ -294,7 +436,6 @@ pub fn catalog(
     policy: SupplyChainPolicy,
     memory_ceiling: Option<u64>,
 ) -> Arc<DirectoryArtifactRepository> {
-    let clock = Arc::new(FixtureClock(SystemSupplyChainClock.now().unwrap()));
     let mut runtime = super::support::config();
     if let Some(memory_ceiling) = memory_ceiling {
         // Match the separately configured service fixture's explicit ceiling.
@@ -302,13 +443,22 @@ pub fn catalog(
         // ordinary SDK packages retain their original 128 MiB profile.
         runtime.maximum_memory_bytes = memory_ceiling;
     }
+    catalog_with_profile(root, policy, runtime.detected_runtime_profile().unwrap())
+}
+
+pub fn catalog_with_profile(
+    root: &Path,
+    policy: SupplyChainPolicy,
+    profile: latent_manifest::RuntimeCompatibilityProfile,
+) -> Arc<DirectoryArtifactRepository> {
+    let clock = Arc::new(FixtureClock(SystemSupplyChainClock.now().unwrap()));
     let authority = Arc::new(
         SupplyChainAuthority::open_with_runtime(
             &root.join("trust"),
             policy,
             clock,
             5,
-            Arc::new(runtime.detected_runtime_profile().unwrap()),
+            Arc::new(profile),
         )
         .unwrap(),
     );

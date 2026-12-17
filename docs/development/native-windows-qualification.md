@@ -2,7 +2,7 @@
 
 Issue #566's Windows x86-64 native test scope passed at candidate source
 `0cb5cf08f1d7eb53650c116c93dcdd4c4a4d6bc3`. The
-[retained observation](native-windows-qualification-observation.json) binds the
+[retained observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/native-windows-qualification-observation.json) binds the
 authenticated Windows archive, its native executable, the actual clean-host
 schedule and the source-bound provider/differential receipts. The
 [final qualification handoff](windows-qualification-handoff.md) supplies the
@@ -48,8 +48,9 @@ bytes still compare exactly. System clock/entropy readings are not compared.
 
 ## Supported boundary
 
-The qualified Windows environment uses `latent.dev.portable-request.v1`,
-`lsf-host-abi-phase3-v4` and Wasmtime 47.0.4. It reuses production component,
+The original Windows qualification above used `latent.dev.portable-request.v1`,
+`lsf-host-abi-phase3-v4` and Wasmtime 47.0.4. For current host selection see
+[the Windows setup](windows-developer-workflow.md). The portable host reuses component,
 canonical-value, capability and provider implementations with fresh invocation
 state. The closed supported imports are context, log, monotonic/wall clock,
 random, custom telemetry and buffered HTTP at the versions recorded in the

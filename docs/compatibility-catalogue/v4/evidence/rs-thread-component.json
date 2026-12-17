@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "profile": "rust-standard-owned-thread-v1",
+  "sourceDigest": "sha256:879a15046599a6c079d08da4d0a2c6da9d7cd598488657ac34366e7c4da4685f",
+  "originalCoreDigest": "sha256:91bb4ecdda7bb210c07e42437996c8bd5da957ac3cf26c675757462a563a9727",
+  "derivedCoreDigest": "sha256:67acf3f2544602808c9851387553d1a3e1761056c8bd8542448dbe9e3fcfb711",
+  "normalComponentDigest": "sha256:aed9be54ef7bed62da306eed9d1341832f75ec610407b18ea4fe6e402a042d4c",
+  "componentDigest": "sha256:a50850657fc07faddde45a88256ce15eb94238c4a3859dd95fffec46bfd83e60",
+  "authority": "none"
+}

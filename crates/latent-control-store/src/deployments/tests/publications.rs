@@ -14,6 +14,7 @@ use latent_routing::{RevisionPolicySource, RouteResolver};
 use super::fixtures::*;
 use crate::{rollouts::*, DeploymentStore};
 
+mod deletion;
 mod history;
 mod operations;
 
@@ -82,7 +83,7 @@ fn store(root: &TempRoot, repository: &Arc<DirectoryArtifactRepository>) -> Stor
         repository.clone(),
         Limits::default(),
         repository.lifecycle_authority(),
-        super::lifecycle::profile("48.0.3"),
+        super::lifecycle::profile("48.0.7"),
     ))
     .unwrap()
 }
@@ -237,7 +238,7 @@ fn obsolete_catalog_rejection_never_infers_unique_or_ambiguous_publications() {
             repository.clone(),
             Limits::default(),
             repository.lifecycle_authority(),
-            super::lifecycle::profile("48.0.3")
+            super::lifecycle::profile("48.0.7")
         ))
         .is_err());
         assert_eq!(

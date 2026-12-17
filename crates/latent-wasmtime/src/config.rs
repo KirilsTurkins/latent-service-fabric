@@ -22,7 +22,7 @@ use crate::containment::platform_error;
 use crate::host::policy::ContextExposurePolicy;
 use crate::values::ValueCodecLimits;
 
-pub const WASMTIME_VERSION: &str = "48.0.3";
+pub const WASMTIME_VERSION: &str = "48.0.11";
 pub const GENERIC_BACKEND_ID: &str = "wasmtime-component-phase-1";
 pub const PHASE0_BACKEND_ID: &str = "wasmtime-component-phase-0";
 const MAXIMUM_EPOCH_OBSERVATION_MILLIS: u64 = 1_000;
@@ -78,6 +78,7 @@ pub enum CompilerOptimization {
     Speed,
     SpeedAndSize,
 }
+pub use engine::NativeThreadProfile;
 
 impl CompilerOptimization {
     #[must_use]
@@ -101,12 +102,27 @@ pub struct WasmtimeConfig {
     pub execution_isolation_profile: ExecutionIsolationProfile,
     #[cfg(feature = "development-clock-fixture")]
     pub development_clock_readings: Option<DevelopmentClockReadings>,
+    /// Explicit disposable local-service rejection observation; no authority.
+    #[cfg(feature = "development-local-service-fixture")]
+    pub development_local_service_refusals: bool,
+    /// Test-host-only factory-time numeric trap capture, fixed at sixteen frames.
+    #[cfg(feature = "development-test-host")]
+    pub development_numeric_trap_observation: bool,
     /// Explicit installation of the closed Angular profile. Ordinary defaults
     /// never imply support for a JavaScript runtime or an ambient host surface.
     pub angular_renderer: bool,
     /// Explicit TeaVM C profile: standard Wasm exceptions, no Wasm GC values.
     /// Its fixed exception heap is charged before every activation Store.
     pub java_guest: bool,
+    /// Installs the scoped Phase 4 linker. Actual access still requires an
+    /// activation-owned transaction host with the same ledger and identity.
+    pub transactional_state: bool,
+    /// Additive V7 HTTP phase interface; no provider or destination is implied.
+    pub http_phase_timing: bool,
+    /// Enable the V8 companion on the installed development TCP provider.
+    pub nonblocking_outbound_streams: bool,
+    /// Enable the separately versioned named IPv4 companion for outbound TCP.
+    pub named_outbound_ipv4: bool,
     pub target_triple: String,
     pub cpu_feature_set: String,
     pub maximum_component_bytes: usize,
@@ -158,7 +174,28 @@ pub struct WasmtimeConfig {
     /// Per-transfer Component Model lifting allowance for generic execution.
     pub hostcall_fuel: usize,
     pub value_codec_limits: ValueCodecLimits,
+    /// An independently bounded buffered-web transfer profile. Selected only
+    /// for an actual web application export; never inherited by local children.
+    pub buffered_web_value_profile: Option<BufferedWebValueProfile>,
     pub context_policy: ContextExposurePolicy,
+    /// Opt-in logical-runtime limits; recognition and clock-read permission
+    /// alone do not install or grant language scheduling/timer operations.
+    pub activation_runtime: Option<latent_core::activation_runtime::RuntimeLimits>,
+    /// Controlled Linux/on-demand root-stack ownership. Additional native stack
+    /// allocation and canonical thread creation remain explicitly unsupported.
+    pub owned_native_stacks: bool,
+    /// Captured native-thread support. Preparation additionally requires the
+    /// exact authenticated canonical-thread shim; recognition grants no work.
+    pub owned_native_threads: bool,
+    /// Trusted explicit ABI selection. This grants no Task/Native authority.
+    pub native_thread_profile: NativeThreadProfile,
+}
+
+/// Host-owned bounds for the buffered web ABI, separate from service values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BufferedWebValueProfile {
+    pub hostcall_fuel: usize,
+    pub limits: ValueCodecLimits,
 }
 
 /// Compatibility name retaining every old field and its default value.
@@ -170,8 +207,20 @@ impl Default for WasmtimeConfig {
             execution_isolation_profile: ExecutionIsolationProfile::LocalExperimental,
             #[cfg(feature = "development-clock-fixture")]
             development_clock_readings: None,
+            #[cfg(feature = "development-local-service-fixture")]
+            development_local_service_refusals: false,
+            #[cfg(feature = "development-test-host")]
+            development_numeric_trap_observation: false,
             angular_renderer: false,
             java_guest: false,
+            transactional_state: false,
+            http_phase_timing: false,
+            nonblocking_outbound_streams: false,
+            named_outbound_ipv4: false,
+            activation_runtime: None,
+            owned_native_stacks: false,
+            owned_native_threads: false,
+            native_thread_profile: NativeThreadProfile::RustContext40SoleConsumerOneTaskStartV1,
             target_triple: env!("LATENT_WASMTIME_HOST_TARGET").to_owned(),
             cpu_feature_set: "host-baseline".to_owned(),
             maximum_component_bytes: 16 * 1024 * 1024,
@@ -206,7 +255,7 @@ impl Default for WasmtimeConfig {
             maximum_instances_per_store: 128,
             maximum_memories_per_store: 16,
             maximum_tables_per_store: 128,
-            maximum_table_elements: 10_000,
+            maximum_table_elements: 12_000,
             pooling_maximum_component_instance_bytes: 1024 * 1024,
             pooling_maximum_core_instance_bytes: 1024 * 1024,
             pooling_maximum_core_instances_per_component: 4,
@@ -214,18 +263,94 @@ impl Default for WasmtimeConfig {
             pooling_maximum_tables_per_component: 2,
             hostcall_fuel: 128 * 1024,
             value_codec_limits: ValueCodecLimits::default(),
+            buffered_web_value_profile: None,
             context_policy: ContextExposurePolicy::default(),
         }
     }
 }
 
 impl WasmtimeConfig {
+    pub(crate) fn selected_thread_profile(&self) -> Option<NativeThreadProfile> {
+        self.owned_native_threads
+            .then_some(self.native_thread_profile)
+    }
+    pub(crate) fn thread_verification_bytes(&self) -> usize {
+        self.selected_thread_profile()
+            .map_or(0, NativeThreadProfile::verification_bytes)
+    }
     pub fn validate(&self) -> Result<(), PlatformError> {
+        if !self.owned_native_threads
+            && self.native_thread_profile
+                != NativeThreadProfile::RustContext40SoleConsumerOneTaskStartV1
+        {
+            return Err(invalid_config());
+        }
+        let sync_context = match self.native_thread_profile {
+            NativeThreadProfile::CContext144SyncCooperativeV1
+            | NativeThreadProfile::RustContext40SyncCooperativeV1 => true,
+            #[cfg(feature = "development-c-library-verification")]
+            NativeThreadProfile::CContext144LargeLibraryV1 => true,
+            #[cfg(feature = "development-rust-http-combined")]
+            NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1 => true,
+            #[cfg(feature = "development-rust-worker-http")]
+            NativeThreadProfile::RustContext40WorkerHttpV1 => true,
+            _ => false,
+        };
+        if sync_context && self.angular_renderer {
+            return Err(invalid_config());
+        }
+        #[cfg(feature = "development-rust-http-combined")]
+        if self.native_thread_profile == NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1
+            && self.execution_isolation_profile != ExecutionIsolationProfile::LocalExperimental
+        {
+            return Err(invalid_config());
+        }
+        #[cfg(feature = "development-rust-worker-http")]
+        if self.native_thread_profile == NativeThreadProfile::RustContext40WorkerHttpV1
+            && self.execution_isolation_profile != ExecutionIsolationProfile::LocalExperimental
+        {
+            return Err(invalid_config());
+        }
+        #[cfg(feature = "development-c-library-verification")]
+        if self.native_thread_profile == NativeThreadProfile::CContext144LargeLibraryV1
+            && self.execution_isolation_profile != ExecutionIsolationProfile::LocalExperimental
+        {
+            return Err(invalid_config());
+        }
         self.execution_isolation_profile.validate_platform()?;
         #[cfg(feature = "development-clock-fixture")]
         if self.development_clock_readings.is_some()
             && self.execution_isolation_profile != ExecutionIsolationProfile::LocalExperimental
         {
+            return Err(invalid_config());
+        }
+        #[cfg(feature = "development-local-service-fixture")]
+        if self.development_local_service_refusals
+            && self.execution_isolation_profile != ExecutionIsolationProfile::LocalExperimental
+        {
+            return Err(invalid_config());
+        }
+        if self.owned_native_stacks
+            && (self.activation_runtime.is_none()
+                || self.instance_allocator != InstanceAllocator::OnDemand
+                || !cfg!(all(target_os = "linux", target_arch = "x86_64")))
+        {
+            return Err(invalid_config());
+        }
+        if self.owned_native_threads
+            && (!self.owned_native_stacks || self.java_guest || self.transactional_state)
+        {
+            return Err(invalid_config());
+        }
+        if self.nonblocking_outbound_streams
+            && (!cfg!(target_os = "linux") || self.transactional_state)
+        {
+            return Err(invalid_config());
+        }
+        if self.named_outbound_ipv4 && !self.nonblocking_outbound_streams {
+            return Err(invalid_config());
+        }
+        if self.http_phase_timing && self.transactional_state {
             return Err(invalid_config());
         }
         self.validate_renderer()?;
@@ -267,6 +392,15 @@ impl WasmtimeConfig {
         self.cache_limits().validate()?;
         self.validate_compiler()?;
         self.context_policy.validate()?;
+        if let Some(limits) = self.activation_runtime {
+            limits.validate()?;
+        }
+        if let Some(web) = self.buffered_web_value_profile {
+            if web.hostcall_fuel == 0 {
+                return Err(invalid_config());
+            }
+            web.limits.validate()?;
+        }
         self.value_codec_limits.validate()
     }
 

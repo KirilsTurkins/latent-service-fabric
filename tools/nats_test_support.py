@@ -2,6 +2,7 @@
 """Finite TLS-only fixture provisioning for the owned public NATS test server."""
 from __future__ import annotations
 import json
+import os
 from pathlib import Path
 import socket
 import ssl
@@ -10,9 +11,19 @@ import time
 
 PASSWORD = "lsf-public-nats-password"
 class Client:
-    def __init__(self, port, ca):
+    def __init__(self, port, ca, token_auth=None, *, server_name="127.0.0.1", password=PASSWORD):
+        if server_name not in ("127.0.0.1", "localhost"):
+            raise ValueError("invalid loopback fixture certificate name")
+        self.server_name = server_name
+        self.password = password
         self.port, self.ca = int(port), Path(ca)
         if not 0 < self.port < 65536: raise ValueError("invalid test port")
+        if token_auth is None:
+            selected = os.environ.get("LSF_NATS_TEST_TOKEN_AUTH", "0")
+            if selected not in {"0", "1"}: raise ValueError("invalid fixture authentication mode")
+            token_auth = selected == "1"
+        if type(token_auth) is not bool: raise ValueError("invalid fixture authentication mode")
+        self.token_auth = token_auth
         self.count = 0
     def request(self, subject, value):
         self.count += 1
@@ -22,15 +33,15 @@ class Client:
         if len(encoded)>8192: raise RuntimeError("fixture request too large")
         context=ssl.create_default_context(cafile=str(self.ca))
         with socket.create_connection(("127.0.0.1",self.port),timeout=2) as raw:
-            with context.wrap_socket(raw,server_hostname="127.0.0.1") as stream:
+            with context.wrap_socket(raw,server_hostname=self.server_name) as stream:
                 with stream.makefile("rb") as reader:
                     def line():
                         data=reader.readline(8193)
                         if len(data)>8192 or not data.endswith(b"\r\n"): raise RuntimeError("invalid fixture frame")
                         return data[:-2]
                     if not line().startswith(b"INFO "): raise RuntimeError("fixture INFO missing")
-                    connect=json.dumps({"verbose":False,"pedantic":True,"tls_required":True,"headers":True,
-                        "user":"operator","pass":PASSWORD}).encode()
+                    auth = {"auth_token": self.password} if self.token_auth else {"user":"operator", "pass":self.password}
+                    connect=json.dumps({"verbose":False,"pedantic":True,"tls_required":True,"headers":True, **auth}).encode()
                     stream.sendall(b"CONNECT "+connect+b"\r\nSUB _INBOX.ADMIN.LSF 1\r\nPING\r\n")
                     for _ in range(8):
                         response=line()

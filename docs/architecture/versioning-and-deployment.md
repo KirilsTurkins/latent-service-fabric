@@ -91,7 +91,7 @@ claiming durable completion.
 
 ## Managed deployment identity and retention
 
-[Managed Apply/Delete](../phase-2-operator-workflows.md#managed-deployment-receipts)
+[Managed Apply/Delete](../package-operations.md#managed-deployment-receipts)
 requires an operation ID, exact expected object generation and exact expected
 catalog state version. Actor and tenant come from authentication. A coherent
 operation snapshot supplies the object and state precondition, including when
@@ -120,7 +120,7 @@ the final response frame.
 
 ## Rollout
 
-The [single-node rollout coordinator](../phase-2-rollouts.md) persists an explicit
+The [single-node rollout coordinator](../deployment-rollouts.md) persists an explicit
 base/candidate plan and operator-controlled weight stages. Start, advance and
 resume check current release eligibility and compatibility, then publish the
 complete route generation together with the rollout state and operation receipt.
@@ -139,11 +139,11 @@ One fixed worker and bounded shared storage serve all rollouts. Restart restores
 committed progress without automatically advancing it. Active invocations keep
 their route pins; newly selected work uses the current routes and still checks
 release authority at the execution fence. No stage creates a continuously running
-service instance. [Canary promotion](../phase-2-canary-promotion.md) requires an
+service instance. [Canary promotion](../canary-promotion.md) requires an
 explicit policy and a full, drained observation window bound to the exact catalog
 owner, rollout revision and compiled cohort. The catalog rechecks the evidence
 and current release eligibility before publishing the next stage.
-[Explicit rollback](../phase-2-rollback.md) restores the plan-bound original base
+[Explicit rollback](../deployment-rollback.md) restores the plan-bound original base
 through a new publication generation, after current target eligibility and
 candidate-to-base compatibility checks. It records the historical target
 separately, preserves invocation pins and conflicts with intervening cohort edits.
@@ -162,6 +162,22 @@ restart creates no successful window from old summaries and does not promote
 automatically. A retained replay returns its original outcome before fresh
 evidence or current generation checks.
 
+## Retire visibility and reclaim publication bytes
+
+Retiring or revoking a publication denies future eligible use; it does not remove
+retained deployment, trigger, rollout, reader or rollback-pin references. Use
+[publication retention](../operations/publication-retention.md) to inspect that
+ownership and [explicit deletion](../operations/publication-deletion.md) for the
+maintenance procedure.
+
+Visibility removal and physical namespace/blob reclamation are separate audited
+operations. Reclamation retains the original deletion operation, actor, targets
+and catalog fence plus a fresh assessment fence. Required audit capacity applies
+to exact receipt replay too. Uncertain responses require original-operation
+lookup, not a replacement deletion; a logical refund does not measure physical
+disk blocks. Independent evidence, revocation history and business state retain
+their own lifetimes.
+
 ## Coexistence
 
 Multiple implementation and contract versions may coexist. A provider is selected only when the consumer's contract requirement and binding policy are satisfied.
@@ -170,6 +186,46 @@ The current runtime supports coexisting local revisions and explicit versioned
 contract/function selection, exact host/provider bindings and
 isolated local service calls; it does not migrate a consumer's contract ID
 implicitly. See [contracts and bindings](contracts-and-bindings.md).
+
+## Phase 4 retained state and outcome compatibility
+
+[ADR-0062](../../adr/0062-host-own-serializable-transactions-and-durable-outcomes.md)
+defines the host's responsibility for application transactions. The catalog
+versions management records. The [state compatibility check](../development/canonical-state-startup.md)
+treats business schemas, durable intents, results, inboxes, ordering,
+checkpoints and payload references separately. Each retained record still
+needs its decoder and the exact binding, schema and publication associations.
+An upgrade or retirement that would strand work fails before the route
+changes.
+
+Stable namespace/incarnation and caller-scoped command identity survive compatible
+revision switches. Exact source/revision pins remain historical receipt/audit
+data and never grant current result-read or dispatch authority. Full result replay
+preserves approved current business visibility checks. A rollback publishes new
+code/routes without rewinding state, command history or externally visible work.
+Migration is explicit, bounded, authorized and restart-safe.
+
+The [logical snapshot](logical-recovery-snapshot.md) covers the complete selected
+state/outbox/outcome/inbox and linked payload/format graph. The current
+[protected restore](reviewed-older-history-restore.md) preserves namespace
+incarnation and original business identities, advances the recovery epoch,
+discards historical grants and starts command/effect/inbox processing paused for
+explicit reconciliation of work that may already have escaped the backup. It
+cannot turn an unknown outcome into abort proof or preserve a stale query's
+read-after-acknowledgement promise across that discontinuity. Ordinary restart
+preserves incarnation, epochs and acknowledged history. [Retention](transaction-retention.md)
+keeps conservative time anchors and physically usable finite recovery capacity
+under declared saturation. [Fixed migration](fixed-aggregate-offline-migration.md)
+has an explicit stage, completion and separately authorized resume; generic
+namespace resume cannot replace its original checkpoint and review.
+
+A compatible engine dependency upgrade can still change the installed provider
+configuration identity. Current redb 5.0.1 selects a different digest from 4.3.0;
+old signed state-provider bindings require deliberate reissuance under current
+authority. This is separate from the retained `records-v1` decoder identifier and
+does not imply that business rows were migrated. See
+[installed state bindings](../development/installed-transaction-rpc.md) and
+[engine formats](../development/shared-state-store-owner.md#readiness-and-formats).
 
 ## Derived artifacts
 

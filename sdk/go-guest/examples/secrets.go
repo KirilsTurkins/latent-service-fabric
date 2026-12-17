@@ -6,13 +6,13 @@ func Run(_ uint32, reference string, _ uint64) uint64 {
 	r := secrets.Read(reference)
 	if r.IsErr() {
 		switch r.Err().Tag() {
-		case secrets.SecretErrorPermissionDenied:
+		case secrets.SecretError_PermissionDenied:
 			return 10
-		case secrets.SecretErrorNotFound:
+		case secrets.SecretError_NotFound:
 			return 11
-		case secrets.SecretErrorExpired:
+		case secrets.SecretError_Expired:
 			return 12
-		case secrets.SecretErrorUnavailable:
+		case secrets.SecretError_Unavailable:
 			return 13
 		default:
 			panic("unknown secret error")

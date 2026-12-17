@@ -6,7 +6,43 @@ use serde_json::{json, Value};
 
 use crate::args::Cli;
 
-use super::{decode, resolve, validation};
+use super::{decode, resolve, validation, verify_opened_config};
+
+#[test]
+fn opened_configuration_digest_is_checked_before_use_and_leaves_stdin_tail() {
+    use std::io::{Cursor, Read};
+
+    let original = serde_json::to_vec(&document()).unwrap();
+    let digest = latent_artifacts::content_digest(&original).0;
+    let mut input = Cursor::new(format!("{digest}\npayload").into_bytes());
+    verify_opened_config(&original, &mut input).unwrap();
+    let mut tail = String::new();
+    input.read_to_string(&mut tail).unwrap();
+    assert_eq!(tail, "payload");
+
+    let mut changed = original.clone();
+    changed.push(b' ');
+    for (bytes, input) in [
+        (&changed, format!("{digest}\n")),
+        (&original, format!("{digest}x")),
+        (&original, "short\n".into()),
+    ] {
+        let failure = verify_opened_config(bytes, Cursor::new(input.into_bytes())).unwrap_err();
+        assert_eq!(failure.error["code"], "configuration-identity-changed");
+        assert!(!failure.request_dispatched);
+        assert!(failure.outcome_known);
+    }
+    let args = Cli::try_parse_from([
+        "latent",
+        "--config",
+        "client.json",
+        "--expect-config-digest-stdin",
+        "node",
+        "list",
+    ])
+    .unwrap();
+    assert!(args.expect_config_digest_stdin);
+}
 
 fn profile(name: &str) -> Value {
     json!({
@@ -46,6 +82,7 @@ fn selected_profile_defaults_and_nonsecret_overrides_are_exact() {
     assert_eq!(config.connect_timeout, Duration::from_secs(2));
     assert_eq!(config.rpc_timeout, Duration::from_secs(1));
     assert_eq!(config.limits.maximum_component_bytes, 16 * 1024 * 1024);
+    assert!(!config.manifest_profile.transactional());
     let cli = Cli::try_parse_from([
         "latent",
         "--config",
@@ -65,6 +102,28 @@ fn selected_profile_defaults_and_nonsecret_overrides_are_exact() {
     assert_eq!(overridden.tenant, "other-tenant");
     assert_eq!(overridden.rpc_timeout, Duration::from_millis(250));
     assert_eq!(overridden.token, config.token);
+}
+
+#[test]
+fn transaction_profile_is_not_inferred_from_credentials_or_package_metadata() {
+    let workspace = tempfile::tempdir().unwrap();
+    let path = workspace.path().join("client.json");
+    let mut value = document();
+    value["profiles"][0]["name"] = json!("phase4");
+    fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+    for explicit in [false, true] {
+        let mut args = vec!["latent", "--config", path.to_str().unwrap(), "node", "list"];
+        if explicit {
+            args.push("--phase4");
+        }
+        let cli = Cli::try_parse_from(args).unwrap_or_else(|_| panic!("test command"));
+        let config = resolve(&cli).unwrap_or_else(|_| panic!("valid explicit profile"));
+        assert_eq!(config.manifest_profile.transactional(), explicit);
+        assert_eq!(config.limits.maximum_component_bytes, 16 * 1024 * 1024);
+        assert_eq!(config.rpc_timeout, Duration::from_secs(1));
+    }
+    value["profiles"][0]["phase4"] = json!(true);
+    assert!(!check(&value));
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! Private directories exclude writers outside the service identity. Inode and
 //! type checks additionally reject replacement between separate operations.
 use super::model::{LocalBlobError as Error, Result};
-use rustix::fs::{self, AtFlags, Mode, OFlags, RenameFlags};
+use rustix::fs::{self, AtFlags, Mode, OFlags};
 use std::{
     ffi::OsString,
     fs::{File, Metadata},
@@ -11,6 +11,9 @@ use std::{
     path::{Component, Path},
     sync::Arc,
 };
+
+// The retained-directory checks are shared; mutation semantics belong to each owner.
+mod operations;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Identity {
@@ -46,7 +49,7 @@ struct Fault {
     skip: usize,
 }
 impl Directory {
-    pub fn root(path: &Path) -> Result<Arc<Self>> {
+    pub fn root(path: &Path, create: bool) -> Result<Arc<Self>> {
         if !path.is_absolute() || path.as_os_str().len() > 4096 {
             return Err(Error::Invalid);
         }
@@ -68,7 +71,7 @@ impl Directory {
                 return Err(Error::Invalid);
             };
             let last = index + 1 == names.len();
-            if last {
+            if last && create {
                 directory.validate()?;
                 match fs::mkdirat(&directory.file, *name, Mode::RWXU) {
                     Ok(()) => {
@@ -153,24 +156,39 @@ impl Directory {
         Ok(result)
     }
     pub fn names(&self, maximum: usize) -> Result<Vec<String>> {
+        let mut result = Vec::new();
+        self.visit_names(maximum, |name| {
+            result.push(name.to_owned());
+            Ok(())
+        })?;
+        Ok(result)
+    }
+    /// Visit names without retaining a second copy of a whole directory.
+    /// A callback failure or changed directory owner makes the walk fail.
+    pub fn visit_names(
+        &self,
+        maximum: usize,
+        mut visit: impl FnMut(&str) -> Result<()>,
+    ) -> Result<()> {
         self.validate()?;
         let reader = fs::Dir::read_from(&self.file).map_err(errno)?;
-        let mut result = Vec::new();
+        let mut visited = 0;
         for entry in reader {
             let entry = entry.map_err(errno)?;
             let name = entry.file_name().to_bytes();
             if name == b"." || name == b".." {
                 continue;
             }
-            if result.len() == maximum || name.len() > 128 {
+            if visited == maximum || name.len() > 128 {
                 return Err(Error::Capacity);
             }
             let name = std::str::from_utf8(name).map_err(|_| Error::Corrupt)?;
             name_valid(name)?;
-            result.push(name.to_owned());
+            visit(name)?;
+            visited += 1;
         }
         self.validate()?;
-        Ok(result)
+        Ok(())
     }
     pub fn present(&self, name: &str) -> Result<bool> {
         name_valid(name)?;
@@ -238,22 +256,6 @@ impl Directory {
         self.validate()?;
         self.file.sync_all().map_err(failure)
     }
-    pub fn rename(&self, name: &str, target: &Self, new_name: &str) -> Result<()> {
-        #[cfg(test)]
-        self.inject("rename")?;
-        name_valid(name)?;
-        name_valid(new_name)?;
-        self.validate()?;
-        target.validate()?;
-        fs::renameat_with(
-            &self.file,
-            name,
-            &target.file,
-            new_name,
-            RenameFlags::NOREPLACE,
-        )
-        .map_err(errno)
-    }
     pub fn unlink(&self, name: &str, directory: bool) -> Result<()> {
         #[cfg(test)]
         self.inject("unlink")?;
@@ -265,16 +267,6 @@ impl Directory {
             AtFlags::empty()
         };
         fs::unlinkat(&self.file, name, flags).map_err(errno)
-    }
-    /// Replace one verified private regular sidecar atomically. Its caller must
-    /// sync this directory and retain uncertainty if that durability fence fails.
-    pub(crate) fn replace(&self, source: &str, target: &str, maximum: u64) -> Result<()> {
-        let source_file = self.open_file(source, false, false, maximum)?;
-        if self.present(target)? {
-            self.open_file(target, false, false, maximum)?;
-        }
-        self.file_matches(source, &source_file, maximum)?;
-        fs::renameat(&self.file, source, &self.file, target).map_err(errno)
     }
 }
 fn safe_directory(m: &Metadata, private: bool) -> Result<()> {

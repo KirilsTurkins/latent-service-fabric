@@ -65,17 +65,20 @@ pub(super) fn worlds(
     let mut compare = Comparison::new(source, actual, limits);
     // Compilers may prune unused host interfaces or members. Every retained
     // import must still match the complete, independently pinned source world.
-    for (name, actual) in &compiled.imports {
+    for (name, actual_id) in &compiled.imports {
         let expected = declared
             .imports
             .get(name)
             .ok_or_else(|| incompatible("component-world-identity-mismatch"))?;
-        let profile = latent_core::PHASE3_HOST_ABI_CURRENT
-            .interface(name)
-            .ok_or_else(|| incompatible("unsupported-host-import"))?;
-        compare.asynchronous = profile.asynchronous;
-        compare.resources = profile.resource_types();
-        compare.import_subset(*expected, *actual)?;
+        if let Some(profile) = super::host::specification(name) {
+            compare.asynchronous = profile.asynchronous;
+            compare.resources = profile.resource_types();
+        } else if !source.interfaces[*expected].functions.is_empty()
+            || !actual.interfaces[*actual_id].functions.is_empty()
+        {
+            return Err(incompatible("unsupported-host-import"));
+        }
+        compare.import_subset(*expected, *actual_id)?;
         compare.asynchronous = false;
         compare.resources = &[];
     }
@@ -117,6 +120,42 @@ impl<'a> Comparison<'a> {
         self.asynchronous = asynchronous;
         self.resources = resources;
         self.interface(left, right)
+    }
+
+    pub(super) fn host_type_owner(
+        &mut self,
+        left: InterfaceId,
+        right: InterfaceId,
+        resources: &'static [&'static str],
+        optional_types: &[&str],
+    ) -> Result<(), PlatformError> {
+        self.resources = resources;
+        let expected = &self.left.interfaces[left];
+        let actual = &self.right.interfaces[right];
+        let omitted = optional_types
+            .iter()
+            .filter(|name| {
+                !expected.types.contains_key(**name) && actual.types.contains_key(**name)
+            })
+            .count();
+        if !expected.functions.is_empty() || expected.types.len() + omitted != actual.types.len() {
+            return Err(incompatible("component-interface-shape-mismatch"));
+        }
+        self.node(1)?;
+        for (name, expected) in &expected.types {
+            limits::name(name, self.limits)?;
+            let actual = actual
+                .types
+                .get(name)
+                .ok_or_else(|| incompatible("component-named-type-mismatch"))?;
+            self.ty(
+                wit_parser::Type::Id(*expected),
+                wit_parser::Type::Id(*actual),
+                1,
+            )?;
+        }
+        self.resources = &[];
+        Ok(())
     }
 
     pub(super) fn interface(

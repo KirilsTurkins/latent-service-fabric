@@ -17,20 +17,25 @@ with protected sources, atomic rotation and separate opaque provider credentials
 [NATS JetStream publication](nats-events.md) implements immediate `latent:events/publisher@0.2.0` with broker receipts and explicit uncertainty.
 [Cryptographic randomness](random.md) implements both `latent:random/random@0.1.0` methods through the activation broker and original ledger.
 [Custom metrics](custom-metrics.md) implements all four `latent:telemetry/custom@0.1.0` kinds through a shared bounded registry and exporter.
-Package delivery, native caching and rollout control do not expand this guest
-import set. The [versioned host ABI profile](host-abi-profile.md) defines the
+The [activation runtime](activation-runtime.md) supports task, wait and timer
+ownership with a separate native-thread profile. [HTTP phase timing](../testing/http-phase-timing.md)
+adds provider-specific connect and read limits. [Development streams](outbound-stream-profile.md)
+have separate TCP, nonblocking and named IPv4 interfaces. Use the
+[network guide](../how-to/choose-network-access.md) to choose between them.
+Protected transactions have [separate state and effect contracts](../component-development/transactional-authoring.md).
+
+The [versioned host ABI profile](host-abi-profile.md) defines the
 supported contract versions.
 Package inspection recognizes its exact provider contracts and selected async
 imports, while preparation rejects providers without installed owners. The [sealed activation broker](capability-broker.md) now implements session,
 handle and call ownership and can gate the four built-in imports in explicit
 managed embeddings. [Exact plan compilation](capability-bindings.md) and
 conserved [descendant budgets](descendant-budgets.md) support local child calls.
-The [standalone bootstrap](../reference/standalone-providers.md) installs the
-configured HTTP, local-blob, activation-clock and OS-entropy providers and exposes
-scoped provider management. Explicit bindings, deployment grants and current
-policy remain required.
-Other concrete adapters use their documented trusted Rust compositions; declaring
-their contracts does not install them through standalone configuration. Start with
+The [standalone provider reference](../reference/standalone-providers.md) lists
+the accepted configured HTTP/streaming, local-blob, clock/random, local-secret,
+metric, local-call and immediate NATS installations. S3 and Vault still use
+trusted Rust composition. Explicit bindings, deployment grants and current
+policy remain required; a declaration does not install a provider. Start with
 [the capability walkthrough](../learn/use-capabilities.md) to exercise the actual
 configuration, allowed and denied operations, revocation and cleanup.
 
@@ -56,9 +61,12 @@ permission or exposing credential-bearing selectors.
 The [local activation manager](../activation-lifecycle.md) supplies these
 capabilities with the activation's shared accounting owner inside the delivered
 [standalone node](../reference/standalone-node.md). The standalone provider
-configuration and application ingress remain distinct authority boundaries. Transactional
-state/effects, cluster transport and durable workflow suspension are not
-implemented; declared WIT alone makes none of them callable.
+configuration and application ingress remain distinct authority boundaries.
+The explicitly installed [transaction profile](../protocol/transactions.md)
+adds command/query state and staged intents through its signed companion and
+protected owner. Ordinary stateless capability grants do not enable it.
+Cluster transport and durable workflow suspension remain unimplemented;
+declared WIT alone makes neither callable.
 
 ## Immediate provider operations
 

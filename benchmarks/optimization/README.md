@@ -9,7 +9,7 @@ remain available locally; replay of the Kubernetes package also requires restori
 its original Docker dependency. Statements about raw collection below describe
 the protocol and original publications, rather than new validation of this compact tree.
 
-The [completed Phase 1 extension](../../docs/phase-1-extension-completion.md)
+The [completed Phase 1 extension](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase-1-extension-completion.md)
 used a separate native Rust/tonic service and a standalone `latentd` process.
 Both execute the same pure Rust Echo, bounded compute and structured transform
 logic from `tools/optimization-workloads`. The maintained Wasm component wraps
@@ -236,7 +236,7 @@ uses `--experiment budget` on the existing revision and backend runners. Both
 variants execute LSF. A shared external client measures useful short-budget
 work; a separate 23-offer node diagnostic records actual deadline lineage,
 queueing, interruption, cancellation and owned wait guards. The
-[collection method](../../docs/testing/phase-1-measurements.md#short-budget-revision-experiments)
+[collection method](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md#short-budget-revision-experiments)
 describes one exact-source build, fresh smoke/full copies and independent replay.
 
 Full collection has 24,654 external offers and 322 diagnostic offers across
@@ -279,7 +279,7 @@ arm restarts its four-cell node or enlarges the pool during this population.
 | External warm RPC | [plan](transport-warm-plan.schema.json) | [builds](transport-warm-builds.schema.json) | [suite](transport-warm-suite.schema.json) | [aggregate](transport-warm-aggregate.schema.json) |
 | Recovery diagnostic | [plan](recovery-plan.schema.json) | [builds](recovery-builds.schema.json) | [suite](recovery-suite.schema.json) | [aggregate](recovery-aggregate.schema.json) |
 
-The [collection and replay method](../../docs/testing/phase-1-measurements.md#transport-interruption-recovery)
+The [collection and replay method](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md#transport-interruption-recovery)
 defines source controls, fixed populations and the separate transport, native
 cleanup and resource boundaries. Structural schemas do not replace strict raw
 replay. Historical budget evidence remains unchanged, and functional debug
@@ -307,7 +307,7 @@ prewarm invocation or candidate-adapted input.
 | External payload RPC | [plan](ownership-rpc-plan.schema.json) | [builds](ownership-rpc-builds.schema.json) | [suite](ownership-rpc-suite.schema.json) | [aggregate](ownership-rpc-aggregate.schema.json) |
 | Direct ownership and allocations | [plan](ownership-plan.schema.json) | [builds](ownership-builds.schema.json) | [suite](ownership-suite.schema.json) | [aggregate](ownership-aggregate.schema.json) |
 
-The [collection and replay method](../../docs/testing/phase-1-measurements.md#request-ownership-experiments)
+The [collection and replay method](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md#request-ownership-experiments)
 defines the exact source controls, control-generated context fixtures and the
 distinct timing, logical ownership, allocator and process-memory boundaries.
 The schemas bound structure; strict replay and the linked report establish
@@ -336,7 +336,7 @@ remain separately counted.
 | External RPC | [plan](codec-rpc-plan.schema.json) | [builds](codec-rpc-builds.schema.json) | [suite](codec-rpc-suite.schema.json) | [aggregate](codec-rpc-aggregate.schema.json) |
 | Codec batches and allocations | [plan](codec-plan.schema.json) | [builds](codec-builds.schema.json) | [suite](codec-suite.schema.json) | [aggregate](codec-aggregate.schema.json) |
 
-The [collection and replay method](../../docs/testing/phase-1-measurements.md#typed-codec-experiments)
+The [collection and replay method](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md#typed-codec-experiments)
 defines exact source controls, independent fixture reconstruction, actual batch
 CPU/elapsed boundaries and selected allocation-origin attribution. Batch
 averages are separate from RPC latency quantiles; unavailable frame attribution
@@ -375,7 +375,7 @@ share each block's actual candidate D0 baseline.
 | External warm RPC | [plan](engine-warm-plan.schema.json) | [builds](engine-warm-builds.schema.json) | [suite](engine-warm-suite.schema.json) | [aggregate](engine-warm-aggregate.schema.json) |
 | Engine profile matrix | [plan](engine-plan.schema.json) | [builds](engine-builds.schema.json) | [suite](engine-suite.schema.json) | [aggregate](engine-aggregate.schema.json) |
 
-The [collection and replay method](../../docs/testing/phase-1-measurements.md#engine-profile-experiments)
+The [collection and replay method](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md#engine-profile-experiments)
 defines fixed source/configuration controls, functional reset and reclamation
 proofs, and distinct RPC, backend, CPU and memory boundaries. Measurement-local
 virtual/resident observations retain unavailable reasons. Both evidence kinds
@@ -404,7 +404,7 @@ shape; smoke has three tiny pairs per shape.
 | --- | --- | --- | --- | --- |
 | Catalog growth, reopen and resolver allocations | [plan](catalog-plan.schema.json) | [builds](catalog-builds.schema.json) | [suite](catalog-suite.schema.json) | [aggregate](catalog-aggregate.schema.json) |
 
-The [collection method](../../docs/testing/phase-1-measurements.md#catalog-memory-experiments)
+The [collection method](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md#catalog-memory-experiments)
 separates primary idle RSS, artifact-only memory, pinned generations, sampled
 compilation peaks, public resolver latency and tiny allocation profiles.
 The full campaign contains 596,720 counted API operations and zero Invokes.
@@ -439,7 +439,7 @@ operations; full has 32 / 45,096.
 | --- | --- | --- | --- | --- |
 | Versioned mutations, fresh reopen and allocations | [plan](catalog-mutation-plan.schema.json) | [builds](catalog-mutation-builds.schema.json) | [suite](catalog-mutation-suite.schema.json) | [aggregate](catalog-mutation-aggregate.schema.json) |
 
-The [collection method](../../docs/testing/phase-1-measurements.md#catalog-mutation-and-commit-experiments)
+The [collection method](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md#catalog-mutation-and-commit-experiments)
 separates public Result-return timing, process CPU, actual work receipts, sampled
 memory and selected async-poll/Drop origins. This experiment declares 512 MiB
 expanded folded text and one exact active-file scratch allowance: temporary
@@ -456,7 +456,7 @@ load, cancellation and process-resource pairs, including mixed latency results.
 The within-tenant priority/deadline/aging winner scan remains O(n), and reusable
 arenas retain bounded high-water capacity after drain.
 
-The [fixed method](../../docs/testing/phase-1-measurements.md#scheduler-queue-experiments)
+The [fixed method](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md#scheduler-queue-experiments)
 uses four real scheduler cells with a 10 ms requested assignment hold, separate
 normal and allocation runs, and explicit overload qualification. It measures
 scheduler behavior in this finite population, not guest throughput or a production

@@ -13,9 +13,9 @@ import sys
 import time
 
 from tools.build_process_linux import OwnedProcess
-from tools.native_runtime import checks
+from tools.native_runtime import checks, lifecycle
 from tools.native_runtime.common import InstallError
-from tools.native_runtime.layout import Layout
+from tools.native_runtime.layout import Layout, node_identity
 from . import paths, process, state
 from .common import DevError, MAX_LOG, decode, digest, encode, require
 from .node_output import NodeOutput
@@ -59,8 +59,65 @@ def disconnected(root: Path) -> dict:
     raise DevError("supervisor-disconnected-cleanup-unknown", uncertain=True)
 
 
+def resident_pages(data: bytes) -> dict:
+    """Reduce Linux smaps_rollup to byte counts without exposing its address range."""
+    names = {b"Rss:", b"Pss:", b"Anonymous:", b"Private_Clean:", b"Private_Dirty:",
+             b"Shared_Clean:", b"Shared_Dirty:", b"Swap:"}
+    fields = {}
+    if len(data) > 16384:
+        return {}
+    for line in data.splitlines():
+        parts = line.split()
+        if not parts or parts[0] not in names:
+            continue
+        if (len(parts) != 3 or parts[0] in fields or parts[2] != b"kB"
+                or not parts[1].isdigit() or len(parts[1]) > 15):
+            return {}
+        fields[parts[0]] = int(parts[1]) * 1024
+    if fields.keys() != names:
+        return {}
+    private = fields[b"Private_Clean:"] + fields[b"Private_Dirty:"]
+    shared = fields[b"Shared_Clean:"] + fields[b"Shared_Dirty:"]
+    rss = fields[b"Rss:"]
+    if (private + shared != rss or fields[b"Anonymous:"] > rss
+            or not 0 < fields[b"Pss:"] <= rss):
+        return {}
+    return {"residentBytes": rss, "proportionalBytes": fields[b"Pss:"],
+            "anonymousBytes": fields[b"Anonymous:"], "privateBytes": private,
+            "sharedBytes": shared, "swapBytes": fields[b"Swap:"]}
+
+
+def node_usage(owner) -> dict:
+    """Sample our unreaped child. Never publish process IDs or raw procfs data."""
+    if owner.exited():
+        return {}
+    try:
+        with Path(f"/proc/{owner.process.pid}/status").open("rb") as stream:
+            data = stream.read(16385)
+        if len(data) > 16384 or owner.exited():
+            return {}
+        fields = {line.split(b":", 1)[0]: line.split()[1:] for line in data.splitlines()
+                  if line.startswith((b"VmRSS:", b"VmHWM:", b"Threads:"))}
+        if any(fields[key][1:] != [b"kB"] for key in (b"VmRSS", b"VmHWM")):
+            return {}
+        usage = {"rssBytes": int(fields[b"VmRSS"][0]) * 1024,
+                 "peakRssBytes": int(fields[b"VmHWM"][0]) * 1024,
+                 "threads": int(fields[b"Threads"][0])}
+        try:
+            with Path(f"/proc/{owner.process.pid}/smaps_rollup").open("rb") as stream:
+                pages = resident_pages(stream.read(16385))
+            if pages:
+                usage["residentPages"] = pages
+        except OSError:
+            # Some installations restrict smaps independently of status.
+            pass
+        return {} if owner.exited() else usage
+    except (OSError, KeyError, ValueError, IndexError):
+        return {}
+
+
 def request(root: Path, operation: str, *, timeout: float = 30) -> dict:
-    require(operation in {"status", "logs", "down"}, "supervisor-command")
+    require(operation in {"status", "logs", "usage", "down"}, "supervisor-command")
     paths.private_root(root)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         deadline = time.monotonic() + timeout
@@ -94,14 +151,29 @@ def request(root: Path, operation: str, *, timeout: float = 30) -> dict:
         return decode(bytes(data), MAX_LOG * 2)
 
 
-def start(root: Path, helper: Path) -> dict:
+def require_start(layout: Layout, original_after_refused_upgrade: bool) -> None:
+    if original_after_refused_upgrade:
+        lifecycle.require_local_start(layout, node_identity(layout), original_after_refused_upgrade=True)
+    else:
+        # The contributor source probe stages its own verified bytes without
+        # claiming a native installation. Ordinary startup still checks preflight.
+        lifecycle.require_settled_installation(layout)
+
+
+def start(root: Path, helper: Path, *, original_after_refused_upgrade: bool = False) -> dict:
     from .common import MAX_START_SECONDS
     deadline = time.monotonic() + MAX_START_SECONDS
     layout = Layout.local(root / "runtime")
+    try:
+        require_start(layout, original_after_refused_upgrade)
+    except InstallError as error:
+        raise DevError("workspace-start-installation-state-refused") from error
     checks.preflight(layout)
     try:
         current = request(root, "status", timeout=2)
         require(current.get("state") == "ready", "existing-supervisor-not-ready")
+        require(not original_after_refused_upgrade or current.get("originalAfterRefusedUpgrade") is True,
+                "workspace-start-installation-state-refused")
         return current
     except (FileNotFoundError, ConnectionRefusedError):
         disconnected(root)
@@ -110,7 +182,10 @@ def start(root: Path, helper: Path) -> dict:
     wait_for_restart_lease(root, node_config)
     state.atomic(root, "lifecycle.json", {"state": "starting", "profile": node_config["securityProfile"],
                                          "guestInstance": guest_instance()})
-    child = subprocess.Popen([sys.executable, "-I", str(helper), "supervise", str(root)],
+    command = [sys.executable, "-I", "-B", str(helper), "supervise", str(root)]
+    if original_after_refused_upgrade:
+        command.append("--original-after-refused-upgrade")
+    child = subprocess.Popen(command,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              close_fds=True, start_new_session=True, env=process.environment())
     while time.monotonic() < deadline:
@@ -141,7 +216,7 @@ def wait_for_restart_lease(root: Path, node_config: dict) -> None:
             time.sleep(min(0.1, remaining))
 
 
-def supervise(root: Path) -> int:
+def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> int:
     paths.private_root(root)
     layout = Layout.local(root / "runtime")
     owner = OwnedProcess()
@@ -151,10 +226,13 @@ def supervise(root: Path) -> int:
     http_peer_owner = None
     event_peer_owner = None
     selected_socket = socket_path(root)
-    node_config = decode(paths.read(layout.node.parent, layout.node.name))
-    profile = node_config["securityProfile"]
-    current = {"state": "starting", "profile": profile, "node": node_config["nodeId"], "guestInstance": guest_instance()}
     with state.lock(root, "supervisor.lock"), state.lock(layout.prefix, "run.lock"):
+        require_start(layout, original_after_refused_upgrade)
+        node_config = decode(paths.read(layout.node.parent, layout.node.name))
+        profile = node_config["securityProfile"]
+        current = {"state": "starting", "profile": profile, "node": node_config["nodeId"], "guestInstance": guest_instance()}
+        if original_after_refused_upgrade:
+            current["originalAfterRefusedUpgrade"] = True
         if selected_socket.exists():
             require(selected_socket.is_socket() and selected_socket.lstat().st_uid == os.geteuid(), "unsafe-control-socket")
             selected_socket.unlink()
@@ -204,10 +282,13 @@ def supervise(root: Path) -> int:
             output = NodeOutput(owner.process, redactions)
             # The bounded installer readiness probe checks node identity, credentials,
             # profile, pressure availability and admission-ready state.
-            current["readiness"] = checks.readiness(layout, timeout=120)
+            current["readiness"] = checks.readiness(layout, timeout=120, exited=owner.exited)
             current["providers"] = output.providers(node_config["nodeId"])
             current["state"] = "ready"
             state.atomic(root, "lifecycle.json", current)
+            # Correlate two private usage requests with this child lifetime.
+            # The random value has no authority and never enters a report.
+            process_instance = os.urandom(16).hex()
             stopping = False
             while not stopping:
                 if owner.exited():
@@ -239,7 +320,7 @@ def supervise(root: Path) -> int:
                             document = decode(bytes(raw), 4096)
                             require(set(document) == {"operation"}, "supervisor-request-fields")
                             operation = document["operation"]
-                            require(operation in {"status", "logs", "down"}, "supervisor-command")
+                            require(operation in {"status", "logs", "usage", "down"}, "supervisor-command")
                         except (DevError, OSError):
                             # A partial/malformed controller connection owns no
                             # node process. In particular startup probes may
@@ -251,7 +332,11 @@ def supervise(root: Path) -> int:
                         if event_peer_owner is not None:
                             event_peer_owner.check()
                             current["fixtures"]["events"] = event_peer_owner.observation()
-                        if operation == "logs":
+                        if operation == "usage":
+                            result = node_usage(owner)
+                            if result:
+                                result["processInstance"] = process_instance
+                        elif operation == "logs":
                             # Only the node's structured bounded diagnostics are returned.
                             result = {**current, "logs": output.logs()}
                         elif operation == "down":
@@ -291,8 +376,8 @@ def supervise(root: Path) -> int:
         except BaseException as error:
             current["failure"] = (error.code if isinstance(error, DevError)
                                   else str(error) if isinstance(error, InstallError) else type(error).__name__)
-            state.atomic(root, "node-start-failure.json", {"code": current["failure"],
-                "diagnostics": output.logs()[-8192:] if output else "node-process-not-started"})
+            # Persist the failure code and, after draining, its public startup
+            # stages. Raw node logs stay in the live supervisor only.
             state.atomic(root, "lifecycle.json", {**current, "state": "failed", "cleanup": "pending"})
             return 1
         finally:
@@ -305,6 +390,10 @@ def supervise(root: Path) -> int:
                 reaped = True
                 if output:
                     output.finish()
+                    if current["state"] == "starting":
+                        failure = output.startup_failure()
+                        if failure is not None:
+                            current["startupFailure"] = failure
             finally:
                 owner.close()
                 selector.close()

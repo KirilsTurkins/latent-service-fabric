@@ -22,6 +22,37 @@ fn host() -> RuntimeCompatibilityProfile {
 }
 
 #[test]
+fn cooperative_c_is_a_distinct_trusted_profile_and_default_fingerprint_is_stable() {
+    let ordinary = RuntimeCompatibilityProfile::new(
+        "wasmtime",
+        "48.0.11",
+        "x86_64-unknown-linux-gnu",
+        &[],
+        u64::MAX,
+        u64::MAX,
+    )
+    .unwrap();
+    let selected = ordinary.clone().with_c_cooperative_context().unwrap();
+    assert_ne!(ordinary.digest(), selected.digest());
+    let mut manifest = capsule();
+    ordinary.check_capsule(&manifest).unwrap();
+    assert!(selected.check_capsule(&manifest).is_err());
+    manifest.execution.threading = crate::ThreadingModel::Cooperative;
+    assert!(ordinary.check_capsule(&manifest).is_err());
+    selected.check_capsule(&manifest).unwrap();
+    assert!(host().with_c_cooperative_context().is_err());
+    let rust = ordinary.clone().with_rust_cooperative_context().unwrap();
+    assert_ne!(rust.digest(), ordinary.digest());
+    assert_ne!(rust.digest(), selected.digest());
+    rust.check_capsule(&manifest).unwrap();
+    assert!(rust.clone().with_c_cooperative_context().is_err());
+    assert!(selected.clone().with_rust_cooperative_context().is_err());
+    manifest.execution.threading = crate::ThreadingModel::SingleThreaded;
+    assert!(rust.check_capsule(&manifest).is_err());
+    assert!(host().with_rust_cooperative_context().is_err());
+}
+
+#[test]
 fn omitted_requirements_preserve_canonical_json_and_empty_arrays_normalize() {
     let codec = JsonManifestCodec::default();
     let original = capsule();
@@ -57,7 +88,7 @@ fn explicit_requirements_need_profile_and_check_each_independent_dimension() {
         .runtime
         .as_mut()
         .unwrap()
-        .minimum_version = "48.0.3".into();
+        .minimum_version = "48.0.7".into();
     assert!(profile.check_capsule(&manifest).is_err());
     manifest
         .runtime_requirements
@@ -136,7 +167,7 @@ fn renderer_requirements_are_explicit_immutable_and_separate_from_host_capacity(
     );
     let installed = RuntimeCompatibilityProfile::new(
         "wasmtime",
-        "48.0.3",
+        "48.0.11",
         "x86_64-unknown-linux-gnu",
         &["x86_64.sse2"],
         u64::MAX,

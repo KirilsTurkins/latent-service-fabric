@@ -9,6 +9,7 @@ mod observation;
 mod preparation;
 mod probes;
 mod run;
+mod transaction;
 mod transport_stop;
 
 use std::future::Future;
@@ -44,6 +45,10 @@ pub use inbound::InboundActivationReservation;
 use lifecycle::Lifecycle;
 pub use observation::ActivationObservationSnapshot;
 use observation::{Counters, ObservationServices};
+pub(crate) use transaction::OriginalCancellationMetadataFence;
+pub use transaction::{
+    TransactionActivationAdmission, TransactionAdmissionControl, TransactionCommitControl,
+};
 pub use transport_stop::ActivationTransportInterruption;
 use transport_stop::TransportStop;
 
@@ -121,6 +126,14 @@ impl ActivationHandle {
         &self.activation_id
     }
 
+    /// Whether this activation crossed the backend invocation boundary.
+    /// A recovered transaction or a refusal before execution leaves it false.
+    /// This does not imply successful guest execution or durable completion.
+    #[must_use]
+    pub fn backend_started(&self) -> bool {
+        self.transport_stop.backend_started()
+    }
+
     /// Consumes this exact lifecycle owner after its transport deadline expires.
     /// Inner execution is dropped before the existing lifecycle guard finalizes
     /// accounting and publishes the terminal state. An already accepted explicit
@@ -161,7 +174,14 @@ fn handle(
     let transport_stop = lifecycle.transport_stop.clone();
     let completion = Box::pin(async move {
         let mut lifecycle = lifecycle;
-        let result = CatchPanic::new(inner.drive(envelope, &mut lifecycle)).await;
+        let result = CatchPanic::new(async {
+            let outcome = inner.drive(envelope, &mut lifecycle).await;
+            let outcome = lifecycle.complete_transaction(outcome).await;
+            inner
+                .finish_deferred_transaction(&mut lifecycle, outcome)
+                .await
+        })
+        .await;
         let outcome = match result {
             Ok(outcome) => outcome,
             Err(()) => failure_for_platform_error(
@@ -283,6 +303,26 @@ impl LocalActivationManager {
         request: ActivationRequest,
         deadline: Option<IncomingDeadline>,
     ) -> Result<ActivationHandle, PlatformError> {
+        self.start_scoped(request, deadline, None)
+    }
+
+    /// Trusted transaction ingress supplies one owned admission, independently
+    /// of guest metadata. It consumes the normal resolver, budget and scheduler.
+    pub fn start_transaction_with_deadline(
+        &self,
+        request: ActivationRequest,
+        deadline: Option<IncomingDeadline>,
+        transaction: Arc<dyn TransactionActivationAdmission>,
+    ) -> Result<ActivationHandle, PlatformError> {
+        self.start_scoped(request, deadline, Some(transaction))
+    }
+
+    fn start_scoped(
+        &self,
+        request: ActivationRequest,
+        deadline: Option<IncomingDeadline>,
+        transaction: Option<Arc<dyn TransactionActivationAdmission>>,
+    ) -> Result<ActivationHandle, PlatformError> {
         let envelope = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.inner.requests.build(request)
         }))
@@ -292,6 +332,14 @@ impl LocalActivationManager {
                 "activation request builder panicked",
             )
         })??;
+        if envelope.parent_activation_id.is_some()
+            || envelope.root_activation_id != envelope.activation_id
+        {
+            return Err(error(
+                PlatformErrorCode::PermissionDenied,
+                "activation lineage requires a trusted broker",
+            ));
+        }
         let activation_id = envelope.activation_id.clone();
         let (journal, cancellation) = self.inner.journal.begin_with(&envelope, || {
             self.inner.cancellations.register(activation_id.clone())
@@ -305,6 +353,7 @@ impl LocalActivationManager {
             deadline,
         );
         lifecycle.begin_observation(self.inner.observations.as_ref(), &envelope);
+        lifecycle.transaction_admission = transaction;
         Ok(handle(self.inner.clone(), envelope, lifecycle))
     }
 
@@ -338,6 +387,36 @@ impl LocalActivationManager {
         self.inner
             .journal
             .cancel_with(tenant, id, || self.inner.cancellations.cancel(id, reason))
+    }
+
+    /// Caller must freshly authorize this exact protected record for cancellation.
+    /// Association and request remain linearized with original registration reuse.
+    pub fn cancel_original_command(
+        &self,
+        tenant: &TenantId,
+        command: &latent_commit::atomic::CommandRecord,
+        store: &latent_state::protected_store::ProtectedStoreOwner,
+        reason: &str,
+    ) -> Result<crate::transaction_runtime::OriginalCommandCancelDisposition, PlatformError> {
+        self.inner
+            .journal
+            .cancel_original_command(tenant, command, store, reason)
+    }
+
+    /// The actual installed management owner supplies its still-current purpose
+    /// and prepaid reservation. Only the first original request may retain it.
+    pub fn cancel_original_command_authorized(
+        &self,
+        tenant: &TenantId,
+        command: &latent_commit::atomic::CommandRecord,
+        store: &latent_state::protected_store::ProtectedStoreOwner,
+        reason: &str,
+        authority: Arc<dyn crate::transaction_runtime::CommandCancellationAuthority>,
+        before: impl FnOnce() -> Result<(), PlatformError>,
+    ) -> Result<crate::transaction_runtime::OriginalCommandCancelDisposition, PlatformError> {
+        self.inner
+            .journal
+            .cancel_original_command_authorized(tenant, command, store, reason, authority, before)
     }
 
     fn validate_query_size(

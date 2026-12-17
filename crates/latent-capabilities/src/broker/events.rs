@@ -20,7 +20,8 @@ pub struct PublishReceipt {
     pub sequence: u64,
     pub duplicate: bool,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum EventError {
     InvalidTopic,
     InvalidEvent,

@@ -21,6 +21,95 @@ Kubernetes, registry, application provider, or external orchestrator is needed
 to install and run the native binaries. Other distributions, ARM64 and musl are
 not declared supported by this release.
 
+The release manifest includes the exact Phase 4 host ABI and the bundled
+transaction engine version, along with the transaction schemas. The installer
+checks a state-enabled configuration against that authenticated ABI. Durability
+uses the protected local ext4 store and immediate commits. Enable state
+explicitly in the protected node configuration before starting the service.
+
+The archive includes a precompiled transaction example under
+`examples/counter/`. Check `component.wasm` against its entry in `release.json`.
+The accompanying WIT, Rust source, schema, transaction binding, Cargo lock and
+guest SPDX inventory describe the update and read operations. The example
+stages a little-endian 64-bit counter update before deciding whether to reject
+it. A rejected update must leave the previous value readable.
+
+After installation, check the exact files together with the installed client.
+Set `PREFIX` to `/opt/lsf` for systemd or `$HOME/lsf-evaluation` for the
+rootless example. No credentials or running node are required.
+
+```bash
+COUNTER="$PREFIX/current/examples/counter"
+"$PREFIX/current/bin/latent" --output json --phase4 validate deployment \
+  "$COUNTER/deployment.json" --capsule "$COUNTER/capsule.json" \
+  --component "$COUNTER/component.wasm" \
+  --transaction-binding "$COUNTER/transaction-binding.json" \
+  --binding native-counter --namespace transactional-aggregate \
+  --state-schema "$COUNTER/state-schema.json"
+```
+
+Expect two declared operations and `requestDispatched` set to `false`.
+Compare the component, companion and schema digests with the verified files.
+If they differ, stop and check the selected installation. This comparison
+does not run the component or change stored data.
+
+These files are package inputs. Publishing them requires an independently
+authorized publisher and builder, current evidence and explicit state grants.
+The installer leaves state disabled by default. The native VM test uses its
+own temporary public test policy, which must stay out of an operator deployment.
+
+For first initialization on a stopped systemd node, set
+`state.createIfMissing` to `true` and `state.checkpointRoot` to
+`/var/lib/lsf/state-checkpoint` in the protected node configuration. Run the
+installed bootstrap to prepare the private directories and check them as
+`lsf:lsf`.
+
+```sh
+sudo python3 -I /opt/lsf/current/lsf-install.pyz prepare-state-roots --system
+```
+
+This creates `/var/lib/lsf/state` and `/var/lib/lsf/state-checkpoint` in the
+recorded data root. Both must be private mode-0700 directories on ext4. Start
+the service explicitly after preflight succeeds. The installer checks that the
+managed service cgroup is empty before creating either root. After first initialization,
+set `state.createIfMissing` to `false` and preserve both roots for reinstall or
+upgrade. If you manage a separate checkpoint path, prepare it with the same
+ownership and permissions and run preflight as the service account. Snapshot
+and restore destinations use the authenticated transaction recovery workflow. For
+foreground operation with enforced admission, allow six seconds after the
+node has stopped cleanly before starting it again so the original admission
+lease can expire.
+
+For a foreground installation, use the directory from your original install.
+Set `state.checkpointRoot` to the absolute path of
+`$LSF_DIRECTORY/data/state-checkpoint` in the protected configuration and
+prepare the roots as the same unprivileged user.
+
+```sh
+python3 -I "$LSF_DIRECTORY/current/lsf-install.pyz" prepare-state-roots --directory "$LSF_DIRECTORY"
+```
+
+After namespace creation, stop the node cleanly and restart it so the data
+operations open the new namespace. Keep the two original roots, the store
+identity and configuration epoch. A missing state configuration on a host with
+a state directory must fail preflight. Run the following check on the stopped
+installation before activating a retained store.
+
+```sh
+python3 -I "$LSF_DIRECTORY/current/lsf-install.pyz" preflight --directory "$LSF_DIRECTORY" --retained-state
+```
+
+For a version upgrade with state enabled, the installer runs the candidate's
+retained-state check against the stopped original store before selecting the
+candidate. It checks the engine metadata, store identity, row and quota bounds,
+and the retained records with the candidate's decoders under the original root
+lock. The check opens the database read-only. If it fails, the original release
+stays selected. A stateful systemd upgrade or removal also checks the node's
+exit status after draining. If the service was force-stopped or reported a
+shutdown failure, recover with the original release and complete a clean stop
+before retrying. Pending effects and inbox records remain in the original
+store.
+
 Before executing **any downloaded installer or verifier code**, independently
 provision GitHub CLI **2.96.0 or newer**, Sigstore trusted roots, and the exact
 approved release version/commit through your OS/release-verification provisioning
@@ -262,6 +351,16 @@ separate cleanup/transport/worker joins, then terminates the entire owned cgroup
 compiler children; forced killing is failure, not a clean shutdown proof. Check
 the node's final `stopped` record with `clean:true`. Restart bursts are bounded.
 
+Managed systemd upgrade and removal require the unified cgroup-v2 hierarchy at
+`/sys/fs/cgroup`. After stopping, the installer checks the fixed
+`system.slice/lsf.service` group even if systemd has cleared `ControlGroup`.
+An existing group must report `populated 0` in `cgroup.events`; an empty
+`cgroup.procs` file alone does not exclude live processes in descendant groups.
+An absent service group is accepted only after the v2 hierarchy is observed.
+Missing, unreadable or malformed event files are a failed retirement check,
+not permission to continue; restore observability and retry without removing
+state, changing cgroup paths or weakening the shutdown checks.
+
 The unit restricts privileges, writable paths and core dumps. It deliberately
 does not use `MemoryDenyWriteExecute`, PID hiding, a second blanket syscall filter
 or private-user remapping: Wasmtime executable mappings and the approved compiler's
@@ -272,6 +371,58 @@ RSS. Dormant deployments allocate no additional processes, services or listeners
 
 ## Reinstall, upgrade and recovery
 
+### Compare an installed release before scheduling downtime
+
+From the authenticated **target** download, run the usual offline verification
+with the installation location. Use the same verifier, publisher policy and
+trust root you checked during bootstrap. For an existing managed node run as
+root with `--system`. For a rootless node run as its owner and replace
+`--system` with `--directory "$HOME/lsf-evaluation"`.
+
+```bash
+python3 -I ./lsf-install.pyz verify --system --version "$VERSION" \
+  --release-directory "$PWD" --publisher-policy "$PUBLISHER_POLICY" \
+  --trusted-root "$TRUSTED_ROOT"
+```
+
+Review the `transition` object. Compare `installed` and `target` for the
+source commits, archives, LICENSE and NOTICE digests, compiler, host ABI,
+storage engine and systemd unit. Read the actual target terms supplied with
+the release. A digest identifies a file and cannot grant permission.
+`upgradeRequired` identifies a version change. A non-null
+`compilerApprovalSha256` identifies the separate, exact compiler decision.
+Verify that value against the signed manifest before approving it.
+
+If the node enables `rendererProfile`, compare both
+`angularContractSha256` values before planning a version change. This is
+the file hash of `config/angular-renderer.json`. Its `profileDigest`
+identifies the adapter used by published web applications. An absent or
+different contract on an active Angular installation refuses the upgrade.
+Keep the original runtime and its catalogs intact. Rebuild and admit the
+web package against the target profile on a separate installation and
+check its routes before planning a migration. Disabling the renderer does
+not convert a retained package. Installations without this optional profile
+can use the ordinary compatibility checks.
+
+This comparison uses the existing installer lock. It reads the protected
+settings without starting or stopping a service, extracting the candidate,
+opening the business store or writing a journal. With a retained installation
+the status is `removed`. A successful comparison still reports
+`storageChecked: false`. Schedule the backup and stopped-store checks below.
+
+To bind a maintenance window to this review, save the full
+`transition.sha256`, including `sha256:`, as `REVIEWED_TRANSITION`.
+Add `--expect-transition-sha256 "$REVIEWED_TRANSITION"` to your install
+command along with the applicable profile and upgrade flags. The installer
+compares the release, installation, recorded roots and state settings under
+its lock before journaling. A mismatch leaves the existing selection intact.
+Review the changes before choosing another digest. An interrupted install
+requires the same argument on `--resume`. This pin covers the selection
+and settings at the start of installation. It cannot replace current
+authorization, an explicit compiler approval, or the actual storage checks.
+
+### Replace or recover an installation
+
 Repeat the exact signed install command for idempotent same-version repair/check;
 configuration, credentials, keys and catalogs remain unchanged. Durable audit
 is explicitly enabled for managed publication/deployment receipts. Conflicting
@@ -281,14 +432,96 @@ with `--resume`. There is no automatic binary rollback or profile fallback.
 Corrupt journals, partial credential/key writes, unknown files or substitutions
 fail closed and require a stopped-node restoration of a verified complete backup.
 
-Different versions require `--upgrade` and a publisher-authenticated exact
-predecessor entry matching version, source commit and archive digest, unchanged
-Wasmtime/host ABI/dynamic dependencies, no migration and successful candidate
-`check-config` under the service identity before stopping the old node.
-The initial compatibility policy has **no cross-version predecessors**; it
-therefore rejects every cross-version upgrade/downgrade until a reviewed pair
-with actual migration/retention evidence is added. A running server upgrade also
-requires `--start`. Four release inventories are the hard retention ceiling.
+Different versions require `--upgrade`, a signed `compatibility.upgradeFrom`
+entry matching the installed version, source commit and archive digest, and
+successful candidate `check-config` under the service identity. A running
+server upgrade also requires `--start`. Keep at most four release inventories.
+Dependencies must match. A retained store requires compatible Wasmtime, host
+ABI and transaction formats. The installer performs no data migration.
+
+### Upgrade a stateless alpha.5 node to beta.0
+
+The one supported change of engine is from the published `0.1.0-alpha.5`
+archive to `0.1.0-beta.0`. Wasmtime moves from 47.0.4 to 48.0.11 and the
+default host profile moves from `lsf-host-abi-phase3-v4` to
+`lsf-host-abi-phase3-v5`. This path requires a stateless installation without
+an active renderer. It refuses to adopt existing transaction data. Development
+builds with the same version string have different identities.
+
+1. Schedule downtime. Stop the old node, back up the complete installation
+   as described below, and retain the original verified download separately.
+2. [Verify the beta download](#prerequisites-and-independent-bootstrap-trust).
+   Use its installer to inspect the existing installation as shown above.
+   Check the source, compiler, license and archive identities. Save the
+   mandatory `transition.sha256` in `REVIEWED_TRANSITION`.
+3. As the original rootless owner, run the following in the new download.
+   Keep the same installation directory and port.
+
+```bash
+python3 -I ./lsf-install.pyz install --directory "$HOME/lsf-evaluation" \
+  --version "$VERSION" --release-directory "$PWD" --publisher-policy "$PUBLISHER_POLICY" \
+  --trusted-root "$TRUSTED_ROOT" --profile local-experimental-v1 --acknowledge-experimental \
+  --upgrade --expect-transition-sha256 "$REVIEWED_TRANSITION" --port 50051
+python3 -I ./lsf-install.pyz run-local --directory "$HOME/lsf-evaluation"
+```
+
+For a system service repeat the [original install command](#persistent-server)
+from the verified beta download, preserving the original profile. Add
+`--upgrade --expect-transition-sha256 "$REVIEWED_TRANSITION"`. For enforced
+admission, also pass `--approve-compiler-sha256` with the reviewed compiler
+digest. Keep the existing admission policy and signing authority.
+
+Check readiness and invoke the retained deployment before enabling state.
+Its publication ID and component digest must match your pre-upgrade record.
+Then stop the node and follow the state setup instructions for a new store.
+A previously stateless application does not acquire state permissions.
+Alpha.5 cannot read the beta engine metadata or restore a beta store.
+Recovery requires the matching complete backup. A binary downgrade cannot
+undo committed commands or external actions.
+
+### Check existing transaction state
+
+For an existing stateful installation, the candidate checks retained
+transaction formats after physical stop and before release selection. The
+same check runs when reinstalling a removed runtime that kept its state,
+including the same version. The candidate must find the original store mode,
+checkpoint and owner locks. It compares the dispatch epoch, clock floor and
+enrolled inbox history against the stopped store. The check cannot repair a
+missing marker or create a new checkpoint. If it fails, keep the store,
+external checkpoint, catalogs and configuration together. Restore the
+complete matching backup if they were separated. A held owner requires a
+clean stop before another attempt.
+
+For an initial installation, use ordinary preflight and start the node once
+before testing retained state. Even with `createIfMissing`, two empty roots
+cannot prove that a previous installation survived. When local immutable
+payloads are configured, retain the original `provider-blobs-<id>` directory
+with its owner, lock, object files and durable mode. Candidate checks reopen
+that directory, verify its binding and read the bytes required by the retained
+state, results and effects. A missing owner, changed provider epoch or corrupt
+object prevents activation. The check cannot enable retention on an ordinary
+provider or grant access to any payload.
+
+If that check refuses an upgrade of a running systemd service requested with
+`--start`, the installer verifies the original release, unit and retained store,
+then starts the still-selected original service and checks authenticated
+readiness. The candidate remains unselected, the upgrade returns an error, and
+its journal remains available for an explicit `--resume`. An originally stopped
+service stays stopped.
+
+For a refused rootless upgrade, use the independently verified candidate
+bootstrap to run the still-selected original release explicitly.
+
+```bash
+python3 -I ./lsf-install.pyz run-local --directory "$LSF_ROOT" --original-after-refused-upgrade
+```
+
+This checks the original release inventory and uses the existing exclusive run
+lock. It preserves the refused upgrade journal. Stop the original node cleanly
+before retrying the same verified upgrade with `--resume`. Once the candidate
+passes retained-state preflight, use that same verified candidate and
+`--resume` to finish any interrupted activation.
+
 New examples never overwrite operator configuration. An external-profile compiler
 change additionally requires `--approve-compiler-sha256` with the exact new
 authenticated digest. Only that explicitly approved configuration field changes,
@@ -296,6 +529,15 @@ after bounded shutdown; credentials, host key, all other settings and admission
 policy remain intact. A temporary protected prospective config probes the new
 compiler before activation. Changing the publisher workflow requires a separate
 reviewed policy; candidate identities cannot silently upgrade into releases.
+
+The installer checks the compiler decision and any operator-modified service
+unit before journaling a new transition. If an earlier installer interrupted
+an upgrade solely because it recorded no compiler approval, first confirm
+the original release is still selected. With this installer, repeat the
+same upgrade and supply both `--resume` and the independently approved
+`--approve-compiler-sha256` value. Only the exact compiler in the original
+target is eligible. A different target or previously recorded approval
+is refused. Never delete the journal to work around a refusal.
 
 Before a supported upgrade, stop the service, verify `MainPID=0` and an empty
 owned compiler cgroup, and make a private, consistent backup of `/etc/lsf`,

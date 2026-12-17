@@ -1,0 +1,87 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from tools.security_actions import verify
+from tools.security_common import SecurityError
+
+
+class ActionGraphTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.reference = "owner/action@" + "a" * 40
+        self.paths = []
+        self.write(".github/workflows/ci.yml", "jobs:\n  test:\n    steps:\n      - uses: " + self.reference + "\n")
+        self.row = self.snapshot("runs:\n  using: node24\n  main: dist/index.js\n")
+        self.actions = {self.reference: self.row}
+
+    def write(self, name, text):
+        target = self.root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8", newline="\n")
+        if name not in self.paths:
+            self.paths.append(name)
+
+    def snapshot(self, text):
+        name = ".github/security/actions/owner--action-aaaaaaaaaaaa.yml.snapshot"
+        self.write(name, text)
+        return {"snapshot": name, "sha256": hashlib.sha256(text.encode()).hexdigest()}
+
+    def check(self):
+        self.write(".github/security/actions.json", json.dumps({"schema": 2, "actions": self.actions}))
+        return verify(self.root, self.paths)
+
+    def test_complete_reviewed_action_passes(self):
+        self.assertEqual(len(self.check()), 1)
+
+    def test_unreviewed_revision_fails(self):
+        self.write(".github/workflows/ci.yml", "jobs:\n  test:\n    steps:\n      - uses: owner/action@" + "b" * 40 + "\n")
+        with self.assertRaisesRegex(SecurityError, "unreviewed-external") as failure:
+            self.check()
+        self.assertEqual(str(failure.exception),
+                         "unreviewed-external-action-graph:.github/workflows/ci.yml:4")
+        self.assertNotIn("owner/action@", str(failure.exception))
+
+    def test_changed_metadata_fails(self):
+        self.write(self.row["snapshot"], "runs: {}\n")
+        with self.assertRaisesRegex(SecurityError, "snapshot-drift"):
+            self.check()
+
+    def test_subpath_cannot_be_rebound_to_root_metadata(self):
+        self.row["snapshot"] = "other/action.yml"
+        with self.assertRaisesRegex(SecurityError, "entrypoint-drift"):
+            self.check()
+
+    def test_composite_dependencies_are_checked_recursively(self):
+        self.row = self.snapshot("runs:\n  using: composite\n  steps:\n    - uses: unknown/child@" + "c" * 40 + "\n")
+        self.actions[self.reference] = self.row
+        with self.assertRaisesRegex(SecurityError, "unreviewed-external") as failure:
+            self.check()
+        self.assertEqual(str(failure.exception),
+                         "unreviewed-external-action-graph:.github/security/actions/owner--action-aaaaaaaaaaaa.yml.snapshot:4")
+        self.assertNotIn("unknown/child@", str(failure.exception))
+
+    def test_local_action_chain_is_checked(self):
+        self.write(".github/workflows/ci.yml", "jobs:\n  test:\n    steps:\n      - uses: ./.github/actions/local\n")
+        self.write(".github/actions/local/action.yml", "runs:\n  using: composite\n  steps:\n    - uses: " + self.reference + "\n")
+        self.assertEqual(len(self.check()), 1)
+
+    def test_unused_policy_entry_fails(self):
+        self.actions["unused/action@" + "a" * 40] = self.row
+        with self.assertRaisesRegex(SecurityError, "unused-or-stale"):
+            self.check()
+
+    def test_missing_policy_does_not_report_success(self):
+        with self.assertRaises(OSError):
+            verify(self.root, self.paths)
+
+
+
+if __name__ == "__main__":
+    unittest.main()

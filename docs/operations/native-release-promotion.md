@@ -1,15 +1,14 @@
 # Review and promote a native runtime release
 
 This maintainer runbook connects reviewed development source to authenticated
-developer bundles, a native runtime release and versioned documentation. The
-September 28, 2026 maintainer instruction authorizes `0.1.0-alpha.5` promotion,
-publication and Pages deployment after the required checks. It does not waive
-CI, artifact authentication, VM acceptance or configured environment reviews.
+developer bundles, a native runtime release and versioned documentation. A previous publication approval
+applies only to its named version. Obtain authorization for the selected release
+and keep CI, artifact authentication, VM acceptance and environment reviews in place.
 
-Use the [native release gate](../development/native-release-gate.md) for the
-complete acceptance contract and retained alpha.4 history. That evidence keeps
-its original source and archive identities; a new version requires fresh runs.
-No Azure resources or simulated cloud qualification are part of this release.
+See the [native release gate](../development/native-release-gate.md) for the
+published release identities. Beta.0 changes the engine and host ABI from
+alpha.5. Its [stateless upgrade](../../packaging/linux/INSTALL.md#upgrade-a-stateless-alpha5-node-to-beta0) requires
+an independently reviewed transition and no pre-existing transaction store.
 
 ## 1. Prepare and review development
 
@@ -25,22 +24,73 @@ Select `development_test_node: true` for the latter. Independently select the
 repository, workflow, source ref, commit, version and candidate purpose before
 consuming their attestations.
 
-Run `Packaged developer qualification` against those exact successful run IDs
-and policies for Linux, Windows and WSL2. Select only the newly authenticated
-artifacts in `packaging/dev/release-selection.json`, recording their real sizes
-and hashes. Merge that selection through a reviewed PR. Never rename alpha.4
-bundles to imply an alpha.5 build or copy their hashes into the new selection.
+Run `Packaged developer qualification` for all hosts with those approved
+policies and successful run IDs. Wait for every Linux and Windows/WSL2 job.
+Use Python 3.13 and an independently installed GitHub CLI 2.96 or later
+with read access. Set `Source` to the approved development commit, `ToolsRun`
+to its developer run, `QualificationRun` to that packaged run, `Policies` to
+the [approved policy file](../how-to/developer-commands.md#candidate-selection)
+and `Review` to a new directory outside the checkout. Allow enough space
+for all compilers, the root image and the test node.
+
+```bash
+python3.13 -B -m tools.prepare_dev_release \
+  --source-commit "$Source" --policies "$Policies" \
+  --developer-run "$ToolsRun" --qualification-run "$QualificationRun" \
+  --output "$Review" || exit 1
+```
+
+The command reads the test-node run from the approved installation records.
+It checks the installed runtime, six transaction compiler identities and
+six client selections against the signed candidates. Inspect
+`$Review/developer-selection.json` and the printed selection digest.
+The 18 groups include the starter, two frontends, WSL image, six standard
+and six transaction toolchains, the client bundle and the disposable node.
+The 71 files under `$Review/assets` retain the original bytes and proofs.
+Only their public names have a `dev-<role>-` prefix.
+
+Review the version, original source, run IDs and license hashes. Put the
+exact selection in `packaging/dev/release-selection.json` through a reviewed
+PR. Keep the assets outside Git for comparison in step 4. Save the approved
+`selectionSha256`, including its `sha256:` prefix, separately from the checkout.
+Preparation creates no tag or release. The original signed inputs and host
+receipts must still be available at dispatch. If any have expired, rebuild
+and qualify a fresh selection before promotion.
+
+### Check a transferred review directory offline
+
+Copy the complete directory, including `developer-selection.json` and
+`assets`. On Linux or Windows, use the reviewed checkout and obtain the
+expected version and full selection digest through a separate trusted
+channel. Set `Review` to the received directory, `Version` to that version
+and `Selection` to that digest. In Bash run
+
+```bash
+python3.13 -B -m tools.prepare_dev_release --inspect "$Review" \
+  --version "$Version" --reviewed-sha256 "$Selection"
+```
+
+In PowerShell run
+
+```powershell
+py -3.13 -B -m tools.prepare_dev_release --inspect "$Review" --version "$Version" --reviewed-sha256 "$Selection"
+if ($LASTEXITCODE -ne 0) { throw 'Toolkit review failed.' }
+```
+
+Compare the returned source, run IDs and file counts with your review.
+The command checks the exact ELv2 text and the checkout's NOTICE against
+the selection, then hashes each of the 71 named files. Missing, extra,
+renamed or changed material fails the check. It requires no GitHub credentials
+and leaves the directory untouched. This verifies the transferred bytes.
+The initial verification of the signed inputs and the protected publisher's
+independent staging are still required.
 
 ## 2. Authenticate the actual predecessor
 
-Alpha.5 selects the published alpha.4 runtime as its predecessor:
-
-| Identity | Selection |
-| --- | --- |
-| Version | `0.1.0-alpha.4` |
-| Source | `2d6cc2eafc0a17dfe573be4252fa49835bebbbd6` |
-| Release run | [36278662081](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36278662081) |
-| Archive SHA-256 | `a823a3c5b06ee81a09e39053451e768ee7b22199e37c3b524f89843db7b045b3` |
+Select an immutable native release tag, exact commit and successful native
+release workflow run. Record the archive SHA-256 from its authenticated manifest.
+Check the engine, host ABI, loader dependencies and retained transaction format.
+A candidate workflow identity cannot supply a release predecessor.
 
 Inspect the immutable tag and completed run. Download its native artifact to a
 new private directory, then follow the
@@ -49,10 +99,21 @@ Require the release workflow's tag/source/signer identities and check every
 listed digest before running downloaded code. The predecessor entry in
 `packaging/linux/compatibility.json` must match the authenticated manifest.
 
-Installer/configuration formats remain 1 with no migration selected. This
-declaration alone is not proof of compatibility: the final native VM campaign
-must install alpha.4, preserve its state while upgrading, and reject an
-unsupported downgrade. The older rc.2 pair remains historical alpha.4 evidence.
+For the alpha.5 to beta.0 transition, start with the authenticated stateless
+echo publication. On both systemd and rootless installations, verify the same
+publication after upgrade, then enable protected state with the **target**
+counter. Commit a change, reject a second command, refuse the reverse
+transition and verify the original results and minimum-view read. The
+predecessor has no transaction store. This tests first enablement only.
+
+For a predecessor with compatible state, also run the already-enabled path.
+Commit and reject updates with the original signed application before replacing
+the runtime. Check its original component and command identities, both outcomes
+and the minimum-view read after upgrading and after a refused downgrade. Run
+both paths on systemd and rootless hosts.
+
+Keep the upgrade unqualified if the authenticated predecessor is unavailable or
+incompatible. A same-version reinstall exercises a different path.
 
 ## 3. Promote the complete source
 
@@ -64,7 +125,7 @@ actual resulting release commit. A pre-merge PR commit is a different identity.
 Inspect the registered native release workflow and its protected
 `native-runtime-publish` environment. Its deployment allowlist must include the
 exact approved tag, while retaining the required reviewer and existing protection
-rules. Do not substitute a wildcard or disable the review. Create the immutable `0.1.0-alpha.5` tag
+rules. Do not substitute a wildcard or disable the review. Create the approved immutable tag
 once at that exact release commit. Do not move an existing tag to a rebuild.
 
 ## 4. Qualify and publish the runtime
@@ -73,11 +134,12 @@ Dispatch `.github/workflows/native-runtime-release.yml` **at the tag**, supplyin
 
 | Input | Value |
 | --- | --- |
-| `version` | `0.1.0-alpha.5` |
+| `version` | The approved tag and matching workspace version |
 | `commit` | The exact tagged release commit |
 | `ci_run` | Successful CI for that exact commit |
-| `predecessor_run` | `36278662081` |
-| `publish` | `true`, under the maintainer's publication authorization |
+| `predecessor_run` | Successful release run verified in step 2 |
+| `toolkit_sha256` | Full `selectionSha256` from the independent review in step 1 |
+| `publish` | `true` only with authorization for the runtime and all selected developer files |
 
 The workflow builds and attests the actual archive, authenticates the committed
 developer selection, and boots real Ubuntu VMs for `local-experimental-v1` and
@@ -91,10 +153,17 @@ disable protection or manufacture successful receipts. If publication reports
 an uncertain result, inspect the remote release and the gate's retained journal
 before any retry; published assets must not be silently overwritten.
 
-Upload the exact qualified developer assets named by the authenticated selection
-and their verification material. Describe additions, installation paths, the
-upgrade pair and remaining limitations in the release notes. Independently
-verify public asset inventory, sizes, hashes and publisher identities.
+A read-only job repeats step 1 from the approved original runs. A changed
+selection, missing proof or expired input stops the release. The publisher
+validates each file, then includes the complete toolkit with the runtime,
+`LICENSE` and `NOTICE` when it creates the prerelease. No manual upload follows.
+
+Compare the published names, sizes and hashes with `$Review/assets` and the
+publication journal. Verify the signed `developer-selection.json` and the
+original publishers. Check the source links, upgrade pair and limitations
+in the release notes. Test the
+[release download and offline check](../how-to/verify-candidate.md#download-a-release-with-a-signed-toolkit)
+before directing developers to the release.
 
 ## 5. Publish the matching website
 
@@ -107,5 +176,5 @@ website artifact.
 Use the single `.github/workflows/docs-pages.yml` publisher on `release`, with
 that exact development source, CI run and attempt. Complete its configured
 environment review and live browser checks. A source merge does not deploy Pages.
-Verify live source identity, the alpha.5 selector, setup downloads, language tabs
+Verify live source identity, the new release selector, setup downloads, language tabs
 and new web/container guide navigation before reporting completion.

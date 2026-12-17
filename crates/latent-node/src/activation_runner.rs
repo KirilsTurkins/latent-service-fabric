@@ -276,10 +276,20 @@ impl Phase0ActivationRunner {
         let report = self.backend.invoke_contained(request, &cancellation).await;
         drop(running_guard);
 
-        let ExecutionReport { outcome, cleanup } = report;
+        let ExecutionReport {
+            outcome,
+            mut cleanup,
+            ..
+        } = report;
+        if cleanup == ExecutionCleanup::AwaitingTransactionCompletion {
+            cleanup = ExecutionCleanup::Quarantine {
+                reason: "unowned transaction completion custody".into(),
+            };
+        }
         let outcome = apply_execution_precedence(outcome, &cancellation, effective_deadline);
         let disposition_name = match &cleanup {
             ExecutionCleanup::Reusable => "released",
+            ExecutionCleanup::AwaitingTransactionCompletion => "quarantined",
             ExecutionCleanup::Quarantine { .. } => "quarantined",
         };
         let mapped = map_execution_outcome(outcome, &cell_id.0, disposition_name);
@@ -309,6 +319,9 @@ impl Phase0ActivationRunner {
                         .fetch_add(1, Ordering::Relaxed);
                 }
                 (result, "quarantine")
+            }
+            ExecutionCleanup::AwaitingTransactionCompletion => {
+                unreachable!("cleanup normalized above")
             }
         };
 
@@ -624,7 +637,7 @@ pub(crate) fn map_execution_outcome(
             metadata.insert("cell-id".to_owned(), bounded_cell_id);
             metadata.insert("cell-disposition".to_owned(), disposition.to_owned());
             ActivationOutcome::Succeeded(ActivationSuccess {
-                output,
+                output: (output).into(),
                 output_media_type,
                 consumption,
                 committed_state_version: None,
@@ -647,15 +660,19 @@ pub(crate) fn map_execution_outcome(
                 fields,
             }];
             details.extend(diagnostics::currentness_detail(&trap));
-            failure(
-                PlatformError {
-                    code: PlatformErrorCode::GuestTrap,
-                    message: bounded_text(&trap.message, MAX_DIAGNOSTIC_BYTES),
-                    retryable: false,
-                    details,
-                },
-                consumption,
-            )
+            details.extend(diagnostics::trap_kind_detail(&trap));
+            details.extend(diagnostics::host_failure_detail(&trap));
+            let error = PlatformError {
+                code: PlatformErrorCode::GuestTrap,
+                message: bounded_text(&trap.message, MAX_DIAGNOSTIC_BYTES),
+                retryable: false,
+                details,
+            };
+            let error = match trap.diagnostic {
+                Some(diagnostic) => diagnostic.attach(error),
+                None => error,
+            };
+            failure(error, consumption)
         }
         Ok(GuestOutcome::Interrupted {
             kind,
@@ -667,10 +684,12 @@ pub(crate) fn map_execution_outcome(
             }
             GuestInterruptionKind::DeadlineExceeded => failure(deadline_error(), consumption),
             GuestInterruptionKind::FuelExhausted | GuestInterruptionKind::MemoryExhausted => {
-                let (detail_kind, message) = match kind {
-                    GuestInterruptionKind::FuelExhausted => ("activation.fuel-exhausted", reason),
+                let (detail_kind, dimension, message) = match kind {
+                    GuestInterruptionKind::FuelExhausted => {
+                        ("activation.fuel-exhausted", "cpu-fuel", reason)
+                    }
                     GuestInterruptionKind::MemoryExhausted => {
-                        ("activation.memory-exhausted", reason)
+                        ("activation.memory-exhausted", "memory-bytes", reason)
                     }
                     GuestInterruptionKind::Cancelled | GuestInterruptionKind::DeadlineExceeded => {
                         unreachable!()
@@ -678,6 +697,9 @@ pub(crate) fn map_execution_outcome(
                 };
                 let mut fields = Metadata::new();
                 fields.insert("cell_id".to_owned(), bounded_cell_id);
+                // A closed producer-owned dimension survives public redaction;
+                // private cell identity and backend reason remain private.
+                fields.insert("dimension".to_owned(), dimension.to_owned());
                 failure(
                     PlatformError {
                         code: PlatformErrorCode::ResourceExhausted,
@@ -735,10 +757,15 @@ pub(crate) fn failure_for_platform_error(
     error: PlatformError,
     consumption: BudgetConsumption,
 ) -> ActivationOutcome {
+    let diagnostic = latent_core::diagnostic::ActivationDiagnostic::from_error(&error);
     let error = match error.code {
         PlatformErrorCode::Cancelled => cancellation_error(Some(error.message)),
         PlatformErrorCode::DeadlineExceeded => deadline_error(),
         _ => sanitize_error(error),
+    };
+    let error = match diagnostic {
+        Some(diagnostic) => diagnostic.attach(error),
+        None => error,
     };
     failure(error, consumption)
 }
@@ -787,10 +814,63 @@ pub(crate) fn disposition_failure(
 }
 
 fn failure(error: PlatformError, consumption: BudgetConsumption) -> ActivationOutcome {
+    let error = producer_diagnostic(error);
     ActivationOutcome::Failed {
         terminal_state: terminal_state_for_error(error.code),
         error,
         consumption,
+    }
+}
+
+fn producer_diagnostic(error: PlatformError) -> PlatformError {
+    use latent_core::diagnostic::{
+        ActivationDiagnostic, DiagnosticReason as R, DiagnosticStage as S,
+    };
+    // Only already-typed producer details can classify an observation. Platform
+    // resource-exhausted alone says nothing about guest linear memory.
+    if ActivationDiagnostic::from_error(&error).is_some() {
+        return error;
+    }
+    let known = error
+        .details
+        .iter()
+        .take(16)
+        .find_map(|detail| match detail.kind.as_str() {
+            "activation.fuel-exhausted" => Some((S::Execution, R::GuestFuelExhausted)),
+            "activation.memory-exhausted" => Some((S::Execution, R::GuestMemoryExhausted)),
+            "activation.resource-exhausted" => Some((S::Execution, R::GuestResourceExhausted)),
+            "activation.cancelled" => Some((S::Execution, R::Cancelled)),
+            "activation.deadline-exceeded" => Some((S::Execution, R::DeadlineExceeded)),
+            "scheduler.limit"
+                if detail.fields.get("reason").is_some_and(|reason| {
+                    matches!(reason.as_str(), "queue-full" | "all-cells-quarantined")
+                }) =>
+            {
+                Some((S::Queue, R::QueuePressure))
+            }
+            "admission.limit"
+                if detail.fields.get("reason").is_some_and(|reason| {
+                    matches!(
+                        reason.as_str(),
+                        "capacity-exhausted" | "node-overloaded" | "queue-deadline-infeasible"
+                    )
+                }) =>
+            {
+                Some((S::Admission, R::QueuePressure))
+            }
+            "admission.limit"
+                if matches!(
+                    error.code,
+                    PlatformErrorCode::PermissionDenied | PlatformErrorCode::AdmissionRejected
+                ) =>
+            {
+                Some((S::Admission, R::AdmissionDenied))
+            }
+            _ => None,
+        });
+    match known {
+        Some((stage, reason)) => ActivationDiagnostic::new(stage, reason).attach(error),
+        None => error,
     }
 }
 
@@ -903,6 +983,64 @@ mod tests {
     use super::*;
 
     #[test]
+    fn typed_memory_and_fuel_interruptions_keep_public_dimensions_and_operator_reasons() {
+        use latent_core::diagnostic::{ActivationDiagnostic, DiagnosticReason};
+        for (kind, label, dimension, expected_reason) in [
+            (
+                GuestInterruptionKind::MemoryExhausted,
+                "activation.memory-exhausted",
+                "memory-bytes",
+                DiagnosticReason::GuestMemoryExhausted,
+            ),
+            (
+                GuestInterruptionKind::FuelExhausted,
+                "activation.fuel-exhausted",
+                "cpu-fuel",
+                DiagnosticReason::GuestFuelExhausted,
+            ),
+        ] {
+            let consumption = BudgetConsumption {
+                cpu_fuel: 158,
+                peak_memory_bytes: 5088,
+                ..Default::default()
+            };
+            let outcome = map_execution_outcome(
+                Ok(GuestOutcome::Interrupted {
+                    kind,
+                    reason: "private backend allocation text".into(),
+                    consumption: consumption.clone(),
+                }),
+                "private-cell-identity",
+                "released",
+            );
+            let ActivationOutcome::Failed {
+                terminal_state,
+                error,
+                consumption: actual,
+            } = outcome
+            else {
+                panic!("typed exhaustion must remain failed")
+            };
+            assert_eq!(terminal_state, ActivationTerminalState::ResourceExhausted);
+            assert_eq!(actual, consumption);
+            assert_eq!(error.code, PlatformErrorCode::ResourceExhausted);
+            assert!(!error.retryable);
+            assert_eq!(error.details[0].kind, label);
+            assert_eq!(
+                error.details[0].fields,
+                Metadata::from([
+                    ("cell_id".into(), "private-cell-identity".into()),
+                    ("dimension".into(), dimension.into()),
+                ])
+            );
+            assert_eq!(
+                ActivationDiagnostic::from_error(&error).unwrap().reason,
+                expected_reason
+            );
+        }
+    }
+
+    #[test]
     fn early_and_running_cancellation_use_the_same_terminal_error_shape() {
         let early = cancellation_failure(Some("same cancellation".to_owned()));
         let running = map_execution_outcome(
@@ -937,7 +1075,7 @@ mod tests {
         let declared = latent_core::DeclaredError {
             code: "guest.invalid-input".to_owned(),
             message: "the guest rejected the supplied value".to_owned(),
-            payload: br#"{"field":"name"}"#.to_vec(),
+            payload: (br#"{"field":"name"}"#.to_vec()).into(),
             media_type: "application/json".to_owned(),
             metadata: Metadata::from([("field".to_owned(), "name".to_owned())]),
         };

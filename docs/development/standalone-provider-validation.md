@@ -25,6 +25,22 @@ for actual TLS services, interrupted writes, credential rotation and broker
 redelivery. These tests exercise the Rust composition; they do not add those
 providers to standalone JSON configuration.
 
+## Explicit activation-runtime installation
+
+The optional installer uses the exact finite configuration described in
+[Configure standalone providers](../reference/standalone-providers.md#activation-ownership-and-waits).
+It requires the frozen V5 runtime bridge and the typed HTTP installation
+prerequisite when composing those capabilities. Neither installing a provider
+nor recognizing an interface supplies a deployment grant.
+
+Run the configuration and startup controls when changing the provider owner.
+Across repeated startup and retirement, check the control, connection, request,
+worker, broker, I/O and secret counters after shutdown. The
+[original installation test](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/activation-runtime-installation-observation.json)
+covers 32 idle cycles. Exercise signed guest work and pending sibling calls
+separately using the [runtime matrix](../component-development/runtime-capabilities.md)
+and [standard HTTP tests](../testing/standard-http-conformance.md).
+
 ## Shared SDK/management fixture contract
 
 Use `tools/build_guest_capsules.py`, not a synthetic component or a new provider
@@ -82,11 +98,13 @@ Invocation RPC timeouts must be at most the configured 5000 ms ceiling. The
 CLI helper selects `--budget-profile phase3` explicitly, without changing node
 authority or enabling unsupported state/effect budget dimensions.
 
-Keep SDK runners separate (for example `tools/run_rust_sdk_workflow.py`) and
-reuse setup only. Client, node and HTTP peer have disjoint working directories;
-the client uses transport credentials and never reads node data or provider
-credential files. The management runner checks invocation, grant revocation,
-inspection, restart identity, no hidden provider retries, and clean shutdown.
+Use the [SDK provider runner](../testing/sdk-provider-workflow.md) with
+`--language rust` and the real Rust participant for the Rust case. Reuse
+only the fixture setup between languages. The client, node and HTTP peer
+have disjoint working directories. The client uses its own transport credentials.
+It never reads node data or provider credential files. The management runner
+checks invocation, grant revocation, inspection, restart identity, absence of
+hidden provider retries and clean shutdown.
 The shutdown report distinguishes live work from persistent blob inventory:
 `blobHandles` and `blobWork` must be zero, while `blobStages` reports abandoned,
 still-accounted durable staging records. Clean shutdown neither deletes those
@@ -97,7 +115,7 @@ Restart waits six seconds for the configured five-second supply-chain clock
 lease; this is a bounded test setup wait, not an RPC retry or renewed deadline.
 Its compact receipt is deliberately scoped to HTTP/blob acceptance and reports
 `angularT1Qualified: false`. It does not qualify Angular T1 or selected-publication/web/trigger integration.
-Those behaviors are covered separately by the [management integration record](../phase3-management-integration.md)
+Those behaviors are covered separately by the [management integration record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase3-management-integration.md)
 and [Angular T1 workflow](../testing/angular-t1-workflow.md).
 
 The existing contract gate builds the guests once and runs this workflow with

@@ -13,7 +13,9 @@ use crate::containment::platform_error;
 use crate::values::validate_signature;
 
 pub(crate) mod blob;
+pub(crate) mod networking;
 pub(crate) mod streaming;
+pub(crate) mod transaction;
 
 pub const CONTEXT_IMPORT: &str = "latent:context/context@0.1.0";
 pub const LOG_IMPORT: &str = "latent:log/log@0.1.0";
@@ -29,10 +31,63 @@ pub(crate) struct Function {
 pub(crate) struct Surface {
     functions: Vec<((String, String), Function)>,
     pub imports: BTreeSet<String>,
+    pub type_imports: BTreeSet<String>,
+    pub phase_type_owner: bool,
     pub retained_bytes: usize,
+    pub value_codec_limits: crate::values::ValueCodecLimits,
+    pub hostcall_fuel: usize,
 }
 
 impl Surface {
+    pub(crate) fn inspection_exports(
+        &self,
+    ) -> Result<Vec<(latent_core::ContractId, latent_core::FunctionId)>, PlatformError> {
+        if self.functions.len() > 128
+            || self
+                .functions
+                .iter()
+                .any(|((contract, function), _)| contract.len() > 512 || function.len() > 512)
+        {
+            return Err(platform_error(
+                PlatformErrorCode::ResourceExhausted,
+                "preparation-inspection-export-limit",
+                false,
+            ));
+        }
+        let names = self
+            .functions
+            .iter()
+            .map(|((contract, function), _)| contract.len() + function.len())
+            .sum::<usize>()
+            + self.imports.iter().map(String::len).sum::<usize>();
+        if names > 32 * 1024 {
+            return Err(platform_error(
+                PlatformErrorCode::ResourceExhausted,
+                "preparation-inspection-name-limit",
+                false,
+            ));
+        }
+        Ok(self
+            .functions
+            .iter()
+            .map(|((contract, function), _)| {
+                (
+                    latent_core::ContractId(contract.clone()),
+                    latent_core::FunctionId(function.clone()),
+                )
+            })
+            .collect())
+    }
+    pub(crate) fn function_count(&self) -> usize {
+        self.functions.len()
+    }
+
+    pub(crate) fn has_web_application(&self) -> bool {
+        self.functions
+            .iter()
+            .any(|((contract, _), _)| contract == "latent:web/application@0.1.0")
+    }
+
     pub(crate) fn function(&self, contract: &str, function: &str) -> Option<&Function> {
         lookup_function(&self.functions, contract, function)
     }
@@ -56,9 +111,15 @@ fn lookup_function<'a, T>(
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Providers {
+    pub native_threads: bool,
+    pub activation_runtime: bool,
     pub local_services: bool,
     pub http: bool,
     pub streaming_http: bool,
+    pub phase_http: bool,
+    pub outbound_streams: bool,
+    pub nonblocking_outbound_streams: bool,
+    pub named_outbound_ipv4: bool,
     pub blobs: bool,
     pub secrets: bool,
     pub events: bool,
@@ -67,7 +128,9 @@ pub(crate) struct Providers {
 }
 impl Providers {
     fn supports(self, name: &str) -> bool {
-        (self.events && name == latent_capabilities::broker::events::EVENTS_CAPABILITY)
+        (self.activation_runtime && name == crate::host::runtime::CAPABILITY)
+            || (self.native_threads && name == crate::host::native::CAPABILITY)
+            || (self.events && name == latent_capabilities::broker::events::EVENTS_CAPABILITY)
             || (self.random && name == latent_capabilities::broker::random::RANDOM_CAPABILITY)
             || (self.metrics && name == latent_capabilities::broker::metrics::METRICS_CAPABILITY)
             || (self.secrets && name == latent_capabilities::broker::secrets::SECRETS_CAPABILITY)
@@ -77,6 +140,14 @@ impl Providers {
             || (self.http && name == latent_capabilities::broker::http::HTTP_CAPABILITY)
             || (self.streaming_http
                 && name == latent_capabilities::broker::streaming_http::STREAMING_HTTP_CAPABILITY)
+            || (self.phase_http
+                && name == latent_capabilities::broker::streaming_http::PHASE_TIMING_CAPABILITY)
+            || (self.named_outbound_ipv4
+                && name == latent_capabilities::broker::network::named_ipv4::INTERFACE)
+            || (self.nonblocking_outbound_streams
+                && name == latent_capabilities::broker::network::nonblocking::INTERFACE)
+            || (self.outbound_streams
+                && name == latent_capabilities::broker::network::STREAM_CAPABILITY)
     }
 }
 pub(crate) fn validate_with_providers(
@@ -87,10 +158,20 @@ pub(crate) fn validate_with_providers(
     providers: Providers,
 ) -> Result<Surface, PlatformError> {
     let component_type = component.component_type();
+    // The actual component surface, subsequently reconciled with the signed
+    // manifest below, selects the transfer owner. Merely installing ingress
+    // must not amplify every domain signature's allocation requirement.
+    let selected_config = selected_value_config(
+        config,
+        component_type
+            .exports(engine)
+            .any(|(name, _)| name == "latent:web/application@0.1.0"),
+    );
+    let config = &selected_config;
     let mut remaining = config.value_codec_limits.max_type_nodes;
     let mut retained_bytes = 0;
     retain(1024, &mut retained_bytes, config)?;
-    let imports = validate_imports(
+    let (imports, type_imports, phase_type_owner) = validate_imports(
         &component_type,
         engine,
         artifact,
@@ -99,6 +180,9 @@ pub(crate) fn validate_with_providers(
         &mut retained_bytes,
         providers,
     )?;
+    if imports.contains(latent_capabilities::broker::network::STREAM_CAPABILITY) {
+        networking::validate_encoding(&artifact.component_bytes)?;
+    }
 
     let declared_exports = artifact
         .manifest
@@ -185,11 +269,33 @@ pub(crate) fn validate_with_providers(
         // retain the same sorted keys for borrowed allocation-free invocation.
         functions: functions.into_iter().collect(),
         imports,
+        type_imports,
+        phase_type_owner,
         retained_bytes,
+        value_codec_limits: config.value_codec_limits,
+        hostcall_fuel: config.hostcall_fuel,
     })
 }
 
 type ActualFunctions = BTreeMap<String, (ComponentFunc, Function)>;
+
+pub(crate) fn selected_value_config(
+    config: &WasmtimeConfig,
+    actual_web_export: bool,
+) -> WasmtimeConfig {
+    let mut selected = config.clone();
+    if actual_web_export {
+        if let Some(web) = config.buffered_web_value_profile {
+            selected.hostcall_fuel = web.hostcall_fuel;
+            selected.value_codec_limits = web.limits;
+        }
+    } else {
+        // This local validation copy also provides an unambiguous diagnostic
+        // selection; the original engine identity still binds both policies.
+        selected.buffered_web_value_profile = None;
+    }
+    selected
+}
 
 #[cfg(test)]
 mod tests;
@@ -202,27 +308,79 @@ fn validate_imports(
     remaining: &mut usize,
     retained_bytes: &mut usize,
     providers: Providers,
-) -> Result<BTreeSet<String>, PlatformError> {
+) -> Result<(BTreeSet<String>, BTreeSet<String>, bool), PlatformError> {
     let mut imports = BTreeSet::new();
+    let transactional = component_type.imports(engine).any(|(name, _)| {
+        matches!(
+            name,
+            transaction::STATE | transaction::INTENTS | transaction::RESULT_PAYLOAD
+        )
+    });
+    if transactional && !config.transactional_state {
+        return Err(incompatible("scoped transaction host is unavailable"));
+    }
+    let profile = if transactional {
+        latent_core::PHASE4_HOST_ABI_V1
+    } else if config.named_outbound_ipv4 {
+        latent_core::PHASE3_HOST_ABI_V9
+    } else if config.nonblocking_outbound_streams {
+        latent_core::PHASE3_HOST_ABI_V8
+    } else if config.http_phase_timing {
+        latent_core::PHASE3_HOST_ABI_V7
+    } else if config.owned_native_threads {
+        latent_core::PHASE3_HOST_ABI_V6
+    } else {
+        latent_core::PHASE3_HOST_ABI_CURRENT
+    };
+    let transaction_resource = transaction::command_resource(component_type, engine);
+    if config.nonblocking_outbound_streams {
+        networking::validate_companion_aliases(component_type, engine)?;
+    }
+    if config.http_phase_timing {
+        streaming::validate_phase_aliases(component_type, engine)?;
+    }
+    let mut type_imports = BTreeSet::new();
+    let mut phase_type_owner = false;
     for (name, item) in component_type.imports(engine) {
         take_name(name, config, remaining)?;
-        let specification = latent_core::PHASE3_HOST_ABI_CURRENT
-            .interface(name)
-            .ok_or_else(|| incompatible("component imports an unsupported host capability"))?;
+        let ComponentItem::ComponentInstance(interface) = item.ty else {
+            return Err(incompatible(
+                "host capabilities and structural types must be imported interfaces",
+            ));
+        };
+        let Some(specification) = preparation_interface(profile, name, transactional) else {
+            validate_type_interface(&interface, engine, config, remaining)?;
+            retain(256 + name.len(), retained_bytes, config)?;
+            type_imports.insert(name.to_owned());
+            continue;
+        };
+        let nominal_phase_owner = streaming::phase_type_owner(
+            component_type,
+            name,
+            &interface,
+            engine,
+            config.http_phase_timing,
+            providers.phase_http,
+        );
         if specification.binding == latent_core::HostInterfaceBinding::Provider
+            && !(transactional
+                && matches!(
+                    name,
+                    transaction::STATE | transaction::INTENTS | transaction::RESULT_PAYLOAD
+                ))
             && !providers.supports(name)
+            && !nominal_phase_owner
         {
             // Recognition is data-only. Providers require an installed trusted port;
             // a label or a package manifest cannot install I/O.
-            return Err(incompatible(
+            return Err(latent_core::diagnostic::ActivationDiagnostic::new(
+                latent_core::diagnostic::DiagnosticStage::Binding,
+                latent_core::diagnostic::DiagnosticReason::ProviderAbsent,
+            )
+            .attach(incompatible(
                 "required host capability provider is unavailable",
-            ));
+            )));
         }
-        let ComponentItem::ComponentInstance(interface) = item.ty else {
-            return Err(incompatible(
-                "host capabilities must be imported interfaces",
-            ));
-        };
         let mut resources = Vec::new();
         for (resource_name, item) in interface.exports(engine) {
             if let ComponentItem::Resource(resource) = item.ty {
@@ -241,7 +399,11 @@ fn validate_imports(
                 ComponentItem::ComponentFunc(function) => {
                     signature_with_resources(
                         &function,
-                        specification.asynchronous,
+                        if specification.interface == transaction::STATE {
+                            transaction::is_async(name)?
+                        } else {
+                            specification.operation_is_asynchronous(name)
+                        },
                         config,
                         remaining,
                         &resources,
@@ -250,6 +412,9 @@ fn validate_imports(
                         match specification.interface {
                             latent_capabilities::broker::blob::BLOB_CAPABILITY => blob::validate(name, &function, &interface, engine)?,
                             latent_capabilities::broker::streaming_http::STREAMING_HTTP_CAPABILITY => streaming::validate(name, &function, &interface, engine)?,
+                            latent_capabilities::broker::streaming_http::PHASE_TIMING_CAPABILITY => streaming::validate(name, &function, &interface, engine)?,
+                            latent_capabilities::broker::network::named_ipv4::INTERFACE | latent_capabilities::broker::network::nonblocking::INTERFACE | latent_capabilities::broker::network::STREAM_CAPABILITY => networking::validate(name, &function, &interface, engine)?,
+                            transaction::STATE | transaction::INTENTS | transaction::RESULT_PAYLOAD => transaction::validate(specification.interface, name, &function, &interface, engine, transaction_resource)?,
                             _ => return Err(incompatible("unsupported host resource interface")),
                         }
                     }
@@ -266,7 +431,21 @@ fn validate_imports(
             }
         }
         retain(256 + name.len(), retained_bytes, config)?;
-        imports.insert(name.to_owned());
+        if nominal_phase_owner {
+            // This exact nominal resource owner is linked by the phase host,
+            // not by the generic structural-type linker or an operational grant.
+            phase_type_owner = true;
+        } else {
+            imports.insert(name.to_owned());
+        }
+    }
+    if imports.contains(latent_capabilities::broker::network::named_ipv4::INTERFACE) {
+        imports.insert(latent_capabilities::broker::network::nonblocking::INTERFACE.to_owned());
+    }
+    if imports.contains(latent_capabilities::broker::network::nonblocking::INTERFACE) {
+        // Even a compiled subset that prunes every v1 function requires the
+        // original signed stream provider, including its endpoint permissions.
+        imports.insert(latent_capabilities::broker::network::STREAM_CAPABILITY.to_owned());
     }
     let declared_imports = artifact
         .manifest
@@ -274,18 +453,69 @@ fn validate_imports(
         .iter()
         .map(|import| (import.contract.0.as_str(), import.optional))
         .collect::<BTreeMap<_, _>>();
+    let nominal_owner = latent_capabilities::broker::streaming_http::STREAMING_HTTP_CAPABILITY;
     if declared_imports.len() != artifact.manifest.imports.len()
+        || (imports.contains(latent_capabilities::broker::network::nonblocking::INTERFACE)
+            && declared_imports.get(latent_capabilities::broker::network::STREAM_CAPABILITY)
+                != Some(&false))
+        || (imports.contains(latent_capabilities::broker::network::named_ipv4::INTERFACE)
+            && declared_imports.get(latent_capabilities::broker::network::nonblocking::INTERFACE)
+                != Some(&false))
+        || (phase_type_owner && !declared_imports.contains_key(nominal_owner))
         || imports
             .iter()
             .any(|name| !declared_imports.contains_key(name.as_str()))
-        || declared_imports
-            .iter()
-            .any(|(name, optional)| !optional && !imports.contains(*name))
+        || declared_imports.iter().any(|(name, optional)| {
+            !optional && !imports.contains(*name) && !(phase_type_owner && *name == nominal_owner)
+        })
     {
         return Err(incompatible("manifest imports disagree with the component"));
     }
 
-    Ok(imports)
+    Ok((imports, type_imports, phase_type_owner))
+}
+
+fn validate_type_interface(
+    interface: &wasmtime::component::types::ComponentInstance,
+    engine: &Engine,
+    config: &WasmtimeConfig,
+    remaining: &mut usize,
+) -> Result<(), PlatformError> {
+    for (name, item) in interface.exports(engine) {
+        take_name(name, config, remaining)?;
+        let ComponentItem::Type(ty) = item.ty else {
+            return Err(incompatible(
+                "unknown imported interfaces may contain only structural value types",
+            ));
+        };
+        // The same finite signature proof and shared type-work allowance apply.
+        // Resource, own/borrow, future, stream and nested instances fail closed.
+        check_types(&[ty], config, remaining)?;
+    }
+    Ok(())
+}
+
+fn preparation_interface(
+    profile: latent_core::HostAbiProfile,
+    name: &str,
+    transactional: bool,
+) -> Option<&'static latent_core::HostInterfaceSpec> {
+    // Generic preparation captures both frozen ordinary and transaction ABI
+    // identities. The strict runtime still blocks these direct provider calls.
+    profile.interface(name).or_else(|| {
+        if !transactional {
+            return None;
+        }
+        if matches!(
+            name,
+            latent_capabilities::broker::http::HTTP_CAPABILITY
+                | latent_capabilities::broker::blob::BLOB_CAPABILITY
+        ) {
+            latent_core::PHASE3_HOST_ABI_CURRENT.interface(name)
+        } else {
+            latent_core::PHASE4_RESULT_PAYLOAD_ABI.interface(name)
+        }
+    })
 }
 
 fn register_functions(
@@ -377,7 +607,8 @@ fn check_types(
     config: &WasmtimeConfig,
     remaining: &mut usize,
 ) -> Result<(), PlatformError> {
-    let plan = validate_signature(types, config.value_codec_limits, config.hostcall_fuel)?;
+    let plan = validate_signature(types, config.value_codec_limits, config.hostcall_fuel)
+        .map_err(|error| diagnostic_profile(error, config))?;
     *remaining = remaining
         .checked_sub(plan.examined_type_nodes)
         .ok_or_else(exhausted)?;
@@ -395,7 +626,8 @@ fn check_host_types(
         config.value_codec_limits,
         config.hostcall_fuel,
         resources,
-    )?;
+    )
+    .map_err(|error| diagnostic_profile(error, config))?;
     *remaining = remaining
         .checked_sub(plan.examined_type_nodes)
         .ok_or_else(exhausted)?;
@@ -413,6 +645,25 @@ fn retain(
     }
     *retained = next;
     Ok(())
+}
+
+fn diagnostic_profile(mut error: PlatformError, config: &WasmtimeConfig) -> PlatformError {
+    use latent_core::diagnostic::{ActivationDiagnostic, DiagnosticProfile};
+    for detail in &mut error.details {
+        if let Some(mut observation) = ActivationDiagnostic::from_detail(detail) {
+            // Every error returned by this type walker is preparation-owned;
+            // the execution codec's shared schema-limit helper is also used
+            // here and must not mislabel a failure before any Store exists.
+            observation.stage = latent_core::diagnostic::DiagnosticStage::Preparation;
+            observation.profile = Some(if config.buffered_web_value_profile.is_some() {
+                DiagnosticProfile::WasmtimeBufferedWebValuesV1
+            } else {
+                DiagnosticProfile::WasmtimeServiceValuesV1
+            });
+            *detail = observation.detail();
+        }
+    }
+    error
 }
 
 fn validate_descriptor(

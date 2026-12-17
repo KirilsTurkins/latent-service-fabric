@@ -1,17 +1,21 @@
 # Native C client
 
-The C11 client implements the eight-operation
+The C11 client implements the ten-operation
 [common profile](../profile/README.md) over one reusable, bounded, numeric-loopback
 HTTP/2/protobuf connection per owner. All RPCs use `latent_profile_client_vtable`;
 the obsolete invocation-only vtable and compatibility header have been removed.
+The additive `latent_transaction_client_vtable` exposes the sixteen current
+transaction, query, recovery, namespace and dispatcher operations on
+that same connection and bounded owner.
 
 ## Support matrix
 
 | Surface | Delivery / qualification |
 | --- | --- |
-| `<latent/profile.h>` | Existing complete eight-operation DTOs and callback interface; unchanged by this transport |
+| `<latent/profile.h>` | Existing complete ten-operation DTOs and callback interface; unchanged by this transport |
 | `<latent/types.h>` | Shared length-delimited strings, bytes and key/value pairs |
 | `<latent/transport.h>` | Constructor, explicit configuration, event-loop polling, usage and physical stop/shutdown |
+| `<latent/transaction.h>` / `<latent/transaction_client.h>` | Descriptor-derived transaction models, sixteen typed callbacks, original recovery identity and bounded durable observations |
 | Invoke / Cancel / GetActivation | HTTP/2 unary RPCs, three invocation outcomes, three cancellation dispositions and original-ID recovery |
 | GetPolicy / ListPolicies / ListCapabilities | Policy and redacted provider inspection; bounded single-page requests |
 | ApplyPolicy / GetPolicyOperation | Explicit generation and operation identity, observed receipt and manual replay recovery |
@@ -20,9 +24,8 @@ the obsolete invocation-only vtable and compatibility header have been removed.
 | Real-node participant | Native `provider-workflow` implements the shared 18-assertion protocol; execution evidence is separate from focused peer tests |
 | Guest bindings | Separate [C guest SDK/fixtures](../c-guest/README.md); this library runs outside the node |
 
-See [evidence](EVIDENCE.md) for executed checks and the separate-node qualification
-boundary. The shared SDK runner and top-level support matrix are integration-owned;
-the C-only validation entry point below does not edit or replace them.
+Use the [provider workflow](../../docs/testing/sdk-provider-workflow.md) to
+exercise the native participant against a separate node.
 
 ## Build and link
 
@@ -91,9 +94,11 @@ anonymous-authentication or provider-credential fallback.
 1. Call `latent_transport_create(&config, &owner, &failure)`; it copies endpoint,
    tenant and token before returning and opens no socket yet.
 2. Obtain `latent_transport_profile(owner)` and
-   `latent_transport_profile_vtable()`. Zero-initialize request/result records;
+   `latent_transport_profile_vtable()`, or the additive
+   `latent_transport_transaction(owner)` and
+   `latent_transport_transaction_vtable()`. Zero-initialize request/result records;
    populate every required `has_*` flag explicitly.
-3. Call any of the eight methods with a valid callback and live user data. Inputs
+3. Call a method with a valid callback and live user data. Inputs
    and nested data are copied/encoded before return. A NULL handle means its
    failure callback has already run; otherwise retain the local handle.
 4. Drive `latent_transport_poll(owner, wait_millis)` from the same serialized
@@ -110,6 +115,38 @@ must return promptly. Getters return borrowed views of one owner, not separately
 owned clients. Every returned call handle requires explicit release after its
 callback returns. [Transport contracts](TRANSPORT.md) describe reentrancy, exact bounds,
 deadlines, collateral connection retirement and all lifetime preconditions.
+
+For stateful calls, include `<latent/transaction_client.h>` and populate the exact
+`latent_transaction_current_profile()` descriptor plus the requested namespace
+and current authorization publication. Descriptors supply no permission.
+`invoke_command`, `query`, `lookup_command`, `lookup_commit`, `get_effect` and
+the remaining management methods follow the same callback/poll/release flow.
+Set the owner's wire limits to 2097152 bytes and decoded limit to 8388608 bytes
+when admitting the full protocol ceiling; lower configured limits remain valid.
+Copy any needed recovery identity and observation inside the callback, since
+all nested pointers expire on callback return. A transport failure never
+resubmits a command or supplies a technical-abort proof.
+
+### Recover an Order Draft after restart
+
+The [C recovery example](examples/order_draft_recovery.c) uses the current
+transaction vtable against the installed signed Rust Order Draft node. It copies
+the receipt identity and opaque version before the callback returns, releases
+every local call handle after notification, and drains both authenticated
+transports. It uses the [same fixture and arguments as the Java example](../java-client/README.md#recover-an-order-draft-after-restart).
+
+```sh
+python3 sdk/c/tools/build.py --build-dir target/c-sdk
+target/c-sdk/order-draft-recovery "$ENDPOINT" "$INCARNATION" "$PUBLICATION" \
+  "$COMMITTED_KEY" "$REJECTED_KEY" "$COMMAND_ID" "$ATTEMPT_ID" "$ROUTE" < "$PRIVATE_CREDENTIAL_INPUT"
+```
+
+The native `transaction-tests` program exercises all sixteen methods against an
+independent authenticated HTTP/2 peer during `validate.py`, including immutable
+caller input, UINT64_MAX generations, paired large results, lost-response
+recovery, audit failure, wire limits and physical shutdown. Run the
+[signed recovery scenario](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
+to observe the effects and recover the original results after a restart.
 
 ## Clean-checkout authorized HTTP/blob example
 

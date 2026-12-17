@@ -10,6 +10,8 @@ use super::MIB;
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NodeConfig {
+    #[serde(skip)]
+    pub(crate) stream_reload_binding: Option<[u8; 32]>,
     pub format_version: u32,
     #[serde(default)]
     pub security_profile: super::ExecutionIsolationProfile,
@@ -32,6 +34,15 @@ pub struct NodeConfig {
     #[cfg(feature = "development-test-node")]
     #[serde(default, deserialize_with = "super::development::present")]
     pub development_test: Option<super::DevelopmentTestConfig>,
+    #[cfg(feature = "development-test-node")]
+    #[serde(default, deserialize_with = "super::development_preparation::present")]
+    pub development_preparation: Option<super::DevelopmentPreparationProfile>,
+    #[cfg(feature = "development-test-node")]
+    #[serde(
+        default,
+        deserialize_with = "super::development::local_service_present"
+    )]
+    pub development_local_service_observation: Option<super::LocalServiceObservation>,
     #[serde(default, deserialize_with = "super::renderer::present")]
     pub renderer_profile: Option<latent_manifest::RendererProfile>,
     #[serde(default)]
@@ -52,6 +63,10 @@ pub struct NodeConfig {
     pub capability_policies: Option<super::CapabilityPolicyConfig>,
     #[serde(default, deserialize_with = "super::providers::present")]
     pub providers: Option<super::ConfiguredProviders>,
+    #[serde(default, deserialize_with = "super::state::present")]
+    pub state: Option<super::StateConfig>,
+    #[serde(default, deserialize_with = "super::triggers::present")]
+    pub transactional_triggers: Option<super::TriggerInstallation>,
     #[serde(default, deserialize_with = "super::http::present")]
     pub http_ingress: Option<super::HttpIngressConfig>,
     #[serde(default)]
@@ -111,6 +126,37 @@ pub struct EngineConfig {
     pub allocator: EngineAllocator,
     pub optimization: EngineOptimization,
     pub java_guest: bool,
+    pub threading_profile: EngineThreadingProfile,
+    pub activation_stack_accounting: EngineActivationStackAccounting,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum EngineActivationStackAccounting {
+    #[default]
+    #[serde(skip)]
+    EngineManaged,
+    #[serde(rename = "activation-owned-v1")]
+    ActivationOwnedV1,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum EngineThreadingProfile {
+    #[default]
+    #[serde(rename = "single-threaded")]
+    SingleThreaded,
+    #[serde(rename = "c-context144-sync-cooperative-v1")]
+    CContext144SyncCooperativeV1,
+    #[cfg(feature = "development-c-library-verification")]
+    #[serde(rename = "c-context144-sync-cooperative-large-library-v1")]
+    CContext144LargeLibraryV1,
+    #[serde(rename = "rust-context40-sync-cooperative-v1")]
+    RustContext40SyncCooperativeV1,
+    #[cfg(feature = "development-rust-http-combined")]
+    #[serde(rename = "rust-context40-combined-http-diagnostic-v1")]
+    RustContext40CombinedHttpDiagnosticV1,
+    #[cfg(feature = "development-rust-worker-http")]
+    #[serde(rename = "rust-context40-worker-http-v1")]
+    RustContext40WorkerHttpV1,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]

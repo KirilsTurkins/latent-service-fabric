@@ -20,8 +20,13 @@ on:
         required: false
         default: ""
         type: string
+      toolkit_sha256:
+        description: For publication, supply the independently approved developer selection digest including sha256 prefix
+        required: false
+        default: ""
+        type: string
       publish:
-        description: Publish only after complete native VM evidence and environment review
+        description: Publish the runtime and selected toolkit after VM checks and environment review
         type: boolean
         default: false
 
@@ -57,6 +62,7 @@ jobs:
           NATIVE_VERSION: ${{ inputs.version }}
           REVIEWED_COMMIT: ${{ inputs.commit }}
           REVIEWED_CI_RUN: ${{ inputs.ci_run }}
+          TOOLKIT_SHA256: ${{ inputs.toolkit_sha256 }}
           PREDECESSOR_RUN: ${{ inputs.predecessor_run }}
           PUBLISH: ${{ inputs.publish }}
         run: |
@@ -64,14 +70,51 @@ jobs:
           arguments=()
           if test "$PUBLISH" = true; then arguments+=(--publish); fi
           python3 tools/native_release_gate.py --version "$NATIVE_VERSION" --commit "$REVIEWED_COMMIT" \
-            --ci-run "$REVIEWED_CI_RUN" --predecessor-run "$PREDECESSOR_RUN" "${arguments[@]}" \
+            --ci-run "$REVIEWED_CI_RUN" --toolkit-sha256 "$TOOLKIT_SHA256" \
+            --predecessor-run "$PREDECESSOR_RUN" "${arguments[@]}" \
             --output "$PWD/target/native-release-decision.json" --github-output
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-runtime-release-decision-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-release-decision.json
           if-no-files-found: error
           retention-days: 90
+
+  toolkit:
+    name: Authenticate the approved developer toolkit
+    if: inputs.publish
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact-id: ${{ steps.toolkit.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.17
+      - name: Authenticate original packages and reproduce the reviewed selection
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIVE_VERSION: ${{ needs.gate.outputs.version }}
+          TOOLKIT_SHA256: ${{ inputs.toolkit_sha256 }}
+        run: |
+          python3 -B -m tools.prepare_dev_release --version "$NATIVE_VERSION" \
+            --reviewed-sha256 "$TOOLKIT_SHA256" --output "$RUNNER_TEMP/toolkit"
+      - name: Transfer the exact files without rebuilding the developer tools
+        id: toolkit
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-toolkit-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/toolkit/assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
   build:
     name: Exact-source authenticated native release artifact
@@ -88,9 +131,9 @@ jobs:
           persist-credentials: false
       - name: Prepare private exact-source host workspace
         run: python3 tools/prepare_native_workspace.py
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
           cache: pip
           cache-dependency-path: tools/requirements.lock
       - name: Use maintained validation profile and pinned dependencies
@@ -103,9 +146,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
         with:
           targets: wasm32-wasip2,wasm32-unknown-unknown
-      - uses: bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1
+      - uses: bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
         with:
-          version: 1.254.0
+          version: 1.256.0
       - name: Build the three native executables, bootstrap, SBOM and provenance
         env:
           NATIVE_VERSION: ${{ needs.gate.outputs.version }}
@@ -130,13 +173,13 @@ jobs:
         run: |
           install -m 0644 "$ATTESTATION_BUNDLE" "$NATIVE_WORKSPACE/target/native-release/SHA256SUMS.sigstore.json"
           install -m 0644 "$NATIVE_WORKSPACE/packaging/dev/release-selection.json" "$NATIVE_WORKSPACE/target/native-release/developer-selection.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-runtime-release-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-release/
           if-no-files-found: error
           retention-days: 90
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-runtime-test-tools-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-test-tools/
@@ -144,7 +187,7 @@ jobs:
           retention-days: 90
       - name: Retain bounded build failure
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-runtime-release-build-failure-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-build-failure.*
@@ -169,11 +212,11 @@ jobs:
           persist-credentials: false
       - name: Prepare private exact-source host workspace
         run: python3 tools/prepare_native_workspace.py
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: native-runtime-release-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-release
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: native-runtime-test-tools-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-test-tools
@@ -225,7 +268,7 @@ jobs:
             --output "$PWD/target/native-vm/$NATIVE_PROFILE.json" "${arguments[@]}"
       - name: Retain compact redacted actual VM results, including failures
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-runtime-release-vm-${{ matrix.profile }}-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-vm/*.json
@@ -235,10 +278,10 @@ jobs:
   publish:
     name: Reviewed native prerelease publication
     if: inputs.publish
-    needs: [gate, build, native-vm]
+    needs: [gate, build, native-vm, toolkit]
     environment: native-runtime-publish
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 60
     permissions:
       contents: write
       actions: read
@@ -250,14 +293,19 @@ jobs:
           persist-credentials: false
       - name: Prepare private exact-source host workspace
         run: python3 tools/prepare_native_workspace.py
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: native-runtime-release-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-release
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: native-runtime-release-vm-*-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-vm
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.toolkit.outputs.artifact-id }}
+          path: ${{ env.NATIVE_WORKSPACE }}/target/native-toolkit
           merge-multiple: true
       - name: Revalidate live exact-head CI, both native VM receipts and offline publisher identity
         env:
@@ -265,11 +313,13 @@ jobs:
           NATIVE_VERSION: ${{ needs.gate.outputs.version }}
           REVIEWED_COMMIT: ${{ inputs.commit }}
           REVIEWED_CI_RUN: ${{ inputs.ci_run }}
+          TOOLKIT_SHA256: ${{ inputs.toolkit_sha256 }}
           PREDECESSOR_RUN: ${{ inputs.predecessor_run }}
         run: |
           cd "$NATIVE_WORKSPACE"
           python3 tools/native_release_gate.py --version "$NATIVE_VERSION" --commit "$REVIEWED_COMMIT" \
-            --ci-run "$REVIEWED_CI_RUN" --predecessor-run "$PREDECESSOR_RUN" --publish \
+            --ci-run "$REVIEWED_CI_RUN" --toolkit-sha256 "$TOOLKIT_SHA256" \
+            --predecessor-run "$PREDECESSOR_RUN" --publish \
             --receipts "$PWD/target/native-vm" --release-directory "$PWD/target/native-release" \
             --output "$PWD/target/native-release-acceptance.json"
           gh attestation trusted-root > "$NATIVE_TRUST/trusted_root.jsonl"
@@ -301,16 +351,18 @@ jobs:
           REVIEWED_COMMIT: ${{ inputs.commit }}
           ACCEPTANCE_BUNDLE: ${{ steps.acceptance.outputs.bundle-path }}
           REVIEWED_CI_RUN: ${{ inputs.ci_run }}
+          TOOLKIT_SHA256: ${{ inputs.toolkit_sha256 }}
           PREDECESSOR_RUN: ${{ inputs.predecessor_run }}
         run: |
           cd "$NATIVE_WORKSPACE"
           python3 tools/native_release_gate.py --publish-assets --version "$NATIVE_VERSION" --commit "$REVIEWED_COMMIT" \
-            --ci-run "$REVIEWED_CI_RUN" --predecessor-run "$PREDECESSOR_RUN" \
+            --ci-run "$REVIEWED_CI_RUN" --toolkit-sha256 "$TOOLKIT_SHA256" \
+            --predecessor-run "$PREDECESSOR_RUN" \
             --release-directory "$PWD/target/native-release" --receipts "$PWD/target/native-vm" \
             --acceptance-bundle "$ACCEPTANCE_BUNDLE" --output "$PWD/target/native-publication-result.json"
       - name: Retain publication result
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-runtime-publication-${{ github.sha }}
           path: |

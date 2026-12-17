@@ -84,11 +84,40 @@ impl PreparationContext {
         Ok(component_digest)
     }
 
+    fn install_transaction_imports(
+        &self,
+        linker: &mut Linker<HostState>,
+    ) -> Result<(), PlatformError> {
+        if self.config.transactional_state {
+            crate::host::transaction::install(linker).map_err(|_| {
+                platform_error(
+                    PlatformErrorCode::Internal,
+                    "failed to bind scoped transaction imports",
+                    false,
+                )
+            })?;
+        }
+        Ok(())
+    }
+
     pub(super) fn link_component(
         &self,
         component: &Component,
+        type_imports: &std::collections::BTreeSet<String>,
     ) -> Result<InstancePre<HostState>, PlatformError> {
         let mut linker = Linker::<HostState>::new(&self.engine);
+        // Surface validation has proved these interfaces contain no callable
+        // imports or resources. Empty instances satisfy structural type imports
+        // without installing host I/O, context or provider authority.
+        for name in type_imports {
+            linker.instance(name).map_err(|_| {
+                platform_error(
+                    PlatformErrorCode::IncompatibleContract,
+                    "structural type import cannot be linked",
+                    false,
+                )
+            })?;
+        }
         bindings::install_context_log_clock(&mut linker).map_err(|error| {
             platform_error(
                 PlatformErrorCode::Internal,
@@ -96,6 +125,25 @@ impl PreparationContext {
                 false,
             )
         })?;
+        if self.config.activation_runtime.is_some() {
+            crate::host::runtime::install(&mut linker).map_err(|_| {
+                platform_error(
+                    PlatformErrorCode::Internal,
+                    "failed to bind activation runtime support",
+                    false,
+                )
+            })?;
+        }
+        if self.config.owned_native_threads {
+            crate::host::native::install(&mut linker).map_err(|_| {
+                platform_error(
+                    PlatformErrorCode::Internal,
+                    "failed to bind owned native thread support",
+                    false,
+                )
+            })?;
+        }
+        self.install_transaction_imports(&mut linker)?;
         if let Some(invoker) = self.local_services() {
             crate::host::service::install(&mut linker, invoker).map_err(|error| {
                 platform_error(
@@ -117,11 +165,60 @@ impl PreparationContext {
                 )
             })?;
         }
-        if let Some(invoker) = self.streaming_http() {
+        let original_streaming = self.streaming_http();
+        let original_streaming_installed = original_streaming.is_some();
+        if let Some(invoker) = original_streaming {
             crate::host::streaming_http::install(&mut linker, invoker).map_err(|_| {
                 platform_error(
                     PlatformErrorCode::Internal,
                     "failed to bind streaming HTTP import",
+                    false,
+                )
+            })?;
+        }
+        if let Some(invoker) = self.phase_http() {
+            if !original_streaming_installed {
+                crate::host::streaming_http::install_resource_owner(&mut linker).map_err(|_| {
+                    platform_error(
+                        PlatformErrorCode::Internal,
+                        "failed to bind HTTP phase resource owner",
+                        false,
+                    )
+                })?;
+            }
+            crate::host::streaming_http::phases::install(&mut linker, invoker).map_err(|_| {
+                platform_error(
+                    PlatformErrorCode::Internal,
+                    "failed to bind HTTP phase timing import",
+                    false,
+                )
+            })?;
+        }
+        if let Some(invoker) = self.outbound_streams() {
+            if self.config.named_outbound_ipv4 && invoker.supports_named_ipv4() {
+                crate::host::networking::named_ipv4::install(&mut linker, Arc::clone(&invoker))
+                    .map_err(|_| {
+                        platform_error(
+                            PlatformErrorCode::Internal,
+                            "failed to bind named IPv4 addresses",
+                            false,
+                        )
+                    })?;
+            }
+            if self.config.nonblocking_outbound_streams && invoker.supports_nonblocking() {
+                crate::host::networking::nonblocking::install(&mut linker, Arc::clone(&invoker))
+                    .map_err(|_| {
+                        platform_error(
+                            PlatformErrorCode::Internal,
+                            "failed to bind nonblocking outbound streams",
+                            false,
+                        )
+                    })?;
+            }
+            crate::host::networking::install(&mut linker, invoker).map_err(|_| {
+                platform_error(
+                    PlatformErrorCode::Internal,
+                    "failed to bind outbound streams",
                     false,
                 )
             })?;
@@ -211,10 +308,27 @@ impl PreparationContext {
     ) -> Option<Arc<dyn latent_capabilities::broker::streaming_http::StreamingHttpInvoker>> {
         self.capabilities.as_ref()?.upgrade()?.streaming_http().ok()
     }
+    pub(super) fn phase_http(
+        &self,
+    ) -> Option<Arc<dyn latent_capabilities::broker::streaming_http::StreamingHttpInvoker>> {
+        if !self.config.http_phase_timing {
+            return None;
+        }
+        self.capabilities.as_ref()?.upgrade()?.phase_http().ok()
+    }
     pub(super) fn http(
         &self,
     ) -> Option<Arc<dyn latent_capabilities::broker::http::OutboundHttpInvoker>> {
         self.capabilities.as_ref()?.upgrade()?.http().ok()
+    }
+    pub(super) fn outbound_streams(
+        &self,
+    ) -> Option<Arc<dyn latent_capabilities::broker::network::OutboundStreamInvoker>> {
+        self.capabilities
+            .as_ref()?
+            .upgrade()?
+            .outbound_streams()
+            .ok()
     }
     pub(super) fn local_services(
         &self,
@@ -252,11 +366,15 @@ impl PreparationContext {
             || key.target_triple != self.profile.target_triple
             || key.cpu_feature_set != self.profile.cpu_feature_set
         {
-            return Err(platform_error(
+            return Err(latent_core::diagnostic::ActivationDiagnostic::new(
+                latent_core::diagnostic::DiagnosticStage::Preparation,
+                latent_core::diagnostic::DiagnosticReason::UnsupportedEngineProfile,
+            )
+            .attach(platform_error(
                 PlatformErrorCode::IncompatibleContract,
                 "preparation key does not match the active Wasmtime engine profile",
                 false,
-            ));
+            )));
         }
         Ok(())
     }
@@ -266,12 +384,31 @@ impl PreparationContext {
         artifact: &CapsuleArtifact,
     ) -> Result<(), PlatformError> {
         let manifest = &artifact.manifest;
-        if manifest.world.0.is_empty()
-            || manifest.execution.backend != ExecutionBackendKind::WasmComponent
-            || !matches!(
+        let compatible_threading = match self.config.selected_thread_profile() {
+            Some(
+                crate::NativeThreadProfile::CContext144SyncCooperativeV1
+                | crate::NativeThreadProfile::RustContext40SyncCooperativeV1,
+            ) => manifest.execution.threading == ThreadingModel::Cooperative,
+            #[cfg(feature = "development-rust-http-combined")]
+            Some(crate::NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1) => {
+                manifest.execution.threading == ThreadingModel::Cooperative
+            }
+            #[cfg(feature = "development-rust-worker-http")]
+            Some(crate::NativeThreadProfile::RustContext40WorkerHttpV1) => {
+                manifest.execution.threading == ThreadingModel::Cooperative
+            }
+            #[cfg(feature = "development-c-library-verification")]
+            Some(crate::NativeThreadProfile::CContext144LargeLibraryV1) => {
+                manifest.execution.threading == ThreadingModel::Cooperative
+            }
+            _ => matches!(
                 manifest.execution.threading,
                 ThreadingModel::SingleThreaded | ThreadingModel::Reentrant
-            )
+            ),
+        };
+        if manifest.world.0.is_empty()
+            || manifest.execution.backend != ExecutionBackendKind::WasmComponent
+            || !compatible_threading
             || manifest.execution.state_model != StateModel::Stateless
         {
             return Err(platform_error(
@@ -326,6 +463,12 @@ impl PreparationContext {
                 .join(","),
         );
         metadata.insert("component-digest".to_owned(), component_digest);
+        if self.config.owned_native_threads {
+            metadata.insert(
+                crate::component_threading::METADATA.into(),
+                self.config.native_thread_profile.name().into(),
+            );
+        }
         metadata.insert(
             "cache".to_owned(),
             if self.config.prepared_cache_enabled {

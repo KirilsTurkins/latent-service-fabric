@@ -32,11 +32,14 @@ literal-loopback endpoint.
 
 ## Build and configure the edge
 
-The edge image pins Node.js 24.19.0 and its source files:
+The edge image pins Node.js 24.22.3 and its source files:
 
 ```sh
 docker build --tag lsf-edge:reviewed --file tools/trusted_edge/Dockerfile .
 ```
+
+Build from the checkout root so the image includes `/opt/lsf/LICENSE`
+and `/opt/lsf/NOTICE` beside the edge code.
 
 Create a separate private directory owned by UID/GID 10001, mode 0700. Put your
 certificate chain in `tls/server.pem` and its private key in `tls/server-key.pem`,

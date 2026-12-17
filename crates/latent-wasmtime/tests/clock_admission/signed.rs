@@ -4,7 +4,7 @@ use latent_core::PlatformError;
 use latent_manifest::{JsonManifestCodec, ManifestCodec};
 use latent_policy::supply_chain::{SupplyChainAuthority, SupplyChainClock, SystemSupplyChainClock};
 use serde_json::json;
-use std::sync::{atomic::AtomicU64, mpsc};
+use std::sync::{atomic::AtomicU64, mpsc, Mutex};
 
 #[path = "../guest_sdk/package.rs"]
 mod package;
@@ -32,8 +32,22 @@ pub struct Fixture {
 }
 impl Fixture {
     pub async fn new(wait: bool) -> Self {
+        Self::with_component(wait, &component::bytes()).await
+    }
+
+    /// The signer belongs to this protocol fixture; it does not qualify the
+    /// external compiler driver or turn this fixture into release evidence.
+    pub async fn with_component(wait: bool, bytes: &[u8]) -> Self {
+        Self::with_component_profile(wait, bytes, false).await
+    }
+
+    pub async fn with_component_profile(
+        wait: bool,
+        bytes: &[u8],
+        owned_native_stacks: bool,
+    ) -> Self {
         let root = tempfile::tempdir().unwrap();
-        let bundle = bundle();
+        let bundle = bundle(bytes);
         let release = bundle.layout().component_release().unwrap();
         let signers = package::Signers::new(latent_signing::PROVENANCE_BUILD_TYPE);
         let mut observation = provenance::observation();
@@ -55,7 +69,11 @@ impl Fixture {
                 signers.policy,
                 clock.clone(),
                 5,
-                Arc::new(support::config().detected_runtime_profile().unwrap()),
+                Arc::new(
+                    super::fixture::native_stack_config(owned_native_stacks)
+                        .detected_runtime_profile()
+                        .unwrap(),
+                ),
             )
             .unwrap(),
         );
@@ -80,12 +98,13 @@ impl Fixture {
             Arc::new(latent_node::CurrentnessReadTimer)
                 as Arc<dyn latent_executor::PreparationReadWait>
         });
-        let guest = super::fixture::Fixture::from_publication(
+        let guest = super::fixture::Fixture::from_publication_profile(
             root,
             catalog,
             eligibility.clone(),
             None,
             timer,
+            owned_native_stacks,
         )
         .await;
         Self {
@@ -106,16 +125,25 @@ impl Fixture {
         held
     }
 
+    pub fn hold_before_session(&self) -> Arc<Mutex<Option<Fence>>> {
+        let held = Arc::new(Mutex::new(None));
+        let keep = Arc::clone(&held);
+        let eligibility = self.eligibility.clone();
+        *self.guest.plan_lookup_hook.lock().unwrap() = Some(Box::new(move || {
+            *keep.lock().unwrap() = Some(Fence::hold(&eligibility));
+        }));
+        held
+    }
+
     pub fn expire_original_lease(&self) {
         self.clock.0.fetch_add(6, Ordering::AcqRel);
     }
 }
 
-fn bundle() -> latent_packaging::PackageBundle {
+fn bundle(bytes: &[u8]) -> latent_packaging::PackageBundle {
     use latent_artifacts::package::{
         artifact_blob_digest, encode_wit_lock, WitLock, WitLockedPackage,
     };
-    let bytes = component::bytes();
     let source = format!("package tests:broker@0.1.0; interface api {{ read: func() -> u64; }} world service {{ import {}; export api; }}", component::CAP).into_bytes();
     let function = json!({"id":"read","name":"read","asynchronous":false,"parameters":[],
         "results":[{"name":"result","value_type":"U64","documentation":null}],"documentation":null,"attributes":{}});
@@ -128,7 +156,7 @@ fn bundle() -> latent_packaging::PackageBundle {
         json!(artifact_blob_digest(&serde_json::to_vec(&contract).unwrap()).as_str());
     let contracts =
         serde_json::to_vec(&json!({"format_version":1,"contracts":[contract]})).unwrap();
-    let mut artifact = support::artifact_bytes(bytes.clone(), &[component::CONTRACT]);
+    let mut artifact = support::artifact_bytes(bytes.to_vec(), &[component::CONTRACT]);
     artifact.manifest.world = ContractId("tests:broker/service@0.1.0".into());
     artifact
         .manifest
@@ -163,7 +191,7 @@ fn bundle() -> latent_packaging::PackageBundle {
     input.version = artifact.manifest.semantic_version.clone();
     for layer in &mut input.layers {
         layer.bytes = match layer.path.as_str() {
-            "component.wasm" => bytes.clone(),
+            "component.wasm" => bytes.to_vec(),
             "capsule.json" => manifest.clone(),
             "contracts.json" => contracts.clone(),
             "wit-lock.json" => encode_wit_lock(&lock, Default::default()).unwrap(),

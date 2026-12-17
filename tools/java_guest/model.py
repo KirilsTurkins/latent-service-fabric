@@ -29,7 +29,9 @@ def cident(value: str) -> str:
 
 
 class Graph:
-    def __init__(self, data: dict, world: str, header: str):
+    def __init__(self, data: dict, world: str, header: str, *, async_imports: bool = False):
+        if type(async_imports) is not bool:
+            raise ValueError("Java asynchronous C ABI requires an explicit boolean selection")
         if set(data) != {"worlds", "interfaces", "types", "packages"}:
             raise ValueError("unsupported wasm-tools WIT graph format")
         if len(data["types"]) > 1024 or len(data["interfaces"]) > 128 or len(header) > 1024 * 1024:
@@ -47,9 +49,18 @@ class Graph:
         self.export_ids = set()
         for direction in ("imports", "exports"):
             for key, item in self.world[direction].items():
-                if set(item) != {"interface"} or set(item["interface"]) != {"id"}:
+                if set(item) != {"interface"} or not isinstance(item["interface"], dict):
                     raise ValueError("Java profile requires named interface imports and exports")
-                interface_id = item["interface"]["id"]
+                reference = item["interface"]
+                if not {"id"} <= reference.keys() <= {"id", "docs"}:
+                    raise ValueError("Java profile requires named interface imports and exports")
+                documentation = reference.get("docs")
+                if documentation is not None and (not isinstance(documentation, dict)
+                        or set(documentation) != {"contents"} or not isinstance(documentation["contents"], str)):
+                    raise ValueError("invalid WIT interface documentation")
+                interface_id = reference["id"]
+                if type(interface_id) is not int or not 0 <= interface_id < len(data["interfaces"]):
+                    raise ValueError("invalid WIT interface reference")
                 interface = data["interfaces"][interface_id]
                 if interface.get("package") is None or not interface.get("name"):
                     raise ValueError("Java profile rejects anonymous inline WIT interfaces")
@@ -74,16 +85,48 @@ class Graph:
                         if found is None: raise ValueError("unsupported generated C parameter syntax")
                         params.append({"type": found[1], "pointer": bool(found[2]), "name": found[3]})
                     result = function.get("result")
-                    expected = len(function["params"]) + (1 if match[1] == "void" and result is not None else 0)
+                    if match[1] == "probe_callback_code_t":
+                        raise ValueError("asynchronous C exports are outside the selected Java profile")
+                    lowered = match[1] == "probe_subtask_status_t"
+                    if lowered and (not async_imports or direction != "imports" or function["kind"] != "async-freestanding"):
+                        raise ValueError("asynchronous C ABI is outside the selected Java profile")
+                    aggregate = None
+                    if lowered and len(function['params']) > 1 and params and params[0]['type'] == symbol + '_args_t':
+                        # wit-bindgen 0.62 groups canonical indirect async
+                        # parameters, even with --no-sig-flattening. Accept only
+                        # its exact function-owned ordered value record.
+                        if not params[0]['pointer'] or params[0]['name'] != 'args':
+                            raise ValueError('asynchronous C argument record requires an owned pointer')
+                        records = re.findall(r'^typedef struct ' + re.escape(symbol + '_args')
+                            + r' \{([^{}]*)\} ' + re.escape(symbol + '_args_t') + r';$', header,
+                            re.MULTILINE)
+                        if len(records) != 1:
+                            raise ValueError('asynchronous C argument record must resolve exactly once')
+                        fields = []
+                        for declaration in records[0].strip().split(';')[:-1]:
+                            field = re.fullmatch(r'\s*(\w+)\s+(\w+)\s*', declaration)
+                            if field is None:
+                                raise ValueError('unsupported asynchronous C argument record field')
+                            fields.append({'type': field[1], 'name': field[2]})
+                        if (not records[0].strip().endswith(';')
+                                or [field['name'] for field in fields] !=
+                                    [cident(param['name']) for param in function['params']]):
+                            raise ValueError('asynchronous C argument record must preserve every ordered WIT parameter')
+                        aggregate = fields
+                    expected = (1 if aggregate is not None else len(function["params"])) + (1 if (match[1] == "void" or lowered) and result is not None else 0)
                     if len(params) != expected: raise ValueError("unexpected flattened or asynchronous C ABI")
+                    if lowered and result is not None and not params[-1]["pointer"]:
+                        raise ValueError("asynchronous C ABI requires an owned result area")
                     target = self.imports if direction == "imports" else self.exports
                     target.append({**function, "interface": interface_id, "symbol": symbol,
                                    "cReturn": match[1], "cParams": params, "operation": len(target)})
+                    if lowered: target[-1]["asyncLowered"] = True
+                    if aggregate is not None: target[-1]['cAggregate'] = aggregate
         if len(self.export_ids) != 1 or not self.exports:
             raise ValueError("Java profile currently requires one nonempty exported interface")
         if len(self.imports) > 256 or len(self.exports) > 64:
             raise ValueError("Java function inventory exceeds its finite limit")
-        self.live = set()
+        self.live, self.heights, self.active = set(), {}, set()
         for function in self.imports + self.exports:
             for parameter in function["params"]: self.visit(parameter["type"])
             self.visit(function.get("result"))
@@ -95,6 +138,56 @@ class Graph:
         for index in self.resources:
             if self.types[index]["owner"]["interface"] in self.export_ids:
                 raise ValueError("Java profile does not yet support exported resources")
+
+    @classmethod
+    def preflight(cls, data: dict, world: str):
+        """Validate Java shape constraints before invoking the C ABI generator.
+
+        This uses the same graph constructor and type checks. Placeholder C
+        declarations only supply the constructor's parameter-count bookkeeping;
+        the real C declarations are independently checked during generation.
+        """
+        if set(data) != {"worlds", "interfaces", "types", "packages"}:
+            raise ValueError("unsupported wasm-tools WIT graph format")
+        if len(data["types"]) > 1024 or len(data["interfaces"]) > 128:
+            raise ValueError("Java binding graph exceeds its finite limits")
+        selected = []
+        for item in data["worlds"]:
+            package = data["packages"][item["package"]]["name"]
+            base, _, version = package.partition("@")
+            identity = base + "/" + item["name"] + ("@" + version if version else "")
+            if world in (item["name"], identity): selected.append(item)
+        if len(selected) != 1: raise ValueError("Java binding world must resolve exactly once")
+        probe = cls.__new__(cls)
+        probe.data = data
+        header = []
+        for direction in ("imports", "exports"):
+            for item in selected[0][direction].values():
+                if set(item) != {"interface"} or set(item["interface"]) != {"id"}:
+                    raise ValueError("Java profile requires named interface imports and exports")
+                index = item["interface"]["id"]
+                interface = data["interfaces"][index]
+                if interface.get("package") is None or not interface.get("name"):
+                    raise ValueError("Java profile rejects anonymous inline WIT interfaces")
+                prefix = probe.c_prefix(index, direction == "exports")
+                for function in interface["functions"].values():
+                    params = ["probe_value arg" + str(i) for i, _ in enumerate(function["params"])]
+                    if function.get("result") is not None: params.append("probe_value *result")
+                    header.append("void " + prefix + "_" + snake(function["name"]) + "(" + (", ".join(params) or "void") + ");")
+        graph = cls(data, world, "\n".join(header))
+        # Generated Java identifiers are part of this profile, not WIT rules.
+        names = [graph.name(index) for index in sorted(graph.live)]
+        if len(names) != len(set(names)): raise ValueError("Java profile type-name collision; rename the WIT types")
+        exports = [jident(function["name"]) for function in graph.exports]
+        if len(exports) != len(set(exports)): raise ValueError("Java profile operation-name collision; rename the WIT operations")
+        for index in graph.live:
+            kind = graph.types[index]["kind"]
+            if not isinstance(kind, dict): continue
+            form, body = next(iter(kind.items()))
+            fields = body.get("fields", body.get("cases", [])) if isinstance(body, dict) else []
+            names = [jident(field["name"]) for field in fields]
+            if len(names) != len(set(names)): raise ValueError("Java profile member-name collision; rename the WIT members")
+        return graph
 
     def reject_export_resources(self, value, depth=0):
         if value is None or isinstance(value, str): return
@@ -122,16 +215,24 @@ class Graph:
 
     def visit(self, value, depth=0):
         if value is None: return
+        if depth > 32: raise ValueError("invalid or excessively nested WIT type")
         if isinstance(value, str):
             if value not in PRIMITIVES: raise ValueError("unsupported Java WIT scalar: " + value)
             return
         if type(value) is not int or not 0 <= value < len(self.types) or depth > 32:
             raise ValueError("invalid or excessively nested WIT type")
-        if value in self.live: return
+        if value in self.active: raise ValueError("recursive WIT type is unsupported")
+        if value in self.heights:
+            if depth + self.heights[value] > 32: raise ValueError("invalid or excessively nested WIT type")
+            return
+        self.active.add(value)
         self.live.add(value)
         definition = self.types[value]
         kind = definition["kind"]
-        if kind == "resource": return
+        if kind == "resource":
+            self.active.remove(value)
+            self.heights[value] = 0
+            return
         if not isinstance(kind, dict) or len(kind) != 1: raise ValueError("unsupported WIT type")
         form, body = next(iter(kind.items()))
         if form in ("type", "list", "option"): children = [body]
@@ -146,7 +247,10 @@ class Graph:
             children = []
             if form == "flags" and len(body["flags"]) > 64: raise ValueError("Java supports at most 64 WIT flags")
         else: raise ValueError("unsupported Java WIT type: " + form)
+        if len(children) > 1024: raise ValueError("Java WIT type member inventory exceeds its finite limit")
         for child in children: self.visit(child, depth + 1)
+        self.heights[value] = max((1 + self.heights.get(child, 0) for child in children if child is not None), default=0)
+        self.active.remove(value)
 
     def name(self, index: int) -> str:
         definition = self.types[index]
@@ -159,6 +263,25 @@ class Graph:
             item = self.data["interfaces"][interface]
             prefix = camel(self.data["packages"][item["package"]]["name"].split("@")[0] + "/" + item["name"])
         return prefix + camel(definition["name"])
+
+    def resource_index(self, index: int) -> int:
+        """A use-alias refers to one original imported owner/destructor.
+
+        Never synthesize an alias resource class or normalize a foreign shape.
+        Parser aliases are acyclic, but keep this walk independently bounded.
+        """
+        seen = set()
+        for _ in range(33):
+            if type(index) is not int or not 0 <= index < len(self.types) or index in seen:
+                raise ValueError("invalid or recursive Java resource alias")
+            seen.add(index)
+            kind = self.types[index]["kind"]
+            if kind == "resource":
+                return index
+            if not isinstance(kind, dict) or set(kind) != {"type"}:
+                raise ValueError("Java handle must resolve to a resource")
+            index = kind["type"]
+        raise ValueError("Java resource alias depth limit")
 
     def jtype(self, value) -> str:
         if value is None: return "Unit"
@@ -173,7 +296,7 @@ class Graph:
         if form == "list": return "byte[]" if body == "u8" else "java.util.List<" + self.jtype(body) + ">"
         if form == "option": return "Option<" + self.jtype(body) + ">"
         if form == "result": return "Result<" + self.jtype(body["ok"]) + ", " + self.jtype(body["err"]) + ">"
-        if form == "handle": return self.name(next(iter(body.values())))
+        if form == "handle": return self.name(self.resource_index(next(iter(body.values()))))
         if form == "flags": return "Unsigned64"
         return self.name(value)
 

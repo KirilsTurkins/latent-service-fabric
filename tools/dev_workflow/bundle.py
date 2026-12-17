@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 import io
+import os
 from pathlib import Path
 import re
 import stat
@@ -11,7 +12,7 @@ import zipfile
 
 from tools.native_runtime.verify import verification_command, REPOSITORY, SOURCE
 from . import paths, process
-from .common import DevError, HOST_ABI, decode, digest, encode, members, require, sha
+from .common import DevError, TRANSACTION_HOST_ABI, decode, digest, encode, guest_host_abi, members, require, sha
 
 MAX_BUNDLE = 1024 * 1024 * 1024
 MAX_ENTRIES = 4096
@@ -40,7 +41,8 @@ def manifest(value: dict, *, target: str, version: str, commit: str) -> dict:
     require(value["schemaVersion"] == "latent.dev.bundle.v1" and value["version"] == version
             and value["sourceCommit"] == commit, "developer-bundle-identity")
     require(target in TARGETS and value["target"] == target, "developer-bundle-target")
-    require(value["hostAbi"] == HOST_ABI and value["protocol"] == "latent.dev.protocol.v1", "developer-bundle-abi")
+    guest_host_abi(value["hostAbi"])
+    require(value["protocol"] == "latent.dev.protocol.v1", "developer-bundle-abi")
     archive = members(value["archive"], {"name", "size", "sha256"})
     paths.relative(archive["name"])
     require("/" not in archive["name"] and type(archive["size"]) is int
@@ -61,6 +63,17 @@ def manifest(value: dict, *, target: str, version: str, commit: str) -> dict:
     require(total <= MAX_BUNDLE * 2, "developer-expanded-byte-limit")
     require(isinstance(value["licenses"], list) and value["licenses"] and set(value["licenses"]) <= names
             and value["sbom"] in names, "developer-sbom-and-licenses-required")
+    if "external-clients.json" in names:
+        require(value["hostAbi"] == TRANSACTION_HOST_ABI and target == "linux-x86_64"
+                and "sdk/profile/transaction-client-contract.json" in names
+                and all(not row["executable"] for row in value["files"])
+                and all(name.startswith(("clients/", "licenses/")) or name in {
+                    "external-clients.json", "sdk/profile/transaction-client-contract.json", "sbom.spdx.json"}
+                        for name in names), "explicit-linux-external-clients-required")
+    else:
+        require(value["hostAbi"] != TRANSACTION_HOST_ABI
+                or target == "linux-x86_64" and {"guest-tools.json", "templates.json"} <= names,
+                "transaction-profile-requires-explicit-linux-guest-tools")
     require(not any("/".join(name.split("/")[:n]) in names for name in names for n in range(1, len(name.split("/")))),
             "developer-file-directory-collision")
     return value
@@ -83,6 +96,16 @@ def authenticate(root: Path, selected_policy: Path, roots: Path, verifier: Path,
     expected = {"developer-bundle.json": digest(files["developer-bundle.json"])[7:], archive["name"]: archive["sha256"][7:]}
     require(files["SHA256SUMS"] == "".join(f"{checksum}  {name}\n" for name, checksum in sorted(expected.items())).encode(),
             "developer-checksum-inventory")
+    verify_inventory(files["SHA256SUMS"], files["attestation.json"], policy_value, roots, verifier, verifier_sha256)
+    return manifest_value
+
+
+def verify_inventory(checksums: bytes, attestation: bytes, policy_value: dict, roots: Path, verifier: Path,
+                     verifier_sha256: str, *, subject: str = "SHA256SUMS") -> None:
+    """Use the same isolated, pinned verifier for release, native and developer subjects."""
+    require(subject in {"SHA256SUMS", "developer-selection.json", "get-lsf-candidate.pyz"},
+            "unexpected-attestation-subject")
+    files = {subject: checksums, "attestation.json": attestation}
     # Independently provisioned verifier remains held against replacement on Windows.
     with paths.opened(verifier.parent, verifier.name), tempfile.TemporaryDirectory(prefix="lsf-dev-verify-") as temporary:
         require(digest(paths.read(verifier.parent, verifier.name, 134217728)) == sha(verifier_sha256),
@@ -98,11 +121,10 @@ def authenticate(root: Path, selected_policy: Path, roots: Path, verifier: Path,
         match = re.match(rb"gh version (\d+)\.(\d+)\.(\d+)\b", observed.stdout)
         require(observed.returncode == 0 and match and tuple(map(int, match.groups())) >= (2, 96, 0),
                 "independent-gh-2-96-or-newer-required")
-        verified = process.run(verification_command(str(verifier), verification_root / "SHA256SUMS",
+        verified = process.run(verification_command(str(verifier), verification_root / subject,
             verification_root / "attestation.json", verification_root / "trusted_root.jsonl", policy_value),
             verification_root, env=environment, timeout=60, maximum=2097152)
         require(verified.returncode == 0, "developer-publisher-attestation-rejected")
-    return manifest_value
 
 
 def verify_cache(destination: Path, selected: dict, *, check=None) -> None:
@@ -112,10 +134,75 @@ def verify_cache(destination: Path, selected: dict, *, check=None) -> None:
                 "verified-bundle-cache-changed")
 
 
+def executable_tree(root: Path, selected: dict) -> None:
+    """An executable can load adjacent modules. Reject additions as well as missing inputs."""
+    files = {item["path"]: item["executable"] for item in selected["files"]}
+    files["verified-bundle.json"] = False
+    directories = {""}
+    for path in files:
+        parent = path.rpartition("/")[0]
+        while parent and parent not in directories:
+            directories.add(parent)
+            parent = parent.rpartition("/")[0]
+    # Walk only known directories. Do not follow a link, junction or extra
+    # subtree, even if it is empty. The signed inventory bounds the work.
+    pending = [""]
+    while pending:
+        parent = pending.pop()
+        directory = root / parent
+        with paths.directory(directory) as anchor:
+            with os.scandir(paths.filesystem_path(directory) if os.name == "nt" else anchor) as entries:
+                for entry in entries:
+                    name = f"{parent}/{entry.name}" if parent else entry.name
+                    require(name in files or name in directories, "unexpected-frontend-entry")
+                    # Win32 directory enumeration omits the hard-link count.
+                    metadata = (os.stat(entry.path, follow_symlinks=False) if os.name == "nt"
+                                else entry.stat(follow_symlinks=False))
+                    if name in directories:
+                        require(stat.S_ISDIR(metadata.st_mode) and not getattr(metadata, "st_file_attributes", 0) & 0x400,
+                                "unsafe-frontend-directory")
+                        directories.remove(name)
+                        pending.append(name)
+                    else:
+                        paths.regular(metadata)
+                        executable = files.pop(name)
+                        if os.name != "nt":
+                            require(bool(metadata.st_mode & stat.S_IXUSR) == executable
+                                    and not metadata.st_mode & (stat.S_ISUID | stat.S_ISGID | 0o022),
+                                    "frontend-permissions-changed")
+    require(not files and directories == {""}, "incomplete-frontend-tree")
+
+
+def cache(root: Path, source: Path, selected: dict) -> Path:
+    """Populate or recheck the same finite cache used by dev acquire."""
+    from . import state
+    cache = root / "bundles"
+    if not cache.exists():
+        paths.new_directory(cache)
+    name = selected["archive"]["sha256"][7:]
+    with state.lock(root, "bundle.lock"):
+        destination = cache / name
+        if destination.exists():
+            verify_cache(destination, selected)
+        else:
+            require(sum(1 for _ in cache.iterdir()) < 8, "verified-cache-full-explicit-removal-required")
+            publish_cache(source, selected, destination)
+    return destination
+
+
+def publish_cache(root: Path, selected: dict, destination: Path) -> None:
+    # The caller holds bundle.lock. Only a fully verified extraction becomes a
+    # cache entry, so a failed copy can be retried under the same bundle digest.
+    cache = destination.parent
+    with tempfile.TemporaryDirectory(prefix=".acquire-", dir=paths.filesystem_path(cache)) as temporary:
+        staged = cache / Path(temporary).name / "payload"
+        extract(root, selected, staged)
+        os.rename(paths.filesystem_path(staged), paths.filesystem_path(destination))
+
+
 def extract(root: Path, selected: dict, destination: Path, *, check=lambda: None) -> None:
     archive = selected["archive"]
     with paths.opened(root, archive["name"]) as descriptor:
-        import os
         import hashlib
         hasher = hashlib.sha256()
         size = 0
@@ -149,12 +236,12 @@ def extract(root: Path, selected: dict, destination: Path, *, check=lambda: None
                 current = destination
                 for part in Path(entry.filename).parts[:-1]:
                     current /= part
-                    if not current.exists():
+                    if not paths.filesystem_path(current).exists():
                         paths.new_directory(current)
                 # Read bounded chunks; compressed bombs cannot exceed signed sizes.
                 hasher = hashlib.sha256()
                 copied = 0
-                with zipped.open(entry) as source, path.open("xb") as output:
+                with zipped.open(entry) as source, paths.filesystem_path(path).open("xb") as output:
                     while raw := source.read(min(1024 * 1024, record["size"] + 1 - copied)):
                         check()
                         copied += len(raw)

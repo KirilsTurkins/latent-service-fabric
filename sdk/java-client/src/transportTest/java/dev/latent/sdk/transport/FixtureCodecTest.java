@@ -50,6 +50,7 @@ final class FixtureCodecTest {
         for (int index = 0; index < fields.length; index++) {
             var field = fields[index];
             String name = field.getName().replaceAll("([A-Z])", "_$1").toLowerCase(java.util.Locale.ROOT);
+            if (kind == Management.RuntimeOwnerCounts.class && field.getName().equals("nativeOwners")) name = "native";
             values[index] = value(field.getGenericType(), object.get(name));
             parameters[index] = field.getType();
         }
@@ -71,6 +72,11 @@ final class FixtureCodecTest {
             Object model = value(kind, test.get("value"));
             try {
                 Message wire = (Message) encode.invoke(null, model);
+                if (model instanceof Management.ActivationDiagnostic diagnostic && diagnostic.outstandingOwners().isPresent()) {
+                    int original = test.getAsJsonObject("value").getAsJsonObject("outstanding_owners").get("native").getAsInt();
+                    if (Wire.toWire(diagnostic).getOutstandingOwners().getNative() != original)
+                        throw new AssertionError("original native owners missing from the wire");
+                }
                 Message decoded = wire.getParserForType().parseFrom(wire.toByteArray());
                 Object actual = Wire.class.getMethod("fromWire", encode.getReturnType()).invoke(null, decoded);
                 if (!model.equals(actual)) throw new AssertionError("shared protobuf vector " + test.get("name"));
@@ -81,7 +87,18 @@ final class FixtureCodecTest {
                 rejected++;
             }
         }
-        if (count != 50 || rejected != 1) throw new AssertionError("incomplete shared protobuf cases " + count + "/" + rejected);
+        var legacy = new Management.CapabilityResourceUsage("node", Map.of("stream_owners", 2L, "stream_connections", 2L), List.of());
+        var absent = Wire.toWire(legacy);
+        if (absent.hasStreamQuarantinedConnections() || absent.hasStreamWaitingReads()
+                || absent.hasStreamAvailableConnectionSlots()
+                || Wire.fromWire(absent).streamQuarantinedConnections().isPresent())
+            throw new AssertionError("legacy constructor must keep quarantine absent");
+        var zero = new Management.CapabilityResourceUsage(legacy.scope(), legacy.counters(), legacy.unavailable(), Optional.of(0L));
+        var zeroWire = Wire.toWire(zero);
+        if (!zeroWire.hasStreamQuarantinedConnections() || zeroWire.hasStreamWaitingReads()
+                || !Wire.fromWire(zeroWire).streamQuarantinedConnections().equals(Optional.of(0L)))
+            throw new AssertionError("observed zero must retain presence");
+        if (count != 67 || rejected != 1) throw new AssertionError("incomplete shared protobuf cases " + count + "/" + rejected);
         System.out.println("Java shared protobuf cases: " + count + "; contradictory oneof rejected: " + rejected);
     }
 }

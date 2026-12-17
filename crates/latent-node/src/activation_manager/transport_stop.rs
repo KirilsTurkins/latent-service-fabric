@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use latent_core::{PlatformError, PlatformErrorCode};
 use tokio::sync::Notify;
@@ -13,15 +13,25 @@ pub enum ActivationTransportInterruption {
     DeadlineExceeded,
 }
 
-/// Only the affine handle can mark this state. Probes and the lifecycle hold
-/// read-only views; no completion, manager, ledger or runtime is retained here.
+/// Shared by the lifecycle and its affine handle. Only the handle can mark
+/// a stop and only the lifecycle dispatches the backend. Neither signal
+/// retains a completion, manager, ledger or runtime.
 #[derive(Default)]
 pub(super) struct TransportStop {
     cause: AtomicU8,
+    backend_started: AtomicBool,
     changed: Notify,
 }
 
 impl TransportStop {
+    pub(super) fn mark_backend_started(&self) {
+        self.backend_started.store(true, Ordering::Release);
+    }
+
+    pub(super) fn backend_started(&self) -> bool {
+        self.backend_started.load(Ordering::Acquire)
+    }
+
     pub(super) fn mark(&self, cause: ActivationTransportInterruption) {
         let value = match cause {
             ActivationTransportInterruption::Disconnected => 1,

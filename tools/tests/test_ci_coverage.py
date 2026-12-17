@@ -6,14 +6,14 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools import ci_coverage as coverage, ci_suite_inventory as registry
+from tools import ci_coverage as coverage, ci_suite_inventory as registry, ci_contracts
 
 
 class CoverageTests(unittest.TestCase):
     def test_reviewed_coverage_map_matches_current_commands_and_owners(self):
         data = coverage.validate()
-        self.assertGreater(len(data['before']), 80)
-        self.assertEqual(set(data['before']), set(data['coverage']))
+        self.assertNotIn('before', data)
+        self.assertNotIn('coverage', data)
         from tools.ci_cargo import RECIPES
         execution = data['after']['.github/workflows/ci.yml:rust:Run tests']['run']
         expanded = json.dumps(data['after'])
@@ -35,16 +35,17 @@ class CoverageTests(unittest.TestCase):
             with self.subTest(action=action), patch.object(coverage, 'commands', return_value=changed), self.assertRaises(ValueError):
                 coverage.validate()
 
-    def test_changed_nested_owner_requires_explicit_inventory_review(self):
-        with patch.object(coverage, 'delegated_owners', return_value={}), self.assertRaises(ValueError):
+    def test_missing_or_unsafe_delegated_owner_still_fails_validation(self):
+        with patch.object(coverage, 'delegated_owners', side_effect=ValueError('missing owner')), self.assertRaises(ValueError):
             coverage.validate()
 
     def test_no_coverage_row_may_remove_an_existing_required_owner(self):
-        data = registry.read_json(coverage.INVENTORY)
-        row = next(iter(data['coverage'].values())); row['after'] = 'removed'
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory)/'commands.json'; path.write_text(json.dumps(data))
-            with self.assertRaises(ValueError): coverage.validate(inventory=path)
+        records = copy.deepcopy(ci_contracts.fragments(registry.ROOT))
+        owner = next(value for value in records.values() if value['kind'] == 'job'
+                     and value['definition'].get('steps'))
+        owner['definition']['steps'].pop()
+        with patch.object(ci_contracts, 'fragments', return_value=records), self.assertRaises(ValueError):
+            coverage.validate()
 
     def test_duplicate_required_step_identity_fails_closed(self):
         document = 'jobs:\n  test:\n    steps:\n      - name: same\n        run: true\n      - name: same\n        run: false\n'

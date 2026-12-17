@@ -1,6 +1,7 @@
 # Angular build implementation and validation
 
-The maintained builder compiles actual Angular 22.1.7 server and browser code,
+The maintained builder compiles server and browser code with the exact
+[locked Angular release](../../examples/renderer-profile/package.json),
 embeds the server in the qualified JavaScript component, composes the fixed
 public async adapter, and assembles a componentless `ssr-package`. It implements
 [#234](https://github.com/KirilsTurkins/latent-service-fabric/issues/234) for the
@@ -10,8 +11,8 @@ not start a node, publish a package, sign evidence or authorize execution.
 
 ## Build an application
 
-Provision Python 3.13.5, the repository's exact Rust and wasm-tools versions, the
-`wasm32-unknown-unknown` target, and Node 24.19.0. The approved tooling root must
+Provision Python 3.13.17, the repository's exact Rust and wasm-tools versions, the
+`wasm32-unknown-unknown` target, and Node 24.22.3. The approved tooling root must
 have the exact [qualification package and lock](../../examples/renderer-profile/package.json).
 Install those tools explicitly; application dependency installation and npm
 lifecycle hooks are not part of the recipe:
@@ -103,6 +104,15 @@ state under the [generic-cell runtime](../runtime/angular-renderer-runtime.md).
 | Returned or supplied JSON / transfer-state data | 32 KiB aggregate; at most 64 script tags |
 | Installed npm tree observation | 40,000 entries / 1 GiB file bytes / 8 MiB inventory |
 | SBOM inventory | 1,024 entries / 1 MiB |
+
+Build failures keep the current `angular-<stage>:<reason>` error wrapper and
+closed stage names. A separate diagnostic record contains only the stage,
+allowlisted failure/exit category and completed stdout/stderr byte counts and
+SHA-256 digests. Unknown reasons are redacted in that record; raw output,
+arguments and environment are excluded. Incomplete capture reports null byte
+identities. Diagnostic sink failure cannot replace the original command failure,
+whose exception remains in the adopted wrapper's private context. These records
+neither raise the limits above nor establish a successful build.
 
 Hydration accounting includes every script whose `type`, after trimming ASCII
 whitespace and ignoring case, is `application/json`, and every script whose

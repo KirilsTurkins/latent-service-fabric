@@ -60,7 +60,7 @@ def main():
     client_home = Path('/home/latent-dev')
     client_inputs = client_home / 'inputs'
     support = client_inputs / 'support'
-    selected['artifacts'] = {name: str(client_inputs / 'artifacts' / name) for name in ('linux', 'rust', 'native')}
+    selected['artifacts'] = {name: str(client_inputs / 'artifacts' / name) for name in ('linux', 'rust', 'cTransaction', 'native')}
     selected['faultProbe'] = str(support / 'dev_node_fault_probe.py')
     selected['trust'].update(hostVerifier=str(support / 'gh-linux'), guestVerifier=str(support / 'gh-linux'),
         trustedRoot=str(support / 'trusted_root.jsonl'), developerPolicy=str(support / 'developer-policy.json'),
@@ -105,7 +105,7 @@ def main():
             'listener': '127.0.0.1:2222', 'hostKeySha256': hashlib.sha256(host.with_suffix('.pub').read_bytes()).hexdigest()}))
         ready.chmod(0o600)
         os.chown(ready, 10001, 10001)
-        until = time.monotonic() + 4800
+        until = time.monotonic() + 6600
         while not stopping and time.monotonic() < until:
             assert server.poll() is None
             time.sleep(0.2)

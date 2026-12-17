@@ -2,14 +2,16 @@
 
 `latent` builds and inspects local packages, transfers exact package bytes through
 OCI, and manages the [standalone Linux node](standalone-node.md). Node commands
-connect once and send one generated gRPC request. Local paths never name the
-node's catalogs, and the CLI does not execute components locally.
+connect once and send one generated gRPC request. In RPC commands, local paths
+never name the node's catalogs. The explicit local audit-maintenance commands
+below instead require stopped-owner filesystem access. The CLI does not execute
+components locally.
 Install the released CLI with [native installation](../installation.md). For
 day-to-day capsule creation, build, test and watch, use
 [`latent-dev` and `latent-dev-workspace`](../how-to/developer-commands.md).
 Use `latent` when operating a persistent node or an explicit deployment pipeline.
 The [website delivery guide](../how-to/deliver-a-website.md) and
-[package and deployment workflows](../phase-2-operator-workflows.md) show that path.
+[package and deployment workflows](../package-operations.md) show that path.
 
 Contributors can instead build the binaries with
 `cargo build -p latent -p latentd --locked` and follow the
@@ -24,10 +26,26 @@ deployment names the actual component digest. The generated deployment also need
 Every group and leaf supports `--help`. Global options can appear before or after
 the command.
 
+The opt-in Phase 4 `state` and `transaction` groups use the
+[authenticated transaction management boundary](../protocol/state-management.md).
+They require a node composed with its actual transaction runtime and current
+namespace/result permissions; protocol definitions do not install that runtime.
+
+Use the explicit global `--phase4` option when preparing transaction capsule
+packages or deployments: for example, `latent --phase4 release publish-package
+DIR --evidence INDEX --operation-id OP --expected-generation 0`. It selects the
+supported transaction manifest validator for local `validate`, package
+build/inspect/verify, signed package publication, and deployment/rollout
+preparation and deployment replies. The default validator remains stateless.
+The option supplies no signature, namespace, provider, execution, or dispatch
+authority; the node still independently admits every request under its actual
+configuration and current policy. Existing file, evidence, and request bounds
+apply to both selections.
+
 | Command | Behavior |
 | --- | --- |
-| `validate capsule FILE` | Bounded schema and stateless semantic checks, without credentials or a connection. |
-| `validate deployment FILE` | Local manifest checks; release-aware admission remains the node's responsibility. |
+| `validate capsule FILE` | Bounded schema and semantic checks for the selected profile, with no credentials or connection. |
+| `validate deployment FILE [--capsule FILE] [--component FILE]` | Check the deployment alone or [compare the proposed files and transaction binding](#check-a-deployment-offline). |
 | `release publish --manifest FILE --component FILE --contracts FILE [--operation-id OP --expected-generation 0]` | Publishes raw component inputs once, optionally with a managed publication identity; the configured node admission mode still applies. |
 | `release get --publication ID` | Gets one exact tenant-scoped publication summary. |
 | `release list [--service S] [--page-size N] [--page-token TOKEN]` | Returns one release page. |
@@ -37,6 +55,7 @@ the command.
 | `deployment delete ID [--expected-generation N] [--operation-id OP --expected-state-version S]` | Deletes without a preliminary read. Managed mode requires a positive object generation and returns operation/audit metadata. |
 | `deployment operation OP` | Looks up the tenant's bounded retained managed-operation receipt; unknown does not prove absence of execution. |
 | `route get [--generation N]` | Gets the current tenant route projection; unavailable generations are not found. |
+| `route target --service S --contract C --function F [--route R] [--revision ID] [--publication ID] [--routing-key K] [--include-preparation] [--maximum-wait-millis N]` | [Inspects exact immutable target candidates](target-inspection.md), existing HTTP binding versions and safe preparation identities under tenant administrator authorization. Does not invoke or change routes. |
 | `invoke --service S --contract C --function F --input FILE` | Invokes once using the selected profile tenant. Additional options are below. |
 | `activation get ID` | Gets bounded retained lifecycle/status information. |
 | `activation cancel ID [--reason TEXT]` | Preserves `accepted`, `already_terminal`, or `not_found`. |
@@ -61,6 +80,7 @@ list; positional component digests are unsupported:
 | --- | --- |
 | `release publish-package DIR [--evidence INDEX] --operation-id OP --expected-generation 0` | Submits a checked package and explicit evidence to node admission. Omitted evidence means no detached evidence. |
 | `release lifecycle --publication ID` | Reads current lifecycle state and generation. |
+| `release prepare --publication ID --lifecycle-generation N [--maximum-wait-ms N]` | Waits once for exact admitted code preparation, under separate bounded control timeout; creates no activation or execution permission. |
 | `release operation OP` | Reads the tenant's retained publication/lifecycle operation outcome. |
 | `release revoke --publication ID --operation-id OP --expected-generation N` | Explicit operator revocation at an exact positive lifecycle generation. |
 | `release retire --publication ID --operation-id OP --expected-generation N` | Explicit operator retirement at an exact positive lifecycle generation. |
@@ -68,7 +88,7 @@ list; positional component digests are unsupported:
 
 For publication/renewal, evidence paths resolve below the index file's parent.
 The index must be a file, not standard input. Local `package verify` and OCI push
-instead take an explicit evidence root. See the [evidence and registry formats](../phase-2-operator-workflows.md#local-packages-and-evidence).
+instead take an explicit evidence root. See the [evidence and registry formats](../package-operations.md#local-packages-and-evidence).
 
 Componentless web packages use a separate typed command family:
 
@@ -114,8 +134,93 @@ There is no automatic pagination, cursor restart, retry, stale-precondition
 replacement, operation-ID generation, or hidden reconciliation request. Source
 compilation, signing/key creation, watch, cluster registration,
 and benchmark commands remain outside this CLI. Capability policy, shared HTTP ingress, web publication and native SDK
-transports are implemented. Durable service state, transactional effects and
-clustering remain unimplemented.
+transports are implemented. The explicit `--phase4` selection adds
+namespace management, original command/commit/effect inspection and checked
+operator effect actions through the configured transaction runtime. Follow
+[transaction recovery](../operations/transaction-recovery.md) for the sequence
+and authority requirements.
+
+## Check a deployment offline
+
+A deployment can pass its own checks and still be incompatible with the
+capsule. Supply `--capsule FILE` to compare the service, tenant scope,
+release digest, grants and resource ceilings. Add `--component FILE` to hash
+the proposed component. Omit `--phase4` for an ordinary stateless pair.
+
+For the native package, set `PREFIX` to the verified installation
+prefix, such as `/opt/lsf` or `$HOME/lsf-evaluation`. The supplied counter
+includes a command and a fresh query. Check all five files together.
+
+```bash
+COUNTER="$PREFIX/current/examples/counter"
+"$PREFIX/current/bin/latent" --output json --phase4 validate deployment \
+  "$COUNTER/deployment.json" --capsule "$COUNTER/capsule.json" \
+  --component "$COUNTER/component.wasm" \
+  --transaction-binding "$COUNTER/transaction-binding.json" \
+  --binding native-counter --namespace transactional-aggregate \
+  --state-schema "$COUNTER/state-schema.json"
+```
+
+The expected binding and namespace come from the deployment plan. Use
+independently reviewed values when checking your own application. The
+binding check needs `--transaction-binding`, `--binding`, `--namespace` and
+`--state-schema`, plus the capsule and the explicit transaction profile. It verifies the required state
+import, companion format, host ABI and declared identities, then compares
+the SHA-256 digest of the original schema bytes. A whitespace change alters
+that digest. The component check is independently optional.
+
+A successful check returns `data.capsuleChecked`, `data.componentDigest`
+when requested, and `data.transactionBinding` with `companionDigest`,
+`stateSchema` and the declared operation count. The counter reports two
+operations and `requestDispatched: false`. A mismatched deployment, binding
+or digest returns exit code 2. Compare the selected inputs with the original
+build before trying again. Do not edit the installed files.
+
+Each manifest and schema has a 1 MiB limit, the binding 128 KiB and the
+component 16 MiB. Only one input may use `-` for standard input. Validation
+opens no credential configuration, makes no connection and never compiles
+or invokes the component. The checks cover the
+[manifest profile](../protocol/manifest-codec.md#transaction-profile)
+and selected file identities. Package authentication, schema migration
+compatibility, namespace authority, provider policy and live preparation
+remain separate checks.
+
+## Local audit maintenance and archive commands
+
+These Linux commands require effective-UID ownership of private filesystem
+paths. Tenant RPC credentials cannot grant that access. Stop the whole node and its restart
+supervisor before journal maintenance. Every invocation requires
+`--local-operator` and accepts `--deadline-seconds 1..120` (default 60). The
+deadline is cooperative; a blocked physical I/O owner is not reported as released.
+
+| Command, in addition to `--local-operator` | Behavior |
+| --- | --- |
+| `audit maintenance status --journal DIR` | Reads verified stopped-epoch identity, sequence, retained counts and pending attempts; does not reserve future capacity. |
+| `audit maintenance rollover --journal DIR --archives DIR --expected-epoch EPOCH --operation-id OP` | Seals an epoch and opens its linked successor, or resumes the original interrupted operation. |
+| `audit maintenance custody --archives DIR --journal-id ID` | Verifies the finite local archive suffix and labels external history availability separately. |
+| `audit maintenance transfer --journal DIR --archives DIR --destination DIR --epoch EPOCH --expected-seal HEX --operation-id OP` | Copies and durably verifies the oldest local archive before releasing its local capacity. |
+| `audit archive verify --archive DIR --epoch EPOCH` | Verifies one selected sealed epoch, not all historical observation coverage. |
+| `audit archive query --archive DIR --epoch EPOCH --scope tenant --tenant TENANT` | Reads one bounded offline tenant-scope page as the filesystem owner. For node scope use `--scope node` and omit `--tenant`. |
+
+Maintenance rejects `--tenant`. Archive verification also rejects it; archive
+query requires it only for tenant scope. These commands reject `--config`,
+`--profile`, `--endpoint`, `--connect-timeout-ms`, `--rpc-timeout-ms` and
+`--phase4`; they do not connect to a node. Offline scope filters grant no RPC
+authority. Live `audit query` retains its existing authenticated authorization.
+
+Journal/epoch/maintenance-operation identities use 32 lowercase hexadecimal
+characters. `--expected-seal` is exactly 64 lowercase hexadecimal characters,
+without a `sha256:` prefix. Retain original identities and paths before mutation;
+resume interrupted maintenance with those same selectors, never a new retry ID.
+Archive query additionally accepts `--actor`, `--from-unix-millis`,
+`--to-unix-millis`, `--page-token`, `--page-size 1..128` (default 128), and
+`--maximum-bytes 32768..262144` (default 65536). Tokens stay within one epoch and
+scope; there is no automatic pagination or cursor restart.
+
+Follow the [audit-journal lifecycle](../operations/audit-journal-lifecycle.md)
+for exclusive ownership, finite custody, version-2 mode markers and interruption
+recovery. The [static-site renewal runbook](../operations/static-evidence-renewal.md)
+connects maintenance to live evidence renewal without conflating their authority.
 
 ## Credentials and limits
 
@@ -181,7 +286,7 @@ token-service authority from registry and optional content-redirect authority.
 HTTPS is required except explicitly configured version 1 loopback fixtures.
 Transfers use one absolute `--rpc-timeout-ms` allowance (default 60000 ms), with
 separately bounded cleanup; a partial multi-referrer push is not a transaction.
-See [OCI transfer](../phase-2-operator-workflows.md#oci-transfer).
+See [OCI transfer](../package-operations.md#oci-transfer).
 
 Package layers are bounded to 16 MiB each and 32 MiB in total. Detached evidence
 has a separate 16 MiB ceiling, at most eight entries per kind and a 16 KiB index.
@@ -213,7 +318,7 @@ and `--expected-generation`. Delete requires a positive object generation; Apply
 uses zero to create an absent object. First read `deployment get ID --operation-snapshot` to obtain the object and global state version together.
 The node requires configured audit and never silently drops the requested audit or operation preconditions.
 Actor and tenant come from authenticated credentials, not caller-supplied identity
-fields. See the [managed receipt contract](../phase-2-operator-workflows.md#managed-deployment-receipts).
+fields. See the [managed receipt contract](../package-operations.md#managed-deployment-receipts).
 
 Keep the original operation ID and exact request. A retained exact replay returns
 the original receipt before current-state or execution checks and does not mutate
@@ -284,8 +389,6 @@ or query a known activation ID while the first call is pending. After a lost
 server-assigned receipt, identity can be unavailable. Not-found status can also
 mean eviction, restart, or foreign scope; it never proves that no work ran.
 
-For the measured budget and cold-preparation limits, see the
-[extension guidance](../phase-1-extension-completion.md#tuning-and-closure).
 A successful warm-call percentile is not a cleanup deadline or a reason
 to retry an invocation whose outcome is unknown.
 
@@ -358,6 +461,8 @@ Malformed/unknown contracts are protocol failures. Bare ResourceExhausted or
 OutOfRange statuses are conservatively transport failures because local message
 limits can produce them. Valid bounded structured platform details retain their
 typed classification. See [validation tiers](../../VALIDATION.md) for the bounded
-CLI/unit/real-process tests. The separate
-[historical runtime acceptance report](../phase-1-completion.md) records the completed
-scaling, reclamation and integrated conformance gate.
+CLI/unit/real-process tests.
+
+## Publication retention and deletion
+
+`release retention` has snapshot, pin, unpin, delete, assess, reclaim and operation subcommands. All mutations use explicit retained operation IDs; the CLI never retries or invents a new ID after uncertainty. The [deletion guide](../operations/publication-deletion.md) documents both fences, mandatory audit, capacity and recovery.

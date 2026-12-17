@@ -9,6 +9,20 @@ use tonic::Status;
 use super::io::ConnectionInfo;
 use super::TransportConfig;
 
+pub(in crate::standalone) fn credential_principal<'a>(
+    config: &'a TransportConfig,
+    token: &str,
+) -> Option<&'a latent_core::InvocationPrincipal> {
+    if token.is_empty() || token.len() > 512 {
+        return None;
+    }
+    config
+        .credentials
+        .iter()
+        .find(|credential| credential.token == token)
+        .map(|credential| &credential.principal)
+}
+
 pub(super) fn authenticate(
     request: &mut Request<Body>,
     config: &TransportConfig,
@@ -34,6 +48,9 @@ pub(super) fn authenticate(
         .ok_or_else(unauthenticated)?;
     let mut timeouts = request.headers().get_all("grpc-timeout").iter();
     let maximum = match request.uri().path() {
+        latent_wire::management::RELEASE_PREPARATION_RPC_PATH => {
+            Duration::from_millis(latent_wire::management::MAX_RELEASE_PREPARATION_WAIT_MILLIS)
+        }
         latent_wire::management::WEB_PREPARATION_RPC_PATH => {
             Duration::from_millis(latent_wire::management::MAX_WEB_PREPARATION_WAIT_MILLIS)
         }

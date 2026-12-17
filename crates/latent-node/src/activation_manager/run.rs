@@ -17,6 +17,7 @@ use latent_telemetry::ActivationCleanupDisposition;
 use crate::activation_runner::{
     disposition_failure, failure_for_platform_error, map_execution_outcome, outcome_consumption,
 };
+use crate::transaction_runtime::DEFERRED_GUEST_CLEANUP_DISPOSITION;
 use crate::CancellationToken;
 
 use super::control::{cancelled, deadline_error, error, execution, stage};
@@ -28,6 +29,7 @@ use super::Inner;
 struct ExecutionControl {
     probe: Arc<ActivationControl>,
     accounting: ActivationBudget,
+    transaction: Option<Arc<dyn latent_executor::transaction::TransactionHost>>,
 }
 
 impl ExecutionCancellation for ExecutionControl {
@@ -36,25 +38,30 @@ impl ExecutionCancellation for ExecutionControl {
     }
     fn is_cancelled(&self) -> bool {
         self.probe.stopped()
-            || (self.accounting.profile() == latent_core::BudgetProfile::Phase3
+            || (self.accounting.profile().supports_descendants()
                 && self.accounting.descendant_is_cancelled())
     }
     fn reason(&self) -> Option<String> {
         self.probe.reason().or_else(|| {
-            (self.accounting.profile() == latent_core::BudgetProfile::Phase3
+            (self.accounting.profile().supports_descendants()
                 && self.accounting.descendant_is_cancelled())
             .then(|| "activation ancestor stopped".to_owned())
         })
     }
     fn probe(&self) -> Option<Arc<dyn ExecutionCancellationProbe>> {
-        if self.accounting.profile() == latent_core::BudgetProfile::Phase3 {
+        if self.transaction.is_none() && self.accounting.profile().supports_descendants() {
             Some(Arc::new(self.clone()))
         } else {
+            // Scoped transactions are roots without child authority. Observe
+            // the actual cancellation after spending closes at guest return.
             Some(self.probe.clone())
         }
     }
     fn budget_accounting(&self) -> Option<&ActivationBudget> {
         Some(&self.accounting)
+    }
+    fn transaction_host(&self) -> Option<Arc<dyn latent_executor::transaction::TransactionHost>> {
+        self.transaction.clone()
     }
 }
 
@@ -78,8 +85,43 @@ impl Inner {
         let outcome = result.unwrap_or_else(|error| {
             failure_for_platform_error(error, BudgetConsumption::default())
         });
-        let Some(scheduled) = lifecycle.scheduled.take() else {
+        if lifecycle.deferred_guest_cleanup {
             return outcome;
+        }
+        match self.dispose_cell(lifecycle).await {
+            Ok(()) => outcome,
+            Err((operation, error)) => {
+                disposition_failure(operation, error, outcome_consumption(&outcome))
+            }
+        }
+    }
+
+    pub(super) async fn finish_deferred_transaction(
+        &self,
+        lifecycle: &mut Lifecycle,
+        outcome: ActivationOutcome,
+    ) -> ActivationOutcome {
+        if !lifecycle.deferred_guest_cleanup {
+            return outcome;
+        }
+        if !lifecycle
+            .transaction_host
+            .as_ref()
+            .is_some_and(|host| host.finish_deferred_cleanup())
+        {
+            lifecycle.quarantine_reason = Some("transaction payload retirement unproven".into());
+        }
+        // Cell disposal is telemetry after an already durable outcome.
+        let _ = self.dispose_cell(lifecycle).await;
+        outcome
+    }
+
+    async fn dispose_cell(
+        &self,
+        lifecycle: &mut Lifecycle,
+    ) -> Result<(), (&'static str, PlatformError)> {
+        let Some(scheduled) = lifecycle.scheduled.take() else {
+            return Ok(());
         };
         let quarantined = lifecycle.quarantine_reason.is_some();
         let quarantine_reason = lifecycle.quarantine_reason.take();
@@ -98,17 +140,13 @@ impl Inner {
                 } else {
                     ActivationCleanupDisposition::Released
                 });
-                return outcome;
+                return Ok(());
             }
             Ok(Err(error)) => error,
             Err(_) => error(PlatformErrorCode::Internal, "cell disposition timed out"),
         };
         lifecycle.observe_cleanup(ActivationCleanupDisposition::Failed);
-        disposition_failure(
-            if quarantined { "quarantine" } else { "release" },
-            failure,
-            outcome_consumption(&outcome),
-        )
+        Err((if quarantined { "quarantine" } else { "release" }, failure))
     }
 
     async fn run(
@@ -164,26 +202,104 @@ impl Inner {
             )
         };
         let budget = lifecycle.budget.as_ref().expect("admitted budget").clone();
+        let control = child_control.unwrap_or_else(|| {
+            Arc::new(ActivationControl::new(
+                lifecycle.registration(),
+                transport.clone(),
+                self.clock.clone(),
+                budget.profile().supports_descendants(),
+            ))
+        });
+        if let Some(permit) = &permit {
+            if budget.profile().supports_descendants() {
+                // Transaction admission and code preparation already consume
+                // original authority. Bind the real cancellation owner before
+                // either can inspect the lineage, without occupying a cell.
+                budget.enable_descendants(permit.delegation_limits(), control.clone())?;
+            }
+        }
+        let canonical_required = lifecycle
+            .transaction_admission
+            .as_ref()
+            .is_some_and(|a| a.requires_prepared_input());
+        let mut early_ready = if canonical_required {
+            let (key, ready) = self
+                .prepare_ready(&envelope, &token, &budget, &transport)
+                .await?;
+            let (ready, input) = self
+                .canonicalize_input(ready, &envelope, &token, &budget, &transport)
+                .await?;
+            let (bytes, memory) = input.into_parts();
+            envelope.input = bytes;
+            lifecycle.canonical_input_memory = Some(memory);
+            Some((key, ready))
+        } else {
+            None
+        };
+        if let Some(admission) = &lifecycle.transaction_admission {
+            if budget.profile() != latent_core::BudgetProfile::Phase4
+                || envelope.parent_activation_id.is_some()
+                || budget.granted().child_calls != 0
+                || budget.granted().outbound_requests != 0
+            {
+                return Err(error(
+                    PlatformErrorCode::PermissionDenied,
+                    "strict transaction admission required",
+                ));
+            }
+            let admission_control = super::TransactionAdmissionControl::new(
+                token.clone(),
+                transport.clone(),
+                self.clock.clone(),
+                &budget,
+            );
+            let host = admission
+                .admit_controlled(&envelope, &budget, admission_control)
+                .await?;
+            if host.activation_id() != &envelope.activation_id
+                || !host.budget().is_same_instance(&budget)
+            {
+                return Err(error(
+                    PlatformErrorCode::PermissionDenied,
+                    "transaction admission owner mismatch",
+                ));
+            }
+            if host.mode() == latent_executor::transaction::Mode::Query
+                && (budget.granted().state_write_bytes != 0 || budget.granted().effect_count != 0)
+            {
+                return Err(error(
+                    PlatformErrorCode::PermissionDenied,
+                    "query write budget denied",
+                ));
+            }
+            lifecycle.transaction_host = Some(Arc::clone(&host));
+            if let Some(original) = admission.original_command_cancellation()? {
+                lifecycle.bind_original_command_cancellation(original)?;
+            }
+            if let Some(identity) = host.staging_identity() {
+                let observer = lifecycle.staging_observer(identity)?;
+                host.bind_staging_observer(observer).map_err(|_| {
+                    error(
+                        PlatformErrorCode::PermissionDenied,
+                        "transaction staging observer refused",
+                    )
+                })?;
+            }
+        }
         if permit.is_some() {
             lifecycle.advance(ActivationPhase::Queued, Metadata::new())?;
         }
         let expiry = budget.deadline().monotonic();
         // Keep the original admission reservation and deadline while code is
         // prepared. A cold request does not occupy an execution cell.
-        let (key, ready) = self
-            .prepare_ready(&envelope, &token, &budget, &transport)
-            .await?;
-        let control = child_control.unwrap_or_else(|| {
-            Arc::new(ActivationControl::new(
-                lifecycle.registration(),
-                transport.clone(),
-                budget.profile() == latent_core::BudgetProfile::Phase3,
-            ))
-        });
-        let scheduled = if let Some(permit) = permit {
-            if budget.profile() == latent_core::BudgetProfile::Phase3 {
-                budget.enable_descendants(permit.delegation_limits(), control.clone())?;
+        let (key, ready) = match early_ready.take() {
+            Some(prepared) => prepared,
+            None => {
+                self.prepare_ready(&envelope, &token, &budget, &transport)
+                    .await?
             }
+        };
+        let scheduled = if let Some(permit) = permit {
             stage(
                 self.dependencies
                     .scheduler
@@ -272,9 +388,10 @@ impl Inner {
         let cancellation = ExecutionControl {
             probe: control.clone(),
             accounting: budget,
+            transaction: lifecycle.transaction_host.clone(),
         };
         lifecycle.advance(ActivationPhase::Running, Metadata::new())?;
-        lifecycle.execution_started = true;
+        lifecycle.transport_stop.mark_backend_started();
         let report = execution(
             self.dependencies
                 .backend
@@ -286,8 +403,21 @@ impl Inner {
             control.transport(),
         )
         .await;
+        if let Some(host) = lifecycle.transaction_host.as_ref() {
+            host.observe_host_result(report.host_result);
+        }
         let disposition = match report.cleanup {
             ExecutionCleanup::Reusable => "released",
+            ExecutionCleanup::AwaitingTransactionCompletion
+                if lifecycle.transaction_admission.is_some() =>
+            {
+                lifecycle.deferred_guest_cleanup = true;
+                DEFERRED_GUEST_CLEANUP_DISPOSITION
+            }
+            ExecutionCleanup::AwaitingTransactionCompletion => {
+                lifecycle.quarantine_reason = Some("unowned transaction completion custody".into());
+                "quarantined"
+            }
             ExecutionCleanup::Quarantine { reason } => {
                 let mut end = reason.len().min(256);
                 while !reason.is_char_boundary(end) {
@@ -392,7 +522,7 @@ impl Inner {
         )?;
         let child_owner = child
             .map(|child| {
-                if permit.budget_profile() != latent_core::BudgetProfile::Phase3 {
+                if !permit.budget_profile().supports_descendants() {
                     return Err(error(
                         PlatformErrorCode::PermissionDenied,
                         "local service requires Phase 3 admission",

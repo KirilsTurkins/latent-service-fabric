@@ -1,6 +1,38 @@
 use super::*;
 use latent_core::{InvocationPrincipal, PrincipalKind, TenantId};
 use serde_json::{json, Value};
+mod state;
+
+#[test]
+fn native_start_policy_recognizes_only_exact_contract_operation_and_context_scope() {
+    let native = "latent:runtime-native/threads@0.1.0";
+    assert!(supported_contract(native));
+    assert!(GrantRestriction::parse(
+        br#"{"operations":["start"],"resources":{"kind":"context"}}"#,
+        native
+    )
+    .is_ok());
+    for (capability, document) in [
+        (
+            "latent:runtime-native/threads@0.2.0",
+            br#"{"operations":["start"]}"#.as_slice(),
+        ),
+        (native, br#"{"operations":["register"]}"#.as_slice()),
+        (
+            native,
+            br#"{"operations":["start"],"resources":{"kind":"clock"}}"#.as_slice(),
+        ),
+        (
+            "latent:context/context@0.1.0",
+            br#"{"operations":["start"]}"#.as_slice(),
+        ),
+    ] {
+        assert!(GrantRestriction::parse(document, capability).is_err());
+    }
+    assert!(latent_core::PHASE3_HOST_ABI_CURRENT
+        .interface(native)
+        .is_none());
+}
 
 pub(super) fn publication_id() -> String {
     format!("publication:sha256:{}", "1".repeat(64))
@@ -131,6 +163,54 @@ fn matching_allow_rules_intersect_every_ceiling_instead_of_building_a_union() {
             wall_time_millis: 25
         }
     );
+}
+#[test]
+fn runtime_timer_policy_requires_its_exact_contract_and_clock_scope() {
+    let mut value = policy();
+    let runtime = "latent:runtime/activation@0.1.0";
+    value["rules"][0]["capability"] = runtime.into();
+    value["rules"][0]["operations"] = json!(["wait-for", "wait-until", "timer-start"]);
+    value["rules"][0]["resources"] = json!({"kind":"clock"});
+    let parsed = CapabilityPolicy::parse(&serde_json::to_vec(&value).unwrap()).unwrap();
+    assert!(parsed
+        .evaluate(
+            &principal(),
+            "echo",
+            &publication_id(),
+            runtime,
+            "timer-start",
+            &ResourceTarget::Clock,
+        )
+        .is_some());
+    assert!(parsed
+        .evaluate(
+            &principal(),
+            "echo",
+            &publication_id(),
+            "latent:clock/monotonic@0.1.0",
+            "now-nanos",
+            &ResourceTarget::Clock,
+        )
+        .is_none());
+    for (capability, operations, resources) in [
+        (
+            "latent:clock/monotonic@0.1.0",
+            json!(["timer-start"]),
+            json!({"kind":"clock"}),
+        ),
+        (
+            "latent:runtime/activation@0.2.0",
+            json!(["timer-start"]),
+            json!({"kind":"clock"}),
+        ),
+        (runtime, json!(["timer-start"]), json!({"kind":"context"})),
+    ] {
+        let mut invalid = value.clone();
+        invalid["rules"][0]["capability"] = capability.into();
+        invalid["rules"][0]["operations"] = operations;
+        invalid["rules"][0]["resources"] = resources;
+        assert!(CapabilityPolicy::parse(&serde_json::to_vec(&invalid).unwrap()).is_err());
+    }
 }
 #[test]
 fn malformed_unknown_duplicate_and_null_constraints_are_rejected() {

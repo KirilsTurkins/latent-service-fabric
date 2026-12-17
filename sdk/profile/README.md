@@ -1,11 +1,9 @@
 # Common executable client profile v1
 
-`latent.client.v1` is the common contract for Rust #228, TypeScript #230,
-Go #260, C #261, Java #262 and .NET #263. Those tickets implement transports;
-#227 supplies the complete transport-neutral facade, reproducible models and
-fast semantic fixtures. A compiling facade or fixture double is **not** evidence
-of a working network client. No transport can claim this profile by implementing
-only its preferred management subset.
+`latent.client.v1` defines the common contract for Rust, TypeScript,
+Go, C, Java and .NET. All six transports implement the same ten unary
+operations. The [transaction profile](../../docs/development/transaction-clients.md)
+adds sixteen calls for state, command recovery and effect dispatch.
 
 ## Authority and generation
 
@@ -45,11 +43,11 @@ Network clients may expose generated protobuf objects and lossless conversions
 instead of duplicating storage. The conversion must retain every profile field.
 
 Rust exports `pub mod management;` from `sdk/rust/src/lib.rs`; ordinary crate
-tests use that public API. All portable models and the eight-operation trait
+tests use that public API. All portable models and the ten-operation trait
 live in this namespace; `network::RpcClient` implements that trait using its
 shared bounded transport.
 
-## The eight required operations
+## The ten required operations
 
 Every operation is unary, cancellable locally, single-attempt and bounded.
 Each takes its protobuf-named request and local `CallOptions`; it returns
@@ -58,14 +56,16 @@ request/response names are machine-readable in `client-profile.json`.
 
 | Operation | Request and response | Required behavior |
 | --- | --- | --- |
-| Invoke | `InvokeRequest` / `InvokeResponse` | Keep caller activation/lineage IDs, budget, absolute invocation deadline, priority, media type and opaque payload. Preserve exactly one success/declared-error/platform-failure result and the common receipt even for failure. |
+| Invoke | `InvokeRequest` / `InvokeResponse` | Keep activation IDs, budget, absolute invocation deadline, priority, media type and opaque payload. Preserve optional lineage fields in models; external lineage rejects and trusted brokers derive child ancestry. Preserve exactly one success/declared-error/platform-failure result and the common receipt even for failure. |
 | Cancel | `CancelRequest` / `CancelResponse` | Uses the known activation ID. Accepted is advisory, already-terminal retains its state, and not-found is not proof of nonexecution. RPC errors are never dispositions. |
 | GetActivation | `GetActivationRequest` / `ActivationStatus` | Recover by the original activation ID; retain terminal outcome, time and final consumption independently. Bounded status retention makes missing status inconclusive. |
+| InspectActivationTree | `InspectActivationTreeRequest` / `InspectActivationTreeResponse` | Tenant administrator read of retained root/parent/child links, trusted caller class/service and admitted budget, plus closed numeric diagnostics. Maximum 128 nodes and 64 KiB; zero/absent page selects 32. Opaque cursor membership is fixed while node outcomes may progress. No result or cancellation authority is conveyed. |
 | GetPolicy | `GetPolicyRequest` / `GetPolicyResponse` | Both `POLICY` and `PROVIDER_BINDING` record kinds; absence is retained, not an invented zero-generation record. |
 | ListPolicies | `ListPoliciesRequest` / `ListPoliciesResponse` | Both record kinds; explicit positive page size, exact opaque cursor, catalog generation and next-token presence. Never auto-drain pages. |
 | ListCapabilities | `ListCapabilitiesRequest` / `ListCapabilitiesResponse` | Explicit selected deployment, optional filters and bounded page; redacted binding/provider identity, revisions, configuration epoch, sampled state and unavailable resource owners. |
 | ApplyPolicy | `ApplyPolicyRequest` / `ApplyPolicyResponse` | Both record kinds; explicit `expected_generation` and caller-known nonempty `operation_id` before dispatch. Zero is create-only, not absence. Preserve the exact record and operation receipt. |
 | GetPolicyOperation | `GetPolicyOperationRequest` / `GetPolicyOperationResponse` | Recover by the original operation ID before deciding whether to replay. Missing receipt is unknown/not retained, never proof that the mutation did not run. |
+| InspectHttpTarget | `InspectHttpTargetRequest` / `InspectHttpTargetResponse` | Tenant administrator read of exact service/contract/function candidates on the existing immutable catalog. Optional exact publication/revision and supported routing key; at most 32 candidates, 8 KiB request and 64 KiB response. Optional preparation consumes the original readiness pin without creating a guest Store. Actual callable imports and validated type-only imports remain distinct. No invocation, provider call, binding mutation, receipt, grant or automatic refresh is created. |
 
 `ApplyPolicy.policy` follows the server's closed document profile. Input
 generation is zero, digest is empty, revoked is false, metadata name matches ID,
@@ -89,14 +89,34 @@ digest/epoch and sampled state. `revision` preserves deployment, revision,
 component, optional publication, route generation and catalog transaction.
 Counters and `unavailable` remain separate; an absent owner is not zero usage.
 `include_node_usage` requests an additional server-authorized view; it is not a
-node-operator claim.
+node-operator claim. `CapabilityResourceUsage.stream_quarantined_connections`
+is an optional, node-only sampled count already included in stream owners and
+connections. A missing field means the server or retained observation did not
+supply it; clients must preserve that absence rather than manufacture zero.
+The optional `stream_waiting_reads` field counts authorized blocking reads
+waiting for socket readiness. The optional `stream_available_connection_slots`
+field counts reusable slots in the active provider generation. A stopped
+provider reports zero. Absence means capacity could not be observed.
+Java and .NET retain the three-, four- and five-argument constructors.
+.NET also retains the matching deconstruction forms.
+
+This additive wire field changes generated SDK models. Rust exhaustive
+struct literals must include the new field or `..Default::default()`; exhaustive
+patterns must include it or use `..`. Go unkeyed composite literals must add
+the new element (keyed literals remain valid). The
+C `latent_profile_capability_resource_usage` struct has new trailing fields and
+a different size/layout: rebuild C consumers and providers against the same
+header rather than mixing old and new binaries. Java and .NET record reflection,
+equality and hash codes include the additional component. TypeScript's field is
+optional, but consumers that enumerate exact keys should account for its presence.
+No state migration is required by this model change.
 
 The authoritative `ListCapabilitiesResponse` has **no effective grant-ceiling
 field**. Do not invent one or populate it with zeros. Inspect referenced records
 with `GetPolicy` to retain their closed JSON limit documents (including absent
 versus present-zero narrowing). `CapabilityInspectionCeiling` also preserves the
 typed public ceiling shape, but an evaluated ceiling belongs to the separate
-`ExplainCapabilityGrant` RPC, which is not one of the eight mandatory calls.
+`ExplainCapabilityGrant` RPC, which is outside the ten common operations.
 Neither a stored limit, descriptive Allow, capability handle, validation report
 nor publication identity grants execution authority. Live admission remains
 server-owned. There is no client-side policy evaluation in this profile.
@@ -227,7 +247,7 @@ convert a Cancel RPC response into a cancellation exception.
 
 ## C callback and response lifetime
 
-All eight vtable methods return a local `latent_profile_call*`, not an activation
+All ten vtable methods return a local `latent_profile_call*`, not an activation
 or operation ID. Requests/options and nested pointers are borrowed only until
 the initiating function returns; asynchronous implementations copy retained
 inputs. Exactly one completion callback runs, with exactly one of result/failure
@@ -257,13 +277,13 @@ application acquires a dedicated connection, listener, worker or provider pool.
 JSON encoding. `generate_fixtures.py` materializes every case into each language's
 public DTOs and generates field-by-field native assertions. `generate.py --check`
 checks both model and vector reproducibility against protobuf and this input.
-The 68 shared cases cover nested typed failures, every operation's DTOs, retained
+The 84 shared cases cover original runtime owner counts, nested typed failures, every operation's DTOs, retained
 publication/operation identity, absent/present-empty/present-zero values, u64
 maximum, unknown signed enum values, policy/provider pagination, audit absence
 and uncertainty, and contradictory oneofs. Sixteen decimal parser inputs cover
 exact boundaries, overflow, signs, leading zeroes, NUL and trailing whitespace.
 
-Each language also runs a handwritten all-eight-operation fixture client. Those
+Each language also runs a handwritten fixture client for the provider scenario. Those
 tests exercise local cancellation or dropped waits after a retained mutation,
 receipt recovery without automatic replay, single-page behavior, zero timeout,
 and response ownership. The C fixture poisons caller inputs and callback buffers
@@ -288,7 +308,5 @@ and behavior against bounded peers and real nodes.
 The Go package tests and existing TypeScript, Java, .NET and C semantic entry
 points include the new suites; Rust integration tests import the public
 `latent_sdk::management` module. The shell runner uses its existing pinned Linux
-toolchain. The dedicated Python regeneration/validator command is separate from
-that runner; a CI owner can invoke it where pinned `rustfmt` and `gofmt` are
-available. No workflow or shared shell-runner changes are part of this ticket.
-See [local evidence and remaining integration boundaries](EVIDENCE.md).
+toolchain. Run the Python validator with the pinned `rustfmt` and `gofmt`.
+For a transport-level check, run the [separate-node provider scenario](../../docs/testing/sdk-provider-workflow.md).

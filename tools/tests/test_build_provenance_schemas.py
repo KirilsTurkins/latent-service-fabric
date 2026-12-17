@@ -78,6 +78,19 @@ class BuildProvenanceSchemaTests(unittest.TestCase):
     def invalid(self, name, value):
         self.assertFalse(self.validators[name].is_valid(value), name)
 
+    def test_generated_inputs_are_named_signable_materials_without_unsigned_role_fields(self):
+        for language in ("c", "go", "java", "typescript"):
+            with self.subTest(language=language):
+                current = samples()
+                material = {"name": language + "-generator-inputs", "digest": DIGEST, "size": 17}
+                current["build-observation"]["materials"].append(material)
+                self.validators["build-observation"].validate(current["build-observation"])
+                self.validators["package-provenance-statement"].validate(current["package-provenance-statement"])
+                current["build-observation"]["materials"][-1]["role"] = "generated"
+                current["package-provenance-statement"]["predicate"]["observation"]["materials"][-1]["role"] = "generated"
+                self.invalid("build-observation", current["build-observation"])
+                self.invalid("package-provenance-statement", current["package-provenance-statement"])
+
     def test_signed_recipes_match_every_standalone_profile_and_builder_choice(self):
         standalone = self.validators["build-observation"].schema
         embedded = self.validators["package-provenance-statement"].schema["properties"]["predicate"]["properties"]["observation"]
@@ -100,6 +113,50 @@ class BuildProvenanceSchemaTests(unittest.TestCase):
         web = json.loads((ROOT / "schemas/web-build-observation.schema.json").read_bytes())["properties"]["buildType"]["enum"]
         policy = self.validators["builder-policy"].schema["properties"]["requirements"]["items"]["properties"]["buildType"]["enum"]
         self.assertEqual(set(observation) | set(web), set(policy))
+
+    def test_wasi_socket_build_types_bind_one_provider_and_composer(self):
+        from tools import rust_wasi_socket as socket
+        from tools.rust_standard_logging_inputs import WASI_TCP, WASI_WALL_ENTROPY
+
+        versions = [
+            (WASI_TCP, 1, socket.LEGACY_RUNTIME_DIGEST, socket.LEGACY_RUNTIME_SIZE),
+            (WASI_TCP, 3, socket.RUNTIME_DIGEST, socket.RUNTIME_SIZE),
+            (socket.WASI_TIMERS, 3, socket.TIMER_RUNTIME_DIGEST, socket.TIMER_RUNTIME_SIZE),
+            (socket.WASI_WALL_ENTROPY_TIMERS, 3, socket.SECURE_TIMER_RUNTIME_DIGEST, socket.SECURE_TIMER_RUNTIME_SIZE),
+            (WASI_WALL_ENTROPY, 1, socket.LEGACY_SECURE_RUNTIME_DIGEST, socket.LEGACY_SECURE_RUNTIME_SIZE),
+            (WASI_WALL_ENTROPY, 3, socket.SECURE_RUNTIME_DIGEST, socket.SECURE_RUNTIME_SIZE),
+            (WASI_TCP, 2, socket.V2_RUNTIME_DIGEST, socket.V2_RUNTIME_SIZE),
+            (WASI_WALL_ENTROPY, 2, socket.V2_SECURE_RUNTIME_DIGEST, socket.V2_SECURE_RUNTIME_SIZE),
+        ]
+        current = samples()
+        value = current["build-observation"]
+        value["source"].update(capture="explicit-input-files", revision="b" * 64)
+        value["dependencyCompleteness"] = "declared-inputs-incomplete"
+        value["parameters"] = {"cargoPackage": "smtp-client", "target": "wasm32-wasip2", "profile": "release",
+                               "locked": True, "incremental": False, "manifestPath": "Cargo.toml", "crateType": "cdylib"}
+        names = ("source-snapshot", "build-recipe", "toolchain-config", "wasm-tools", "dependency-lock", "cargo",
+                 "rustc", "wit-bindgen", "contracts-tool", "packager", "package-inputs", "standard-runtime-selection",
+                 "rust-wasi-socket-composition")
+        value["materials"] = [{"name": name, "digest": DIGEST, "size": 1} for name in names]
+        provider = {"name": "rust-wasi-socket-provider"}
+        composer = {"name": "rust-wasi-socket-composer", "digest": socket.composer.DIGEST, "size": socket.composer.SIZE}
+        value["materials"].extend([provider, composer])
+        for profile, version, digest, size in versions:
+            kind = socket.build_type(profile, version=version)
+            current["builder-policy"]["requirements"][0]["buildType"] = value["buildType"] = kind
+            self.validators["builder-policy"].validate(current["builder-policy"])
+            for _, _, supplied_digest, supplied_size in versions:
+                provider.update(digest=supplied_digest, size=supplied_size)
+                with self.subTest(kind=kind, provider=supplied_digest):
+                    for schema in ("build-observation", "package-provenance-statement"):
+                        self.assertEqual(self.validators[schema].is_valid(current[schema]),
+                                         (supplied_digest, supplied_size) == (digest, size))
+            provider.update(digest=digest, size=size - 1)
+            self.invalid("build-observation", value)
+            provider["size"] = size
+            composer["size"] -= 1
+            self.invalid("package-provenance-statement", current["package-provenance-statement"])
+            composer["size"] += 1
 
     def test_go_recipe_is_closed_and_each_compiler_input_is_required(self):
         observation = samples()["build-observation"]

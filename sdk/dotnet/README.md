@@ -1,17 +1,24 @@
 # Bounded .NET client
 
 `Latent.Sdk.Transport.BoundedClient` implements the complete
-[eight-operation profile](../profile/README.md). Generated Protobuf/gRPC types
+[ten-operation profile](../profile/README.md). Generated Protobuf/gRPC types
 stay in the transport assembly; callers use `Latent.Sdk.Profile` models. The
 obsolete `ILatentClient`, root-namespace DTOs and `client.Legacy` adapter have
 been removed during alpha. This is a host client, not
 a .NET Wasm guest binding or a browser transport.
 
+The same `BoundedClient` implements `Latent.Sdk.Transactions.ITransactionClient`.
+Its sixteen calls use the generated StateService, TransactionService and
+DispatcherService bindings and `Latent.Sdk.Transactions` models. See the shared
+[transaction client guide](../../docs/development/transaction-clients.md)
+for original identity, bounded receipt ownership, explicit proven-abort retry,
+independent audit facts and the separate-node recovery scenario.
+
 ## Qualified profile
 
 | Surface | Contract |
 | --- | --- |
-| Platform | Linux x86-64; SDK 8.0.425, runtime 8.0.31, `net8.0` |
+| Platform | Linux x86-64; SDK 8.0.428, runtime 8.0.34, `net8.0` |
 | Endpoint | Exact numeric loopback `http://127.0.0.1:PORT` or `http://[::1]:PORT`; HTTP/2 prior knowledge |
 | Authentication | Explicit bounded bearer token; no environment discovery, logging, redirects, cookies, proxies or caller-lineage authority |
 | Ownership | One owned TCP connection and reusable `SocketsHttpHandler`/`HttpClient` for the client's lifetime |
@@ -49,6 +56,17 @@ invocation deadline and guest wall-time budget remain separate wire values.
 Unrepresentable local clock conversions are rejected, never wrapped. A caller
 token cancels local waiting; it is not an explicit server Cancel disposition.
 Use a fresh live token for subsequent Cancel/GetActivation recovery.
+
+Transaction calls apply the minimum of the configured timeout, per-call timeout
+and original invocation wall deadline. Their wire ceiling is 2 MiB, graph
+ceiling 8 MiB/4096 nodes, page/collection ceiling 128 (linked retention IDs 256)
+and metadata ceiling 32 entries. Lower configured limits still apply. Before
+the first asynchronous wait, the client owns a canonical request snapshot and
+bounded recovery fields. It never refreshes a generation, version or attempt.
+`TransactionException` and `TransactionCancellationException` carry the original
+identity and any validated durable receipt through a later audit/transport
+failure. A gRPC `ABORTED` response and local cancellation never prove a durable
+abort; explicit recovery needs a fresh token and the original identity.
 
 Await each returned `ValueTask` only once, or call `AsTask()` once and retain
 that Task. Request `ReadOnlyMemory<byte>`, dictionary backing storage and nested
@@ -118,5 +136,23 @@ another executable.
 HTTP/blob calls execute through authorized guests with preserved WIT JSON
 framing (`"2201"` and `"4"` stay exact unsigned decimal values). Four actual held
 requests distinguish local cancellation, explicit Cancel, deadline and shutdown.
-The [qualification evidence](EVIDENCE.md) separates this real-node execution
-from controlled peer tests and the remaining shared CI integration.
+See the [real-node provider workflow](../../docs/testing/sdk-provider-workflow.md)
+and [six-client recovery scenario](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks).
+
+## Recover an Order Draft after restart
+
+The [.NET recovery example](Latent.Sdk.OrderDraftRecovery/Program.cs) uses the
+[signed draft and private input format](../../docs/development/transaction-clients.md#recover-an-order-draft-after-restart).
+It reads the original commit, both effect records and a durable rejection,
+checks Bob's access denial and matches the current draft to its query view.
+The active deadline covers the lookups and query. Both clients are disposed asynchronously on success or failure.
+
+Run from the repository root with the numeric loopback management URL and
+two LF-terminated credentials on private standard input.
+
+```sh
+(cd sdk/dotnet && dotnet restore Latent.Sdk.OrderDraftRecovery --locked-mode --configfile nuget.transport.config && \
+  dotnet build Latent.Sdk.OrderDraftRecovery --no-restore)
+dotnet sdk/dotnet/Latent.Sdk.OrderDraftRecovery/bin/Debug/net8.0/Latent.Sdk.OrderDraftRecovery.dll "$ENDPOINT" "$INCARNATION" "$PUBLICATION" \
+  "$COMMITTED_KEY" "$REJECTED_KEY" "$COMMAND_ID" "$ATTEMPT_ID" "$ROUTE" < "$PRIVATE_CREDENTIAL_INPUT"
+```

@@ -9,9 +9,15 @@ mod types;
 
 use super::{exhausted, invalid, SemanticLimits};
 use latent_core::PlatformError;
-use wasmparser::{BinaryReader, FuncValidatorAllocations, Parser, ValidPayload, Validator};
+use wasmparser::{
+    BinaryReader, FuncValidatorAllocations, Parser, ValidPayload, Validator, WasmFeatures,
+};
 
 type Result<T> = std::result::Result<T, PlatformError>;
+
+// wasmparser 0.261.0's private MAX_WASM_DATA_SEGMENTS has this finite ceiling.
+// Data segments consume aggregate parser work, not core function slots.
+const MAX_CORE_DATA_SEGMENTS: usize = 100_000;
 
 pub(super) fn validate(component: &[u8], limits: SemanticLimits) -> Result<()> {
     limits.validate()?;
@@ -37,7 +43,47 @@ fn validate_prechecked(component: &[u8], limits: SemanticLimits) -> Result<()> {
     // No Validator/type arena exists until every borrowed section and body has
     // passed the input budgets, including unused nested core modules.
     code::preflight(component, &mut budget)?;
-    let mut validator = Validator::new();
+    // Pending imported promises need the nonblocking cancellation acknowledgement.
+    // The borrowed canonical preflight below keeps every other newly enabled
+    // more-async operation outside this closed binary profile.
+    let mut features = WasmFeatures::default() | WasmFeatures::CM_MORE_ASYNC_BUILTINS;
+    if budget.native_creator {
+        // Descriptive inspection never enables an Engine or installs a port.
+        // Recognize this syntax only after an existing graph proof or the
+        // explicitly built diagnostic's fixed host-owned image match. Runtime
+        // compilation, native loading and reuse still require their proof.
+        let verified = latent_component_threading::verify_component_routing(component)
+            .map(|_| ())
+            .or_else(|_| {
+                use latent_component_threading::c_preimage;
+                #[cfg(feature = "development-c-library-verification")]
+                let limits = c_preimage::LARGE_LIBRARY_LIMITS;
+                #[cfg(not(feature = "development-c-library-verification"))]
+                let limits = c_preimage::STANDARD_LIMITS;
+                c_preimage::verify_embedded_c_original_core_with_limits(component, limits)
+                    .map(|_| ())
+            });
+        // The opt-in diagnostic recognizes only an exact host-owned graph and
+        // delta, with no allocation or execution authority. The selected host
+        // independently admits work and recomputes the complete source proof.
+        #[cfg(feature = "development-rust-http-combined")]
+        let verified = verified.or_else(|_| {
+            if latent_component_threading::rust_component::matches_fixed_combined_diagnostic(
+                component,
+            ) {
+                Ok(())
+            } else {
+                Err("rust-combined-fixed-material-required")
+            }
+        });
+        #[cfg(feature = "development-rust-worker-http")]
+        let verified = verified.or_else(|_| {
+            latent_component_threading::rust_component::worker_http::verify(component).map(|_| ())
+        });
+        verified.map_err(|_| invalid("unverified-native-thread-component"))?;
+        features |= WasmFeatures::CM_THREADING | WasmFeatures::CM_ASYNC_STACKFUL;
+    }
+    let mut validator = Validator::new_with_features(features);
     let mut allocations = FuncValidatorAllocations::default();
     for payload in Parser::new(0).parse_all(component) {
         match read(validator.payload(&read(payload)?))? {
@@ -62,6 +108,7 @@ struct Budget {
     locals: usize,
     operators: usize,
     package_docs_bytes: usize,
+    native_creator: bool,
 }
 
 impl Budget {
@@ -75,6 +122,7 @@ impl Budget {
             locals: 0,
             operators: 0,
             package_docs_bytes: 0,
+            native_creator: false,
         }
     }
 
@@ -178,7 +226,12 @@ fn component_section(id: u8, reader: &mut BinaryReader<'_>, budget: &mut Budget)
             // The pinned reader hard-caps canonical options at ten. These small
             // temporary values are discarded before constructing Validator.
             8 => {
-                read(reader.read::<wasmparser::CanonicalFunction>())?;
+                let function = read(reader.read::<wasmparser::CanonicalFunction>())?;
+                canonical_profile(&function)?;
+                budget.native_creator |= matches!(
+                    function,
+                    wasmparser::CanonicalFunction::ThreadNewIndirect { .. }
+                );
             }
             10 => {
                 let item = read(reader.read::<wasmparser::ComponentImport<'_>>())?;
@@ -192,6 +245,25 @@ fn component_section(id: u8, reader: &mut BinaryReader<'_>, budget: &mut Budget)
         }
     }
     end(reader)
+}
+
+fn canonical_profile(function: &wasmparser::CanonicalFunction) -> Result<()> {
+    use wasmparser::{CanonicalFunction as Function, CanonicalOption};
+    let unsupported = match function {
+        Function::StreamRead { options, .. }
+        | Function::StreamWrite { options, .. }
+        | Function::FutureRead { options, .. }
+        | Function::FutureWrite { options, .. } => !options.contains(&CanonicalOption::Async),
+        Function::StreamCancelRead { async_: true, .. }
+        | Function::StreamCancelWrite { async_: true, .. }
+        | Function::FutureCancelRead { async_: true, .. }
+        | Function::FutureCancelWrite { async_: true, .. } => true,
+        _ => false,
+    };
+    if unsupported {
+        return Err(invalid("unsupported-more-async-builtin"));
+    }
+    Ok(())
 }
 
 fn instance(reader: &mut BinaryReader<'_>, component: bool, budget: &mut Budget) -> Result<()> {
@@ -226,7 +298,12 @@ fn core_section(id: u8, reader: &mut BinaryReader<'_>, budget: &mut Budget) -> R
         read(reader.read_var_u32())?;
         return end(reader);
     }
-    let count = Budget::count(reader, budget.limits.max_core_functions)?;
+    let maximum = if matches!(id, 11 | 12) {
+        budget.limits.max_type_nodes.min(MAX_CORE_DATA_SEGMENTS)
+    } else {
+        budget.limits.max_core_functions
+    };
+    let count = Budget::count(reader, maximum)?;
     if id == 12 {
         return end(reader);
     }

@@ -10,24 +10,38 @@ jobs:
   website:
     name: Static site, examples and browser journeys
     runs-on: ubuntu-24.04
-    # Cover both base-path builds and browser matrices for multiple release snapshots.
-    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+      options: --init --ipc=host
+    # Keep diagnostic headroom for cold installations; all checks remain required.
+    # Duration is measured from job timestamps rather than enforced by truncation.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - name: Trust only the checked-out repository inside the owned container
+        run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Create a private native compiler cache inside the owned container
+        run: |
+          native_cache=$(mktemp -d /tmp/lsf-swc-native.XXXXXX)
+          printf 'SWC_NATIVE_BINDING_CACHE=%s\n' "$native_cache" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.19.0
+          node-version: 24.22.3
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.17
       - name: Install the reviewed website dependency graph without lifecycle scripts
         run: |
+          python3 -m unittest discover -s website/toolchain/tests -v
+          python3 website/toolchain/prepare.py
           npm ci --prefix website/toolchain --ignore-scripts --no-audit --no-fund
-          node website/scripts/patch-package-manager.mjs
           echo "$GITHUB_WORKSPACE/website/toolchain/node_modules/.bin" >> "$GITHUB_PATH"
           node website/toolchain/node_modules/npm/bin/npm-cli.js ci --prefix website --ignore-scripts --no-audit --no-fund
       - name: Verify the selected package manager identity
         run: |
-          test "$(npm --version)" = '11.19.1'
+          test "$(npm --version)" = '12.2.3'
           node website/scripts/check-package-manager.mjs
       - name: Check metadata, source extraction, types and unit regressions
         working-directory: website
@@ -41,19 +55,33 @@ jobs:
           npm run build:root
       - name: Install the pinned test browser and its OS prerequisites
         working-directory: website
-        run: |
-          node node_modules/playwright/cli.js install-deps chromium
-          npm run browser:install
+        # The matching pinned Noble image already contains the system libraries
+        # and fonts. Keep the project's exact browser installation and all tests.
+        run: npm run browser:install
       - name: Verify production pages, theme and source-backed controls
         working-directory: website
         run: |
-          npm run test:build
-          npm run test:theme
-          npm run test:examples
-          npm run test:versions
-          npm run test:discovery
+          # Keep the long discovery audit away from the synthetic version build.
+          # Both waves retain every suite and its original process deadline.
+          npm run test:discovery &
+          discovery_pid=$!
+          npm run test:build &
+          build_pid=$!
+          status=0
+          wait "$build_pid" || status=$?
+          wait "$discovery_pid" || status=$?
+          npm run test:versions &
+          versions_pid=$!
+          npm run test:theme &
+          theme_pid=$!
+          npm run test:examples &
+          examples_pid=$!
+          wait "$theme_pid" || status=$?
+          wait "$examples_pid" || status=$?
+          wait "$versions_pid" || status=$?
+          exit "$status"
       - name: Retain only the tested site and compact browser receipts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-site-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |

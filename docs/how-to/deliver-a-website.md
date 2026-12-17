@@ -6,9 +6,9 @@ select the publication for GET and HEAD, and retain enough information to roll
 back. Static requests use the node's shared HTTP listener without starting a
 capsule activation.
 
-This workflow uses the released `0.1.0-alpha.5` CLI and ordinary Node/Python
-tools. Run it on Linux; on Windows, open your WSL2 terminal. For capsule source
-code, use the separate [developer commands](developer-commands.md) instead.
+Use the `0.1.0-beta.0` CLI and matching Node.js and Python helpers.
+Run these commands on Linux or inside WSL2. For capsule source code, see
+[developer commands](developer-commands.md).
 
 Have these inputs ready before starting the release steps:
 
@@ -31,12 +31,13 @@ Follow [native installation](../installation.md) for a persistent server, or
 host. Check authenticated readiness before publishing. A successful image build
 alone does not establish that the host kernel or storage supports LSF.
 
-Install Node.js 24 and Python 3.12 or newer. Get the matching release's helper
-tools without compiling LSF:
+Install Node.js 24 and Python 3.13. After verifying the release, check out
+the matching helpers and compare the commit with the verified source.
 
 ```sh
-git clone --branch 0.1.0-alpha.5 --depth 1 https://github.com/KirilsTurkins/latent-service-fabric.git lsf-tools
+git clone --branch 0.1.0-beta.0 --depth 1 https://github.com/KirilsTurkins/latent-service-fabric.git lsf-tools
 cd lsf-tools
+git rev-parse HEAD
 ```
 
 Keep application source, signing keys and private operation journals outside this
@@ -103,7 +104,12 @@ routes independently of runtime container revisions. After an interrupted
 command, recover the original operation before sending another mutation.
 
 Rollback selects an earlier, currently eligible publication through a **new**
-route-set journal. Renew expiring evidence before it prevents serving. Plan
+route-set journal. Renew expiring evidence before it prevents serving.
+Follow the [renewal and audit maintenance runbook](../operations/static-evidence-renewal.md)
+to check audit headroom, retain the original renewal operation, reconcile
+GET and HEAD, and use stopped-node rollover when required.
+Rollover does not extend evidence freshness, and renewing unchanged content does
+not require rewriting already matching routes. Plan
 [publication capacity](../operations/publication-retention.md), take
 [consistent stopped backups](../operations/local-storage-recovery.md), and use
 [exclusive ownership handover](../operations/container-handover.md) when changing

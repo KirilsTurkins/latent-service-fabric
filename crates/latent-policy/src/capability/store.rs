@@ -1,5 +1,6 @@
 mod authority;
 mod codec;
+mod control_generation;
 mod ledger;
 mod model;
 mod mutation;
@@ -10,9 +11,10 @@ mod tests;
 
 use super::{invalid, unavailable, CapabilityPolicy, ProviderBinding};
 pub use authority::{
-    CallRestrictions, CapabilityPolicyRevision, EvaluationInput, Explanation, PolicySnapshot,
-    PolicySnapshotState, SealedPolicyDecision,
+    CallRestrictions, CapabilityPolicyRevision, EvaluationInput, Explanation, OwnedPolicyDecision,
+    PolicySnapshot, PolicySnapshotState, SealedPolicyDecision,
 };
+pub use control_generation::PolicyControlGeneration;
 use latent_artifacts::LifecycleAuthorityHandle;
 use latent_core::PlatformError;
 use model::Image;
@@ -21,8 +23,9 @@ use ownership::{Owner, Stamp};
 pub use ownership::{PolicyRead, PolicyReadLease};
 pub use reads::{PolicyPage, PolicyPageRequest};
 use std::{
+    ops::Deref,
     path::Path,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard},
     time::Instant,
 };
 
@@ -68,6 +71,24 @@ struct State {
     image: Image,
     loaded: Vec<Loaded>,
 }
+
+struct PolicyStateReadGuard<'a> {
+    state: RwLockReadGuard<'a, State>,
+    owner: &'a Owner,
+}
+impl Deref for PolicyStateReadGuard<'_> {
+    type Target = State;
+    fn deref(&self) -> &State {
+        &self.state
+    }
+}
+impl Drop for PolicyStateReadGuard<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.owner.poison();
+        }
+    }
+}
 impl State {
     fn persist(&self, bytes: &[u8], revision: u64) -> Result<(), PlatformError> {
         match self.ledger.as_ref() {
@@ -84,13 +105,45 @@ impl State {
 /// existing bounded control runtime. Contention is prompt rejection (zero
 /// internal queue), not a dedicated thread or waiter per policy.
 pub struct PolicyStore {
-    state: Mutex<State>,
+    state: RwLock<State>,
     owner: Arc<Owner>,
     catalog: LifecycleAuthorityHandle,
     limits: PolicyStoreLimits,
     started: Instant,
 }
 impl PolicyStore {
+    #[must_use]
+    pub fn rejection_observer_matches(
+        &self,
+        observer: &Arc<dyn latent_core::authority_rejection::AuthorityRejectionObserver>,
+    ) -> bool {
+        self.owner.rejection.observes(observer)
+    }
+
+    /// Attach the actual node effect owner's weak rejection adapter once,
+    /// before any read, mutation or decision can expose this policy owner.
+    /// It retains no effect/provider/native owner and grants no permission.
+    pub fn install_rejection_observer(
+        &self,
+        observer: Arc<dyn latent_core::authority_rejection::AuthorityRejectionObserver>,
+    ) -> Result<(), PlatformError> {
+        let _fence = self.owner.fence.try_write().map_err(|_| unavailable())?;
+        if !self.owner.live.load(std::sync::atomic::Ordering::Acquire)
+            || !self
+                .owner
+                .healthy
+                .load(std::sync::atomic::Ordering::Acquire)
+        {
+            return Err(unavailable());
+        }
+        self.owner.rejection.install(observer)
+    }
+
+    /// Monotonic store stamp for privileged descriptive coherence checks. It
+    /// exposes no policy row, caller claim or reusable authorization decision.
+    pub fn inspection_generation(&self) -> Result<u64, PlatformError> {
+        Ok(self.lock()?.image.generation)
+    }
     /// Bounded ownership for a redacted management inspection response. The
     /// caller must preflight its response before releasing the control job.
     pub fn reserve_inspection(&self) -> Result<PolicyReadLease, PlatformError> {
@@ -121,7 +174,7 @@ impl PolicyStore {
             })
             .collect::<Result<Vec<_>, PlatformError>>()?;
         Ok(Self {
-            state: Mutex::new(State {
+            state: RwLock::new(State {
                 cursor_key: ledger.cursor_key,
                 ledger: Some(ledger),
                 image,
@@ -144,7 +197,7 @@ impl PolicyStore {
     ) -> Result<Self, PlatformError> {
         limits.validate()?;
         Ok(Self {
-            state: Mutex::new(State {
+            state: RwLock::new(State {
                 ledger: None,
                 cursor_key,
                 image: Image::empty(),
@@ -171,9 +224,18 @@ impl PolicyStore {
     pub fn retire(&self) {
         self.owner.retire();
     }
-    fn lock(&self) -> Result<MutexGuard<'_, State>, PlatformError> {
+    fn lock(&self) -> Result<PolicyStateReadGuard<'_>, PlatformError> {
         self.owner.check()?;
-        let state = self.state.try_lock().map_err(|_| unavailable())?;
+        let state = self.state.try_read().map_err(|_| unavailable())?;
+        self.owner.check()?;
+        Ok(PolicyStateReadGuard {
+            state,
+            owner: &self.owner,
+        })
+    }
+    fn lock_mut(&self) -> Result<RwLockWriteGuard<'_, State>, PlatformError> {
+        self.owner.check()?;
+        let state = self.state.try_write().map_err(|_| unavailable())?;
         self.owner.check()?;
         Ok(state)
     }

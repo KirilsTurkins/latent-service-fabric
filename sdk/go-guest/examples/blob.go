@@ -23,10 +23,10 @@ func Run(which uint32, _ string, handle uint64) uint64 {
 			}
 		}
 		r := raw.Write(handle, 0, []byte{})
-		if r.IsErr() && r.Err().Tag() == raw.BlobErrorInvalidState {
+		if r.IsErr() && r.Err().Tag() == raw.BlobError_InvalidState {
 			return 10
 		}
-		if r.IsErr() && r.Err().Tag() == raw.BlobErrorPermissionDenied {
+		if r.IsErr() && r.Err().Tag() == raw.BlobError_PermissionDenied {
 			return 11
 		}
 		panic("closed or foreign handle accepted")

@@ -25,10 +25,18 @@ if __package__ in (None, ""):
 from tools import ci_rust_artifacts as artifacts
 
 SCHEMA = "latent.aot-test-inputs.v1"
-PROFILE = "debug-all-features-v4"
-# Exact --all-features closure, including the explicit guest-clock test seam.
+PROFILE = "debug-all-features-v14"
+# Exact --all-features closure, including explicit clock/local-service fixtures.
 # Production Wasm exceptions remain an explicit, bounded Java profile opt-in.
-FEATURES = ("aot-test-timings", "development-clock-fixture", "development-test-host", "java-guest-diagnostic")
+FEATURES = ("aot-test-timings", "development-c-library-verification", "development-clock-fixture",
+            "development-go-lazy-owner-observer",
+            "development-go-network-read-witness",
+            "development-go-timer-overlap",
+            "development-local-service-fixture",
+            "development-rust-http-combined", "development-rust-worker-http",
+            "development-stack-custody-witness",
+            "development-test-host", "java-checkpoint-gc-trap-diagnostic", "java-guest-diagnostic",
+            "rust-thread-trap-diagnostic")
 MAX_FILE = 512 * 1024 * 1024
 MAX_MANIFEST = 64 * 1024
 HARNESS_NAMES = ("aot_supervisor", "isolated_aot", "native_aot_cache")

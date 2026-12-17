@@ -8,14 +8,37 @@ mod backend;
 mod bindings;
 mod cache;
 mod compiler;
+mod component_threading;
 mod config;
 mod containment;
+#[cfg(feature = "development-test-host")]
+mod development_borrow_admission;
+#[cfg(feature = "development-go-lazy-owner-observer")]
+#[doc(hidden)]
+pub mod development_go_lazy_owner_observer;
+#[cfg(feature = "development-go-timer-overlap")]
+mod development_go_timer_cancel;
+#[cfg(feature = "development-go-timer-overlap")]
+mod development_go_timer_fired_state;
+#[cfg(feature = "development-go-timer-overlap")]
+#[doc(hidden)]
+pub use development_go_timer_cancel::ReturnedCancellationGate;
+#[cfg(feature = "development-go-timer-overlap")]
+mod development_go_timer_overlap;
+#[cfg(feature = "development-test-host")]
+mod development_trap_observer;
 mod factory;
 mod host;
 mod invocation_input_observer;
+#[cfg(feature = "java-checkpoint-gc-trap-diagnostic")]
+mod java_checkpoint_gc_fault;
+mod native_stacks;
+mod native_tables;
 mod phase0;
 mod preparation_metadata;
 mod preparation_observer;
+#[cfg(feature = "rust-thread-trap-diagnostic")]
+mod rust_thread_fault;
 mod services;
 mod surface;
 mod telemetry;
@@ -43,10 +66,18 @@ pub use compiler::CompilerObserver;
 #[cfg(feature = "development-clock-fixture")]
 pub use config::DevelopmentClockReadings;
 pub use config::{
-    CompilerOptimization, ExecutionIsolationProfile, InstanceAllocator, Phase0InstanceAllocator,
-    Phase0WasmtimeConfig, WasmtimeConfig, GENERIC_BACKEND_ID, WASMTIME_VERSION,
+    BufferedWebValueProfile, CompilerOptimization, ExecutionIsolationProfile, InstanceAllocator,
+    NativeThreadProfile, Phase0InstanceAllocator, Phase0WasmtimeConfig, WasmtimeConfig,
+    GENERIC_BACKEND_ID, WASMTIME_VERSION,
 };
 pub use containment::RuntimeResourceSnapshot;
+#[cfg(feature = "development-test-host")]
+pub use development_borrow_admission::DevelopmentBorrowAdmissionSnapshot;
+#[cfg(feature = "development-test-host")]
+pub use development_trap_observer::{
+    DevelopmentJoinCause, DevelopmentJoinCauseGuard, DevelopmentJoinCauseSnapshot,
+    DevelopmentTrapFrame, DevelopmentTrapGuard, DevelopmentTrapSnapshot,
+};
 pub use factory::WasmtimeComponentEngineFactory;
 pub use host::policy::ContextExposurePolicy;
 pub use host::{BoundedLogSink, CapturedLog, LogSinkError, StructuredLogSink};

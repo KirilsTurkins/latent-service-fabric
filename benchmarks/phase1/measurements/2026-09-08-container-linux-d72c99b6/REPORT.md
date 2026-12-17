@@ -6,7 +6,7 @@ mixed-workload soaks and seven independent benchmark runs. The suite attempted
 [aggregate](aggregate.json) reports measurement status `complete`; its separate
 `phase1_completion` remains `incomplete`. The separate
 [controlled historical/current comparison](../../paired/2026-09-08-container-linux-e7e06f7/REPORT.md)
-and the [Phase 1 completion report](../../../../docs/phase-1-completion.md)
+and the [Phase 1 completion report](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase-1-completion.md)
 combine this receipt with the other required evidence.
 
 The [raw archive](raw-evidence.tar.gz) retains every original evidence file,
@@ -147,7 +147,7 @@ subset. Current result framing falls outside the individually named
 post-return/reclamation timers, so their sum does not measure complete cleanup.
 A separate cell-disposition-only timer is unavailable. The timing definitions
 and workload plans are documented in
-[Phase 1 measurements](../../../../docs/testing/phase-1-measurements.md).
+[Phase 1 measurements](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md).
 
 ## Shutdown and historical comparison
 

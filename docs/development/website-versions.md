@@ -5,12 +5,12 @@ to read `docs/` and is labelled separately from released snapshots. The version 
 selects the historical page where that page exists. A missing historical page
 has no development content substituted at its URL.
 
-The initial release channel is `0.1.0-alpha.3`, from commit
-`44891f4158a663de5c08b177431686ec70c0bdf3`. Its 80 documentation pages and five
-approved illustrations come from that commit. It has no registered multilingual
-example bundle: the existing inline material remains historical prose. This
-snapshot does not advertise the later native installer, Angular workflow or
-six external Phase 3 clients as released alpha.3 features.
+The documentation banner links to `LICENSE` at the selected **runtime**
+commit. That link stays with the runtime when a guide gets a correction.
+The footer links to the site's license and notices at the website build
+commit. Published alpha releases retain their Apache 2.0 terms. Beta.0 uses
+the [Elastic License 2.0](../../LICENSE) for original LSF work.
+[Third-party notices](../../NOTICE) retain the separate terms for upstream code.
 
 ## Identity and ownership
 
@@ -39,22 +39,39 @@ source. Example verification retains its original source-extraction, local-test
 or real-node scope. Rendering, timestamps and labels do not create runtime
 evidence, a stable-release promise or hardware-independent performance claims.
 
-## Create a reviewed snapshot
+## Preview and create a reviewed snapshot
 
-Use the pinned website toolchain and already available local commits. Verify the
-runtime tag against its published release separately; the command does not fetch
-refs, create tags, execute SDKs or publish a runtime. For the bootstrap snapshot,
-run from the repository root:
+Use the [pinned website toolchain](website.md#toolchain-and-installation) with
+the complete source history available locally. Registered examples can refer
+to earlier verification commits. A shallow checkout can lack those objects.
+Verify the release tag and source independently. The snapshot command reads
+local Git objects and runs neither the referenced code nor an SDK.
+
+To rehearse the current commit without reserving a release name, run the
+following from the repository root. `0.0.0-preview` is a local example.
+It creates no tag, staged snapshot or public version.
 
 ```sh
-npm --prefix website run snapshot -- \
-  --version 0.1.0-alpha.3 \
-  --runtimeVersion 0.1.0-alpha.3 \
-  --runtimeSource 44891f4158a663de5c08b177431686ec70c0bdf3 \
-  --documentationSource 44891f4158a663de5c08b177431686ec70c0bdf3 \
-  --exampleSource 44891f4158a663de5c08b177431686ec70c0bdf3 \
-  --profile phase-2
+SOURCE=$(git rev-parse --verify HEAD)
+node website/scripts/snapshot.mjs --preview \
+  --version 0.0.0-preview \
+  --runtimeVersion 0.0.0-preview \
+  --runtimeSource "$SOURCE" \
+  --documentationSource "$SOURCE" \
+  --exampleSource "$SOURCE" \
+  --profile standalone-and-developer-toolkit
 ```
+
+`--preview` constructs the documents, examples, assets and navigation in
+memory and reports their file count, byte count and identity. It checks an
+existing version against its stored bytes. `retirementRequired: true` means
+the inventory has no free slot. Follow the [retirement procedure](#corrections-and-retirement)
+before adding another version. The preview leaves the inventory untouched.
+
+For a real candidate, supply the reviewed version, support profile and exact
+runtime, documentation and example commits. Review that preview, then repeat
+the command with the same arguments and omit `--preview` to stage the files.
+Changing a version or source changes the snapshot identity.
 
 All source arguments must be complete commit identities. Only public documentation,
 explicit registered examples and individually approved assets are copied. Referenced
@@ -78,23 +95,19 @@ checks. Unregistered extra historical pages are rejected too.
 ## Corrections and retirement
 
 A correction for an existing runtime uses a new documentation snapshot identity,
-such as `0.1.0-alpha.3-docs.2`, with the same `runtimeVersion` and `runtimeSource`.
+such as `0.1.0-beta.0-docs.2`, with the same `runtimeVersion` and `runtimeSource`.
 Create the correction from the appropriate historical documentation source;
 review it for accidental claims about unshipped features. Keep `exampleSource`
 at the original implementation unless an explicitly reviewed example correction
 is needed. Changed instructions must match `documentationSource`. Do not edit
 signed release, benchmark or prior test receipts to make them match newer prose.
 
-Maintain at most three released documentation snapshots. Alpha.5 retains the
-alpha.5, alpha.4 and alpha.3 guides, each bound to its original runtime and
-documentation source. A later release or attributable correction must retire
-the oldest supported snapshot before exceeding that limit; it cannot overwrite
-an existing snapshot. Retiring a channel is an explicit PR that
-updates the inventory and removes that complete snapshot's files together.
-History remains in Git. A missing retained version must fail the build rather
-than quietly use development. Each runtime release needs a reviewed snapshot
-bound to its actual release source; later documentation corrections keep a
-separate attributable identity.
+Keep at most three released documentation snapshots. Adding beta.0 means
+retaining alpha.5 and alpha.4 and retiring alpha.3. In the reviewed snapshot
+PR, update the inventory and remove the retiring snapshot's complete file set.
+Never overwrite an existing snapshot. Git retains its history. A missing
+retained version must fail the build. Bind each release to the actual tagged
+source and give each later correction a separate identity.
 
 ## Validation and complete-site rollback
 
@@ -109,8 +122,9 @@ missing regions, altered copies and interrupted publication. Synthetic examples
 remain labelled as rendering fixtures and provide no SDK qualification.
 
 After committing the reviewed sources, install the separately locked package
-manager with `npm ci --prefix website/toolchain --ignore-scripts`, then run
-`node website/scripts/patch-package-manager.mjs` before using that npm. Build both
+manager by running `python3 website/toolchain/prepare.py`, then
+`npm ci --prefix website/toolchain --ignore-scripts` and
+`node website/scripts/check-package-manager.mjs` before using that npm. Build both
 base paths, install the pinned browser and run `npm run test:versions` from
 `website/`. This checks the actual released/development switch, then creates an
 isolated local Git checkout containing two synthetic snapshots with different

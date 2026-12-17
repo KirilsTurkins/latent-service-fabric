@@ -109,11 +109,17 @@ impl RevisionPolicySource for Source {
 pub struct Cancellation {
     id: ActivationId,
     state: watch::Sender<bool>,
+    clock: Option<Arc<dyn latent_core::ActivationClock>>,
 }
 
 impl Cancellation {
     pub fn new(id: &str) -> Arc<Self> {
+        Self::with_clock(id, None)
+    }
+
+    pub fn with_clock(id: &str, clock: Option<Arc<dyn latent_core::ActivationClock>>) -> Arc<Self> {
         Arc::new(Self {
+            clock,
             id: ActivationId(id.to_owned()),
             state: watch::channel(false).0,
         })
@@ -121,6 +127,10 @@ impl Cancellation {
 }
 
 impl SchedulingCancellation for Cancellation {
+    fn admission_clock(&self) -> Option<&dyn latent_core::ActivationClock> {
+        self.clock.as_deref()
+    }
+
     fn activation_id(&self) -> &ActivationId {
         &self.id
     }

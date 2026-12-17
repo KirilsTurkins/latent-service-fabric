@@ -18,14 +18,17 @@ pub use control::{PolicyControlHandle, PolicyWorkPermit};
 pub use language::{CapabilityPolicy, PrincipalClass};
 pub use narrowing::GrantRestriction;
 pub use resource_request::ResourceRequest;
-pub use resources::{CapabilityCeiling, HttpOrigin, ResourceConstraint, ResourceTarget};
-pub use store::{
-    CallRestrictions, CapabilityPolicyRevision, EvaluationInput, Explanation, PolicySnapshot,
-    PolicySnapshotState, SealedPolicyDecision,
+pub use resources::{
+    CapabilityCeiling, HttpOrigin, RecoveryScopeKind, ResourceConstraint, ResourceTarget,
+    StateResourceScope, StreamEndpoint, StreamTransport,
 };
 pub use store::{
-    MutationRequest, OperationReceipt, PolicyPage, PolicyPageRequest, PolicyRead, PolicyReadLease,
-    PolicyStore, PolicyStoreLimits, RecordKind, RecordView,
+    CallRestrictions, CapabilityPolicyRevision, EvaluationInput, Explanation, OwnedPolicyDecision,
+    PolicySnapshot, PolicySnapshotState, SealedPolicyDecision,
+};
+pub use store::{
+    MutationRequest, OperationReceipt, PolicyControlGeneration, PolicyPage, PolicyPageRequest,
+    PolicyRead, PolicyReadLease, PolicyStore, PolicyStoreLimits, RecordKind, RecordView,
 };
 
 use latent_core::{PlatformError, PlatformErrorCode};
@@ -96,6 +99,21 @@ fn publication(value: &str) -> bool {
         && value.parse::<latent_core::PublicationId>().is_ok()
 }
 
+// Runtime and Phase 4 policies are explicit opt-ins. Their exact contracts and
+// typed scopes do not extend the default stateless linker or guest authority.
+fn supported_contract(value: &str) -> bool {
+    latent_core::PHASE3_HOST_ABI_CURRENT
+        .interface(value)
+        .is_some()
+        || value == latent_core::activation_runtime::CAPABILITY
+        || value == "latent:runtime-native/threads@0.1.0"
+        || value == "latent:http/phase-timing@0.4.0"
+        || matches!(
+            value,
+            "latent:state/key-value@0.2.0" | "latent:intents/staging@0.1.0"
+        )
+}
+
 fn operation(contract: &str, name: &str) -> bool {
     let operations: &[&str] = match contract {
         "latent:context/context@0.1.0" => &[
@@ -111,6 +129,20 @@ fn operation(contract: &str, name: &str) -> bool {
         "latent:log/log@0.1.0" => &["write"],
         "latent:clock/monotonic@0.1.0" => &["now-nanos"],
         "latent:clock/wall@0.1.0" => &["now-unix-millis"],
+        "latent:runtime/activation@0.1.0" => &[
+            "register",
+            "park",
+            "wake",
+            "settle",
+            "close",
+            "observe",
+            "wait-for",
+            "wait-until",
+            "timer-start",
+            "timer-next",
+            "timer-stop",
+        ],
+        "latent:runtime-native/threads@0.1.0" => &["start"],
         "latent:random/random@0.1.0" => &["bytes", "u64-value"],
         "latent:blob/blob@0.2.0" => &[
             "create",
@@ -125,7 +157,28 @@ fn operation(contract: &str, name: &str) -> bool {
         "latent:secrets/reader@0.1.0" => &["read"],
         "latent:events/publisher@0.2.0" => &["publish"],
         "latent:http/client@0.2.0" => &["send"],
+        "latent:network/streams@0.1.0" => &[
+            "connect",
+            "resolve-ipv4",
+            "read",
+            "write",
+            "ready",
+            "chunk-bytes",
+            "inspect",
+            "shutdown",
+            "close",
+        ],
         "latent:http/streaming@0.3.0" => &[
+            "open",
+            "write",
+            "finish",
+            "read",
+            "chunk-bytes",
+            "trailers",
+            "abort-upload",
+            "abort-body",
+        ],
+        "latent:http/phase-timing@0.4.0" => &[
             "open",
             "write",
             "finish",
@@ -137,6 +190,49 @@ fn operation(contract: &str, name: &str) -> bool {
         ],
         "latent:telemetry/custom@0.1.0" => &["emit-metric"],
         "latent:service/invoke@0.1.0" => &["call"],
+        "latent:state/key-value@0.2.0" => &[
+            "acquire-command",
+            "acquire-query",
+            "info",
+            "query-info",
+            "get",
+            "get-query",
+            "scan",
+            "scan-query",
+            "describe-page",
+            "page-next",
+            "put",
+            "delete",
+            // Host domain operations use the same current policy intersection;
+            // these labels do not add guest WIT functions or constructors.
+            "commit",
+            "read-result",
+            "read-delegated-result",
+            "inspect-effect",
+            "cancel-command",
+            "namespace-create",
+            "namespace-inspect",
+            "namespace-list",
+            "namespace-quiesce",
+            "namespace-retire",
+            "namespace-destroy",
+            "namespace-recreate",
+            "namespace-snapshot",
+            "namespace-inspect-restore",
+            "namespace-restore",
+            "namespace-schema-migrate",
+            "namespace-review-recovery",
+            "namespace-enroll-inbox-source",
+            "namespace-resume",
+            "effect-plan",
+            "effect-reconcile",
+            "effect-redrive",
+            "effect-terminate",
+            "state-checkpoint",
+            "purge-expired-payload",
+            "reclaim-retired-payload",
+        ],
+        "latent:intents/staging@0.1.0" => &["stage"],
         _ => return false,
     };
     operations.contains(&name)

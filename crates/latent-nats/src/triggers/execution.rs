@@ -1,38 +1,100 @@
-use super::{consumer::Ack, driver::stopped, TriggerBinding, TriggerTerminal};
+use super::{
+    consumer::Ack, driver::stopped, InboxDelivery, InboxHoldReason, TriggerBinding, TriggerTerminal,
+};
 use crate::EventError;
 use latent_activation::{ActivationOutcome, ActivationRequest, TraceContext};
+use latent_commit::atomic::Outcome;
 use latent_core::ClockSample;
 use latent_core::{
-    ActivationId, ContractId, FunctionId, IncomingDeadline, InvocationPrincipal, Metadata,
-    PlatformErrorCode, PrincipalKind, ServiceId, SpanId, TenantId, TraceId,
+    ActivationId, ContractId, FunctionId, IncomingDeadline, Metadata, PlatformErrorCode, ServiceId,
+    SpanId, TenantId, TraceId,
 };
+use latent_node::transaction_runtime::{NativeTransactionAdmission, OwnedTransactionCompletion};
 use latent_node::{
     ActivationTransportInterruption, InboundActivationReservation, LocalActivationManager,
 };
 use latent_routing::InvocationTarget;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tokio::sync::watch;
+
+pub(super) struct DeliveryOutcome {
+    pub terminal: TriggerTerminal,
+    pub acknowledgement: Ack,
+    pub completion: Option<OwnedTransactionCompletion>,
+    pub hold_reason: Option<InboxHoldReason>,
+    pub stopping: bool,
+}
+
+impl DeliveryOutcome {
+    pub fn new(terminal: TriggerTerminal, acknowledgement: Ack) -> Self {
+        Self {
+            terminal,
+            acknowledgement,
+            completion: None,
+            hold_reason: None,
+            stopping: false,
+        }
+    }
+
+    pub fn hold(reason: InboxHoldReason) -> Self {
+        Self {
+            hold_reason: Some(reason),
+            ..Self::new(TriggerTerminal::RecoveryRequired, Ack::Hold)
+        }
+    }
+}
 
 pub(super) async fn execute(
     mut reservation: InboundActivationReservation,
     payload: &[u8],
     stop: &mut watch::Receiver<bool>,
-) -> (TriggerTerminal, Ack, bool) {
+    transaction: Option<(&InboxDelivery, Arc<NativeTransactionAdmission>)>,
+    backend_starts: &std::sync::atomic::AtomicU64,
+) -> DeliveryOutcome {
     reservation.input_buffer()[..payload.len()].copy_from_slice(payload);
     let Ok(mut activation) = reservation.start(payload.len()) else {
-        return (TriggerTerminal::Rejected, Ack::Retry, false);
+        return if transaction.is_some() {
+            DeliveryOutcome::hold(InboxHoldReason::AdmissionRefused)
+        } else {
+            DeliveryOutcome::new(TriggerTerminal::Rejected, Ack::Retry)
+        };
     };
     let receipt = tokio::select! {
         biased;
         ()=stopped(stop)=>{
-            let cleanup = activation.interrupt_for_cleanup(ActivationTransportInterruption::Disconnected);
-            let _ = tokio::time::timeout(Duration::from_secs(3), cleanup).await;
-            return (TriggerTerminal::Cancelled, Ack::Retry, true);
+            let mut cleanup = activation.interrupt_for_cleanup(ActivationTransportInterruption::Disconnected);
+            let _ = tokio::time::timeout(Duration::from_secs(3), &mut cleanup).await;
+            if cleanup.backend_started() {
+                crate::provider::tick(backend_starts);
+            }
+            let (terminal, ack) = interrupted(transaction.is_some());
+            return DeliveryOutcome {
+                stopping: true,
+                hold_reason: transaction.is_some().then_some(InboxHoldReason::OutcomeUnconfirmed),
+                ..DeliveryOutcome::new(terminal, ack)
+            };
         },
         receipt=&mut activation=>receipt,
     };
-    let (terminal, ack) = outcome(&receipt.outcome);
-    (terminal, ack, false)
+    if activation.backend_started() {
+        crate::provider::tick(backend_starts);
+    }
+    if let Some((delivery, admission)) = transaction {
+        let completion = admission.take_owned_completion().ok().flatten();
+        transaction_outcome(completion, delivery)
+    } else {
+        let (terminal, ack) = outcome(&receipt.outcome);
+        DeliveryOutcome::new(terminal, ack)
+    }
+}
+
+pub(super) fn interrupted(transactional: bool) -> (TriggerTerminal, Ack) {
+    if transactional {
+        // A detached cleanup does not prove whether the durable owner committed.
+        (TriggerTerminal::RecoveryRequired, Ack::Hold)
+    } else {
+        (TriggerTerminal::Cancelled, Ack::Retry)
+    }
 }
 pub(super) fn root_request(
     binding: &TriggerBinding,
@@ -43,13 +105,7 @@ pub(super) fn root_request(
         activation_id: Some(id.clone()),
         parent_activation_id: None,
         root_activation_id: None,
-        principal: InvocationPrincipal {
-            subject: binding.principal_subject.clone(),
-            kind: PrincipalKind::Trigger,
-            tenant: Some(TenantId(binding.tenant.clone())),
-            service: None,
-            claims: Metadata::new(),
-        },
+        principal: binding.principal(),
         target: InvocationTarget {
             tenant: TenantId(binding.tenant.clone()),
             service: ServiceId(binding.service.clone()),
@@ -67,8 +123,15 @@ pub(super) fn root_request(
         },
         idempotency_key: None,
         retry_attempt: 0,
-        budget: binding.budget.budget(),
-        metadata: Metadata::from([("trigger.id".into(), binding.id.clone())]),
+        budget: binding.activation_budget(),
+        // Display names are not part of the durable input identity. Including
+        // them in transaction metadata would change the command fingerprint on
+        // a compatible trigger rename and prevent recovery of a redelivery.
+        metadata: if binding.transaction.is_some() {
+            Metadata::new()
+        } else {
+            Metadata::from([("trigger.id".into(), binding.id.clone())])
+        },
         input: Vec::new(),
         input_media_type: "application/vnd.latent.wit-values.v1+json".into(),
     }
@@ -90,6 +153,78 @@ pub(super) fn outcome(outcome: &ActivationOutcome) -> (TriggerTerminal, Ack) {
             PlatformErrorCode::Cancelled => (TriggerTerminal::Cancelled, Ack::Retry),
             _ => (TriggerTerminal::Failed, Ack::Retry),
         },
+    }
+}
+
+pub(super) fn transaction_outcome(
+    completion: Option<OwnedTransactionCompletion>,
+    delivery: &InboxDelivery,
+) -> DeliveryOutcome {
+    use latent_node::transaction_runtime::{
+        CommandCompletionDisposition, TransactionCompletionResult,
+    };
+    let Some(completion) = completion else {
+        return DeliveryOutcome::hold(InboxHoldReason::OutcomeUnconfirmed);
+    };
+    let record = match &completion.result {
+        TransactionCompletionResult::Command(CommandCompletionDisposition::Durable {
+            command,
+            cleanup_failure: None,
+            ..
+        })
+        | TransactionCompletionResult::Existing {
+            command,
+            result: Ok(_),
+            ..
+        } => Some(command),
+        _ => None,
+    };
+    let disposition = record
+        .filter(|record| delivery.matches(record))
+        .and_then(|record| {
+            if record.inbox_poison_review().is_some() {
+                Some((TriggerTerminal::ReviewedPoison, Ack::Terminate))
+            } else {
+                terminal_broker_disposition(record.outcome())
+            }
+        });
+    if let Some((terminal, acknowledgement)) = disposition {
+        if completion.authority.with_current(&mut || {}).is_ok() {
+            return DeliveryOutcome {
+                completion: Some(completion),
+                ..DeliveryOutcome::new(terminal, acknowledgement)
+            };
+        }
+    }
+    let aborted = match &completion.result {
+        TransactionCompletionResult::Command(CommandCompletionDisposition::Retired {
+            command,
+            ..
+        })
+        | TransactionCompletionResult::PendingRetired {
+            command,
+            proof: Ok(_),
+            ..
+        } => Some(command),
+        // A newly persisted technical abort has the same positive disposition
+        // as a recovered abort. Without the separate operator review they
+        // still require no broker acknowledgement.
+        _ => record.filter(|command| command.outcome() == Outcome::Aborted),
+    };
+    if aborted.is_some_and(|command| delivery.matches(command))
+        && completion.authority.with_current(&mut || {}).is_ok()
+    {
+        DeliveryOutcome::hold(InboxHoldReason::AbortProven)
+    } else {
+        DeliveryOutcome::hold(InboxHoldReason::OutcomeUnconfirmed)
+    }
+}
+
+pub(super) fn terminal_broker_disposition(outcome: Outcome) -> Option<(TriggerTerminal, Ack)> {
+    match outcome {
+        Outcome::Committed => Some((TriggerTerminal::Succeeded, Ack::Success)),
+        Outcome::Rejected => Some((TriggerTerminal::DeclaredFailure, Ack::Terminate)),
+        Outcome::Pending | Outcome::Aborted => None,
     }
 }
 

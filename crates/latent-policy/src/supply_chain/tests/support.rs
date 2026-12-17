@@ -1,4 +1,8 @@
 #![allow(dead_code)]
+#[path = "support/captured_java.rs"]
+mod captured_java;
+#[path = "support/fresh.rs"]
+mod fresh;
 #[path = "operator_fixture.rs"]
 mod operator_fixture;
 #[path = "../../../../latent-packaging/tests/fixtures/mod.rs"]
@@ -23,6 +27,11 @@ use std::sync::{
 };
 
 pub const NOW: u64 = 1100;
+#[derive(Clone, Copy)]
+enum TransactionShape {
+    Standard,
+    DeferredHttp,
+}
 pub struct Clock(pub AtomicU64);
 impl Clock {
     pub fn set(&self, now: u64) {
@@ -55,13 +64,158 @@ impl Fixture {
         Self::with_inventory("builder-a", false)
     }
     fn with_inventory(builder_id: &str, with_inventory: bool) -> Self {
-        Self::configured(builder_id, with_inventory, None)
+        Self::configured(builder_id, with_inventory, None, false)
     }
     pub fn with_runtime_requirements(requirements: Value) -> Self {
-        Self::configured("builder-a", true, Some(requirements))
+        Self::configured("builder-a", true, Some(requirements), false)
     }
-    fn configured(builder_id: &str, with_inventory: bool, requirements: Option<Value>) -> Self {
-        let mut input = packaging::capsule(packaging::component::Options::default());
+    pub fn transactional() -> Self {
+        Self::configured("builder-a", true, None, true)
+    }
+    pub fn transactional_with_companion(bytes: Vec<u8>, large_asset: bool) -> Self {
+        Self::configured_companion("builder-a", true, None, true, Some((bytes, large_asset)))
+    }
+    fn configured(
+        builder_id: &str,
+        with_inventory: bool,
+        requirements: Option<Value>,
+        transactional: bool,
+    ) -> Self {
+        Self::configured_companion(
+            builder_id,
+            with_inventory,
+            requirements,
+            transactional,
+            None,
+        )
+    }
+    pub fn transactional_with_http_companion(bytes: Vec<u8>, http_document: Vec<u8>) -> Self {
+        Self::configured_http(
+            "builder-a",
+            true,
+            None,
+            true,
+            Some((bytes, false)),
+            Some(http_document),
+            false,
+        )
+    }
+    pub fn transactional_deferred_http_with_companion(
+        bytes: Vec<u8>,
+        http_document: Vec<u8>,
+    ) -> Self {
+        Self::configured_http_shape(
+            "builder-a",
+            true,
+            None,
+            true,
+            Some((bytes, false)),
+            Some(("deferred-http-requirements.json", http_document)),
+            false,
+            TransactionShape::DeferredHttp,
+        )
+    }
+    pub fn transactional_with_event_companion(bytes: Vec<u8>, event_document: Vec<u8>) -> Self {
+        Self::configured_http_shape(
+            "builder-a",
+            true,
+            None,
+            true,
+            Some((bytes, false)),
+            Some(("deferred-event-requirements.json", event_document)),
+            false,
+            TransactionShape::Standard,
+        )
+    }
+    pub fn transactional_deferred_event_with_companion(
+        bytes: Vec<u8>,
+        event_document: Vec<u8>,
+    ) -> Self {
+        Self::configured_http_shape(
+            "builder-a",
+            true,
+            None,
+            true,
+            Some((bytes, false)),
+            Some(("deferred-event-requirements.json", event_document)),
+            false,
+            TransactionShape::DeferredHttp,
+        )
+    }
+    pub fn transactional_executable_with_companion(bytes: Vec<u8>) -> Self {
+        Self::configured_http(
+            "builder-a",
+            true,
+            None,
+            true,
+            Some((bytes, false)),
+            None,
+            true,
+        )
+    }
+    fn configured_companion(
+        builder_id: &str,
+        with_inventory: bool,
+        requirements: Option<Value>,
+        transactional: bool,
+        companion: Option<(Vec<u8>, bool)>,
+    ) -> Self {
+        Self::configured_http(
+            builder_id,
+            with_inventory,
+            requirements,
+            transactional,
+            companion,
+            None,
+            false,
+        )
+    }
+    fn configured_http(
+        builder_id: &str,
+        with_inventory: bool,
+        requirements: Option<Value>,
+        transactional: bool,
+        companion: Option<(Vec<u8>, bool)>,
+        http_document: Option<Vec<u8>>,
+        executable: bool,
+    ) -> Self {
+        Self::configured_http_shape(
+            builder_id,
+            with_inventory,
+            requirements,
+            transactional,
+            companion,
+            http_document.map(|bytes| ("deferred-http-requirements.json", bytes)),
+            executable,
+            TransactionShape::Standard,
+        )
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "One isolated cryptographic fixture signs the actual package under its explicit test policy"
+    )]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Existing package options and the explicit deferred test shape remain separate"
+    )]
+    fn configured_http_shape(
+        builder_id: &str,
+        with_inventory: bool,
+        requirements: Option<Value>,
+        transactional: bool,
+        companion: Option<(Vec<u8>, bool)>,
+        requirements_document: Option<(&'static str, Vec<u8>)>,
+        executable: bool,
+        shape: TransactionShape,
+    ) -> Self {
+        let mut input = if matches!(shape, TransactionShape::DeferredHttp) {
+            packaging::transactional_capsule_with_intents()
+        } else if transactional {
+            packaging::transactional_capsule()
+        } else {
+            packaging::capsule(packaging::component::Options::default())
+        };
         if let Some(requirements) = requirements {
             packaging::mutate_json(&mut input, "capsule.json", |manifest| {
                 for (key, value) in requirements.as_object().unwrap() {
@@ -72,11 +226,51 @@ impl Fixture {
                 }
             });
         }
+        if let Some((bytes, large_asset)) = companion {
+            input.layers.push(packaging::layer(
+                "transaction-binding.json",
+                latent_artifacts::package::LayerRole::Asset,
+                "application/vnd.latent.transaction-binding.v1+json",
+                bytes,
+            ));
+            if large_asset {
+                input.layers.push(packaging::layer(
+                    "payload.bin",
+                    latent_artifacts::package::LayerRole::Asset,
+                    "application/octet-stream",
+                    vec![0x5a; 3 * 1024 * 1024],
+                ));
+            }
+        }
+        if executable {
+            packaging::mutate_json(&mut input, "capsule.json", |manifest| {
+                manifest["execution"]["limits"]["memoryBytes"] = json!(64 * 1024 * 1024);
+                manifest["execution"]["limits"]["cpuFuel"] = json!(100_000_000);
+                manifest["execution"]["limits"]["stateReadBytes"] = json!(4 * 1024 * 1024);
+                manifest["execution"]["limits"]["wallTimeLimitMillis"] = json!(10_000);
+            });
+        }
+        if let Some((path, bytes)) = requirements_document {
+            input.layers.push(packaging::layer(
+                path,
+                latent_artifacts::package::LayerRole::Asset,
+                "application/json",
+                bytes,
+            ));
+        }
         let inventory = sbom::inventory(&input);
+        let limits = PackagingLimits {
+            manifest_profile: if transactional {
+                packaging::transaction_profile()
+            } else {
+                latent_manifest::ManifestValidationProfile::default()
+            },
+            ..Default::default()
+        };
         let bundle = if with_inventory {
-            build_package_with_sbom(input, inventory, PackagingLimits::default()).unwrap()
+            build_package_with_sbom(input, inventory, limits).unwrap()
         } else {
-            latent_packaging::build_package(input, PackagingLimits::default()).unwrap()
+            latent_packaging::build_package(input, limits).unwrap()
         };
         let subject = PackageSigningSubject::from_package(
             bundle.manifest_bytes(),
@@ -184,6 +378,50 @@ impl Fixture {
             }],
             sboms: vec![],
         }
+    }
+    pub fn annotated_upload(&self, annotation: &str) -> PackageAdmissionUpload {
+        let mut upload = self.upload();
+        let mut manifest: Value = serde_json::from_slice(&upload.manifest).unwrap();
+        manifest["annotations"]["tests.native-recovery-fence"] = annotation.into();
+        upload.manifest = serde_json::to_vec(&manifest).unwrap();
+        self.resign_upload(upload)
+    }
+
+    pub fn resign_upload(&self, mut upload: PackageAdmissionUpload) -> PackageAdmissionUpload {
+        let subject = PackageSigningSubject::from_package(
+            &upload.manifest,
+            &upload.configuration,
+            PackageLimits::default(),
+        )
+        .unwrap();
+        let validity = SignatureValidity {
+            issued_at: 1000,
+            expires_at: 2000,
+        };
+        let signature = self
+            .publisher_signer
+            .sign_package(&subject, validity, SignatureLimits::default())
+            .unwrap();
+        let provenance = self
+            .builder_signer
+            .sign_build(
+                &subject,
+                &observation(&subject),
+                validity,
+                ProvenanceLimits::default(),
+            )
+            .unwrap();
+        upload.signatures = vec![AdmissionEvidence {
+            manifest: signature.manifest_bytes().to_vec(),
+            configuration: b"{}".to_vec(),
+            payload: signature.payload_bytes().to_vec(),
+        }];
+        upload.provenance = vec![AdmissionEvidence {
+            manifest: provenance.manifest_bytes().to_vec(),
+            configuration: b"{}".to_vec(),
+            payload: provenance.payload_bytes().to_vec(),
+        }];
+        upload
     }
     pub fn wrong_subject_upload(&self) -> PackageAdmissionUpload {
         let mut input = packaging::capsule(packaging::component::Options::default());

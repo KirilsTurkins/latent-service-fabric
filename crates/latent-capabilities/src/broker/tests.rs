@@ -5,9 +5,14 @@ use std::{sync::atomic::Ordering, time::Duration};
 pub(super) mod fixture;
 use fixture::*;
 mod audit;
+mod buffer_native_memory;
 mod clocks;
 mod diagnostics;
+mod handle_native_memory;
+mod resource_table_memory;
 mod route_fence;
+mod session_native_memory;
+mod transaction_imports;
 mod web_imports;
 
 fn output() -> CapabilityCallCost {
@@ -616,6 +621,22 @@ fn runtime_passes_the_tighter_store_deadline_without_minting_another_ledger() {
         .unwrap();
     assert_eq!(call.deadline(), deadline.monotonic().unwrap());
     assert!(call.budget_accounting().is_same_instance(&control.budget));
+}
+
+#[test]
+fn captured_table_session_identity_rejects_another_activation() {
+    let f = Fixture::new(CapabilityBrokerLimits::default());
+    let (first_request, first_control) = f.request("first-captured-owner");
+    let (second_request, second_control) = f.request("second-captured-owner");
+    let first = f.session(&first_request, &first_control);
+    let second = f.session(&second_request, &second_control);
+    let table = first.reserve_resource_table(4096).unwrap();
+    table.with_session(|captured| {
+        assert!(captured.is_same_session(&first));
+        assert!(!captured.is_same_session(&second));
+        assert!(captured.uses_publication(f.publication.publication().as_str()));
+        assert!(!captured.uses_publication("another-publication"));
+    });
 }
 
 #[test]

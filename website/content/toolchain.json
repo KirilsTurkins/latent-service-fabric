@@ -1,17 +1,18 @@
 {
   "schema": 1,
-  "reviewedAt": "2026-09-29",
+  "reviewedAt": "2026-12-17",
   "node": {
-    "version": "24.19.0",
+    "version": "24.22.3",
     "repository": "nodejs/node",
-    "tag": "v24.19.0",
-    "commit": "cdc1b38d40cb567b7ad0b39c86addf830a0af0ae"
+    "tag": "v24.22.3",
+    "commit": "e63cab040c09d43ceef8cb35508c40044614e906"
   },
-  "npm": "11.19.1",
+  "npm": "12.2.3",
   "npmSource": {
     "repository": "npm/cli",
-    "commit": "d63a975ce3c1219752519b7fb68bdc03faa767c0",
-    "reason": "npm 11.19.1 remains the reviewed base. Before use, the explicit security bootstrap replaces its bundled ip-address 10.5.0 and undici 6.28.0 with the separately SHA-512-pinned upstream 10.5.1 and 6.28.1 for GHSA-2vr4-cq9g-pvrc and GHSA-3wwx-pv8p-q78v. Other bundled dependencies remain unchanged. Lifecycle scripts stay disabled; the actual installed copies and both locked graphs are verified."
+    "commit": "7aa36da5c867b71fc7ea905f0392fc872f769cc6",
+    "reason": "LSF prepares npm 12.2.3 from authenticated registry inputs. The v9 distribution uses upstream glob and minimatch and adapts the npm consumers for workspace selection and the tar stream API. The website and framework use reviewed HTTP cache, braces and deepmerge sources. Each lock pins the resulting archives.",
+    "distribution": "toolchain/source.json"
   },
   "docusaurus": {
     "version": "3.10.2",
@@ -20,19 +21,19 @@
     "commit": "f37f9035584917a97a260b91fc2842cba4f8b94f"
   },
   "react": {
-    "version": "19.3.0",
+    "version": "19.3.1",
     "repository": "react/react",
-    "commit": "1d34f91dfde6bba84d08b683aaba164c7194dacb"
+    "commit": "61aa00df822d0eb76d0362eb8b6fdd3527693efe"
   },
   "typescript": {
-    "version": "5.9.3",
+    "version": "7.0.2",
     "repository": "microsoft/TypeScript",
-    "commit": "c63de15a992d37f0d6cec03ac7631872838602cb"
+    "commit": "2bd066d87f5bafd315be9f40889d0a60b9e58e0b"
   },
   "playwright": {
-    "version": "1.63.0",
+    "version": "1.66.0",
     "repository": "microsoft/playwright",
-    "commit": "1b025d7e20a026371cd5f98ba0cdce48892737c8"
+    "commit": "3c14ce782706e0a5c474a7034e5eafbd4fe0b7a4"
   },
   "reviewedOverrides": [
     {
@@ -44,10 +45,10 @@
     },
     {
       "package": "serialize-javascript",
-      "version": "7.0.5",
+      "version": "7.1.5",
       "repository": "yahoo/serialize-javascript",
-      "commit": "df3f1c1fa9ca16b050ae893cb63ac23c91deed55",
-      "reason": "First patched release for GHSA-5c6j-r48x-rmvq and GHSA-qj8w-gfj5-8c6v; CommonJS callable API remains and Node >=20 is satisfied."
+      "commit": "d972a4f1c5f500464604e300bc476a5a196c1baa",
+      "reason": "Includes the fixes for GHSA-5c6j-r48x-rmvq and GHSA-qj8w-gfj5-8c6v. The website selects this version throughout its dependency graph."
     },
     {
       "package": "sockjs > uuid",
@@ -57,7 +58,7 @@
       "reason": "Patched CommonJS-compatible uuid for GHSA-w5hq-g745-h8pq; SockJS calls only the compatible v4() entry point."
     }
   ],
-  "integrityAuthority": "package-lock.json records registry.npmjs.org tarball integrity for every resolved package; npm ci uses it with lifecycle scripts disabled.",
+  "integrityAuthority": "The website lock authenticates registry tarballs. The toolchain lock authenticates the deterministically prepared npm TAR; toolchain/source.json authenticates every upstream input. The security inventory pins the preparer, input manifest and complete resolved lock and scans every bundled package. npm ci and preparation execute no dependency lifecycle scripts.",
   "mermaidPeer": {
     "package": "@mermaid-js/layout-elk",
     "version": "0.1.9",
@@ -72,7 +73,7 @@
   },
   "accessibility": {
     "package": "@axe-core/playwright",
-    "version": "4.13.0",
+    "version": "4.14.1",
     "repository": "dequelabs/axe-core-npm",
     "maintenance": "Website-only production browser checks; package-lock.json pins the resolved axe-core graph."
   }

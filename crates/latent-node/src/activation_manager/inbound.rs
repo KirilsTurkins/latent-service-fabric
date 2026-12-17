@@ -81,6 +81,14 @@ impl LocalActivationManager {
                 "inbound request builder panicked",
             )
         })??;
+        if envelope.parent_activation_id.is_some()
+            || envelope.root_activation_id != envelope.activation_id
+        {
+            return Err(error(
+                PlatformErrorCode::PermissionDenied,
+                "activation lineage requires a trusted broker",
+            ));
+        }
         let (journal, cancellation) = self.inner.journal.begin_with(&envelope, || {
             self.inner
                 .cancellations
@@ -195,28 +203,57 @@ impl InboundActivationReservation {
         Ok(eligibility)
     }
 
+    /// Bind one trusted transaction to this already accepted activation.
+    pub fn bind_transaction(
+        &mut self,
+        admission: Arc<dyn super::TransactionActivationAdmission>,
+    ) -> Result<(), PlatformError> {
+        self.checkpoint()?;
+        let budget = self.lifecycle.budget.as_ref().ok_or_else(|| {
+            error(
+                PlatformErrorCode::PermissionDenied,
+                "transaction budget missing",
+            )
+        })?;
+        if self.lifecycle.transaction_admission.is_some()
+            || budget.profile() != latent_core::BudgetProfile::Phase4
+            || budget.granted().child_calls != 0
+            || budget.granted().outbound_requests != 0
+        {
+            return Err(error(
+                PlatformErrorCode::PermissionDenied,
+                "transaction binding denied",
+            ));
+        }
+        self.lifecycle.transaction_admission = Some(admission);
+        Ok(())
+    }
+
     /// Retains the exact grant, route and deadline. The length must describe the
     /// bytes actually written to the reserved buffer, not a network declaration.
     pub fn start(mut self, input_length: usize) -> Result<ActivationHandle, PlatformError> {
         if let Err(failure) = self.checkpoint() {
-            return self.reject(failure);
+            return Err(self.reject(failure));
         }
         if input_length > self.envelope.input.len() {
-            return self.reject(error(
+            return Err(self.reject(error(
                 PlatformErrorCode::InvalidArgument,
                 "inbound input exceeds reservation",
-            ));
+            )));
         }
         self.envelope.input.truncate(input_length);
         Ok(handle(self.manager, self.envelope, self.lifecycle))
     }
 
-    fn reject(self, failure: PlatformError) -> Result<ActivationHandle, PlatformError> {
+    /// Publish a pre-execution refusal and return the original adapter error.
+    /// Existing deadline and cancellation arbitration determines the journal result.
+    #[must_use]
+    pub fn reject(self, failure: PlatformError) -> PlatformError {
         drop(self.envelope);
         let _ = self.lifecycle.complete(failure_for_platform_error(
             failure.clone(),
             BudgetConsumption::default(),
         ));
-        Err(failure)
+        failure
     }
 }

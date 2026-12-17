@@ -12,14 +12,22 @@ def writer(graph: Graph, value, expression: str, target="output") -> str:
     return "write" + graph.codec(value) + "(" + target + ", " + expression + ");"
 
 
-def definitions(graph: Graph) -> list[str]:
+def definitions(graph: Graph, *, fiber_io_profile: bool = False) -> list[str]:
     output = []
     for index in sorted(graph.live):
         item = graph.types[index]
         name, kind = graph.name(index), item["kind"]
         if kind == "resource":
             operation = -1 - graph.resources.index(index)
-            output.append(f"public static final class {name} extends Resource {{ private {name}(int handle) {{ super(handle, {operation}); }} }}")
+            arguments = str(operation)
+            owner = item.get("owner") or {}
+            if fiber_io_profile and item.get("name") == "connection" and "interface" in owner:
+                interface = graph.data["interfaces"][owner["interface"]]
+                package = graph.data["packages"][interface["package"]]["name"]
+                if package == "latent:network@0.1.0" and interface["name"] == "streams":
+                    # One pending borrower in each direction on the same connection.
+                    arguments += ", 2"
+            output.append(f"public static final class {name} extends Resource {{ private {name}(int handle) {{ super(handle, {arguments}); }} }}")
             continue
         form, body = next(iter(kind.items()))
         if form in ("record", "tuple"):
@@ -64,6 +72,19 @@ def codec(graph: Graph, index: int) -> list[str]:
     kind, name = graph.types[index]["kind"], graph.name(index)
     if kind == "resource": return []
     form, body = next(iter(kind.items()))
+    # A cross-interface `use` of a resource is its type identity, not a value
+    # codec. Only the distinct own/borrow handle codecs may transfer access.
+    if form == "type":
+        target, seen = body, {index}
+        for _ in range(33):
+            if isinstance(target, str): break
+            if target in seen: raise ValueError("recursive Java resource alias")
+            seen.add(target)
+            aliased = graph.types[target]["kind"]
+            if aliased == "resource": return []
+            if not isinstance(aliased, dict) or set(aliased) != {"type"}: break
+            target = aliased["type"]
+        else: raise ValueError("Java resource alias depth limit")
     write, read = [], []
     if form == "type":
         write.append(writer(graph, body, "value")); read.append("return " + reader(graph, body) + ";")
@@ -105,19 +126,19 @@ def codec(graph: Graph, index: int) -> list[str]:
         own = "own" in body
         write.append("output.resource(value, " + str(own).lower() + ");")
         if not own: read.append('throw new IllegalArgumentException("borrowed resource exports are unsupported");')
-        else: read.append("return new " + graph.name(body["own"]) + "((int) input.integer(4));")
+        else: read.append("return new " + graph.name(graph.resource_index(body["own"])) + "((int) input.integer(4));")
     else: raise ValueError("unsupported Java codec form " + form)
     jtype, suffix = graph.jtype(index), graph.codec(index)
     return [f"private static void write{suffix}(Wire.Writer output, {jtype} value) {{", *write, "}",
             f"private static {jtype} read{suffix}(Wire.Reader input) {{", *read, "}"]
 
 
-def generate(graph: Graph) -> str:
+def generate(graph: Graph, *, activation_profile: bool = False, fiber_io_profile: bool = False) -> str:
     output = ["// Generated from authoritative WIT and maintained wit-bindgen C. DO NOT EDIT.",
               "package dev.latent.generated;", "import dev.latent.guest.*;", "import org.teavm.interop.Address;",
               "import org.teavm.interop.Export;", "import org.teavm.interop.Function;",
               "public final class Bindings {", "private Bindings() { }"]
-    output.extend(definitions(graph))
+    output.extend(definitions(graph, fiber_io_profile=fiber_io_profile))
     output.append("public interface Exports {")
     for function in graph.exports:
         arguments = ", ".join(graph.jtype(p["type"]) + " arg" + str(i) for i, p in enumerate(function["params"]))
@@ -129,16 +150,53 @@ def generate(graph: Graph) -> str:
         for function in [f for f in graph.imports if f["interface"] == interface]:
             arguments = ", ".join(graph.jtype(p["type"]) + " arg" + str(i) for i, p in enumerate(function["params"]))
             output.append("public static " + graph.jtype(function.get("result")) + " " + jident(function["name"]) + "(" + arguments + ") {")
-            output.append("try (Wire.Writer arguments = new Wire.Writer()) {")
+            if function.get('asyncLowered'):
+                # Admission may fail normally. It must precede marshalling an
+                # own<T>, which closes the Java resource before native entry.
+                output.append("try (dev.latent.guest.runtime.HostCalls.Call hostCall = dev.latent.guest.runtime.HostCalls.admit(); Wire.Writer arguments = new Wire.Writer()) {")
+            else:
+                output.append("try (Wire.Writer arguments = new Wire.Writer()) {")
             output.extend(writer(graph, p["type"], "arg" + str(i), "arguments") for i, p in enumerate(function["params"]))
-            output.append(f"try (Wire.Reader input = arguments.call({function['operation']})) {{")
+            call = (f"arguments.call(hostCall::call, {function['operation']}, false)"
+                    if function.get('asyncLowered') else f"arguments.call({function['operation']})")
+            output.append(f"try (Wire.Reader input = {call}) {{")
             output.extend([graph.jtype(function.get("result")) + " result = " + reader(graph, function.get("result")) + ";",
                            "input.finish(); return result;", "} } }"])
         output.append("}")
+    if activation_profile:
+        for function in graph.imports:
+            interface = graph.data['interfaces'][function['interface']]
+            package = graph.data['packages'][interface['package']]['name']
+            if package != 'latent:runtime@0.1.0' or interface['name'] != 'activation': continue
+            if function['name'] not in {'timer-next', 'wait-for'}: continue
+            parameters = ", ".join(graph.jtype(p['type']) + ' arg' + str(i) for i, p in enumerate(function['params']))
+            result = graph.jtype(function.get('result'))
+            helper = 'lsfRootTimerNext' if function['name'] == 'timer-next' else 'lsfRootWaitFor'
+            output.append(f'public static Option<{result}> {helper}({parameters}) {{')
+            if fiber_io_profile:
+                if not function.get('asyncLowered'): raise ValueError('root wait requires its real async ABI')
+                output.append('try (Wire.Writer arguments = new Wire.Writer()) {')
+                output.extend(writer(graph, p['type'], 'arg' + str(i), 'arguments') for i, p in enumerate(function['params']))
+                output.append(f'try (Wire.Reader input = arguments.call(dev.latent.guest.runtime.HostCalls::waitRoot, {function["operation"]}, true)) {{')
+                output.append('if (input == null) return Option.none();')
+                output.append(result + ' result = ' + reader(graph, function.get('result')) + ';')
+                output.append('input.finish(); return Option.some(result); } } }')
+            else:
+                arguments = ', '.join('arg' + str(i) for i, _p in enumerate(function['params']))
+                output.append('return Option.some(' + graph.interface_names[function['interface']] + '.'
+                              + jident(function['name']) + '(' + arguments + ')); }')
     output.extend(["public abstract static class Dispatch extends Function { public abstract Address apply(int operation, Address data, int length); }",
-                   'public static void main(String[] args) { Function.get(Dispatch.class, Bindings.class, "dispatch"); }',
-                   '@Export(name = "lsf_java_dispatch") public static Address dispatch(int operation, Address data, int length) {',
-                   "try (Wire.Reader input = Wire.Reader.copy(data, length); Wire.Writer output = new Wire.Writer()) {",
+                   'public static void main(String[] args) { Function.get(Dispatch.class, Bindings.class, "dispatch"); }'])
+    if activation_profile:
+        output.extend(['@Export(name = "lsf_java_dispatch") public static Address dispatch(int operation, Address data, int length) {',
+                       'return dev.latent.guest.runtime.Activation.invoke(operation, data, length); }',
+                       'public static Address dispatchBody(int operation, int inputAddress, int length) {'])
+    else:
+        output.append('@Export(name = "lsf_java_dispatch") public static Address dispatch(int operation, Address data, int length) {')
+    output.extend([
+                   "try (Wire.Reader input = Wire.Reader.copy(" +
+                   ("Address.fromInt(inputAddress)" if activation_profile else "data") +
+                   ", length); Wire.Writer output = new Wire.Writer()) {",
                    "switch (operation) {"])
     for function in graph.exports:
         output.append(f"case {function['operation']}: {{")

@@ -17,6 +17,20 @@ else:
     from .dev_packaged_process import Command, ProbeFailure, digest, environment, read_json, require, write_json
 
 
+def home_volume(container):
+    """Require the image's anonymous local volume, never a shared home or bind mount."""
+    mounts = container['Mounts']
+    homes = [row for row in mounts if row['Destination'] == '/home' or row['Destination'].startswith('/home/')]
+    require(len(homes) == 1, 'one-private-home-mount-required')
+    home = homes[0]
+    name = home.get('Name')
+    require(home['Destination'] == '/home' and home['Type'] == 'volume' and home.get('Driver') == 'local'
+            and home['RW'] is True and isinstance(name, str) and re.fullmatch('[a-f0-9]{64}', name)
+            and sum(row.get('Name') == name for row in mounts) == 1,
+            'private-local-home-volume-required')
+    return {'driver': home['Driver'], 'target': home['Destination'], 'name': name}
+
+
 def run(config, output):
     require(sys.platform == 'linux' and config['independentPolicyApproved'] is True
             and config['consentProvisionAndInstall'] is True, 'approved-disposable-linux-qualification-required')
@@ -26,13 +40,13 @@ def run(config, output):
         'qualificationComplete': False, 'commands': [], 'cleanup': 'not-started',
         'sourceCommit': config['sourceCommit'], 'publiclyPublished': False,
         'limits': {'memoryBytes': 8589934592, 'cpus': 2, 'pids': 512, 'scheduleSeconds': 7200,
-                   'containerSeconds': 3600, 'hostCommands': 384}}
+                   'containerSeconds': 7260, 'hostCommands': 384}}
     name = 'lsf-package-qualification-' + os.environ['GITHUB_RUN_ID'] + '-' + os.environ['GITHUB_RUN_ATTEMPT']
     require(re.fullmatch(r'lsf-package-qualification-[0-9]{1,20}-[0-9]{1,4}', name), 'exact-disposable-container-name')
     container = None
 
     def command(argv, seconds, *, allowed=(0,)):
-        require(len(report['commands']) < 384, 'linux-host-command-count-limit')
+        require(len(report['commands']) < report['limits']['hostCommands'], 'linux-host-command-count-limit')
         child = Command(argv, output, environment(output))
         try:
             require(child.finish(seconds) in allowed, 'owned-container-command-failed-' + str(argv[1]))
@@ -55,7 +69,10 @@ def run(config, output):
         context.mkdir(mode=0o700)
         shutil.copyfile(helper, context / 'helper.pyz')
         support = Path(__file__).resolve().parent
-        shutil.copyfile(support / 'qualification.Dockerfile', context / 'Dockerfile')
+        for source, target in (('qualification.Dockerfile', 'Dockerfile'),
+                               ('qualification-ubuntu.lock', 'ubuntu-packages.lock'),
+                               ('install-ubuntu-packages.sh', 'install-ubuntu-packages.sh')):
+            shutil.copyfile(support / source, context / target)
         conductor = context / 'conductor'
         conductor.mkdir()
         for path in support.glob('dev_packaged_*.py'):
@@ -66,7 +83,11 @@ def run(config, output):
         inputs.mkdir(mode=0o700)
         shutil.copytree(support, inputs / 'support')
         (inputs / 'artifacts').mkdir()
-        for kind in ('linux', 'rust', 'native'):
+        language = config.get('transactionLanguage', 'c')
+        require(language in ('c', 'dotnet', 'go', 'java', 'rust', 'typescript'), 'selected-linux-transaction-language')
+        names = ('linux', language + 'Transaction', 'native') + (('rust', 'clients') if language == 'c' else ())
+        require(set(config['artifacts']) == set(names), 'exact-transaction-input-selection')
+        for kind in names:
             shutil.copytree(config['artifacts'][kind], inputs / 'artifacts' / kind)
         selected = {**config, 'linuxHelperSha256': expected['sha256']}
         write_json(inputs / 'inputs.json', selected)
@@ -87,8 +108,9 @@ def run(config, output):
                 and created['HostConfig']['NetworkMode'] == 'none', 'owned-container-identity-or-network')
         report['container'] = {'id': container, 'name': name, 'network': 'none', 'privileged': created['HostConfig']['Privileged']}
         require(report['container']['privileged'] is False, 'unprivileged-container-required')
+        report['homeVolume'] = home_volume(created)
         command(['docker', 'start', container], 20)
-        deadline = time.monotonic() + 3600
+        deadline = time.monotonic() + report['limits']['containerSeconds']
         while True:
             stopped = json.loads(command(['docker', 'inspect', container], 15))[0]
             require(stopped['Id'] == container and stopped['Name'] == '/' + name and stopped['Image'] == image['Id'],
@@ -96,9 +118,9 @@ def run(config, output):
             if stopped['State']['Running'] is False:
                 break
             require(time.monotonic() < deadline, 'linux-container-schedule-deadline')
-            time.sleep(min(10, max(0, deadline - time.monotonic())))
-        # Eight independently installed node workspaces share this outer hour;
-        # application commands keep their original individual deadlines.
+            # At most 363 scheduled waits, leaving room for setup, final
+            # inspection, copying the receipt and stopping the original owner.
+            time.sleep(min(20, max(0, deadline - time.monotonic())))
         report['exitCode'] = stopped['State']['ExitCode']
         require(stopped['State']['Running'] is False and stopped['State']['ExitCode'] == report['exitCode'], 'container-stop-unconfirmed')
         command(['docker', 'cp', container + ':/home/lsfqa/observation/observation.json', str(output / 'observation.json')], 30)

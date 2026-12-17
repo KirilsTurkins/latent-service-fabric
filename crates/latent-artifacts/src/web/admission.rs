@@ -28,6 +28,15 @@ pub trait WebAdmissionGrant: Send + Sync {
         &self,
         action: &mut dyn FnMut(&dyn AdmissionRecheck) -> Result<(), PlatformError>,
     ) -> Result<(), PlatformError>;
+
+    /// Check an already admitted document or asset. Publication callbacks
+    /// retain the exclusive currentness fence.
+    fn with_current_use(
+        &self,
+        action: &mut dyn FnMut(&dyn AdmissionRecheck) -> Result<(), PlatformError>,
+    ) -> Result<(), PlatformError> {
+        self.with_current(action)
+    }
 }
 
 /// Return value of the configured authority, never an externally accepted

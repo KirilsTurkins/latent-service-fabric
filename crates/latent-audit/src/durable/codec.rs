@@ -143,6 +143,19 @@ pub(super) fn actor(v: &AuditActorIdentity) -> Result<()> {
     token(&v.subject, 512)
 }
 pub(super) fn identities(v: &AuditIdentities) -> Result<()> {
+    state_target(v)?;
+    if let Some(dispatcher) = &v.dispatcher {
+        token(&dispatcher.actor_tenant, 256)?;
+        if dispatcher.owner_epoch == 0
+            || *v
+                != (AuditIdentities {
+                    dispatcher: Some(dispatcher.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err(invalid());
+        }
+    }
     if let Some(web) = &v.static_web {
         if web.web_generation == 0
             || v.trigger.is_none()
@@ -204,7 +217,8 @@ pub(super) fn identities(v: &AuditIdentities) -> Result<()> {
         || (v.state_version.is_some()
             && v.rollout.is_none()
             && v.deployment.is_none()
-            && v.static_web.is_none())
+            && v.static_web.is_none()
+            && v.state.is_none())
     {
         return Err(invalid());
     }
@@ -220,10 +234,28 @@ pub(super) fn identities(v: &AuditIdentities) -> Result<()> {
     }
     Ok(())
 }
+fn state_target(v: &AuditIdentities) -> Result<()> {
+    if let Some(state) = &v.state {
+        token(&state.namespace, 256)?;
+        if state.incarnation == 0
+            || v.publication.is_none()
+            || v.component.is_none()
+            || v.capability.is_some()
+            || v.static_web.is_some()
+            || v.trigger.is_some()
+        {
+            return Err(invalid());
+        }
+    }
+    Ok(())
+}
 pub(super) fn attempt(v: &AuditOperationAttempt) -> Result<()> {
     scope(&v.scope)?;
     actor(&v.actor)?;
-    token(&v.operation_id, 128)?;
+    token(&v.operation_id, 256)?;
+    namespace_attempt(v)?;
+    dispatcher_attempt(v)?;
+    capability_attempt(v)?;
     let trigger = matches!(
         v.action,
         AuditControlAction::TriggerApply | AuditControlAction::TriggerDelete
@@ -252,29 +284,6 @@ pub(super) fn attempt(v: &AuditOperationAttempt) -> Result<()> {
             return Err(invalid());
         }
     } else if v.identities.trigger.is_some() {
-        return Err(invalid());
-    }
-    if v.action == AuditControlAction::CapabilityCall {
-        let context = v.identities.capability.as_ref().ok_or_else(invalid)?;
-        if !context.required
-            || context.provider_outcome.is_some()
-            || !context.request.as_ref().is_some_and(|request| {
-                request.scope == super::AuditCapabilityDigestScope::ProviderRequest
-                    && request.digest == v.request_digest
-            })
-            || !matches!(v.scope, AuditScope::Tenant(_))
-            || v.identities.deployment.is_none()
-            || v.replay
-            || v.preview_receipt_digest.is_some()
-            || v.expected_generation.is_some()
-            || v.expected_deployment_generation.is_some()
-            || v.expected_rollout_revision.is_some()
-            || v.expected_state_version.is_some()
-            || v.expected_rollback_target_generation.is_some()
-        {
-            return Err(invalid());
-        }
-    } else if v.identities.capability.is_some() {
         return Err(invalid());
     }
     if !trigger
@@ -319,7 +328,115 @@ pub(super) fn attempt(v: &AuditOperationAttempt) -> Result<()> {
     {
         return Err(invalid());
     }
+    if publication_action(v.action)
+        && (v.preview_receipt_digest.is_none()
+            || v.identities != AuditIdentities::default()
+            || v.expected_generation.is_some()
+            || v.expected_deployment_generation.is_some()
+            || v.expected_rollout_revision.is_some()
+            || v.expected_state_version.is_some()
+            || v.expected_rollback_target_generation.is_some())
+    {
+        return Err(invalid());
+    }
     identities(&v.identities)
+}
+fn publication_action(action: AuditControlAction) -> bool {
+    matches!(
+        action,
+        AuditControlAction::PublicationPin
+            | AuditControlAction::PublicationUnpin
+            | AuditControlAction::PublicationDelete
+            | AuditControlAction::PublicationReclaim
+    )
+}
+fn capability_attempt(v: &AuditOperationAttempt) -> Result<()> {
+    if v.action == AuditControlAction::CapabilityCall {
+        let context = v.identities.capability.as_ref().ok_or_else(invalid)?;
+        if !context.required
+            || context.provider_outcome.is_some()
+            || !context.request.as_ref().is_some_and(|request| {
+                request.scope == super::AuditCapabilityDigestScope::ProviderRequest
+                    && request.digest == v.request_digest
+            })
+            || !matches!(v.scope, AuditScope::Tenant(_))
+            || v.identities.deployment.is_none()
+            || v.replay
+            || v.preview_receipt_digest.is_some()
+            || v.expected_generation.is_some()
+            || v.expected_deployment_generation.is_some()
+            || v.expected_rollout_revision.is_some()
+            || v.expected_state_version.is_some()
+            || v.expected_rollback_target_generation.is_some()
+        {
+            return Err(invalid());
+        }
+    } else if v.identities.capability.is_some() {
+        return Err(invalid());
+    }
+    Ok(())
+}
+fn namespace_attempt(v: &AuditOperationAttempt) -> Result<()> {
+    let effect = matches!(
+        v.action,
+        AuditControlAction::EffectPlan
+            | AuditControlAction::EffectReconcile
+            | AuditControlAction::EffectRedrive
+            | AuditControlAction::EffectTerminate
+            | AuditControlAction::StateOperationRead
+            | AuditControlAction::CommandCancel
+    );
+    let namespace = matches!(
+        v.action,
+        AuditControlAction::NamespaceCreate
+            | AuditControlAction::NamespaceQuiesce
+            | AuditControlAction::NamespaceRetire
+            | AuditControlAction::NamespaceDestroy
+            | AuditControlAction::NamespaceRecreate
+            | AuditControlAction::NamespaceInspect
+            | AuditControlAction::CommandFloorRelease
+    );
+    if (namespace || effect) != v.identities.state.is_some()
+        || (namespace || effect)
+            && (!matches!(v.scope, AuditScope::Tenant(_))
+                || v.expected_deployment_generation.is_some()
+                || v.expected_rollout_revision.is_some()
+                || v.expected_state_version.is_some()
+                || v.expected_rollback_target_generation.is_some()
+                || v.preview_receipt_digest.is_some()
+                || namespace && v.action != AuditControlAction::NamespaceInspect
+                    && v.expected_generation.is_none()
+                // Effect row versions are opaque request preconditions; they
+                // must not be fabricated as namespace/deployment generations.
+                || effect && v.expected_generation.is_some())
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+fn dispatcher_attempt(v: &AuditOperationAttempt) -> Result<()> {
+    let dispatcher = matches!(
+        v.action,
+        AuditControlAction::DispatcherInspect
+            | AuditControlAction::DispatcherPause
+            | AuditControlAction::DispatcherResume
+            | AuditControlAction::DispatcherOperationRead
+    );
+    if dispatcher != v.identities.dispatcher.is_some()
+        || dispatcher
+            && (v.scope != AuditScope::Node
+                || v.expected_generation == Some(0)
+                || (v.action == AuditControlAction::DispatcherInspect)
+                    != v.expected_generation.is_none()
+                || v.expected_deployment_generation.is_some()
+                || v.expected_rollout_revision.is_some()
+                || v.expected_state_version.is_some()
+                || v.expected_rollback_target_generation.is_some()
+                || v.preview_receipt_digest.is_some())
+    {
+        return Err(invalid());
+    }
+    Ok(())
 }
 pub(super) fn conclusion(v: &AuditOperationConclusion) -> Result<()> {
     identities(&v.identities)?;
@@ -363,6 +480,22 @@ pub(super) fn capability_pair(
     a: &AuditOperationAttempt,
     c: &AuditOperationConclusion,
 ) -> Result<()> {
+    if (a.identities.state.is_some()
+        || c.identities.state.is_some()
+        || a.identities.dispatcher.is_some()
+        || c.identities.dispatcher.is_some())
+        && a.identities != c.identities
+    {
+        return Err(invalid());
+    }
+    if publication_action(a.action)
+        && (c.identities != AuditIdentities::default()
+            || c.canary_decision.is_some()
+            || (c.result == AuditOperationResult::Committed
+                && (c.receipt_digest != a.preview_receipt_digest || c.replay != a.replay)))
+    {
+        return Err(invalid());
+    }
     match (&a.identities.capability, &c.identities.capability) {
         (None, None) => Ok(()),
         (Some(_), Some(terminal)) => {
@@ -385,6 +518,9 @@ pub(super) fn observation(v: &AuditObservation) -> Result<()> {
     scope(&v.scope)?;
     actor(&v.actor)?;
     identities(&v.identities)?;
+    if v.identities.dispatcher.is_some() {
+        return Err(invalid());
+    }
     let capability = matches!(
         v.kind,
         K::CapabilityGrantAllowed | K::CapabilityGrantDenied | K::CapabilityProviderOutcome
@@ -496,8 +632,8 @@ pub(super) fn digest(bytes: &[u8]) -> String {
         latent_core::digest::HexDigest(Sha256::digest(bytes))
     )
 }
-pub(super) fn blob(bytes: &[u8]) -> ArtifactBlobDigest {
-    format!("sha256:{}", digest(bytes))
+pub(super) fn blob(digest: &str) -> ArtifactBlobDigest {
+    format!("sha256:{digest}")
         .parse()
         .expect("hash is canonical")
 }
@@ -530,10 +666,12 @@ pub(super) fn decode<T: DeserializeOwned>(bytes: &[u8], maximum: usize) -> Resul
         return Err(corrupt());
     }
     let mut nodes = 256;
+    let mut heap = 0;
     let mut d = serde_json::Deserializer::from_slice(bytes);
     Scan {
         depth: 0,
         nodes: &mut nodes,
+        heap: &mut heap,
     }
     .deserialize(&mut d)
     .map_err(|_| corrupt())?;
@@ -543,9 +681,32 @@ pub(super) fn decode<T: DeserializeOwned>(bytes: &[u8], maximum: usize) -> Resul
 pub(super) fn normalize<T: Serialize + DeserializeOwned>(v: &T, maximum: usize) -> Result<T> {
     decode(&encode(v, maximum)?, maximum)
 }
+/// A conservative upper bound for the typed graph before its allocation.
+/// Every JSON key and value string is counted, although typed struct keys and
+/// enum names are borrowed/discarded. Each actual policy Vec has at most eight
+/// <=64-byte elements; count that maximum for *every* scanned sequence.
+/// Existing depth/node/string/array bounds apply in this same borrowed scan.
+pub(super) fn owned_graph_bound(bytes: &[u8], maximum: usize) -> Result<usize> {
+    if bytes.len() > maximum {
+        return Err(corrupt());
+    }
+    let mut nodes = 256;
+    let mut heap = 0;
+    let mut decoder = serde_json::Deserializer::from_slice(bytes);
+    Scan {
+        depth: 0,
+        nodes: &mut nodes,
+        heap: &mut heap,
+    }
+    .deserialize(&mut decoder)
+    .map_err(|_| corrupt())?;
+    decoder.end().map_err(|_| corrupt())?;
+    Ok(heap)
+}
 struct Scan<'a> {
     depth: usize,
     nodes: &'a mut usize,
+    heap: &'a mut usize,
 }
 impl<'de> DeserializeSeed<'de> for Scan<'_> {
     type Value = ();
@@ -575,15 +736,24 @@ impl<'de> Visitor<'de> for Scan<'_> {
         if s.len() > 512 {
             Err(E::custom("audit string limit"))
         } else {
+            *self.heap = self
+                .heap
+                .checked_add(s.len() + 64)
+                .ok_or_else(|| E::custom("audit heap overflow"))?;
             Ok(())
         }
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> std::result::Result<(), A::Error> {
+        *self.heap = self
+            .heap
+            .checked_add(8 * 64 + 64)
+            .ok_or_else(|| serde::de::Error::custom("audit heap overflow"))?;
         let mut count = 0;
         while a
             .next_element_seed(Scan {
                 depth: self.depth + 1,
                 nodes: self.nodes,
+                heap: self.heap,
             })?
             .is_some()
         {
@@ -599,12 +769,14 @@ impl<'de> Visitor<'de> for Scan<'_> {
             .next_key_seed(Scan {
                 depth: self.depth + 1,
                 nodes: self.nodes,
+                heap: self.heap,
             })?
             .is_some()
         {
             a.next_value_seed(Scan {
                 depth: self.depth + 1,
                 nodes: self.nodes,
+                heap: self.heap,
             })?;
         }
         Ok(())

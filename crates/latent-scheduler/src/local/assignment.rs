@@ -5,7 +5,7 @@ use latent_admission::{AdmissionPermit, ExecutionPermit};
 use latent_core::{ActivationId, PlatformError, PlatformErrorCode};
 
 use super::state::Inner;
-use super::{error, now, CellClass, SchedulingCancellation};
+use super::{error, permit_now, CellClass, SchedulingCancellation};
 use crate::CellLease;
 
 /// One execution-owned cell and its admission reservation. Fields are private
@@ -130,7 +130,7 @@ impl PendingAssignment {
             return Err(fail(PlatformErrorCode::Unavailable, "shutdown"));
         }
         let permit = self.permit.take().expect("pending admission permit");
-        match permit.try_start_execution_at(now()) {
+        match permit.try_start_execution_at(permit_now(self.cancellation.as_ref())) {
             Ok(execution) => self.execution = Some(execution),
             Err(failure) => {
                 let (permit, error) = *failure;
@@ -156,7 +156,7 @@ impl PendingAssignment {
             .as_ref()
             .expect("execution transition completed")
             .admission()
-            .ensure_schedulable_at(now())
+            .ensure_schedulable_at(permit_now(self.cancellation.as_ref()))
         {
             registration
                 .owner

@@ -8,12 +8,38 @@ from pathlib import Path
 import time
 import xml.etree.ElementTree as ET
 
-from . import paths
+from . import node_transaction_command, node_transaction_query, paths
 from .common import DevError, MAX_DOCUMENT, decode, digest, encode, identifier, integer, members, require
 
 OUTCOMES = {"success", "declared-error", "platform-failure", "transport-failure"}
 NODE_ONLY = {"authentication", "deployment", "restart", "pressure", "compiler-isolation", "protected-files", "native-cache", "running-cancellation", "immutable-blob-fixture", "scoped-secret-fixture", "local-service-fixture", "immediate-event-fixture"}
+NODE_ONLY.update({"transactional-state", "transactional-command", "activation-runtime"})
 PORTABLE = {"context", "log", "clock", "random", "metrics", "buffered-http-fixture", "fresh-state", "fuel", "memory"}
+ADMISSION_CURRENTNESS_REASONS = frozenset({
+    "admission-authority-busy", "admission-authority-poisoned", "admission-control-busy",
+    "admission-clock-lease-uncovered", "admission-clock-regression", "admission-durability-uncertain",
+    "admission-owner-retired", "admission-restart-clock-floor", "admission-verification-busy",
+    "signature-clock-regression", "signature-trust-conflict", "signature-stale-proof",
+})
+
+
+def _admission_reason(result: dict) -> str | None:
+    """Keep one closed public observation; remote fields never become authority."""
+    if result.get("category") != "platform-failure":
+        return None
+    error = result.get("error")
+    details = error.get("details") if isinstance(error, dict) else None
+    if not isinstance(details, list):
+        return None
+    reasons = set()
+    for detail in details[:16]:
+        if not isinstance(detail, dict) or detail.get("kind") != "admission.currentness":
+            continue
+        fields = detail.get("fields")
+        reason = fields.get("reason") if isinstance(fields, dict) else None
+        if type(reason) is str and reason in ADMISSION_CURRENTNESS_REASONS:
+            reasons.add(reason)
+    return next(iter(reasons)) if len(reasons) == 1 else None
 
 
 def validate(value: dict, environment: str) -> dict:
@@ -25,7 +51,8 @@ def validate(value: dict, environment: str) -> dict:
     fixtures_by_id = {}
     for case in value["scenarios"]:
         members(case, {"id", "service", "contract", "function", "input", "mediaType", "expect", "requires",
-                       "timeoutMillis", "required", "fixtures"}, {"execution", "nodeTimeoutMillis"})
+                       "timeoutMillis", "required", "fixtures"},
+                {"execution", "nodeTimeoutMillis", "transactionQuery", "transactionCommand"})
         identifier(case["id"])
         require(case["id"] not in names, "duplicate-scenario")
         names.add(case["id"])
@@ -67,6 +94,11 @@ def validate(value: dict, environment: str) -> dict:
         require(isinstance(case["requires"], list) and len(case["requires"]) <= 32
                 and len(set(case["requires"])) == len(case["requires"])
                 and set(case["requires"]) <= NODE_ONLY | PORTABLE, "scenario-requirements")
+        require(not {"transactionQuery", "transactionCommand"} <= case.keys(), "transaction-scenario-mode")
+        if "transactionQuery" in case:
+            node_transaction_query.validate(case)
+        if "transactionCommand" in case:
+            node_transaction_command.validate(case)
         require(isinstance(case["fixtures"], list) and len(case["fixtures"]) <= 8, "scenario-fixtures")
         for fixture in case["fixtures"]:
             members(fixture, {"id", "kind", "identity"}, {"configuration"})
@@ -80,13 +112,33 @@ def validate(value: dict, environment: str) -> dict:
     return value
 
 
+def check_selection(document: dict, selection: list[str], location: str = "latent.project.json") -> None:
+    available = sorted(case["id"] for case in document["scenarios"])
+    if len(selection) > 128 or not set(selection).issubset(available):
+        # The validated document has at most 128 identifiers of at most 48
+        # characters. Keep each diagnostic within the existing protocol limit.
+        raise DevError("unknown-test-selection", diagnostics=[
+            {"path": location, "line": 1, "column": 1, "severity": "error", "code": "unknown-test-selection",
+             "message": "Available test IDs include " + ", ".join(available[i:i + 16]) + "."}
+            for i in range(0, len(available), 16)])
+
+
+def check_watch(descriptor: dict, content: dict[str, bytes], selection: list[str]) -> None:
+    """Resolve selectors from the exact snapshot about to be built."""
+    cases = []
+    for name in descriptor["scenarios"]:
+        require(name in content, "scenario-file-outside-project-inputs")
+        cases.extend(validate(decode(content[name]), "node")["scenarios"])
+    merged = validate({"schemaVersion": "latent.dev.scenarios.v1", "scenarios": cases}, "node")
+    check_selection(merged, selection, descriptor["scenarios"][0])
+
+
 def prepare(document: dict, root: Path, environment: str, selection: list[str], *, supported: set[str],
             initialized_fixtures: set[str] | None = None,
             execution_controls: bool | Callable[[dict], bool] = False) -> tuple[list, dict]:
     validate(document, environment)
     require(environment in {"node", "portable"}, "explicit-test-environment-required")
-    available = {case["id"] for case in document["scenarios"]}
-    require(len(selection) <= 128 and set(selection) <= available, "unknown-test-selection")
+    check_selection(document, selection)
     selected = [case for case in document["scenarios"] if not selection or case["id"] in selection]
     require(selected, "empty-test-selection")
     # Validate and read all inputs before the first call.
@@ -99,6 +151,8 @@ def prepare(document: dict, root: Path, environment: str, selection: list[str], 
     unsupported = {}
     for case, raw, expected_payload in prepared:
         missing = set(case["requires"]) - supported
+        if "transactional-state" in supported and not {"transactionQuery", "transactionCommand"} & case.keys():
+            missing.add("transaction-query-selector")
         if "execution" in case and not (execution_controls(case) if callable(execution_controls) else execution_controls):
             missing.add("per-invocation-execution-controls")
         if environment == "portable":
@@ -165,6 +219,13 @@ def run_prepared(prepared: list, unsupported: dict, environment: str, adapter, i
         target_matches = (expected_target is None or revision is not None
                           and all(revision.get(key) == value for key, value in expected_target.items()))
         matched &= target_matches
+        if "transactionCommand" in case:
+            matched &= node_transaction_command.matches_durable_outcome(
+                case["expect"], result.get("data", {}).get("transactionCommand"))
+        expected_effects = case.get("transactionCommand", {}).get("expectedEffectCount")
+        if expected_effects is not None:
+            effect_ids = result.get("data", {}).get("transactionCommand", {}).get("effectIds")
+            matched &= isinstance(effect_ids, list) and len(effect_ids) == expected_effects
         payload_identity = None
         if expected_payload is not None:
             data = result.get("data", {})
@@ -199,6 +260,25 @@ def run_prepared(prepared: list, unsupported: dict, environment: str, adapter, i
                         "execution": decode(encode(case["execution"])) if "execution" in case else None,
                         "resolvedRevision": revision, "targetMatches": target_matches,
                         "expectedRevision": dict(expected_target) if expected_target is not None else None})
+        for name in ("transactionView", "transactionCommand"):
+            if name in result.get("data", {}):
+                results[-1][name] = result["data"][name]
+        if environment == "node" and (not matched or identity.get("testSigning")):
+            try:
+                from .node_diagnostics import original_result
+                diagnostic = original_result(result)
+                consumption = diagnostic.get("consumption")
+                if consumption:
+                    results[-1]["consumption"] = consumption
+                if not matched:
+                    for field in ("guestTrapCode", "guestTrapKind", "guestRuntimePhase"):
+                        if field in diagnostic:
+                            results[-1][field] = diagnostic[field]
+            except Exception:
+                pass  # Diagnostic collection cannot replace the original outcome.
+        admission_reason = _admission_reason(result)
+        if admission_reason is not None:
+            results[-1]["admissionReason"] = admission_reason
         recovery = result.get("data", {}).get("recovery")
         if recovery is not None:
             results[-1]["recovery"] = recovery

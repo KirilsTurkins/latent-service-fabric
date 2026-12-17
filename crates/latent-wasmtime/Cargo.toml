@@ -8,16 +8,34 @@ authors.workspace = true
 description = "Bounded Wasmtime Component Model runtime with a retained Phase 0 compatibility facade."
 
 [features]
+development-c-library-verification = []
 # Off by default; timing observations cannot authorize compilation or loading.
 aot-test-timings = []
 development-clock-fixture = []
+# Explicit disposable local-service observation; absent from ordinary builds.
+development-local-service-fixture = []
 development-test-host = ["latent-artifacts/development-test-host", "latent-policy/development-test-host", "development-clock-fixture"]
+# Test-only allocator observation of the original native stack context.
+development-stack-custody-witness = []
+# Fixed positive first-owner observation for the local Go accounting comparison.
+development-go-lazy-owner-observer = []
+# Bounded activation-owned witness for the explicit signed Go overlap fixture.
+development-go-timer-overlap = ["dep:tokio"]
+# Selected only by the signed Go TCP read-order owner.
+development-go-network-read-witness = ["latent-streams/development-read-witness"]
 
 # Retains the standalone compiler diagnostic; node installation is separately explicit.
 java-guest-diagnostic = []
+# Explicit developer artifact only; ordinary products emit no numeric trace.
+rust-thread-trap-diagnostic = ["latent-component-threading/rust-thread-diagnostic-legacy"]
+# Experimental host only; ordinary builds cannot select this proof route.
+development-rust-http-combined = ["latent-component-threading/rust-http-combined-preview-diagnostic"]
+development-rust-worker-http = ["latent-component-threading/rust-thread-worker-u64-catalogue"]
+java-checkpoint-gc-trap-diagnostic = []
 
 [lints.rust]
-# Only the private authenticated copying loader may locally allow unsafe.
+# Private authenticated native loading, guarded original-owner stacks, exact canonical result delegation
+# and the prepaid exact-layout owner backing may locally allow unsafe; other runtime code retains this deny boundary.
 unsafe_code = "deny"
 
 [lints.clippy]
@@ -37,13 +55,21 @@ name = "aot_sandbox"
 path = "tests/aot_sandbox.rs"
 harness = false
 
+# Observe allocator layout in an isolated process without libtest allocations.
+[[test]]
+name = "runtime_owner_storage_witness"
+path = "../../tools/runtime_owner_storage_witness.rs"
+harness = false
+
 [dependencies]
+tokio = { workspace = true, optional = true }
 latent-packaging = { path = "../latent-packaging" }
 blake3.workspace = true
 latent-activation = { path = "../latent-activation" }
 latent-artifacts = { path = "../latent-artifacts" }
 latent-audit = { path = "../latent-audit" }
 latent-component-bindings = { path = "../latent-component-bindings" }
+latent-component-threading = { path = "../latent-component-threading" }
 latent-core = { path = "../latent-core" }
 latent-capabilities = { path = "../latent-capabilities" }
 latent-policy = { path = "../latent-policy" }
@@ -51,21 +77,24 @@ latent-routing = { path = "../latent-routing" }
 latent-executor = { path = "../latent-executor" }
 latent-manifest = { path = "../latent-manifest" }
 latent-telemetry = { path = "../latent-telemetry" }
+getrandom = "=0.4.4"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 wasmtime = { workspace = true, features = ["gc", "gc-drc"] }
-zeroize = { version = "=1.9.0", features = ["alloc"] }
+wasmparser.workspace = true
+zeroize = { version = "=1.9.2", features = ["alloc"] }
 
 [target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
 close_fds = "=0.3.2"
-landlock = "=0.4.5"
-libc = "=0.2.189"
-rustix = { version = "=1.1.5", features = ["process", "thread", "fs", "pipe", "mm", "param", "event"] }
+landlock = "=0.4.8"
+libc = "=0.2.191"
+rustix = { version = "=1.1.6", features = ["process", "thread", "fs", "pipe", "mm", "param", "event"] }
 seccompiler = "=0.5.0"
 
 [dev-dependencies]
-getrandom = "=0.4.3"
+latent-core = { path = "../latent-core", features = ["test-support"] }
+latent-audit = { path = "../latent-audit", features = ["test-support"] }
 latent-ingress = { path = "../latent-ingress" }
 base64.workspace = true
 latent-signing = { path = "../latent-signing" }
@@ -75,20 +104,22 @@ latent-vault = { path = "../latent-vault" }
 latent-secrets = { path = "../latent-secrets" }
 latent-blobs = { path = "../latent-blobs" }
 latent-http = { path = "../latent-http" }
+latent-streams = { path = "../latent-streams", features = ["development-outbound"] }
+latent-network = { path = "../latent-network", features = ["tls-ring"] }
 latent-admission = { path = "../latent-admission" }
 latent-control-store = { path = "../latent-control-store" }
 tempfile.workspace = true
 wasm-encoder.workspace = true
-wit-parser = { version = "=0.252.0", default-features = false, features = ["std"] }
+wit-parser = { version = "=0.263.0", default-features = false, features = ["std"] }
 latent-node = { path = "../latent-node" }
 latent-scheduler = { path = "../latent-scheduler" }
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-rustix = { version = "=1.1.5", features = ["time"] }
-rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
-rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
-tokio-rustls = { version = "=0.26.5", default-features = false, features = ["ring", "tls12"] }
+rustix = { version = "=1.1.6", features = ["time"] }
+rcgen = { version = "=0.14.12", default-features = false, features = ["crypto", "ring"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 
 [target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dev-dependencies]
-memmap2 = "=0.9.11"
+memmap2 = "=0.9.12"

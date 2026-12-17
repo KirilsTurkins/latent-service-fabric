@@ -1,5 +1,7 @@
-use super::{capacity, invalid, stream::StreamLifetime, Charge, Kind, Operation, PlatformError};
-use std::sync::Arc;
+use super::Shared;
+use super::{
+    capacity, invalid, stream::StreamLifetime, Charge, Kind, OperationOwner, PlatformError,
+};
 use zeroize::Zeroizing;
 
 /// Fixed-capacity storage. Adapters can borrow initialized spare bytes, never
@@ -9,16 +11,32 @@ pub struct IoBuffer {
     position: usize,
     length: usize,
     charge: Charge,
+    _host: Option<latent_core::budget::HostMemoryReservation>,
     _metadata: Charge,
     _slot: Charge,
-    pub(super) stream: Option<Arc<StreamLifetime>>,
-    pub(super) operation: Arc<Operation>,
+    pub(super) stream: Option<Shared<StreamLifetime>>,
+    pub(super) operation: OperationOwner,
 }
 impl IoBuffer {
     pub(super) fn allocate(
-        op: &Arc<Operation>,
+        op: &OperationOwner,
         capacity: usize,
         metadata: usize,
+    ) -> Result<Self, PlatformError> {
+        Self::allocate_inner(op, capacity, metadata, false)
+    }
+    pub(super) fn allocate_host(
+        op: &OperationOwner,
+        capacity: usize,
+        metadata: usize,
+    ) -> Result<Self, PlatformError> {
+        Self::allocate_inner(op, capacity, metadata, true)
+    }
+    fn allocate_inner(
+        op: &OperationOwner,
+        capacity: usize,
+        metadata: usize,
+        host: bool,
     ) -> Result<Self, PlatformError> {
         op.check()?;
         if capacity == 0 || capacity > op.runtime.limits.maximum_chunk_bytes {
@@ -30,22 +48,36 @@ impl IoBuffer {
             metadata.checked_add(512).ok_or_else(super::capacity)?,
         )?;
         let charge = op.runtime.counters.acquire(Kind::Staged, capacity)?;
+        let layout = std::alloc::Layout::array::<u8>(capacity).map_err(|_| super::capacity())?;
+        let mut native = op.with_session(|session| {
+            super::reserve_allocation(&session.core.budget, layout, host)
+        })?;
         // Vec repetition requests exactly its length as capacity. No reserve,
         // push, extension, shrink or realloc is exposed after construction.
         let bytes = Zeroizing::new(vec![0; capacity]);
         if bytes.capacity() != capacity {
             return Err(super::capacity());
         }
+        if let Some(guard) = &mut native {
+            guard.confirm();
+        }
         Ok(Self {
             bytes,
             position: 0,
             length: 0,
             charge,
+            _host: native,
             _metadata: meta,
             _slot: slot,
             stream: None,
-            operation: Arc::clone(op),
+            operation: op.clone(),
         })
+    }
+    #[cfg(test)]
+    pub(super) fn charged_to(&self, budget: &latent_core::ActivationBudget) -> bool {
+        self._host
+            .as_ref()
+            .is_some_and(|guard| guard.is_from_budget(budget))
     }
     #[must_use]
     pub fn capacity(&self) -> usize {

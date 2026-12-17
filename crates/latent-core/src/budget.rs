@@ -1,7 +1,10 @@
 //! Hardened activation resource budgets, deadline grants, and accounting.
 
 use std::fmt;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc, Mutex, MutexGuard,
+};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::error::{ErrorDetail, PlatformError, PlatformErrorCode};
@@ -9,18 +12,23 @@ use crate::lifecycle::ActivationTerminalState;
 use crate::Metadata;
 
 mod descendants;
+mod host_memory;
 mod incoming;
 mod profile;
 mod reservation_group;
 mod runtime_memory;
 mod runtime_usage;
+mod tenant_ledgers;
 pub use descendants::{
     BudgetCancellationProbe, ChildBudgetDelegation, ChildBudgetOwner, DelegationLimits,
-    DescendantBudgetSnapshot,
+    DescendantBudgetSnapshot, DescendantCancellation, OwnedCancellationFuture,
 };
+use host_memory::HostMemoryAccounting;
+pub use host_memory::{HostMemoryReservation, RetiredMemoryMetrics, SessionMemoryUsage};
 pub use profile::BudgetProfile;
 pub use reservation_group::BudgetReservationGroup;
 pub use runtime_memory::RuntimeMemoryReservation;
+pub use tenant_ledgers::TenantLedgers;
 
 pub use incoming::IncomingDeadline;
 
@@ -547,6 +555,30 @@ pub enum BudgetError {
 }
 
 impl BudgetError {
+    /// Project a refusal observed at an actual `reserve_host_memory` boundary.
+    /// The caller supplies the allocation origin; ordinary `MemoryBytes` errors
+    /// must keep using `to_platform_error` without guessing native versus guest.
+    #[must_use]
+    pub fn to_host_memory_error(&self) -> PlatformError {
+        let error = self.to_platform_error();
+        if let Self::Exhausted {
+            dimension: BudgetDimension::MemoryBytes,
+            limit,
+            consumed,
+            requested,
+        } = self
+        {
+            let mut observed = crate::diagnostic::ActivationDiagnostic::new(
+                crate::diagnostic::DiagnosticStage::Execution,
+                crate::diagnostic::DiagnosticReason::NativeMemoryExhausted,
+            );
+            observed.configured_bound = Some(*limit);
+            observed.calculated_requirement = consumed.checked_add(*requested);
+            return observed.attach(error);
+        }
+        error
+    }
+
     fn exhausted(dimension: BudgetDimension, limit: u64, consumed: u64, requested: u64) -> Self {
         debug_assert_ne!(dimension, BudgetDimension::WallTime);
         Self::Exhausted {
@@ -742,20 +774,46 @@ impl BudgetFinalization {
 /// Clones share one state. All mutations and finalization are serialized so a
 /// concurrent consumer cannot overflow, exceed a ceiling, race a refund, or
 /// mutate a finalized report.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct ActivationBudget {
     inner: Arc<ActivationBudgetInner>,
 }
 
 #[derive(Debug)]
 struct ActivationBudgetInner {
+    // Ordinary accounting authority, excluding physical-memory-only owners.
+    accounting_owners: AtomicUsize,
     profile: BudgetProfile,
     closed: std::sync::atomic::AtomicBool,
     lineage: std::sync::OnceLock<descendants::Lineage>,
+    retired_memory: std::sync::OnceLock<Arc<RetiredMemoryMetrics>>,
     granted: ResourceBudget,
     deadline: EffectiveDeadline,
     started_at: Instant,
     state: Mutex<AccountingState>,
+    // Drop the observation marker after the accounting state and its owners.
+    tenant_ledger: std::sync::OnceLock<Arc<()>>,
+}
+
+// Serializes runtime publication with the *same* original ledger's finalization.
+// Closed-flag RMWs order it with closure along the bounded original ancestry.
+// External probes and deadline passage remain independent.
+pub(crate) struct RuntimePublicationGuard<'a> {
+    _state: MutexGuard<'a, AccountingState>,
+    original: &'a ActivationBudgetInner,
+}
+
+impl RuntimePublicationGuard<'_> {
+    // Called after the tentative write, while its runtime mutation lock and
+    // this accounting guard are held. Each ancestor's RMW shares its atomic
+    // modification order with that ledger's nonblocking closure store. A
+    // failed RMW requires the caller to undo its hidden write before unlocking.
+    pub(crate) fn commit_while_open(&self) -> bool {
+        self.original.commit_ancestry_while_open(
+            #[cfg(test)]
+            |_| {},
+        )
+    }
 }
 
 #[derive(Debug, Default)]
@@ -765,6 +823,10 @@ struct AccountingState {
     finalized: Option<BudgetFinalization>,
     outstanding_reservations: u64,
     own_memory_peak: u64,
+    host_reserved_memory: u64,
+    host_observed_memory: u64,
+    host_reserved_peak: u64,
+    host_observed_peak: u64,
     pending_runtime_memory: Option<u64>,
     child_reserved_memory: u64,
     child_observed_memory: u64,
@@ -791,9 +853,12 @@ impl ActivationBudget {
         let started_at = grant.deadline.admitted_at_monotonic();
         Self {
             inner: Arc::new(ActivationBudgetInner {
+                accounting_owners: AtomicUsize::new(1),
                 profile,
                 closed: std::sync::atomic::AtomicBool::new(false),
                 lineage: std::sync::OnceLock::new(),
+                retired_memory: std::sync::OnceLock::new(),
+                tenant_ledger: std::sync::OnceLock::new(),
                 granted: grant.budget,
                 deadline: grant.deadline,
                 started_at,
@@ -926,10 +991,11 @@ impl ActivationBudget {
             return (finalized.consumption().clone(), true);
         }
         let mut snapshot = state.consumption.clone();
-        if self.profile() == BudgetProfile::Phase3 {
+        if self.profile().supports_descendants() {
             snapshot.peak_memory_bytes = state
                 .own_memory_peak
                 .max(state.pending_runtime_memory.unwrap_or(0))
+                + state.host_reserved_memory
                 + state.child_reserved_memory;
         }
         snapshot.wall_time_micros = snapshot.wall_time_micros.max(duration_micros(
@@ -944,10 +1010,10 @@ impl ActivationBudget {
     #[must_use]
     pub fn remaining_at(&self, now: Instant) -> ResourceBudget {
         let (snapshot, finalized) = self.capacity_snapshot_at(now);
-        if finalized && self.inner.profile == BudgetProfile::Phase3 {
+        if finalized && self.inner.profile.supports_descendants() {
             return profile::closed_budget();
         }
-        let phase3 = self.inner.profile == BudgetProfile::Phase3;
+        let phase3 = self.inner.profile.supports_descendants();
         ResourceBudget {
             cpu_fuel: self
                 .inner
@@ -976,8 +1042,22 @@ impl ActivationBudget {
             } else {
                 0
             },
-            state_read_bytes: 0,
-            state_write_bytes: 0,
+            state_read_bytes: if self.inner.profile == BudgetProfile::Phase4 {
+                self.inner
+                    .granted
+                    .state_read_bytes
+                    .saturating_sub(snapshot.state_read_bytes)
+            } else {
+                0
+            },
+            state_write_bytes: if self.inner.profile == BudgetProfile::Phase4 {
+                self.inner
+                    .granted
+                    .state_write_bytes
+                    .saturating_sub(snapshot.state_write_bytes)
+            } else {
+                0
+            },
             blob_read_bytes: if phase3 {
                 self.inner
                     .granted
@@ -999,7 +1079,14 @@ impl ActivationBudget {
                 .granted
                 .log_bytes
                 .saturating_sub(snapshot.log_bytes),
-            effect_count: 0,
+            effect_count: if self.inner.profile == BudgetProfile::Phase4 {
+                self.inner
+                    .granted
+                    .effect_count
+                    .saturating_sub(snapshot.effect_count)
+            } else {
+                0
+            },
         }
     }
 
@@ -1038,7 +1125,7 @@ impl ActivationBudget {
             .store(true, std::sync::atomic::Ordering::Release);
         // Phase 3 terminal observations conservatively retain occupied capacity.
         // Only the actual reservation owner can retire it after this boundary.
-        let phase3 = self.inner.profile == BudgetProfile::Phase3;
+        let phase3 = self.inner.profile.supports_descendants();
         let reconciliation = if phase3 {
             reported.and_then(|report| self.reconcile_phase3_report(&mut state, report).err())
         } else {
@@ -1054,6 +1141,7 @@ impl ActivationBudget {
                 state
                     .own_memory_peak
                     .max(state.pending_runtime_memory.unwrap_or(0))
+                    + state.host_reserved_memory
                     + state.child_reserved_memory,
             );
         }
@@ -1156,8 +1244,60 @@ impl ActivationBudget {
     }
 
     fn lock_state(&self) -> MutexGuard<'_, AccountingState> {
-        self.inner
-            .state
+        self.inner.lock_state()
+    }
+
+    // Callers must already hold their runtime mutation lock and must not call
+    // any budget-locking method, probe, callback or destructor while held.
+    pub(crate) fn runtime_publication_guard(&self) -> RuntimePublicationGuard<'_> {
+        RuntimePublicationGuard {
+            _state: self.lock_state(),
+            original: &self.inner,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_accounting_is_locked(&self) -> bool {
+        match self.inner.state.try_lock() {
+            Ok(_) => false,
+            Err(std::sync::TryLockError::WouldBlock) => true,
+            Err(std::sync::TryLockError::Poisoned(_)) => panic!("poisoned test accounting lock"),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_test_accounting_lock<T>(&self, action: impl FnOnce() -> T) -> T {
+        let _state = self.lock_state();
+        action()
+    }
+}
+
+impl Clone for ActivationBudget {
+    fn clone(&self) -> Self {
+        let previous = self.inner.accounting_owners.fetch_add(1, Ordering::Relaxed);
+        // Match Arc's overflow bound; cloning a live ordinary owner cannot
+        // race a transition back from zero, and memory owners expose no such API.
+        if previous > isize::MAX as usize {
+            std::process::abort();
+        }
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+}
+impl Drop for ActivationBudget {
+    fn drop(&mut self) {
+        if self.inner.accounting_owners.fetch_sub(1, Ordering::Release) == 1 {
+            std::sync::atomic::fence(Ordering::Acquire);
+            // Settle only cumulative work. Memory capacity and live-descendant
+            // slots remain owned until the original physical Inner is destroyed.
+            self.inner.settle_parent_cumulative();
+        }
+    }
+}
+impl ActivationBudgetInner {
+    fn lock_state(&self) -> MutexGuard<'_, AccountingState> {
+        self.state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }

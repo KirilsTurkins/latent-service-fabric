@@ -7,6 +7,10 @@ on:
         description: Build a nonpublishing disposable-test runtime with explicit guest fixtures
         type: boolean
         default: false
+      upgrade_from:
+        description: Optional development predecessor as run ID, source SHA, version and archive SHA-256 separated by colons
+        type: string
+        default: ""
       artifact_run:
         description: Optional prior native candidate run for VM-only diagnostics, never release authority
         type: string
@@ -15,19 +19,25 @@ on:
     branches: ["**"]
     paths:
       - .github/workflows/native-runtime.yml
+      - tools/ci_docker_mirror.py
       - packaging/linux/**
       - tools/native_runtime/**
       - tools/native_runtime_build.py
       - tools/build_native_runtime.py
-      - tools/tests/test_native_runtime.py
+      - tools/tests/test_native_runtime*.py
       - tools/run_native_vm.py
       - tools/native_vm_guest.py
+      - tools/native_counter.py
+      - tools/native_vm_counter.py
+      - tools/container_runtime/**
+      - tools/prepare_container_runtime.py
       - tools/native-vm-profile.json
       - tools/native-fixture/**
       - tools/prepare_native_workspace.py
       - tools/native_release_gate.py
       - tools/tests/test_native_release_gate.py
       - tools/select_native_vm_artifact.py
+      - tools/native_upgrade_candidate.py
 
 permissions:
   contents: read
@@ -54,9 +64,9 @@ jobs:
           persist-credentials: false
       - name: Prepare private exact-source host workspace without changing runner ACLs
         run: python3 tools/prepare_native_workspace.py
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
           cache: pip
           cache-dependency-path: tools/requirements.lock
       - name: Select maintained CI profile
@@ -65,16 +75,16 @@ jobs:
         run: python3 -m pip install --requirement tools/requirements.lock
       - name: Fast native artifact and installer safety checks
         run: |
-          python3 -m unittest tools.tests.test_native_runtime tools.tests.test_native_release_gate
+          python3 -m unittest tools.tests.test_native_runtime tools.tests.test_native_runtime_cgroups tools.tests.test_native_runtime_container tools.tests.test_native_release_gate
           python3 tools/validate_workflow_actions.py
           python3 tools/validate_docs.py
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
         with:
           targets: wasm32-wasip2,wasm32-unknown-unknown
-      - uses: bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1
+      - uses: bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
         with:
-          version: 1.254.0
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+          version: 1.256.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: lsf-native-dependencies-v1
           cache-targets: false
@@ -96,10 +106,16 @@ jobs:
         env:
           NATIVE_VERSION: ${{ steps.identity.outputs.version }}
           DEVELOPMENT_TEST_NODE: ${{ inputs.development_test_node || false }}
+          VM_UPGRADE_FROM: ${{ inputs.upgrade_from }}
         run: |
           cd "$NATIVE_WORKSPACE"
           version="$NATIVE_VERSION"
           fixture_args=()
+          if [ -n "$VM_UPGRADE_FROM" ]; then
+            test "$GITHUB_EVENT_NAME" = workflow_dispatch
+            test "$DEVELOPMENT_TEST_NODE" = false
+            fixture_args=(--upgrade-from "$VM_UPGRADE_FROM")
+          fi
           if [ "$DEVELOPMENT_TEST_NODE" = true ]; then fixture_args=(--development-test-node); fi
           python3 tools/build_native_runtime.py --commit "$GITHUB_SHA" --version "$version" --output "$PWD/target/native-release" "${fixture_args[@]}"
       - name: Build separately authenticated public-only VM fixture helper
@@ -121,14 +137,14 @@ jobs:
           ATTESTATION_BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: install -m 0644 "$ATTESTATION_BUNDLE" "$NATIVE_WORKSPACE/target/native-release/SHA256SUMS.sigstore.json"
       - name: Retain authenticated candidate, not a published release
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-runtime-candidate${{ inputs.development_test_node && '-development-test' || '' }}-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-release/
           if-no-files-found: error
           retention-days: 14
       - name: Retain test tooling separately from the runtime bundle
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-runtime-test-tools-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-test-tools/
@@ -136,7 +152,7 @@ jobs:
           retention-days: 14
       - name: Retain bounded build failure
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-runtime-build-failure-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-build-failure.*
@@ -159,31 +175,43 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Configure the public cache for pinned Docker Hub images
+        if: matrix.profile == 'local-experimental-v1'
+        run: python3 -I -B tools/ci_docker_mirror.py
       - name: Prepare private exact-source host workspace without changing runner ACLs
         run: python3 tools/prepare_native_workspace.py
       - name: Select exact real candidate artifact, independent of test-harness revision
         env:
           GH_TOKEN: ${{ github.token }}
           VM_ARTIFACT_RUN: ${{ inputs.artifact_run }}
+          VM_UPGRADE_FROM: ${{ inputs.upgrade_from }}
         run: python3 tools/select_native_vm_artifact.py
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: native-runtime-candidate-${{ env.NATIVE_ARTIFACT_COMMIT }}
           run-id: ${{ env.NATIVE_ARTIFACT_RUN }}
           github-token: ${{ github.token }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-candidate
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: native-runtime-test-tools-${{ env.NATIVE_ARTIFACT_COMMIT }}
           run-id: ${{ env.NATIVE_ARTIFACT_RUN }}
           github-token: ${{ github.token }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-test-tools
+      - name: Fetch the independently selected development predecessor
+        if: ${{ inputs.upgrade_from != '' && github.event_name == 'workflow_dispatch' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-runtime-candidate-${{ env.NATIVE_PREDECESSOR_COMMIT }}
+          run-id: ${{ env.NATIVE_PREDECESSOR_RUN }}
+          github-token: ${{ github.token }}
+          path: ${{ env.NATIVE_WORKSPACE }}/target/native-predecessor
       - name: Provision host QEMU and independent verification trust
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils openssh-client
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils openssh-client
           if test -c /dev/kvm; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
           gh --version
           gh attestation trusted-root > "$NATIVE_TRUST/trusted_root.jsonl"
@@ -192,14 +220,22 @@ jobs:
           NATIVE_PROFILE: ${{ matrix.profile }}
         run: |
           cd "$NATIVE_WORKSPACE"
-          python3 tools/run_native_vm.py --release-directory "$PWD/target/native-candidate" \
+          arguments=()
+          if [ "$NATIVE_PROFILE" = local-experimental-v1 ]; then
+            arguments+=(--qualify-container)
+          fi
+          if [ -n "${NATIVE_PREDECESSOR_RUN:-}" ]; then
+            arguments+=(--predecessor-directory "$PWD/target/native-predecessor" --predecessor-policy "$NATIVE_TRUST/predecessor-policy.json"
+                        --predecessor-sha256 "$NATIVE_PREDECESSOR_SHA256" --require-upgrade)
+          fi
+          python3 tools/run_native_vm.py "${arguments[@]}" --release-directory "$PWD/target/native-candidate" \
             --trusted-root "$NATIVE_TRUST/trusted_root.jsonl" --verifier "$(readlink -f "$(command -v gh)")" \
             --version "$NATIVE_VERSION" --commit "$NATIVE_ARTIFACT_COMMIT" --source-ref "$NATIVE_ARTIFACT_REF" \
             --purpose candidate --profile "$NATIVE_PROFILE" --fixture-helper "$PWD/target/native-test-tools/fixture-helper" \
             --output "$PWD/target/native-vm/$NATIVE_PROFILE.json"
       - name: Retain compact redacted real VM evidence and failures
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-runtime-vm-${{ matrix.profile }}-${{ github.sha }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-vm/*.json

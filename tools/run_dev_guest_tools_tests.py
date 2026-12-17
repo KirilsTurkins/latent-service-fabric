@@ -15,18 +15,65 @@ import time
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.dev_workflow import build, build_cache, paths, project, snapshot, state
-from tools.dev_workflow.common import DevError, decode, digest, encode, require
+from tools.dev_workflow import build, build_cache, paths, project, snapshot, state, tool_inventory
+from tools.dev_workflow.common import DevError, GUEST_HOST_ABIS, HOST_ABI, TRANSACTION_HOST_ABI, decode, digest, encode, guest_host_abi, require
 
 
-def exercise(payload: Path, packager: Path, output: Path, language: str, *, source_node: Path | None = None) -> dict:
+def draft_profile(language):
+    """Compile and sign inert selectors. This does not provision either provider."""
+    from tools.dev_workflow.transaction_profile import DRAFT_PROFILE
+    policies = {"state": "draft-state", "staging": "draft-stage"}
+    if language in {"java", "dotnet", "go"}:
+        policies["clockMonotonic"] = "clock-nanos"
+    if language in {"java", "go"}:
+        policies["clockWall"] = "clock-wall"
+    if language == "go":
+        policies["random"] = "runtime-random"
+    return {"schemaVersion": DRAFT_PROFILE, "draftId": "alice", "policies": policies,
+            "eventProfile": "js-window-v1:" + "3" * 64, "httpProfile": "qualified-http-v1:" + "4" * 64}
+
+
+def build_sample(operation):
+    """One Linux controller interval, separating waited-for child CPU from wall time."""
+    import resource
+
+    def usage():
+        counters = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return {"childUserMicros": round(counters.ru_utime * 1_000_000),
+                "childSystemMicros": round(counters.ru_stime * 1_000_000),
+                "minorFaults": counters.ru_minflt, "majorFaults": counters.ru_majflt}
+
+    before = usage()
+    start = time.monotonic_ns()
+    controller = time.process_time_ns()
+    result = operation()
+    elapsed = {"wallNs": time.monotonic_ns() - start, "controllerCpuNs": time.process_time_ns() - controller}
+    elapsed.update({key: value - before[key] for key, value in usage().items()})
+    require(elapsed["wallNs"] > 0 and min(elapsed.values()) >= 0, "build-counter-regression")
+    return result, elapsed
+
+
+def exercise(payload: Path, packager: Path, output: Path, language: str, *, source_node: Path | None = None,
+             host_abi: str = HOST_ABI) -> dict:
     require(language in project.LANGUAGES, "unsupported-application-build-test-language")
     require(sys.platform == "linux" and os.geteuid() != 0 and not output.exists(), "unprivileged-linux-and-new-test-output-required")
+    host_abi = guest_host_abi(host_abi)
+    phase4 = host_abi == TRANSACTION_HOST_ABI
+    require(not phase4 or source_node is None, "phase4-node-scenarios-require-separately-configured-transaction-node")
+    raw_inventory = paths.read(payload, "guest-tools.json", tool_inventory.MAX_DOCUMENT)
+    tool_inventory.validate(decode(raw_inventory, tool_inventory.MAX_DOCUMENT), language, project.LANGUAGES[language],
+                            "linux-x86_64", host_abi=host_abi)
+    index = decode(paths.read(payload, "templates.json"))
+    expected_templates = {"transactional-aggregate", "order-draft"} if phase4 else {"greeting", "word-count", "shipping"}
+    if language == "dotnet" and not phase4:
+        expected_templates.add("task-delay")
+    require(set(index["templates"]) == expected_templates, "maintained-templates-for-selected-abi-required")
     output.mkdir(mode=0o700, parents=True)
     temporary = Path(tempfile.mkdtemp(prefix="lsf-" + language + "-dev-tests-"))
     require(not temporary.is_relative_to(Path(__file__).resolve().parents[1]), "application-test-must-be-outside-checkout")
     require(not temporary.is_relative_to(payload), "application-test-must-be-outside-tool-prefix")
-    receipt = {"schemaVersion": "latent.dev." + language + "-tools-test.v1", "language": language, "passed": False, "cleanup": "unconfirmed",
+    receipt = {"schemaVersion": "latent.dev." + language + "-tools-test.v1", "language": language, "hostAbi": host_abi,
+               "passed": False, "cleanup": "unconfirmed",
                "publisherAuthenticated": False, "wslQualified": False, "templates": {},
                "host": {"os": sys.platform, "architecture": platform.machine(), "kernel": platform.release(),
                         "effectiveUser": os.geteuid(), "libc": list(platform.libc_ver())}}
@@ -39,8 +86,6 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
         if source_node is not None:
             require(paths.digest_file(source_node, "bin/latent", 256 * 1024 * 1024)[0] == receipt["packager"],
                     "source-node-requires-the-same-observed-packager")
-        index = decode(paths.read(payload, "templates.json"))
-        require(set(index["templates"]) == {"greeting", "word-count", "shipping"}, "maintained-language-tutorials-required")
         for name, entry in index["templates"].items():
             case = temporary / (name + " spaces-\u00fc")
             case.mkdir(mode=0o700)
@@ -52,9 +97,17 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
             (root / "snapshots").mkdir(mode=0o700)
             template = payload / entry["path"]
             manifest = decode(paths.read(template, "template.json"))
-            project.scaffold(template, author, manifest, entry["identity"])
-            descriptor = manifest["project"]
-            require(descriptor["language"] == language, "maintained-language-template-required")
+            selection = draft_profile(language) if name == "order-draft" else None
+            project.scaffold(template, author, manifest, entry["identity"], transaction_profile=selection)
+            descriptor = project.load(author)[0]
+            require(descriptor["language"] == language and descriptor["hostAbi"] == host_abi,
+                    "maintained-template-language-and-abi-required")
+            if not phase4 and language in {"rust", "go"}:
+                from tools.dev_authoring_checks import host_units
+                host_units(payload, author, descriptor, name)
+            elif not phase4:
+                from tools.dev_editor_checks import check_editor
+                check_editor(payload, author, descriptor, name)
             trusted = project.trust_identity(descriptor)
             def compile_current():
                 record, content = snapshot.observe(author, descriptor["inputRoots"], tuple(descriptor["exclude"]))
@@ -64,9 +117,15 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
                 state.atomic(root, "project.json", {"descriptor": descriptor, "trust": trusted,
                     "source": str(source), "snapshot": record["identity"]})
                 return build.execute(root, source, descriptor, payload, trusted=trusted, cli=cli)
-            compiled = compile_current()
-            require(compile_current() == compiled, "unchanged-build-must-reuse-verified-attempt")
+            compiled, initial_cost = build_sample(compile_current)
+            cached, cached_cost = build_sample(compile_current)
+            require(cached == compiled, "unchanged-build-must-reuse-verified-attempt")
             source = root / "builds" / compiled["attempt"] / "source"
+            if selection is not None:
+                from tools.dev_workflow.transaction_profile import deployment_grants
+                grants = deployment_grants(descriptor, source)
+                require({row["policy"] for row in grants} == set(selection["policies"].values()),
+                        "order-draft-test-policies-required")
             complete = decode(paths.read(source, "output/BUILD-COMPLETE.json"))
             compiler = decode(paths.read(source, "output/compiler-BUILD-COMPLETE.json"))
             require(compiler["packageAssembled"] is False
@@ -92,12 +151,54 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
             shutil.copytree(source / "output", retained / "output")
             receipt["templates"][name] = {"build": compiled, "cacheHit": True, "outsideCheckout": True,
                                           "authorPathIncludesSpacesAndUnicode": True}
+            if phase4:
+                from tools.dev_workflow import node_test_signing, portable
+                signed, signing_cost = build_sample(lambda: node_test_signing.prepare(root, descriptor, payload))
+                receipt["templates"][name]["buildHost"] = {
+                    "platform": "linux-x86_64", "sourceToPackage": initial_cost,
+                    "unchangedVerification": cached_cost, "signing": signing_cost,
+                }
+                require(signed["component"] == compiled["artifacts"]["component"],
+                        "transaction-signer-selected-another-build")
+                # The ephemeral trust files stay in the disposable workspace.
+                # Exercise the actual portable entry point before any host starts.
+                try:
+                    portable.execute(cli, author, source, descriptor, [], host_identity={})
+                except DevError as error:
+                    require(error.code == "portable-transaction-profile-not-qualified" and not error.uncertain,
+                            "portable-transaction-refusal-required")
+                else:
+                    raise DevError("portable-accepted-transaction-profile")
+                receipt["templates"][name].update(
+                    signedComponent=signed["component"], signedPackage=signed["packageDigest"],
+                    signedCompanion=digest(paths.read(source, descriptor["artifacts"]["transactionBinding"])),
+                    testSigner=signed["signer"], portable="unsupported", nodeQualified=False)
             if source_node is not None:
                 from tools.dev_node_application_probe import run as run_node
-                receipt["templates"][name]["node"] = run_node(root, source_node, payload, descriptor, output / name / "node")
+                options = {}
+                if name == "task-delay":
+                    from tools.dev_authoring_checks import check_task_delay, task_delay_fixtures
+                    options["fixtures"] = task_delay_fixtures(root, source, payload, descriptor)
+                node = run_node(root, source_node, payload, descriptor, output / name / "node", **options)
+                if name == "task-delay":
+                    check_task_delay(node)
+                receipt["templates"][name]["node"] = node
+            if language == "go" and name == "greeting":
+                contract = author / "app/wit/world.wit"
+                original_wit = contract.read_bytes()
+                contract.write_bytes(original_wit.replace(b"greet: func", b"salute: func"))
+                try:
+                    compile_current()
+                except DevError as error:
+                    require(any(item["path"] == "app/src/main.go" and "Salute" in item["message"]
+                                for item in error.diagnostics), "renamed-go-export-must-point-to-adapter")
+                else:
+                    raise DevError("missing-go-export-was-accepted")
+                finally:
+                    contract.write_bytes(original_wit)
             if name == "greeting":
                 source_name = "app/src/" + {"rust": "lib.rs", "c": "main.c", "java": "dev/latent/app/Capsule.java",
-                    "dotnet": "Main.cs", "go": "main.go", "typescript": "main.ts"}[language]
+                    "dotnet": "Main.cs", "go": "greeting/greeting.go", "typescript": "main.ts"}[language]
                 original = (author / source_name).read_bytes()
                 (author / source_name).write_bytes(original + b"\nthis is not valid source;\n")
                 try:
@@ -165,12 +266,13 @@ def main() -> int:
     parser.add_argument("--packager", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--language", choices=sorted(project.LANGUAGES), required=True)
+    parser.add_argument("--host-abi", choices=sorted(GUEST_HOST_ABIS), default=HOST_ABI)
     parser.add_argument("--source-node", type=Path, help="Explicit contributor node binaries/helper; never installed-artifact qualification")
     args = parser.parse_args()
     receipt = exercise(args.payload.resolve(strict=True), args.packager.resolve(strict=True), args.output.absolute(), args.language,
-                       source_node=args.source_node.resolve(strict=True) if args.source_node else None)
+                       source_node=args.source_node.resolve(strict=True) if args.source_node else None, host_abi=args.host_abi)
     print(json.dumps({"passed": receipt["passed"], "cleanup": receipt["cleanup"], "templates": list(receipt["templates"]),
-                      "publisherAuthenticated": False, "wslQualified": False}))
+                      "hostAbi": receipt["hostAbi"], "publisherAuthenticated": False, "wslQualified": False}))
     return 0 if receipt["passed"] else 1
 
 

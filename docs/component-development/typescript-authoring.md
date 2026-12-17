@@ -1,8 +1,17 @@
 # TypeScript compiler and runtime profile
 
+Declare the LOG import for [standard console logging](typescript-standard-console.md),
+including logs from module initialization. Configure the provider grant and
+byte budget before invoking the component.
+
+Ordinary application npm graphs use the [captured dependency workflow](typescript-dependencies.md), separately from the pinned SDK compiler lock.
+
 For application development, use [Creating a capsule](creating-a-capsule.md).
 That shared tutorial has all six language choices and uses `dev init`, `build`,
 `deploy` and `test`. You do not need the source-build commands below for it.
+
+For WIT declarations and strict editor types, use the
+[installed editor command](../development/editor-task-integration.md#typescript) after `dev init`.
 
 This reference is for compiler integration, custom package signing and direct
 node admission. The complete source recipe is retained here for developers who
@@ -13,14 +22,14 @@ Create an independent TypeScript project, edit its typed contract, and run its s
 package on a local node. Your application lives outside the LSF checkout and
 uses a pinned copy of the maintained guest SDK.
 
-Use Linux x86-64, Python 3.13.5, Node 24.19.0, Rust 1.97.1 and
-wasm-tools 1.254.0. The reviewed compiler lock pins TypeScript 7.0.2,
-jco 1.34.0, ComponentizeJS 0.22.0 and esbuild 0.28.2. Node is a build tool,
+Use Linux x86-64, Python 3.13.17, Node 24.22.3, Rust 1.97.1 and
+wasm-tools 1.256.0. The reviewed compiler lock pins TypeScript 7.0.2,
+jco 1.43.0, ComponentizeJS 0.25.0 and esbuild 0.28.2. Node is a build tool,
 never a process owned by a deployed capsule. From the LSF checkout:
 
 ```sh
 python3 -m pip install -r tools/requirements.lock
-cargo install --locked wasm-tools --version 1.254.0
+cargo install --locked wasm-tools --version 1.256.0
 export LSF_TYPESCRIPT_TOOLS="$PWD/target/typescript-guest-tools"
 python3 tools/typescript_capsule.py install-tools "$LSF_TYPESCRIPT_TOOLS"
 cargo --config .cargo/managed-guest.toml build --locked -p latent -p latentd --bins \
@@ -33,6 +42,8 @@ without lifecycle scripts. Keep `LSF_TYPESCRIPT_TOOLS` set when reusing an
 installation. The opt-in host build configuration optimizes compiler and
 component-validation libraries. Host assertions, checked arithmetic and every
 component-validation check remain enabled.
+The installed npm compiler tree can be read-only. The build applies its
+verified ComponentizeJS adapter in memory for each compiler process.
 
 Run the following six Bash blocks in one terminal.
 
@@ -74,6 +85,8 @@ and replace `greeting` in the creation command with either template name.
 `http-status` adds a typed, asynchronous HTTP call; its import still needs an
 installed provider and an explicit deployment grant. Creating a project grants
 no network access.
+
+Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers affine view/page owners, full-width `bigint` values, the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
 
 ## 2. Build and package the project
 
@@ -279,6 +292,9 @@ printf 'Saved project and results: %s\n' "$LSF_TYPESCRIPT_PROJECTS"
 
 Your source and results remain at that path. Edit the greeting, create a new
 build directory, and repeat signing and delivery to try a change. The
+[application library guide](typescript-library-authoring.md) adds reviewed npm
+capture, private inputs and maintained frontend test/watch commands.
+The
 [delivery and recovery](../learn/deliver-and-recover-a-capsule.md) guide explains
 update and recovery principles using a separate Rust tutorial project and node.
 Follow that tutorial's prerequisites and variables when using its commands;
@@ -304,13 +320,22 @@ requires checking the deployment grant, provider binding and allowed destination
 
 ## Execution boundaries
 
+This section describes the default synchronous selection used above. The explicit
+[`spidermonkey-activation-promises-clocks-imports-v1` candidate](typescript-import-runtime-candidate.md)
+has a different Promise/timer/import bridge and current finite signed execution
+coverage. Selecting it requires its exact captured engine and source-built
+compiler inputs; adding an npm package does not change the default profile.
+
 The guest runs in an activation-owned SpiderMonkey heap in WebAssembly. It is
 not Node, a browser, or an application-owned JavaScript event loop. There is no
 ambient filesystem, process, clock, entropy, network, timer, worker or DOM
 authority. Disabled compiler features do not necessarily remove JavaScript
-symbols: `Math.random()` has a deterministic fallback, not approved entropy,
-and timer functions such as `setTimeout` trap. Use the declared LSF randomness
-wrapper for real random values and a configured LSF import for every host effect.
+symbols: timer functions such as `setTimeout` trap. Ordinary `Math.random()`
+uses the [standard entropy profile](typescript-standard-entropy.md): without the
+exact RANDOM declaration it throws concrete Unsupported; with that declaration,
+it still requires a separately configured, authorized and granted approved source.
+Application snapshot-time draws are refused. No deterministic placeholder is
+returned, and this standard API is not a cryptographic interface.
 
 The compiler generates a synchronous JavaScript calling convention, then the
 builder restores the original typed async WIT metadata. Wasmtime suspends the
@@ -335,3 +360,15 @@ call. These example settings do not change any production node default.
 See the source-matched qualification receipt for measured
 build, compilation, invocation, memory, cache and cleanup costs; these
 correctness experiments are not throughput or production-sizing claims.
+
+Ordinary Date/performance compatibility uses the explicitly selected [standard clock boundary](typescript-standard-clocks.md). Undeclared current-time reads fail concretely; deterministic Date arguments/parsing remain available. Its finite signed campaign is pending.
+
+### Measuring a suspended Promise
+
+The profiling workload takes SpiderMonkey GC and allocator measurements inside a signed
+activation while a Promise retains a 4 MiB buffer and 8,192 objects. The measured
+allocation grew by 4,903,472 bytes. The next activation returned to the original
+9,502,720-byte Wasm memory footprint. The result also records C stack use and capacity,
+activation fuel and the node's peak memory. GC chunks and Wasm memory enclose other
+allocations and must be interpreted separately. The measurement bindings are linked
+only into the profiling SDK.

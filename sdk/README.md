@@ -3,12 +3,11 @@
 Start with [Invoke, cancel and recover with a client SDK](../docs/learn/use-a-client.mdx)
 for the shared six-language learning path, native setup and source-backed examples.
 
-The current SDK release is `0.1.0-alpha.5`. Rust, TypeScript, Java and .NET
-package metadata use that version; C and Go source SDKs follow the same repository
-tag without a separate package version. This does not imply publication to a
-language package registry. For guest authoring, install the authenticated
-alpha.5 [developer toolkit](../docs/start/developer-setup.md), keeping its
-selected compiler and disposable node together in a fresh workspace.
+The Rust, TypeScript, Java and .NET packages use `0.1.0-beta.0`. The C and Go
+source SDKs follow the same repository tag. Check the distribution instructions
+before using a package registry. For guest authoring, install the authenticated
+[developer toolkit](../docs/start/developer-setup.md), keeping its selected
+compiler and disposable node together in a fresh workspace.
 
 The six maintained external clients now implement the common bounded
 numeric-loopback HTTP/2 + Protobuf transport on Linux x86-64. Their separately
@@ -26,11 +25,22 @@ this does not imply published packages, remote node listeners or guest runtimes.
 | Java | [Native client](java-client/README.md) | Lossless unsigned values, local future cancellation and owned channel/executor closure. |
 | C#/.NET | [Native client](dotnet/README.md) | Live recovery tokens, single-consumption ValueTask and async disposal. |
 
-The [common client profile](profile/README.md) supplies the same eight-operation
-facade in all six languages: invocation, cancellation/status, policy, redacted
-provider inspection, preconditioned mutation and recovery. Each native transport
-implements that profile. The profile's fast semantic fixtures and each
-transport's network tests cover separate parts of the contract.
+The [common client profile](profile/README.md) supplies ten operations in
+all six languages. They cover invocation, cancellation, status, activation
+trees, policy, provider and HTTP target inspection, preconditioned changes
+and recovery. The [operation index](profile/client-profile.json) gives the
+exact RPC paths and request and response types.
+
+The beta provides a distinct [transaction client surface](../docs/development/transaction-clients.md)
+in all six languages for installed command/query, original-result lookup, state
+inspection, paged effect history and preconditioned effect controls. Browser
+applications use an authenticated result route with the original command key
+and optional effect ID. External RPC clients use the existing bounded
+transports and require the explicitly installed transaction profile.
+Preserve original command identities
+after uncertainty as described in [transaction recovery](../docs/operations/transaction-recovery.md).
+The wider signed-node, application/browser and packaged matrices retain their
+separate qualification requirements.
 
 All six languages also support capsule authoring through their separate guest
 SDKs: [Rust](rust-guest/README.md), [C](c-guest/README.md),
@@ -52,7 +62,7 @@ contracts described below.
 
 | Surface | Build and minimum runtime | Qualification boundary |
 | --- | --- | --- |
-| Java models, native RPC transport and examples | Java 25; repository builds use exact Eclipse Temurin 25.0.4.1+1 | Existing Linux CI owns semantic/transport and separate-node evidence; native generators also exist for Windows x86-64, which is not by itself runtime qualification. |
+| Java models, native RPC transport and examples | Java 25; repository builds use exact Eclipse Temurin 25.0.5.1+2 | Existing Linux CI owns semantic/transport and separate-node evidence; native generators also exist for Windows x86-64, which is not by itself runtime qualification. |
 
 The [Java SDK](java-client/README.md) now emits non-preview Java 25 class files
 (69.0), not Java 21-compatible bytecode. Applications adopting the new JAR must
@@ -111,7 +121,7 @@ ID, set a deadline and recover an uncertain response without duplicate execution
 
 ### C callback contract
 
-Use `<latent/profile.h>` for all eight operations. Local handles require explicit
+Use `<latent/profile.h>` for all ten common operations. Local handles require explicit
 release after completion; request data is borrowed through the initiating call,
 and response data is borrowed only during the callback. Copy retained values.
 Callbacks may run inline. See the complete
@@ -127,13 +137,11 @@ C ABI is claimed, and no Protobuf field numbers or types change in this cleanup.
 
 ## Executable contract fixtures
 
-The [.NET transport](dotnet/README.md) implements the complete native profile
-with one bounded owned HTTP/2 connection.
-Its [retained qualification](dotnet/EVIDENCE.md) separates the original
-controlled-peer checks from an actual 18-assertion separate-node provider run.
-The current profile-only transport suite passes 518 controlled-peer checks. It is a Linux host
-client, not a .NET guest binding. The maintained six-language real-node gate
-completed in PR #366; subsequent changes still require fresh matching validation.
+For a live node, follow the [provider workflow](../docs/testing/sdk-provider-workflow.md)
+and the [transaction recovery workflow](../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks).
+The former exercises an eight-call provider scenario. The latter runs each
+external client against a signed guest, interrupts delivery, restarts the
+node and checks the original outcomes and effects.
 
 `tools/validate_sdks.sh` compiles and runs the Go, TypeScript, Java, .NET and
 C contract suites. Rust equivalents run through `cargo test -p latent-sdk`.
@@ -145,17 +153,15 @@ lost-response recovery, distinct outcomes, capacity, deadlines and shutdown.
 Model fixtures establish representable values; transport validation rejects
 present-invalid requests without normalizing them into absence.
 
-The shared profile suite contains 67 protobuf-selected vectors, 16 strict unsigned
-decimal boundaries, and local cancellation/response ownership/recovery fixtures
-in every language. The existing runners execute these suites, including ordinary
-public Rust crate tests. See the [profile validation commands](profile/README.md#executable-semantic-fixtures)
-and [bounded local evidence](profile/EVIDENCE.md) for exact coverage and limits.
+Each language runs the [executable semantic fixtures](profile/README.md#executable-semantic-fixtures),
+including strict unsigned decimal boundaries, cancellation, response ownership
+and recovery. The public Rust crate exercises the same fixtures.
 
 ## Management boundary
 
 The operator CLI and generated Rust RPC clients expose package, release,
 deployment, rollout and audit workflows. See the
-[operator workflow contract](../docs/phase-2-operator-workflows.md).
+[operator workflow contract](../docs/package-operations.md).
 The [shared client profile](profile/README.md) is the SDK entry point for
 invocation, policy, provider inspection and operation recovery. Its error model
 retains raw RPC status, dispatch uncertainty, activation/operation IDs and

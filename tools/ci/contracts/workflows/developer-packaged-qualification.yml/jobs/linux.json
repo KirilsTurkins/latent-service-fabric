@@ -1,0 +1,99 @@
+{
+  "definition": {
+    "if": "inputs.platform == 'all' || inputs.platform == 'linux'",
+    "name": "${{ matrix.schedule }}",
+    "needs": "support",
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/download-artifact",
+        "with": {
+          "name": "packaged-qualification-support",
+          "path": "${{ runner.temp }}/packaged-support"
+        }
+      },
+      {
+        "name": "Configure the public cache for pinned Docker Hub images",
+        "run": "python3 -I -B \"$RUNNER_TEMP/packaged-support/ci_docker_mirror.py\""
+      },
+      {
+        "env": {
+          "GH_TOKEN": "${{ github.token }}",
+          "TRANSACTION_LANGUAGE": "${{ matrix.guest }}"
+        },
+        "name": "Download the exact frontend, transaction compiler and native test runtime",
+        "run": "python3 -I -B \"$RUNNER_TEMP/packaged-support/dev_packaged_download.py\" \"linux-$TRANSACTION_LANGUAGE\""
+      },
+      {
+        "name": "Run the authenticated packages in a clean compiler-free disconnected Ubuntu container",
+        "run": "cd \"$RUNNER_TEMP/packaged-support\"\npython3 -I -B dev_packaged_linux_host.py --inputs inputs.json --output \"$RUNNER_TEMP/packaged-linux\"\n"
+      },
+      {
+        "if": "matrix.guest == 'c'",
+        "uses": "actions/setup-node",
+        "with": {
+          "node-version": "24.22.3"
+        }
+      },
+      {
+        "if": "matrix.guest == 'c'",
+        "name": "Execute the generated terminal devcontainer against a separate explicit SSH peer",
+        "run": "cd \"$RUNNER_TEMP/packaged-support\"\npython3 -I -B dev_packaged_container_host.py --inputs inputs.json \\\n  --linux-output \"$RUNNER_TEMP/packaged-linux\" --output \"$RUNNER_TEMP/packaged-devcontainer\"\n"
+      },
+      {
+        "if": "always()",
+        "name": "Retain bounded public Linux success or failure receipts",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "error",
+          "name": "${{ matrix.receipt }}-observation-${{ github.run_id }}-${{ github.run_attempt }}",
+          "path": "${{ runner.temp }}/packaged-linux/host-observation.json\n${{ runner.temp }}/packaged-linux/observation.json\n${{ runner.temp }}/packaged-devcontainer/host-observation.json\n${{ runner.temp }}/packaged-devcontainer/observation.json\n${{ runner.temp }}/packaged-support/selection.json\n",
+          "retention-days": 7
+        }
+      }
+    ],
+    "strategy": {
+      "fail-fast": false,
+      "matrix": {
+        "include": [
+          {
+            "guest": "c",
+            "receipt": "packaged-linux",
+            "schedule": "Actual packaged direct Linux and explicit SSH schedule"
+          },
+          {
+            "guest": "dotnet",
+            "receipt": "transaction-dotnet",
+            "schedule": "Packaged .NET transaction on Linux"
+          },
+          {
+            "guest": "go",
+            "receipt": "transaction-go",
+            "schedule": "Packaged Go transaction on Linux"
+          },
+          {
+            "guest": "java",
+            "receipt": "transaction-java",
+            "schedule": "Packaged Java transaction on Linux"
+          },
+          {
+            "guest": "rust",
+            "receipt": "transaction-rust",
+            "schedule": "Packaged Rust transaction on Linux"
+          },
+          {
+            "guest": "typescript",
+            "receipt": "transaction-typescript",
+            "schedule": "Packaged TypeScript transaction on Linux"
+          }
+        ]
+      }
+    },
+    "timeout-minutes": 255
+  },
+  "jobId": "linux",
+  "kind": "job",
+  "reviewReason": "Fetch the selected transaction compiler and the shared Linux inputs through the checked schedule.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/developer-packaged-qualification.yml"
+}

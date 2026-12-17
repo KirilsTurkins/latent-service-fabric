@@ -2,6 +2,7 @@ mod admission;
 pub(super) mod execution;
 mod fingerprint;
 mod index;
+mod inspection;
 #[cfg(test)]
 pub(in crate::deployments) mod ownership;
 mod packing;
@@ -17,10 +18,7 @@ use std::sync::Arc;
 
 use latent_artifacts::{ArtifactRepository, ReleaseUseEligibility, VerifiedArtifactMetadata};
 use latent_core::{Metadata, PlatformError, PlatformErrorCode, ReleaseDigest, RouteGeneration};
-use latent_manifest::{
-    __serde_json as json, JsonManifestCodec, ManifestCodec, ManifestValidator,
-    Phase1ManifestValidator,
-};
+use latent_manifest::{__serde_json as json, JsonManifestCodec, ManifestCodec, ManifestValidator};
 
 use super::observation::{count, Work};
 use super::pagination::DeploymentIndex;
@@ -46,6 +44,7 @@ pub(super) struct CompiledCatalog {
     pub generation: RouteGeneration,
     pub generated_at_unix_millis: u64,
     pub records: Box<[Arc<RevisionRecord>]>,
+    pub publication_references: Box<[RecordIndex]>,
     pub paging_index: DeploymentIndex,
     pub eligibility: Box<[ReleaseUseEligibility]>,
     pub local_releases: usize,
@@ -475,7 +474,8 @@ async fn compile_catalog_inner(
         // The existing per-version allowance also covers bounded record/order slots.
         let mut records = vec![None; deployments.len()];
         for (position, deployment, publication) in ordered {
-            Phase1ManifestValidator
+            config
+                .manifest_profile
                 .validate_deployment(deployment)
                 .map_err(manifest_error)?;
             let equal_prior = compatible
@@ -552,6 +552,7 @@ async fn compile_catalog_inner(
                     recovery,
                     runtime_profile,
                     lifecycle,
+                    control_authority.is_some() && !recovery,
                 )
                 .await?;
                 #[cfg(test)]
@@ -632,10 +633,12 @@ async fn compile_catalog_inner(
                 }
             }
             if artifact.is_web_execution_projection() {
-                Phase1ManifestValidator
+                config
+                    .manifest_profile
                     .validate_web_execution_projection(deployment, artifact.manifest())
             } else {
-                Phase1ManifestValidator
+                config
+                    .manifest_profile
                     .validate_deployment_against_capsule(deployment, artifact.manifest())
             }
             .map_err(manifest_error)?;
@@ -762,7 +765,7 @@ async fn compile_catalog_inner(
             let revision_id = if let Some(record) = derivation_reuse {
                 record.revision.clone()
             } else {
-                deployment_revision_id_observed(deployment, work)?
+                deployment_revision_id_observed(deployment, work, config.manifest_profile)?
             };
             admission::charge_policy(&revision_id, deployment, &mut metadata_budget)?;
             if !revision_ids.insert(revision_id.clone()) {
@@ -803,6 +806,10 @@ async fn compile_catalog_inner(
                     publication: publication.clone(),
                     attributes,
                     execution: artifact.manifest().execution.clone(),
+                    transactional: artifact.manifest().imports.iter().any(|import| {
+                        super::rollouts::comparison::state::transaction_import(&import.contract.0)
+                    }) || artifact.manifest().execution.state_model
+                        == latent_manifest::StateModel::TransactionalKeyed,
                 };
                 previous
                     .and_then(|catalog| catalog.record_by_id(&deployment.id))
@@ -832,6 +839,21 @@ async fn compile_catalog_inner(
         for (deployment, record) in deployments.values_mut().zip(records.iter()) {
             *deployment = Arc::clone(&record.deployment);
         }
+        // Reserve the maximum index allocation before constructing it. Charge
+        // every record slot, including unresolved (legacy/custom) records.
+        charge(
+            &mut metadata_budget,
+            records
+                .len()
+                .checked_mul(std::mem::size_of::<RecordIndex>())
+                .ok_or_else(|| {
+                    error(
+                        PlatformErrorCode::ResourceExhausted,
+                        "publication-reference-index-limit",
+                    )
+                })?,
+        )?;
+        let publication_references = super::publication_deletion::reference_index(&records)?;
         let packed = packing::assemble(&records, compatible, work)?;
         let paging_index = DeploymentIndex::build(&records, &versions, config, metadata_budget)?;
         charge(&mut metadata_budget, paging_index.retained_bytes())?;
@@ -842,6 +864,7 @@ async fn compile_catalog_inner(
             generation,
             generated_at_unix_millis,
             records,
+            publication_references,
             paging_index,
             eligibility: eligibility.into_boxed_slice(),
             local_releases,

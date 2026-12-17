@@ -93,7 +93,7 @@ uses the exact empty configuration `{}`. Registry discovery and evidence
 association alone confer no authority. The [closed JSON projection](../../schemas/package-admission-upload.schema.json)
 represents binary fields as padded base64; it is not a new `latent` CLI input
 format. Generated RPC clients and the Rust repository API expose admission.
-The [operator CLI](../phase-2-operator-workflows.md) publishes selected local
+The [operator CLI](../package-operations.md) publishes selected local
 package and evidence bytes with `release publish-package`; the node repeats its
 current admission checks. Signature production remains the explicit host
 signing API, independent of package build and diagnostic verification.
@@ -198,6 +198,11 @@ halts acceptance until recovery. A restart before the persisted future floor
 may therefore be unavailable for up to the configured lease duration.
 Missing floor data in an initialized authority is corruption, not permission to
 reset the policy generation or clock history.
+
+The [original covered clock carrier](../development/covered-clock-source.md)
+provides descriptive current coverage inside an already-held admission fence.
+It samples the same actual clock and accepted durable floor without reacquiring
+that fence, renewing a lease or creating a grant.
 
 The node may also supply its existing executor timer for a finite readiness-read
 wait inside the original activation owner. Only the exact closed

@@ -1,23 +1,23 @@
 """Read public build artifacts and isolation observations from an exact owned user."""
-import base64
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shlex
 
 if __package__:
-    from .dev_packaged_process import MAX_COMMANDS, Command, digest, read_json, require
+    from .dev_packaged_process import MAX_COMMANDS, BinaryTransfer, Command, digest, read_json, require
 else:
-    from dev_packaged_process import MAX_COMMANDS, Command, digest, read_json, require
+    from dev_packaged_process import MAX_COMMANDS, BinaryTransfer, Command, digest, read_json, require
 
 # This observer never loads application recipes or credential contents. It runs
 # as the selected workspace user, and exports only the three public build files.
 OBSERVER = r'''
-import base64,hashlib,json,os,pwd,re,stat,sys
+import hashlib,json,os,pwd,re,stat,sys
 from pathlib import Path
 name,mode,*options=sys.argv[1:]
-assert re.fullmatch(r'test-packaged-(rust(?:-failure|-clock|-watch|-expiry|-unknown|-newcomer)?|c|java|dotnet|go|typescript)',name)
+assert (re.fullmatch(r'test-packaged-(rust(?:-failure|-clock|-watch|-expiry|-unknown|-newcomer)?|c|java|dotnet|go|typescript)',name)
+        or (name=='test-tx-c-wsl' and mode=='artifact'))
 account=pwd.getpwuid(os.getuid()); assert os.getuid()!=0
 root=Path(account.pw_dir)/'.lsf-dev'/name
 def document(path):
@@ -79,7 +79,7 @@ elif mode=='rust-source':
     result={'sha256':'sha256:'+hashlib.sha256(raw).hexdigest(),'bytes':len(raw),
         'crlfLines':raw.count(b'\r\n'),'bareLfLines':raw.count(b'\n')-raw.count(b'\r\n')}
 elif mode=='artifact':
-    key,attempt,offset=options;assert key in {'component','capsule','contracts'} and re.fullmatch(r'[a-f0-9]{32}',attempt)
+    key,attempt=options;assert key in {'component','capsule','contracts'} and re.fullmatch(r'[a-f0-9]{32}',attempt)
     receipt=document(root/'last-build.json')['receipt'];assert receipt['attempt']==attempt
     descriptor=document(root/'project.json')['descriptor'];relative=descriptor['artifacts'][key]
     assert relative and not relative.startswith('/') and all(p not in {'','.','..'} for p in relative.split('/'))
@@ -87,11 +87,12 @@ elif mode=='artifact':
     for part in relative.split('/'):
         path=path/part;assert not path.is_symlink()
     info=path.lstat();assert stat.S_ISREG(info.st_mode) and info.st_nlink==1 and 0<info.st_size<=(16777216 if key=='component' else 1048576)
-    with path.open('rb') as stream:checksum='sha256:'+hashlib.file_digest(stream,'sha256').hexdigest()
-    assert checksum==receipt['artifacts'][key]
-    offset=int(offset);assert 0<=offset<info.st_size
-    with path.open('rb') as stream:stream.seek(offset);raw=stream.read(1048576)
-    result={'key':key,'size':info.st_size,'sha256':checksum,'offset':offset,'bytes':base64.b64encode(raw).decode()}
+    with path.open('rb') as stream:
+        assert os.path.samestat(info,os.fstat(stream.fileno()))
+        raw=stream.read(info.st_size+1)
+    assert len(raw)==info.st_size and 'sha256:'+hashlib.sha256(raw).hexdigest()==receipt['artifacts'][key]
+    sys.stdout.buffer.write(raw)
+    sys.exit(0)
 else:raise AssertionError('closed observer operation')
 print(json.dumps(result,sort_keys=True))
 '''
@@ -111,11 +112,19 @@ def guest_argv(api, item, guest):
         require(config['kind'] == 'ssh' and config['user'] == item['user'] in {'lsfremote', 'lsfqa'}
                 and config['host'] == '127.0.0.1' and config['port'] == 2222
                 and config['ssh'] == '/usr/bin/ssh', 'owned-loopback-ssh-observer-target')
+        for field in ('identityFile', 'knownHosts'):
+            # The observer always invokes /usr/bin/ssh on Linux, even when
+            # its command construction is checked on a Windows runner.
+            require(isinstance(config[field], str) and PurePosixPath(config[field]).is_absolute()
+                    and '..' not in PurePosixPath(config[field]).parts and not any(c in config[field] for c in ('"', '\\', '%', '${'))
+                    and not any(ord(c) < 32 or ord(c) == 127 for c in config[field]), 'literal-ssh-observer-path')
         return [config['ssh'], '-F', '/dev/null', '-T', '-a', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
                 '-o', 'IdentitiesOnly=yes', '-o', 'ForwardAgent=no', '-o', 'ClearAllForwardings=yes',
                 '-o', 'PermitLocalCommand=no', '-o', 'ProxyCommand=none', '-o', 'ConnectTimeout=10',
                 '-o', 'ConnectionAttempts=1', '-o', 'GlobalKnownHostsFile=/dev/null',
-                '-o', 'UserKnownHostsFile=' + config['knownHosts'], '-i', config['identityFile'],
+                '-o', 'IdentityAgent=none', '-o', 'PreferredAuthentications=publickey',
+                '-o', 'UserKnownHostsFile="' + config['knownHosts'] + '"',
+                '-o', 'IdentityFile="' + config['identityFile'] + '"',
                 '-p', '2222', item['user'] + '@127.0.0.1', ' '.join(shlex.quote(part) for part in guest)]
 
 
@@ -158,18 +167,23 @@ def export(api, item, *, suffix=''):
         require(not Path(relative).is_absolute() and '..' not in Path(relative).parts, 'public-artifact-path')
         target = root / relative
         target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        offset = 0
+        require(len(api.report['commands']) < MAX_COMMANDS - 24, 'qualification-command-count-limit')
+        argv = guest_argv(api, item, ['/usr/local/bin/python3.13', '-I', '-B', '-c', OBSERVER,
+                                      item['workspace'], 'artifact', key, item['build']['attempt']])
+        maximum = 16777216 if key == 'component' else 1048576
         with target.open('xb') as stream:
-            while True:
-                result = observe(api, item, 'artifact', key, item['build']['attempt'], str(offset))
-                require(result['key'] == key and result['offset'] == offset and 0 < result['size'] <= 16777216
-                        and result['sha256'] == item['build']['artifacts'][key], 'public-artifact-observation-identity')
-                chunk = base64.b64decode(result['bytes'], validate=True)
-                require(0 < len(chunk) <= 1048576 and offset + len(chunk) <= result['size'], 'public-artifact-chunk-limit')
-                stream.write(chunk)
-                offset += len(chunk)
-                if offset == result['size']:
-                    break
-        require(digest(target) == result['sha256'], 'public-artifact-export-digest')
-        retained[key] = {'sha256': result['sha256'], 'size': offset}
+            child = BinaryTransfer(argv, api.root, api.env, destination=stream, maximum=maximum,
+                                   purpose='export-public-' + key)
+            try:
+                require(child.finish(30) == 0 and child.bytes > 0, 'owned-guest-public-observation-failed')
+                require('sha256:' + child.checksum.hexdigest() == item['build']['artifacts'][key],
+                        'public-artifact-export-digest')
+            finally:
+                try:
+                    child.abort_controller()
+                finally:
+                    api.report['commands'].append(child.receipt())
+        expected = item['build']['artifacts'][key]
+        require(digest(target) == expected, 'public-artifact-export-digest')
+        retained[key] = {'sha256': expected, 'size': child.bytes}
     return {'directory': str(root), 'files': retained, 'source': 'exact-owned-build-read-only-export'}

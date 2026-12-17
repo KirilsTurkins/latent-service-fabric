@@ -211,6 +211,30 @@ fn signature_plan_accounts_for_nested_inline_list_amplification() {
     )
     .expect_err("lift allowance");
     assert_eq!(error.code, PlatformErrorCode::ResourceExhausted);
+    let diagnosis = latent_core::diagnostic::ActivationDiagnostic::from_error(&error)
+        .expect("signature producer's exact preparation proof");
+    assert_eq!(
+        diagnosis.stage,
+        latent_core::diagnostic::DiagnosticStage::Preparation
+    );
+    assert_eq!(
+        diagnosis.reason,
+        latent_core::diagnostic::DiagnosticReason::SignatureAllocationLimit
+    );
+    assert_eq!(
+        diagnosis.configured_bound,
+        Some((wide.maximum_lift_bytes - 1) as u64)
+    );
+    assert_eq!(
+        diagnosis.calculated_requirement,
+        Some(wide.maximum_lift_bytes as u64)
+    );
+    assert_eq!(diagnosis.fixed_bytes, Some(wide.static_lift_bytes as u64));
+    assert_eq!(diagnosis.lifting_fuel, Some(128 * 1024));
+    assert_eq!(
+        diagnosis.lift_multiplier,
+        Some(wide.per_fuel_lift_multiplier as u64)
+    );
     assert!(validate_signature(
         &[types()["wide-list"].clone()],
         ValueCodecLimits {
@@ -256,6 +280,30 @@ fn schema_walk_limits_and_unsupported_types_fail_before_values_exist() {
             .code,
         PlatformErrorCode::IncompatibleContract
     );
+    // A newly exposed Wasmtime type is not an expansion of LSF's wire contract.
+    // Enable it only in this reflection fixture; no Store or guest is created.
+    let fixed_types = fixed_length_types();
+    for ty in &fixed_types {
+        assert_eq!(
+            validate_signature(std::slice::from_ref(ty), limits, 1)
+                .expect_err("fixed-length lists remain unsupported")
+                .code,
+            PlatformErrorCode::IncompatibleContract
+        );
+        assert_eq!(
+            validate_host_signature(std::slice::from_ref(ty), limits, 1, &[])
+                .expect_err("host signatures do not grant new type support")
+                .code,
+            PlatformErrorCode::IncompatibleContract
+        );
+    }
+    assert_eq!(
+        encode_result(&fixed_types[..1], &[Val::Bool(false)], limits)
+            .err()
+            .expect("unsupported result type is rejected before value encoding")
+            .code,
+        PlatformErrorCode::IncompatibleContract
+    );
     assert!(validate_signature(&[Type::Bool], limits, usize::MAX).is_err());
     assert!(ValueCodecLimits {
         max_depth: 65,
@@ -269,4 +317,74 @@ fn schema_walk_limits_and_unsupported_types_fail_before_values_exist() {
     }
     .validate()
     .is_err());
+}
+
+#[test]
+fn http_ingress_does_not_amplify_domain_service_signature_allocations() {
+    let service = crate::WasmtimeConfig::default();
+    let mut old_http = service.clone();
+    old_http.hostcall_fuel = 2 * 1024 * 1024;
+    old_http.value_codec_limits.max_lifted_bytes = 64 * 1024 * 1024;
+    let signature = [types()["wide-list"].clone()];
+    validate_signature(
+        &signature,
+        service.value_codec_limits,
+        service.hostcall_fuel,
+    )
+    .unwrap();
+    assert_eq!(
+        validate_signature(
+            &signature,
+            old_http.value_codec_limits,
+            old_http.hostcall_fuel
+        )
+        .unwrap_err()
+        .code,
+        PlatformErrorCode::ResourceExhausted
+    );
+    // The repair preserves this conservative rejection for a web surface; a
+    // domain child gets the unchanged service budget even on the same node.
+    let mut node = service.clone();
+    node.buffered_web_value_profile = Some(crate::BufferedWebValueProfile {
+        hostcall_fuel: old_http.hostcall_fuel,
+        limits: old_http.value_codec_limits,
+    });
+    let domain = crate::surface::selected_value_config(&node, false);
+    assert_eq!(domain.hostcall_fuel, service.hostcall_fuel);
+    assert_eq!(domain.value_codec_limits, service.value_codec_limits);
+    validate_signature(&signature, domain.value_codec_limits, domain.hostcall_fuel).unwrap();
+    let web = crate::surface::selected_value_config(&node, true);
+    assert!(validate_signature(&signature, web.value_codec_limits, web.hostcall_fuel).is_err());
+}
+
+fn fixed_length_types() -> Vec<Type> {
+    use wasm_encoder::{ComponentExportKind, ComponentExportSection, ComponentTypeSection};
+    use wasm_encoder::{ComponentValType, PrimitiveValType};
+
+    let mut definitions = ComponentTypeSection::new();
+    definitions
+        .defined_type()
+        .fixed_length_list(PrimitiveValType::U8, 4);
+    definitions.defined_type().option(ComponentValType::Type(0));
+    let mut exports = ComponentExportSection::new();
+    exports.export("fixed", ComponentExportKind::Type, 0, None);
+    exports.export("optional-fixed", ComponentExportKind::Type, 1, None);
+    let mut encoded = wasm_encoder::Component::new();
+    encoded.section(&definitions).section(&exports);
+    let mut config = Config::new();
+    config
+        .wasm_component_model(true)
+        .wasm_component_model_fixed_length_lists(true);
+    let engine = Engine::new(&config).expect("test reflection engine");
+    let component = Component::new(&engine, encoded.finish()).expect("fixed-length type fixture");
+    component
+        .component_type()
+        .exports(&engine)
+        .map(|(_, export)| {
+            let ComponentItem::Type(ty) = export.ty else {
+                panic!("type export expected")
+            };
+            ty
+        })
+        .collect()
 }

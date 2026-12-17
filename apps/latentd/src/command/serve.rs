@@ -1,10 +1,9 @@
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
 use latent_core::PlatformErrorCode;
-use tokio::runtime::{Builder, Runtime};
 use tokio::signal::unix::{signal, Signal, SignalKind};
 
 use crate::config::{NodeConfig, NodeSettings};
@@ -14,32 +13,33 @@ use super::{status, Failure};
 
 pub(super) fn run(path: &Path) -> Result<(), Failure> {
     // No runtime, directory ownership or listener exists before derivation.
-    let settings = NodeConfig::load(path)
-        .and_then(|config| config.derive())
+    let (config, reload) = NodeConfig::load_with_stream_reload(path)
+        .map_err(|error| Failure::new("configuration", error.code))?;
+    let settings = config
+        .derive()
         .map_err(|error| Failure::new("configuration", error.code))?;
     let runtime_timeout = settings.shutdown_grace;
     let threads = RuntimeThreads::default();
     let control_threads = Arc::clone(&threads.control);
     let invocation_threads = Arc::clone(&threads.invocation);
-    let control = runtime(
-        settings.control_workers,
-        settings.control_blocking_threads(),
-        "latent-control",
-        &threads.control,
-    )?;
-    let invocation = match runtime(
-        settings.runtime_workers,
-        1,
-        "latent-invocation",
-        &threads.invocation,
-    ) {
+    let control = settings
+        .worker_stacks
+        .control
+        .build("latent-control", &threads.control)
+        .map_err(|_| Failure::new("runtime", PlatformErrorCode::Unavailable))?;
+    let invocation = match settings
+        .worker_stacks
+        .invocation
+        .build("latent-invocation", &threads.invocation)
+        .map_err(|_| Failure::new("runtime", PlatformErrorCode::Unavailable))
+    {
         Ok(runtime) => runtime,
         Err(error) => {
             control.shutdown_timeout(runtime_timeout);
             return Err(error);
         }
     };
-    let result = invocation.block_on(serve(settings, control.handle().clone(), threads));
+    let result = invocation.block_on(serve(settings, control.handle().clone(), threads, reload));
     // Runtime owners stay outside async. A timeout bounds waiting; it does not
     // prove that an uncooperative OS or blocking operation was forcibly stopped.
     control.shutdown_timeout(runtime_timeout);
@@ -51,38 +51,21 @@ pub(super) fn run(path: &Path) -> Result<(), Failure> {
             PlatformErrorCode::DeadlineExceeded,
         ));
     }
-    status::stopped(&result?)
-}
-
-fn runtime(
-    workers: usize,
-    blocking: usize,
-    name: &'static str,
-    counter: &Arc<AtomicUsize>,
-) -> Result<Runtime, Failure> {
-    let started = Arc::clone(counter);
-    let stopped = Arc::clone(counter);
-    Builder::new_multi_thread()
-        .worker_threads(workers)
-        .max_blocking_threads(blocking)
-        .thread_name(name)
-        .on_thread_start(move || {
-            started.fetch_add(1, Ordering::SeqCst);
-        })
-        .on_thread_stop(move || {
-            stopped.fetch_sub(1, Ordering::SeqCst);
-        })
-        .enable_all()
-        .build()
-        .map_err(|_| Failure::new("runtime", PlatformErrorCode::Unavailable))
+    let report = result?;
+    if !report.clean {
+        return Err(Failure::new("shutdown", PlatformErrorCode::Unavailable));
+    }
+    status::stopped(&report)
 }
 
 async fn serve(
     settings: NodeSettings,
     control: tokio::runtime::Handle,
     threads: RuntimeThreads,
+    reload: Option<crate::config::StreamReloadGuard>,
 ) -> Result<ShutdownReport, Failure> {
-    let mut signals = StopSignals::new()?;
+    let mut signals =
+        StopSignals::new(reload.is_some(), settings.transactional_triggers.is_some())?;
     let node_id = settings.node.id.0.clone();
     let shutdown_timeout = settings
         .shutdown_grace
@@ -98,14 +81,21 @@ async fn serve(
         .and_then(|duration| duration.checked_add(settings.telemetry.shutdown_timeout))
         .and_then(|duration| duration.checked_add(Duration::from_secs(1)))
         .ok_or_else(|| Failure::new("configuration", PlatformErrorCode::InvalidArgument))?;
-    let node = StandaloneNode::start(settings, control, threads)
-        .await
-        .map_err(|error| Failure::new("startup", error.code))?;
+    let (started, observation) = Box::pin(crate::standalone::observe_startup(Box::pin(
+        StandaloneNode::start(settings, control, threads),
+    )))
+    .await;
+    if let Some(observation) = observation {
+        if let Ok(encoded) = serde_json::to_string(&observation) {
+            eprintln!("{encoded}");
+        }
+    }
+    let mut node = started.map_err(|error| Failure::new("startup", error.code))?;
     let ready = node
         .inventory()
         .is_ok_and(|inventory| inventory.health.ready);
     let monitoring = match status::started(&node_id, &node, ready) {
-        Ok(()) => signals.wait(&node).await,
+        Ok(()) => signals.wait(&node_id, &mut node, reload.as_ref()).await,
         Err(error) => Err(error),
     };
     let report = tokio::time::timeout(shutdown_timeout, node.shutdown())
@@ -120,19 +110,45 @@ async fn serve(
 struct StopSignals {
     interrupt: Signal,
     terminate: Signal,
+    reload: Option<Signal>,
+    user_defined1: Option<Signal>,
+    user_defined2: Option<Signal>,
+    inbox_control: bool,
 }
 
 impl StopSignals {
-    fn new() -> Result<Self, Failure> {
+    fn new(streams_enabled: bool, inbox_configured: bool) -> Result<Self, Failure> {
+        // The development stream profile already owns both operator signals.
+        let inbox_control = inbox_configured && !streams_enabled;
+        let user_signals = streams_enabled || inbox_control;
         Ok(Self {
             interrupt: signal(SignalKind::interrupt())
                 .map_err(|_| Failure::new("signal", PlatformErrorCode::Unavailable))?,
             terminate: signal(SignalKind::terminate())
                 .map_err(|_| Failure::new("signal", PlatformErrorCode::Unavailable))?,
+            reload: streams_enabled
+                .then(|| signal(SignalKind::hangup()))
+                .transpose()
+                .map_err(|_| Failure::new("signal", PlatformErrorCode::Unavailable))?,
+            user_defined1: user_signals
+                .then(|| signal(SignalKind::user_defined1()))
+                .transpose()
+                .map_err(|_| Failure::new("signal", PlatformErrorCode::Unavailable))?,
+            user_defined2: user_signals
+                .then(|| signal(SignalKind::user_defined2()))
+                .transpose()
+                .map_err(|_| Failure::new("signal", PlatformErrorCode::Unavailable))?,
+            inbox_control,
         })
     }
 
-    async fn wait(&mut self, node: &StandaloneNode) -> Result<(), Failure> {
+    async fn wait(
+        &mut self,
+        node_id: &str,
+        node: &mut StandaloneNode,
+        reload: Option<&crate::config::StreamReloadGuard>,
+    ) -> Result<(), Failure> {
+        let _ = (node_id, reload);
         let mut tick = tokio::time::interval(Duration::from_millis(250));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -140,6 +156,51 @@ impl StopSignals {
                 biased;
                 signal = self.interrupt.recv() => return signal_received(signal),
                 signal = self.terminate.recv() => return signal_received(signal),
+                received = optional_signal(&mut self.reload) => {
+                    signal_received(received)?;
+                    #[cfg(all(target_arch = "x86_64", feature = "development-outbound-streams"))]
+                    if let Some(guard) = reload {
+                        let result = tokio::select! {
+                            biased;
+                            signal = self.interrupt.recv() => return signal_received(signal),
+                            signal = self.terminate.recv() => return signal_received(signal),
+                            result = node.reload_outbound_streams(guard) => result,
+                        };
+                        status::stream_control(node_id, result.as_ref(), node).await?;
+                    }
+                }
+                received = optional_signal(&mut self.user_defined1) => {
+                    signal_received(received)?;
+                    if self.inbox_control {
+                        status::inbox_control(node_id, node.resume_transactional_triggers().as_ref())?;
+                    }
+                    #[cfg(all(target_arch = "x86_64", feature = "development-outbound-streams"))]
+                    if let Some(guard) = reload.filter(|_| !self.inbox_control) {
+                        let result = tokio::select! {
+                            biased;
+                            signal = self.interrupt.recv() => return signal_received(signal),
+                            signal = self.terminate.recv() => return signal_received(signal),
+                            result = node.publish_outbound_stream_bindings(guard) => result,
+                        };
+                        status::stream_control(node_id, result.as_ref(), node).await?;
+                    }
+                }
+                received = optional_signal(&mut self.user_defined2) => {
+                    signal_received(received)?;
+                    if self.inbox_control {
+                        status::inbox_control(node_id, node.pause_transactional_triggers().as_ref())?;
+                    }
+                    #[cfg(all(target_arch = "x86_64", feature = "development-outbound-streams"))]
+                    if let Some(guard) = reload.filter(|_| !self.inbox_control) {
+                        let result = tokio::select! {
+                            biased;
+                            signal = self.interrupt.recv() => return signal_received(signal),
+                            signal = self.terminate.recv() => return signal_received(signal),
+                            result = node.drain_outbound_streams(guard) => result,
+                        };
+                        status::stream_control(node_id, result.as_ref(), node).await?;
+                    }
+                }
                 _ = tick.tick() => {
                     if !node.is_running() {
                         return Err(Failure::new("server", PlatformErrorCode::Unavailable));
@@ -147,6 +208,13 @@ impl StopSignals {
                 }
             }
         }
+    }
+}
+
+async fn optional_signal(signal: &mut Option<Signal>) -> Option<()> {
+    match signal {
+        Some(signal) => signal.recv().await,
+        None => std::future::pending().await,
     }
 }
 

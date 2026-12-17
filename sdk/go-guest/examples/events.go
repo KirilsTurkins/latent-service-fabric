@@ -18,9 +18,9 @@ func Run(_ uint32, topic string, handle uint64) uint64 {
 		return value.Sequence
 	}
 	switch r.Err().Tag() {
-	case events.EventErrorPermissionDenied:
+	case events.EventError_PermissionDenied:
 		return 10
-	case events.EventErrorUncertain:
+	case events.EventError_Uncertain:
 		return 11 // preserve uncertainty; never retry
 	default:
 		panic("unexpected event outcome")

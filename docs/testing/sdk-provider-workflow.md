@@ -1,7 +1,7 @@
 # Separate-node SDK provider workflow
 
 The shared harness runs **one language-native participant against a separate
-real `latentd` process**. It reuses the Phase 3 management fixture, protected
+real `latentd` process**. It reuses the management fixture, protected
 provider bootstrap and authenticated CLI setup; SDK calls do not invoke CLI
 internals or a handwritten JSON/RPC proxy. Each run owns one finite node,
 operator setup client, participant and controlled HTTP upstream. It is a
@@ -43,6 +43,30 @@ the runner appends `--config /absolute/input.json`. Language runtimes may be
 explicit arguments, for example an absolute `node` and absolute participant
 module. Executable/module identities, CLI/node hashes and exact signed guest
 fixture identities are retained in the bounded final evidence.
+
+## Controlled upstream framing
+
+The maintained HTTP peer accepts decimal `Content-Length` requests and bounded
+HTTP/1.1 `chunked` requests, including an empty chunked GET or HEAD. Both keep
+the original 8,192-byte header limit, 16-field limit and 4,096-byte decoded-body
+limit. Chunked input has at most 16 data chunks, 16 bytes per size line and
+1,024 framing bytes; total received chunk bytes are at most 5,120. Extensions,
+trailers, duplicated framing fields, combined `Content-Length` and
+`Transfer-Encoding`, unsupported coding chains, malformed sizes or terminators,
+truncation and unexpected payload are rejected. Explicitly framed GET and HEAD
+bodies retain the existing typed HTTP contract and the same byte bounds. A final
+nonblocking check rejects already queued extra bytes without
+extending the original caller deadline or two-second read ceiling. Authorization,
+the exact route, the 32-request ceiling and physical-close rendezvous stay in
+the existing fixture path.
+
+The [framing source controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-provider-peer-framing-source-2026-10-02.json)
+record 37 passing Windows Python 3.13.5 tests using real socket pairs, including
+one-byte reads and the exact size boundaries. The original parser independently
+rejects all 16 valid empty-chunked subcases. These results establish the controlled
+peer's source behavior. The held original-component wire observer and fresh normal
+default-HttpClient replay remain required; no component result or normal replay
+success follows from these parser tests.
 
 ## Participant input
 
@@ -139,7 +163,7 @@ additional fields are not copied into operator diagnostics.
 
 ## Current native-client checkpoint
 
-The [2026-09-19 native-client checkpoint](../evidence/phase3-sdk-native-checkpoint.json)
+The [2026-09-19 native-client checkpoint](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/phase3-sdk-native-checkpoint.json)
 records fresh Java and C executions at integration `3584f589`. Both passed all
 18 participant assertions, retained nine actual activation identities and the
 original mutation operation, and independently closed all four started upstream
@@ -201,7 +225,7 @@ any remaining SDK acceptance is declared complete.
 The subsequent run at source `e07abf72cbf78c8c27df7a54cfb2859c007c9397`
 passes the maintained complete matrix: Rust, TypeScript, Go, C, Java and .NET
 each execute all 18 assertions against the same CLI/node and signed fixture
-identities. The [frozen aggregate and raw receipts](../evidence/phase3-sdk-matrix-e07abf72/README.md)
+identities. The [frozen aggregate and raw receipts](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/phase3-sdk-matrix-e07abf72/README.md)
 retain all 54 activation IDs, six exact operation receipts and all 24 physically
 closed upstream holds. Every participant and node exits cleanly; no unexpected
 upstream request is observed. This run follows the read-only admission wait fix,
@@ -248,7 +272,7 @@ application Clippy and ten matrix/scenario unit tests also passed. These tests
 do not relabel the frozen six-client receipt: fresh matrix execution and
 exact-head CI remain required after this repair.
 
-The subsequent [September 20 integrated qualification](../evidence/phase3-sdk-matrix-0b99cd92/README.md)
+The subsequent [September 20 integrated qualification](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/phase3-sdk-matrix-0b99cd92/README.md)
 passes all six participants at `0b99cd92`, after merging the delivered SDKs and
 fixing the same maintenance-contention boundary for blob worker admission.
 It retains the original call while waiting, rechecks cancellation before each

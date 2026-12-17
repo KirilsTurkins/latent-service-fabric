@@ -56,6 +56,10 @@ test = false
 bench = false
 doc = false
 
+[features]
+# Selected only by the standard HTTP adapter recipe, not other smoke products.
+rust-wasi-http-cooperative = ["wit-bindgen/async-spawn", "wit-bindgen/inter-task-wakeup"]
+
 [dependencies]
 latent-component-bindings = { path = "../../crates/latent-component-bindings" }
 latent-optimization-workloads = { path = "../optimization-workloads" }
@@ -157,8 +161,68 @@ bench = false
 doc = false
 
 [[example]]
+name = "dotnet-socket-runtime"
+path = "examples/dotnet_socket_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+
+[[example]]
+name = "dotnet-managed-socket-runtime"
+path = "examples/dotnet_managed_socket_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+
+[[example]]
 name = "dotnet-closed-runtime"
 path = "examples/dotnet_closed_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "dotnet-http-runtime"
+path = "examples/dotnet_http_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "rust-wasi-http-runtime"
+path = "examples/rust_wasi_http_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "dotnet-activation-runtime"
+path = "examples/dotnet_activation_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "dotnet-noncrypto-entropy"
+path = "examples/dotnet_noncrypto_entropy.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "transaction-contract"
+path = "../../sdk/transaction-contract/rust/component.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "dotnet-wall-clock-runtime"
+path = "examples/dotnet_wall_clock_runtime.rs"
 crate-type = ["cdylib"]
 test = false
 bench = false
@@ -185,5 +249,93 @@ name = "tutorial-shipping"
 path = "examples/tutorial_shipping/component.rs"
 crate-type = ["cdylib"]
 test = true
+bench = false
+doc = false
+
+# Isolated #695 experiments, not SDK or production runtime entry points.
+[[example]]
+name = "research-concurrency-guest"
+path = "../../research/invocation-concurrency/guest.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "research-concurrency-host"
+path = "../../research/invocation-concurrency/host.rs"
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "dotnet-closed-logging-runtime"
+path = "examples/dotnet_closed_logging_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "dotnet-activation-logging-runtime"
+path = "examples/dotnet_activation_logging_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "dotnet-http-logging-runtime"
+path = "examples/dotnet_http_logging_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "dotnet-managed-activation-runtime"
+path = "examples/dotnet_managed_activation_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "dotnet-managed-http-runtime"
+path = "examples/dotnet_managed_http_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "dotnet-managed-activation-logging-runtime"
+path = "examples/dotnet_managed_activation_logging_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "dotnet-managed-http-logging-runtime"
+path = "examples/dotnet_managed_http_logging_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "rust-http-pump-probe"
+path = "examples/rust_http_pump_probe.rs"
+crate-type = ["cdylib"]
+required-features = ["rust-wasi-http-cooperative"]
+test = false
+bench = false
+doc = false
+
+[[example]]
+name = "rust-http-pump-control"
+path = "examples/rust_http_pump_control.rs"
+test = false
 bench = false
 doc = false

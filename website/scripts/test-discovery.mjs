@@ -7,6 +7,55 @@ import {serveBuiltSite, validateBuiltSite} from '../lib/built-site.mjs';
 import {generatedDirectory} from '../lib/prepare.mjs';
 import {repositoryRoot, websiteRoot} from '../lib/repository.mjs';
 
+// A channel index can approach 8 MiB. Give its first parse a finite, separate
+// allowance under shared-runner load without changing the result assertion.
+const DEVELOPMENT_SEARCH_TIMEOUT_MS = 30_000;
+const SEARCH_DIAGNOSTIC_TIMEOUT_MS = 2_000;
+const MAX_SEARCH_REQUESTS = 4;
+
+function watchSearchRequests(page) {
+  const observation = {requests: [], additionalRequests: false};
+  const watched = new WeakMap();
+  page.on('request', request => {
+    if (!/\/search-index(?:-[0-9][a-zA-Z0-9._-]{0,79})?\.json$/.test(new URL(request.url()).pathname)) return;
+    if (observation.requests.length === MAX_SEARCH_REQUESTS) { observation.additionalRequests = true; return; }
+    const entry = {name: new URL(request.url()).pathname.split('/').at(-1), state: 'pending', status: null, durationMs: null, started: Date.now()};
+    observation.requests.push(entry);
+    watched.set(request, entry);
+  });
+  page.on('response', response => { const entry = watched.get(response.request()); if (entry) entry.status = response.status(); });
+  page.on('requestfinished', request => {
+    const entry = watched.get(request);
+    if (entry) { entry.state = 'finished'; entry.durationMs = Date.now() - entry.started; }
+  });
+  page.on('requestfailed', request => {
+    const entry = watched.get(request);
+    if (entry) { entry.state = 'failed'; entry.durationMs = Date.now() - entry.started; entry.error = (request.failure()?.errorText ?? '').slice(0, 128); }
+  });
+  return observation;
+}
+
+async function waitForDevelopmentSearch(page, observation, errors) {
+  try {
+    await page.getByRole('status').getByText(/results? in development\./).waitFor({timeout: DEVELOPMENT_SEARCH_TIMEOUT_MS});
+  } catch (error) {
+    let timer;
+    const state = await Promise.race([
+      page.evaluate(() => ({
+        path: location.pathname + location.search,
+        input: document.querySelector('#documentation-query')?.value?.slice(0, 128) ?? null,
+        status: document.querySelector('[role="status"]')?.textContent?.slice(0, 512) ?? null,
+      })).catch(failure => ({captureError: String(failure).slice(0, 256)})),
+      new Promise(resolve => { timer = setTimeout(() => resolve({captureError: 'page state timed out'}), SEARCH_DIAGNOSTIC_TIMEOUT_MS); }),
+    ]);
+    clearTimeout(timer);
+    const requests = observation.requests.map(({started, ...request}) => ({...request, elapsedMs: Date.now() - started}));
+    console.error('Development search wait failed:', JSON.stringify({state, requests,
+      additionalRequests: observation.additionalRequests, browserErrors: errors.slice(-4).map(value => value.slice(0, 256))}));
+    throw error;
+  }
+}
+
 const output = generatedDirectory('.generated/discovery-review');
 const results = [];
 const browser = await chromium.launch({headless: true, timeout: 15000});
@@ -24,6 +73,7 @@ try {
         return route.continue();
       });
       const page = await context.newPage();
+      const searchObservation = watchSearchRequests(page);
       page.setDefaultTimeout(15000);
       page.on('pageerror', error => errors.push(error.message));
       page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -74,31 +124,42 @@ try {
       await page.waitForURL(url => url.pathname.endsWith('/search/'));
       await page.getByLabel('Search terms', {exact: true}).fill('publication');
       await page.getByRole('button', {name: 'Search', exact: true}).click();
-      await page.getByRole('status').getByText(/results? in development\./).waitFor();
+      await waitForDevelopmentSearch(page, searchObservation, errors);
       assert.equal(new URL(page.url()).searchParams.get('q'), 'publication');
-      await page.getByLabel('Documentation version', {exact: true}).selectOption('0.1.0-alpha.3');
-      await page.getByRole('status').getByText(/results? in 0\.1\.0-alpha\.3\./).waitFor();
+      const downloaded = () => [...new Set(searchObservation.requests.map(item => item.name))];
+      assert.deepEqual(downloaded(), ['search-index.json']);
+      // Exercise the oldest retained release even when the rolling window changes.
+      const oldest = built.manifest.versions.at(-1)?.version;
+      assert.ok(oldest, 'A versioned search needs at least one retained release');
+      await page.getByLabel('Documentation version', {exact: true}).selectOption(oldest);
+      await page.getByRole('status').getByText(new RegExp(`results? in ${RegExp.escape(oldest)}[.]`)).waitFor();
       assert.ok(await page.locator('[data-search-version]').count() > 0);
-      assert.deepEqual(await page.locator('[data-search-version]').evaluateAll(nodes => [...new Set(nodes.map(node => node.dataset.searchVersion))]), ['0.1.0-alpha.3']);
+      assert.deepEqual(await page.locator('[data-search-version]').evaluateAll(nodes => [...new Set(nodes.map(node => node.dataset.searchVersion))]), [oldest]);
+      assert.deepEqual(downloaded(), ['search-index.json', `search-index-${oldest}.json`]);
       await audit('released-search');
       await page.locator('.lsf-search-results a').first().click();
-      await page.locator('[data-doc-version="0.1.0-alpha.3"]').waitFor();
+      await page.locator(`[data-doc-version="${oldest}"]`).waitFor();
       assert.equal((await page.reload({waitUntil: 'networkidle'})).status(), 200);
-      assert.ok((await page.getByRole('link', {name: 'Search documentation', exact: true}).getAttribute('href')).includes('version=0.1.0-alpha.3'));
+      const searchHref = await page.getByRole('link', {name: 'Search documentation', exact: true}).getAttribute('href');
+      assert.equal(new URL(searchHref, page.url()).searchParams.get('version'), oldest);
       await page.getByRole('link', {name: 'Search documentation', exact: true}).click();
       await page.getByLabel('Search terms', {exact: true}).fill('zzzzmissingtermzzzz');
       await page.getByRole('button', {name: 'Search', exact: true}).click();
-      await page.getByRole('status').getByText(/No results in 0\.1\.0-alpha\.3/).waitFor();
+      await page.getByRole('status').getByText(`No results in ${oldest}.`).waitFor();
       await page.goto(`${prefix}search/?q=publication&version=not-published`, {waitUntil: 'networkidle'});
       await page.getByRole('status').getByText(/not published/).waitFor();
       assert.equal(await page.locator('[data-search-version]').count(), 0);
       await page.goto(`${prefix}guides/`, {waitUntil: 'networkidle'});
+      assert.equal(await page.locator('[data-guide="client-go"] h2').innerText(), 'Connect to a node from Go');
+      assert.match(await page.locator('[data-guide="later-phase-boundary"] h2').innerText(), /single-node transactions/);
       await page.getByLabel('SDK language', {exact: true}).selectOption('Go');
-      assert.deepEqual((await page.locator('[data-guide]').evaluateAll(nodes => nodes.map(node => node.dataset.guide))).sort(), ['author-capsule', 'client-go']);
+      assert.deepEqual((await page.locator('[data-guide]').evaluateAll(nodes => nodes.map(node => node.dataset.guide))).sort(),
+        ['application-libraries', 'author-capsule', 'client-go', 'libraries-go', 'order-draft', 'packaged-resources', 'transaction-client',
+          'transaction-recovery', 'transactional-guest']);
       await page.getByLabel('Topic', {exact: true}).selectOption('angular-browser');
       await page.getByRole('status').getByText(/No tasks match/).waitFor();
       await page.getByRole('link', {name: 'Clear filters', exact: true}).click();
-      await page.getByRole('status').getByText(/39 tasks/).waitFor();
+      await page.getByRole('status').getByText(/58 tasks/).waitFor();
       await page.getByLabel('Topic', {exact: true}).selectOption('static-web-delivery');
       await page.locator('[data-guide="deliver-website"]').getByRole('link', {name: 'Deliver a website', exact: true}).click();
       await page.waitForURL(`${prefix}docs/how-to/deliver-a-website/`);
@@ -106,6 +167,26 @@ try {
       await page.goto(`${prefix}guides/?topic=container-operations`, {waitUntil: 'networkidle'});
       await page.locator('[data-guide="container-node"]').getByRole('link', {name: 'Run a node in a Linux container', exact: true}).click();
       await page.waitForURL(`${prefix}docs/operations/container-runtime/`);
+      await page.goto(`${prefix}guides/`, {waitUntil: 'networkidle'});
+      await page.getByLabel('Topic', {exact: true}).selectOption('application-inputs');
+      await page.getByLabel('SDK language', {exact: true}).selectOption('C#/.NET');
+      await page.locator('[data-guide="libraries-dotnet"]').getByRole('link').click();
+      await page.waitForURL(`${prefix}docs/component-development/dotnet-dependencies/`);
+      await page.goto(`${prefix}guides/?topic=transactions-effects`, {waitUntil: 'networkidle'});
+      await page.locator('[data-guide="transaction-recovery"]').getByRole('link').click();
+      await page.waitForURL(`${prefix}docs/operations/transaction-recovery/`);
+      for (const slug of ['start/development-changes', 'how-to/add-application-libraries',
+        'how-to/inspect-a-composition', 'operations/transaction-recovery', 'operations/run-stateful-order-draft',
+        'learn/create-a-stateful-capsule', 'learn/install-a-transaction-client', 'learn/call-a-stateful-capsule', 'learn/recover-a-draft']) {
+        await page.goto(`${prefix}docs/${slug}/`, {waitUntil: 'networkidle'});
+        assert.equal((await page.reload({waitUntil: 'networkidle'})).status(), 200);
+        await audit(`${slug}-desktop`);
+        await page.setViewportSize({width: 390, height: 844});
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), slug);
+        await audit(`${slug}-mobile`);
+        await page.screenshot({path: path.join(output, `${variant}-${slug.replaceAll('/', '-')}-mobile.png`), fullPage: true});
+        await page.setViewportSize({width: 1280, height: 900});
+      }
       await page.goto(`${prefix}guides/`, {waitUntil: 'networkidle'});
       await audit('catalogue-light');
       const toggle = page.getByRole('button', {name: /Switch between dark and light mode/});
@@ -156,7 +237,11 @@ try {
         await page.setViewportSize({width: 1280, height: 900});
       }
       await page.goto(`${prefix}docs/component-development/creating-a-capsule/`, {waitUntil: 'networkidle'});
-      assert.equal(await page.locator('.theme-doc-sidebar-menu a[href*="-authoring/"]').count(), 0);
+      await page.goto(`${prefix}docs/component-development/transactional-authoring/`, {waitUntil: 'networkidle'});
+      const learnAuthoring = page.locator('.theme-doc-sidebar-menu a[href*="-authoring/"]');
+      assert.deepEqual(await learnAuthoring.evaluateAll(nodes => nodes.map(node => new URL(node.href).pathname)),
+        [new URL(`${prefix}docs/component-development/transactional-authoring/`).pathname]);
+      await page.goto(`${prefix}docs/component-development/creating-a-capsule/`, {waitUntil: 'networkidle'});
       const greeting = page.locator('[data-example="guest/tutorial-greeting"]');
       assert.equal(await greeting.getByRole('tab').count(), 6);
       await greeting.getByRole('tab', {name: 'Go', exact: true}).click();
@@ -183,7 +268,11 @@ try {
         applicationGuides: applicationPages.map(([slug]) => slug),
         setupDownloads,
         mobileWidth: 390, reflowWidth: 640, reducedMotion: true, externalRequests: 0, browserErrors: 0, accessibility});
-    } finally { await context.close(); await server.close(); }
+    } finally {
+      await context.unrouteAll({behavior: 'wait'});
+      await context.close();
+      await server.close();
+    }
   }
 } finally { await browser.close(); }
 fs.writeFileSync(path.join(output, 'evidence.json'), JSON.stringify({schema: 1, browser: browser.version(), results}, null, 2) + '\n');

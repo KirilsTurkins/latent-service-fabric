@@ -78,9 +78,75 @@ impl WasmtimeConfig {
                 .to_owned(),
             ),
             ("value-codec".to_owned(), "canonical-json-v1".to_owned()),
+            (
+                "dynamic-value-memory".to_owned(),
+                wasmtime::component::DYNAMIC_VALUE_MEMORY_COHORT.to_owned(),
+            ),
         ]);
         self.include_resource_policy(&mut fields);
         self.include_engine_policy(&mut fields);
+        #[cfg(feature = "development-test-host")]
+        if self.development_numeric_trap_observation {
+            fields.insert("development-numeric-trap-frames".into(), "16".into());
+        }
+        if self.owned_native_stacks {
+            fields.insert(
+                "native-stack-accounting".into(),
+                "original-lease-physical-drop-v1".into(),
+            );
+        }
+        if self.owned_native_threads {
+            fields.insert(
+                "component-thread-authentication".into(),
+                self.native_thread_profile.name().into(),
+            );
+            fields.insert(
+                "native-thread-root-abi".into(),
+                match self.native_thread_profile {
+                    super::NativeThreadProfile::RustContext40SoleConsumerOneTaskStartV1 => {
+                        "async-stackful-v1"
+                    }
+                    super::NativeThreadProfile::CContext144SyncCooperativeV1 => {
+                        "sync-cooperative-c-abi-v1"
+                    }
+                    #[cfg(feature = "development-c-library-verification")]
+                    super::NativeThreadProfile::CContext144LargeLibraryV1 => {
+                        "sync-cooperative-c-abi-v1"
+                    }
+                    super::NativeThreadProfile::RustContext40SyncCooperativeV1 => {
+                        "sync-cooperative-rust-abi-v1"
+                    }
+                    #[cfg(feature = "development-rust-http-combined")]
+                    super::NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1 => {
+                        "sync-cooperative-rust-abi-v1"
+                    }
+                    #[cfg(feature = "development-rust-worker-http")]
+                    super::NativeThreadProfile::RustContext40WorkerHttpV1 => {
+                        "sync-cooperative-rust-abi-v1"
+                    }
+                }
+                .into(),
+            );
+            fields.insert(
+                "native-thread-profile".into(),
+                crate::host::native::PROFILE.into(),
+            );
+            fields.insert(
+                "native-thread-metadata-escrow".into(),
+                crate::native_stacks::CHILD_METADATA_ESCROW.to_string(),
+            );
+        }
+        if let Some(limits) = self.activation_runtime {
+            fields.insert(
+                "activation-import-cancellation".into(),
+                "subtask-cancel-async-v1".into(),
+            );
+            fields.insert(
+                "activation-runtime-profile".into(),
+                latent_core::activation_runtime::PROFILE.into(),
+            );
+            fields.insert("activation-runtime-limits".into(), format!("{limits:?}"));
+        }
         if mode == DispatchMode::Generic {
             if self.angular_renderer {
                 fields.insert(
@@ -92,15 +158,46 @@ impl WasmtimeConfig {
                 "execution-isolation-profile".into(),
                 self.execution_isolation_profile.name().into(),
             );
-            let abi = latent_core::PHASE3_HOST_ABI_CURRENT;
+            let abi = if self.nonblocking_outbound_streams {
+                fields.insert(
+                    "http-phase-timing".into(),
+                    self.http_phase_timing.to_string(),
+                );
+                if self.named_outbound_ipv4 {
+                    latent_core::PHASE3_HOST_ABI_V9
+                } else {
+                    latent_core::PHASE3_HOST_ABI_V8
+                }
+            } else if self.http_phase_timing {
+                latent_core::PHASE3_HOST_ABI_V7
+            } else if self.owned_native_threads {
+                latent_core::PHASE3_HOST_ABI_V6
+            } else {
+                latent_core::PHASE3_HOST_ABI_CURRENT
+            };
+            let abi_digest = if self.nonblocking_outbound_streams
+                || self.http_phase_timing
+                || self.owned_native_threads
+            {
+                crate::bindings::host_abi_digest_for(abi)
+            } else {
+                crate::bindings::host_abi_digest()
+            };
             fields.insert("host-abi-profile".into(), abi.id.into());
             fields.insert(
                 "host-abi-digest".into(),
-                format!(
-                    "{:x}",
-                    latent_core::digest::HexDigest(crate::bindings::host_abi_digest())
-                ),
+                format!("{:x}", latent_core::digest::HexDigest(abi_digest)),
             );
+            if self.transactional_state {
+                fields.insert(
+                    "transaction-host-profile".into(),
+                    latent_core::PHASE4_HOST_ABI_V1.id.into(),
+                );
+                fields.insert(
+                    "transaction-host-digest".into(),
+                    latent_manifest::phase4_host_abi_digest(),
+                );
+            }
             for (name, value) in [
                 ("compiler-workers", self.effective_compiler_workers()),
                 (
@@ -132,6 +229,13 @@ impl WasmtimeConfig {
                     "fixed-v1:{}:{}",
                     readings.monotonic_nanos, readings.wall_unix_millis
                 ),
+            );
+        }
+        #[cfg(feature = "development-local-service-fixture")]
+        if self.development_local_service_refusals {
+            fields.insert(
+                "development-local-service-refusals".into(),
+                "first-per-activation-v1".into(),
             );
         }
         self.context_policy.append_profile_fields(&mut fields);
@@ -254,6 +358,36 @@ impl WasmtimeConfig {
             "value-max-decoded-value-bytes",
             values.max_decoded_value_bytes
         );
+        // Selection is an authenticated component-surface decision, not a
+        // caller hint. Both policies and the selection version bind every
+        // prepared/native artifact even when the selected component is small.
+        include!("value-profile-selection", "actual-web-export-v1");
+        include!("structural-type-imports", "resource-free-values-v1");
+        if let Some(web) = self.buffered_web_value_profile {
+            include!("buffered-web-profile", "bounded-buffered-web-v1");
+            include!("buffered-web-hostcall-fuel", web.hostcall_fuel);
+            include!("buffered-web-max-input-bytes", web.limits.max_input_bytes);
+            include!("buffered-web-max-output-bytes", web.limits.max_output_bytes);
+            include!("buffered-web-max-depth", web.limits.max_depth);
+            include!("buffered-web-max-nodes", web.limits.max_nodes);
+            include!("buffered-web-max-string-bytes", web.limits.max_string_bytes);
+            include!(
+                "buffered-web-max-collection-items",
+                web.limits.max_collection_items
+            );
+            include!("buffered-web-max-type-nodes", web.limits.max_type_nodes);
+            include!(
+                "buffered-web-max-type-name-bytes",
+                web.limits.max_type_name_bytes
+            );
+            include!("buffered-web-max-lifted-bytes", web.limits.max_lifted_bytes);
+            include!(
+                "buffered-web-max-decoded-value-bytes",
+                web.limits.max_decoded_value_bytes
+            );
+        } else {
+            include!("buffered-web-profile", "absent");
+        }
     }
 }
 

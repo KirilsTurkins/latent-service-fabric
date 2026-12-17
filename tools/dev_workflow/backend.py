@@ -1,6 +1,7 @@
 """Explicit transport adapters; requests never become a remote shell program."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import re
@@ -38,7 +39,17 @@ raise SystemExit(main())
 
 def guest_command(python: str, helper: str, expected: str, mode: str) -> list[str]:
     require(mode in {"rpc", "create-user", "user-status", "remove-user"}, "helper-mode")
-    return [python, "-I", "-c", EXEC_HELPER, helper, sha(expected), mode]
+    # The selected Python may belong to an immutable delivered compiler inventory.
+    # Isolation does not suppress bytecode; keep every helper mode read-only.
+    return [python, "-I", "-B", "-c", EXEC_HELPER, helper, sha(expected), mode]
+
+
+def ssh_path(value: str) -> str:
+    """Quote one literal file for the OpenSSH configuration parser, even with spaces."""
+    name = paths.absolute(Path(value)).as_posix()
+    require(not any(char in name for char in ('"', "\\", "%", "${"))
+            and not any(ord(char) < 32 for char in name), "ssh-path-must-be-literal")
+    return '"' + name + '"'
 
 
 def validate(value: dict) -> dict:
@@ -62,8 +73,9 @@ def validate(value: dict) -> dict:
                 "ssh-host-must-be-explicit")
         require(isinstance(value["user"], str) and re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", value["user"]), "ssh-user")
         require(type(value["port"]) is int and 1 <= value["port"] <= 65535, "ssh-port")
-        for key in ("ssh", "identityFile", "knownHosts"):
-            paths.absolute(Path(value[key]))
+        paths.absolute(Path(value["ssh"]))
+        for key in ("identityFile", "knownHosts"):
+            ssh_path(value[key])
     return value
 
 
@@ -88,9 +100,11 @@ def command(config: dict) -> list[str]:
             "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no",
             "-o", "ProxyCommand=none", "-o", "ConnectTimeout=10", "-o", "ConnectionAttempts=1",
             "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2", "-o", "ControlMaster=no",
-            "-o", "ControlPath=none", "-o", "UserKnownHostsFile=" + config["knownHosts"],
+            "-o", "ControlPath=none", "-o", "UserKnownHostsFile=" + ssh_path(config["knownHosts"]),
             "-o", "GlobalKnownHostsFile=" + ("NUL" if os.name == "nt" else "/dev/null"),
-            "-i", config["identityFile"], "-p", str(config["port"]),
+            # -i drops a missing path and OpenSSH then tries its default identities.
+            "-o", "IdentityAgent=none", "-o", "PreferredAuthentications=publickey",
+            "-o", "IdentityFile=" + ssh_path(config["identityFile"]), "-p", str(config["port"]),
             config["user"] + "@" + config["host"], " ".join(shlex.quote(part) for part in guest)]
 
 
@@ -108,9 +122,22 @@ class Backend:
             self.negotiated = True
         request = protocol.request(operation, self.workspace, arguments)
         try:
-            completed = process.run(command(self.config), self.cwd, timeout=timeout,
-                                    stdin=encode(request), maximum=4 * 1024 * 1024, check=check,
-                                    graceful=12 if operation == "build" else 0)
+            with ExitStack() as held:
+                if self.config["kind"] == "ssh":
+                    for key in ("identityFile", "knownHosts"):
+                        path = Path(self.config[key])
+                        try:
+                            held.enter_context(paths.opened(path.parent, path.name))
+                        except (DevError, OSError):
+                            raise DevError("ssh-identity-or-host-file-unavailable") from None
+                env = process.environment()
+                if self.config["kind"] == "ssh" and sys.platform == "win32":
+                    # Windows OpenSSH exits before reading even -F NUL without ProgramData.
+                    # Use the private controller directory, never ambient system configuration.
+                    env["ProgramData"] = str(self.cwd)
+                completed = process.run(command(self.config), self.cwd, timeout=timeout, env=env,
+                                        stdin=encode(request), maximum=4 * 1024 * 1024, check=check,
+                                        graceful=12 if operation == "build" else 0)
             require(completed.returncode != 126, "helper-identity-mismatch-before-execution")
             require(completed.returncode == 0, "backend-helper-exit")
             return protocol.result(decode(completed.stdout, 4 * 1024 * 1024), request)
@@ -119,4 +146,4 @@ class Backend:
                     "owned-process-command-deadline", "owned-process-command-output-limit"}:
                 raise
             raise DevError("backend-transport-lost-status-required", uncertain=operation not in
-                           {"hello", "doctor", "status", "logs", "recover"}) from None
+                           {"hello", "doctor", "status", "logs", "recover", "preflight", "executable-approval-request"}) from None
