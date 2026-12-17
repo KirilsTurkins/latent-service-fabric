@@ -38,7 +38,9 @@ class ReleaseGateTests(unittest.TestCase):
         named = release_notes(dict(metadata, version=beta, archive={"name": "native.tar.gz"}), ci,
                               dict(toolkit, qualificationRun=456)).decode()
         for value in (f"# LSF {beta}", "0.1.0-alpha.5..." + beta, "native.tar.gz", "actions/runs/456",
-                      "/learn/create-a-stateful-capsule/", "Elastic License 2.0", "JetStream", "local ext4"):
+                      "/learn/create-a-stateful-capsule/", "Elastic License 2.0", "JetStream", "local ext4",
+                      "/how-to/add-application-libraries/", "/operations/cross-origin-static-assets/",
+                      "/operations/publication-deletion/", "#check-a-native-counter-after-installation"):
             self.assertIn(value, named)
         for i, row in enumerate(metadata["files"]):
             self.assertIn(f"https://github.com/{REPOSITORY}/blob/{metadata['sourceCommit']}/{row['path']}", notes)
