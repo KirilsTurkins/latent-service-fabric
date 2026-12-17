@@ -7,11 +7,10 @@ has no development content substituted at its URL.
 
 The documentation banner links to `LICENSE` at the selected **runtime**
 commit. That link stays with the runtime when a guide gets a correction.
-The footer links to Development's license and notices at the website build
-commit. The published alpha.3, alpha.4 and alpha.5 runtimes use Apache 2.0.
-Current [Development terms](../../LICENSE) use Elastic License 2.0 for
-original LSF work. [Third-party notices](../../NOTICE) retain the separate
-terms for upstream code.
+The footer links to the site's license and notices at the website build
+commit. Published alpha releases retain their Apache 2.0 terms. Beta.0 uses
+the [Elastic License 2.0](../../LICENSE) for original LSF work.
+[Third-party notices](../../NOTICE) retain the separate terms for upstream code.
 
 ## Identity and ownership
 
@@ -96,23 +95,19 @@ checks. Unregistered extra historical pages are rejected too.
 ## Corrections and retirement
 
 A correction for an existing runtime uses a new documentation snapshot identity,
-such as `0.1.0-alpha.3-docs.2`, with the same `runtimeVersion` and `runtimeSource`.
+such as `0.1.0-beta.0-docs.2`, with the same `runtimeVersion` and `runtimeSource`.
 Create the correction from the appropriate historical documentation source;
 review it for accidental claims about unshipped features. Keep `exampleSource`
 at the original implementation unless an explicitly reviewed example correction
 is needed. Changed instructions must match `documentationSource`. Do not edit
 signed release, benchmark or prior test receipts to make them match newer prose.
 
-Maintain at most three released documentation snapshots. Alpha.5 retains the
-alpha.5, alpha.4 and alpha.3 guides, each bound to its original runtime and
-documentation source. A later release or attributable correction must retire
-the oldest supported snapshot before exceeding that limit; it cannot overwrite
-an existing snapshot. Retiring a channel is an explicit PR that
-updates the inventory and removes that complete snapshot's files together.
-History remains in Git. A missing retained version must fail the build rather
-than quietly use development. Each runtime release needs a reviewed snapshot
-bound to its actual release source; later documentation corrections keep a
-separate attributable identity.
+Keep at most three released documentation snapshots. Adding beta.0 means
+retaining alpha.5 and alpha.4 and retiring alpha.3. In the reviewed snapshot
+PR, update the inventory and remove the retiring snapshot's complete file set.
+Never overwrite an existing snapshot. Git retains its history. A missing
+retained version must fail the build. Bind each release to the actual tagged
+source and give each later correction a separate identity.
 
 ## Validation and complete-site rollback
 

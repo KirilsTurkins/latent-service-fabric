@@ -48,7 +48,7 @@ guest qualification.
 This first tuple predates the later test-fixture and trust-dependency repairs.
 It remains historical evidence with its original source and product identities.
 
-## Patched current Wasmtime 48.0.7 tuple
+## Patched Wasmtime 48.0.7 tuple (historical)
 
 [Run 39495029026](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39495029026),
 job 118877777415, built the five products at exact source

@@ -4,19 +4,16 @@ This guide prepares a client-only Angular application and a bilingual Docusaurus
 site for static publication. Readers can navigate lazy routes, change themes and
 switch languages after the files are served by an LSF node.
 
-Use the `0.1.0-alpha.5` native CLI, node and matching repository checkout for
-this profile. Follow [native installation](../installation.md) to get the
-released binaries; building LSF from Rust source is unnecessary.
-The development examples use Angular **21.2.27**, PrimeNG **21.1.10**, Aura/Lara themes
+Use the `0.1.0-beta.0` native CLI, node and matching repository checkout.
+Follow [native installation](../installation.md) to get the signed binaries.
+The examples use Angular **21.2.27**, PrimeNG **21.1.10**, Aura/Lara themes
 **2.0.3** and Docusaurus **3.10.2**. Other versions and plugins need their own
 browser checks.
 
-The current development builder additionally selects the optional signed
-Docusaurus 404 document. Use matching development CLI/node/helper versions for
-that extension; the retained alpha.5 binaries reject its new closed member.
-The released alpha.5 recipe and qualification remain historical evidence for
-their original checkout. See the
-[signed 404 contract](../component-development/static-sites.md#optional-signed-404-document-development).
+The Docusaurus example selects an optional
+[signed 404 document](../component-development/static-sites.md#optional-signed-404-document).
+Use matching capture, packaging and node versions. An alpha.5 node rejects
+the new manifest member.
 
 The maintained compatibility recipe is `latent.framework.static-recipe.v1`:
 the pinned examples below use external scripts/styles, local WOFF2 fonts,

@@ -64,7 +64,7 @@ an idempotency key exists. Any retry policy must be explicit, bounded, supported
 by the provider contract and safe for the classified outcome.
 
 Provider acceptance is separate from consumer processing, invocation status,
-audit observation and future transactional effect receipts. For example, a
+audit observation and transactional effect receipts. For example, a
 JetStream publish acknowledgement is a broker acknowledgement, not proof that a
 consumer processed the event. A bounded multipart-upload cleanup/recovery journal
 is provider-owned operational recovery state; it is not an application
@@ -72,7 +72,7 @@ transaction or durable outbox.
 
 ### Transactional durable effect intent
 
-Phase 4 may create a durable effect intent as part of an explicit application
+A command may stage a durable effect intent as part of an explicit application
 state transaction. State mutations and their effect intents commit together.
 Only after that commit may a dispatcher own delivery/retry work under a defined
 idempotency and retry policy. A commit receipt establishes durable local intent,
@@ -87,7 +87,7 @@ external-effect guarantee.
 ## Contract and validation consequences
 
 Phase 3 contract work in #202 must keep immediate provider results distinct from
-future transactional effect-intent/commit receipts. Async ownership in #205 must
+transactional effect-intent/commit receipts. Async ownership in #205 must
 retain permits, buffers and cleanup ownership until actual provider work retires,
 including when the caller has cancelled or timed out after possible dispatch.
 
@@ -107,7 +107,7 @@ cleanup and exact resource retirement across provider failures. #240 reviews tha
 mapped evidence before Phase 3 completion. This ADR introduces no second provider
 implementation or Phase 4 persistence machinery.
 
-## Phase 4 handoff
+## Transactional dispatch
 
 Phase 4 owns the application transaction/outbox design: durable effect-intent
 records, atomic state/effect commit, dispatcher ownership, stable idempotency
@@ -122,6 +122,7 @@ call is transactionally coupled to guest state. Applications that choose an
 immediate operation must handle its documented acknowledgement and uncertainty
 semantics directly.
 
-Applications that require atomic state/effect intent creation must wait for the
-Phase 4 transaction/outbox contract instead of inferring such guarantees from a
-Phase 3 capability receipt, audit event or provider cleanup record.
+Applications that require atomic state and intent creation must select the
+[transaction profile](../docs/component-development/transactional-authoring.md).
+An immediate provider receipt, audit event or cleanup record cannot establish
+that commit.

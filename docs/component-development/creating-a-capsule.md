@@ -20,10 +20,9 @@ authoring tools, follow [Add a library to your capsule](application-dependencies
 
 ## Use a standard Development candidate
 
-For the latest templates and project checks, select an approved **standard**
-guest from the [Development downloader](../start/developer-setup.md#download-development-candidates).
-Use this path for the updated C greeting and installed Go resolver. Skip this
-section if you already set up the released toolkit.
+Select an approved **standard** guest from the
+[Development downloader](../start/developer-setup.md#download-development-candidates).
+Skip this section if you already set up the beta toolkit.
 
 Follow the downloader's approval and signature steps first. Use a new directory,
 a free port, and a new `test-` workspace for this selection. The examples use
@@ -144,7 +143,7 @@ workspace, port and project. Skip the steps you already completed.
 ## 4. Start, deploy and test
 
 Open a **second terminal** and start the node. Keep this command running.
-For a **Development candidate**, set the same inputs and saved script digest,
+Set the same inputs and saved script digest,
 [verify the script in this terminal](../start/developer-setup.md#verify-the-workspace-script),
 then run the matching command below. Supply the original state path and workspace
 if you customized them.
@@ -157,23 +156,6 @@ dev up --workspace test-my-greeting
 ```powershell
 . $WorkspaceScript -SessionOnly -Inputs $Inputs
 dev up --workspace test-my-greeting
-```
-
-For the **released toolkit** use its original paths. Substitute your workspace
-name if you chose another one.
-
-**Windows (PowerShell):**
-
-```powershell
-& (Join-Path $env:USERPROFILE 'LSF-inputs-alpha5/frontend/bin/latent-dev.exe') `
-    --state-root (Join-Path $env:LOCALAPPDATA 'LatentDev-tutorial') dev up --workspace test-my-greeting
-```
-
-**Linux (Bash):**
-
-```bash
-"$HOME/LSF-inputs-alpha5/frontend/bin/latent-dev" --state-root "$HOME/.latent-dev-tutorial" \
-    dev up --workspace test-my-greeting
 ```
 
 Wait for the `ready` event. In your **first terminal**, publish the accepted build

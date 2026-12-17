@@ -2,8 +2,8 @@
 
 Latent Service Fabric (LSF) runs WebAssembly services on a standalone Linux
 node. Each capsule declares typed interfaces and the capabilities it needs.
-Development also supports optional host-owned transactions with durable
-state and deferred effects. The published alpha.5 runtime is stateless.
+A capsule can also use host-owned transactions with durable state and
+deferred effects. Stateless capsules need no transaction store.
 
 Deploying another service adds code and bounded metadata. It requires no
 idle service process, thread, socket, guest heap or connection pool.
@@ -29,30 +29,26 @@ For a persistent Linux server, follow [native installation](docs/installation.md
 [Run a node from source](docs/start/first-node.md) remains available for
 contributors and readers who want to inspect the lower-level steps.
 
-LSF is experimental. The `0.1.0-alpha.5` distribution separates the native
-server runtime from the controlled development toolkit. Use the matching
-[installation and support instructions](docs/installation.md); an alpha release
-does not certify hostile multitenancy or production performance. The historical
-`0.1.0-alpha.3` release is source-only.
+LSF is experimental. Version `0.1.0-beta.0` separates the native server
+runtime from the controlled development toolkit. Check the
+[installation and support instructions](docs/installation.md) for your version.
+Hostile multitenancy and production performance remain outside the tested scope.
 
 The [documentation website](https://kirilsturkins.github.io/latent-service-fabric/)
 provides Start, Learn, How-to, Reference, Understand and Contribute sections.
 Choose the development documentation for this branch; published versioned guides
 describe their own release and may differ from the current source.
 
-[Changes since alpha.5](docs/start/development-changes.md) covers the newer
-source workflows: application-library capture, approved generators, immutable
-resources, selected ordinary-library runtimes, composition diagnostics and
-explicitly configured transactions. The guide links the exact runtime and
-physical-memory evidence rather than implying package-wide compatibility.
-Use the published version's guides for downloaded alpha.5 tools.
+[Changes since alpha.5](docs/start/development-changes.md) covers application
+libraries, approved generators, immutable resources, supported runtime APIs,
+composition diagnostics and transactions. Use the version menu for older tools.
 
 ## What you can build
 
 | Goal | Current support | Start here |
 | --- | --- | --- |
 | Run a stateless service | Typed Component Model contracts, bounded execution and fresh state per activation | [Create a capsule](docs/component-development/creating-a-capsule.md) |
-| Commit state and stage an effect on Development | Fresh queries, explicit expected versions and recovery by the original command ID | [Create a stateful capsule](docs/learn/create-a-stateful-capsule.mdx) |
+| Commit state and stage an effect | Fresh queries, explicit expected versions and recovery by the original command ID | [Create a stateful capsule](docs/learn/create-a-stateful-capsule.mdx) |
 | Call a service from an application | Native Rust, C, TypeScript, Go, Java and C# clients using the shared local RPC profile | [Client guide](docs/learn/use-a-client.mdx) |
 | Use host capabilities | Policy-controlled providers with shared pools and activation-owned resources | [Use capabilities](docs/learn/use-capabilities.md) |
 | Add a library | Review a dependency graph, build offline and choose a supported runtime | [Add application libraries](docs/how-to/add-application-libraries.md) |
@@ -69,7 +65,7 @@ documented supported profiles and limitations. The
 [guest SDK guide](docs/component-development/guest-sdk.md) describes the available
 build paths without implying that every external client is also a guest SDK.
 
-SDK packages and developer bundles in this release use `0.1.0-alpha.5`.
+The Rust, TypeScript, Java and .NET packages use `0.1.0-beta.0`.
 C and Go source SDKs follow the repository release tag; they do not have a
 separate package version. Keep the toolkit and its authenticated selection
 together when upgrading, using a fresh input directory as described in setup.
@@ -78,10 +74,9 @@ The standalone node can install outbound HTTP, local blobs, clocks, randomness
 and a bounded JetStream publisher. Operators select the provider and grant its
 operations to each deployment. [Standalone provider configuration](docs/reference/standalone-providers.md)
 
-On Development, an explicitly configured transaction can commit state and a
-deferred HTTP or JetStream intent together. After a lost reply, a caller can
-look up the original command and inspect the effect separately. The published
-alpha.5 toolkit predates these transaction paths.
+An explicitly configured transaction can commit state and a deferred HTTP
+or JetStream intent together. After a lost reply, look up the original
+command and inspect each effect separately.
 [Create a stateful capsule](docs/learn/create-a-stateful-capsule.mdx) · [Install a client](docs/learn/install-a-transaction-client.mdx) · [Transaction recovery](docs/operations/transaction-recovery.md) · [Roadmap](docs/roadmap.md)
 
 Clustering remains planned. Management RPCs are

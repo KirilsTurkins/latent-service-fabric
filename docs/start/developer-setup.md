@@ -1,193 +1,138 @@
 # Get the developer tools
 
-The `0.1.0-alpha.5` toolkit builds greeting apps without an LSF checkout
-or host compiler. It includes a frontend, one guest compiler, templates
-and a disposable test node. Windows also uses a managed WSL2 image.
+Build an application without an LSF checkout or a local guest compiler.
+For **0.1.0-beta.0**, choose a signed release below once published, or use
+[approved Development candidates](#download-development-candidates).
+Keep the toolkit, test node and compiler from the same selection.
+If you have alpha.5, use its versioned guide for stateless work.
 
-For [transactions](#download-development-candidates) or
-[current standard templates](../component-development/creating-a-capsule.md#use-a-standard-development-candidate),
-use a Development candidate. The released toolkit predates transactions.
-For a persistent server, follow [native installation](../installation.md).
+| Goal | Selection | Next step |
+| --- | --- | --- |
+| Greeting, word count or shipping | `standard` and one language | [Set up a workspace](development-workspace.md) |
+| State, queries and durable effects | `transaction` and one language | [Create a stateful capsule](../learn/create-a-stateful-capsule.mdx) |
+| Call an installed node from Linux | `client` backend, no compiler | [Install a transaction client](../learn/install-a-transaction-client.mdx) |
+| Run a persistent server | Separate native archive | [Install the native runtime](../installation.md) |
 
-Install **GitHub CLI 2.96.0 or newer** independently. Connect to GitHub
-and sign in if prompted. Both hosts require x86-64.
-
-- Windows needs PowerShell, `tar` and working WSL2.
-- Ubuntu 24.04 needs Python 3.12 or newer and the
-  [helper prerequisites](development-workspace.md#if-you-use-linux).
-
-The signed release selection identifies the packages tested on Windows,
-WSL2, Linux and SSH. The scripts verify it before checking each original
-signature and file digest. Downloading starts no node, installs no service,
-imports no WSL image and creates no credentials.
-
-## Download your toolkit
-
-Save your OS script to **Downloads** and run the command below it.
-Choose `rust`, `c`, `typescript`, `go`, `java` or `dotnet` (C#).
-Expand **View the setup script** to inspect the checks.
-
-Allow several hundred megabytes. The destination `LSF-inputs-alpha5`
-in your home folder must be new. Adjust the Downloads path if needed.
+Use Python 3.13 and an independently installed GitHub CLI 2.96.0 or newer.
+Sign in if prompted. Both frontends require x86-64. Builds and node execution
+take place on Linux. Downloading starts no service and imports no WSL image.
 
 ### If you use Windows
 
-<!-- lsf-download: get-lsf-tools.ps1 -->
-
-```powershell
-param(
-    [ValidateSet('rust','c','typescript','go','java','dotnet')][string]$Language = 'rust',
-    [string]$Inputs = (Join-Path $env:USERPROFILE 'LSF-inputs-alpha5')
-)
-$ErrorActionPreference = 'Stop'
-$Version = '0.1.0-alpha.5'
-$Repo = 'KirilsTurkins/latent-service-fabric'
-if (Test-Path -LiteralPath $Inputs) { throw 'Choose a new input directory.' }
-if ($Language -notin @('rust','c','typescript','go','java','dotnet')) { throw 'Choose a supported language.' }
-New-Item -ItemType Directory -Path $Inputs | Out-Null
-$Utf8 = [Text.UTF8Encoding]::new($false)
-function Invoke-Gh {
-    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$GhArguments)
-    & gh @GhArguments
-    if ($LASTEXITCODE -ne 0) { throw 'GitHub download or verification failed; stop here.' }
-}
-$Source = (Invoke-Gh api "repos/$Repo/commits/$Version" --jq .sha).Trim()
-Invoke-Gh release download $Version --repo $Repo --dir $Inputs `
-    --pattern developer-selection.json --pattern SHA256SUMS.sigstore.json
-$Roots = @(Invoke-Gh attestation trusted-root)
-[IO.File]::WriteAllLines((Join-Path $Inputs 'trusted_root.jsonl'), $Roots, $Utf8)
-Invoke-Gh attestation verify (Join-Path $Inputs 'developer-selection.json') `
-    --bundle (Join-Path $Inputs 'SHA256SUMS.sigstore.json') `
-    --custom-trusted-root (Join-Path $Inputs 'trusted_root.jsonl') --repo $Repo `
-    --cert-identity "https://github.com/$Repo/.github/workflows/native-runtime-release.yml@refs/tags/$Version" `
-    --source-ref "refs/tags/$Version" --source-digest $Source --signer-digest $Source `
-    --deny-self-hosted-runners
-$Selection = Get-Content -LiteralPath (Join-Path $Inputs 'developer-selection.json') -Raw | ConvertFrom-Json
-if ($Selection.version -ne $Version -or $Selection.purpose -ne 'controlled-development-toolkit') { throw 'Wrong toolkit selection.' }
-foreach ($Name in @('windows','wsl','native',$Language)) {
-    $Bundle = $Selection.bundles.PSObject.Properties[$Name].Value
-    $Directory = Join-Path $Inputs $Name
-    New-Item -ItemType Directory -Path $Directory | Out-Null
-    foreach ($File in $Bundle.files) {
-        Invoke-Gh release download $Version --repo $Repo --dir $Directory --pattern $File.asset
-        $Downloaded = Join-Path $Directory $File.asset
-        if ((Get-FileHash -LiteralPath $Downloaded -Algorithm SHA256).Hash.ToLowerInvariant() -ne $File.sha256) { throw 'Package digest mismatch.' }
-        Move-Item -LiteralPath $Downloaded -Destination (Join-Path $Directory $File.name)
-    }
-    $Policy = $Selection.policies.PSObject.Properties[$Bundle.policy].Value
-    $Attestation = if ($Name -eq 'native') { 'SHA256SUMS.sigstore.json' } else { 'attestation.json' }
-    Invoke-Gh attestation verify (Join-Path $Directory 'SHA256SUMS') `
-        --bundle (Join-Path $Directory $Attestation) --custom-trusted-root (Join-Path $Inputs 'trusted_root.jsonl') `
-        --repo $Repo --cert-identity "https://github.com/$Repo/$($Policy.workflow)@$($Policy.sourceRef)" `
-        --source-ref $Policy.sourceRef --source-digest $Policy.sourceCommit --signer-digest $Policy.sourceCommit `
-        --deny-self-hosted-runners
-}
-foreach ($Pair in @(@('developer','developer-policy.json'),@('runtime','native-policy.json'))) {
-    $Policy = $Selection.policies.PSObject.Properties[$Pair[0]].Value
-    [IO.File]::WriteAllText((Join-Path $Inputs $Pair[1]), ($Policy | ConvertTo-Json), $Utf8)
-}
-$Verifier = $Selection.linuxVerifier
-$VerifierArchive = Join-Path $Inputs 'gh-linux.tar.gz'
-Invoke-WebRequest -Uri $Verifier.url -OutFile $VerifierArchive
-if ((Get-FileHash -LiteralPath $VerifierArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Verifier.sha256) { throw 'Linux verifier digest mismatch.' }
-tar -xzf $VerifierArchive -C $Inputs $Verifier.member
-if ($LASTEXITCODE -ne 0) { throw 'Linux verifier extraction failed.' }
-Copy-Item -LiteralPath (Join-Path $Inputs $Verifier.member) -Destination (Join-Path $Inputs 'gh-linux')
-Expand-Archive -LiteralPath (Join-Path $Inputs 'windows/latent-dev-windows-x86_64.zip') `
-    -DestinationPath (Join-Path $Inputs 'frontend')
-$Frontend = Join-Path $Inputs 'frontend/bin/latent-dev.exe'
-& $Frontend dev doctor
-if ($LASTEXITCODE -ne 0) { throw 'Satisfy the reported host prerequisites before continuing.' }
-```
-
-Open PowerShell and run:
-
-```powershell
-& "$HOME/Downloads/get-lsf-tools.ps1" -Language rust
-```
+Use PowerShell with WSL2 for local work, or an approved
+[SSH backend](../how-to/developer-commands.md#configure-an-ssh-backend).
+[Portable Windows tests](../component-development/portable-tests.md) can run
+a prebuilt stateless component. They cannot exercise transaction storage.
 
 ### If you use Linux
 
-<!-- lsf-download: get-lsf-tools.sh -->
+Use Ubuntu 24.04 with the [helper prerequisites](development-workspace.md#if-you-use-linux).
+An [optional devcontainer](../component-development/devcontainer.md)
+keeps its own project and setup instructions.
 
-```bash
-set -euo pipefail
-umask 077
-export LSF_LANGUAGE="${1:-rust}"
-export LSF_INPUTS="${2:-$HOME/LSF-inputs-alpha5}"
-case "$LSF_LANGUAGE" in rust|c|typescript|go|java|dotnet) ;; *) echo 'Choose a supported language.' >&2; exit 2;; esac
-mkdir "$LSF_INPUTS"
-cd "$LSF_INPUTS"
-python3 - <<'PY'
-import hashlib, json, os, pathlib, subprocess, zipfile
+## Download your toolkit
 
-root = pathlib.Path.cwd()
-repository = 'KirilsTurkins/latent-service-fabric'
-version, language = '0.1.0-alpha.5', os.environ['LSF_LANGUAGE']
-assert language in ('rust', 'c', 'typescript', 'go', 'java', 'dotnet')
+For a release, obtain the full 40-character tag commit as `ReleaseCommit`
+from a trusted maintainer. Check it against the release notes. The script
+reads the approved selection at that commit and checks the starter against
+both its recorded hash and the original developer workflow identity.
+It never executes downloaded code. Use a new private working directory
+outside your project. Save **get-lsf-tools.py** there and review it first.
+
+<!-- lsf-download: get-lsf-tools.py -->
+
+```python
+import hashlib, json, os, re, subprocess, sys
+from pathlib import Path
+
+repo = 'KirilsTurkins/latent-service-fabric'
+version = '0.1.0-beta.0'
+if len(sys.argv) != 2 or not re.fullmatch('[a-f0-9]{40}', sys.argv[1]):
+    raise SystemExit('Supply the approved release commit.')
+commit = sys.argv[1]
+os.umask(0o077)
+root = Path('starter')
+root.mkdir(mode=0o700)
+
 def gh(*args):
-    return subprocess.check_output(['gh', *args], timeout=900).decode('utf-8')
-source = gh('api', f'repos/{repository}/commits/{version}', '--jq', '.sha').strip()
-gh('release', 'download', version, '--repo', repository, '--dir', str(root),
-   '--pattern', 'developer-selection.json', '--pattern', 'SHA256SUMS.sigstore.json')
-roots = root/'trusted_root.jsonl'
-roots.write_text(gh('attestation', 'trusted-root'))
-def verify(file, attestation, workflow, ref, commit):
-    gh('attestation', 'verify', str(file), '--bundle', str(attestation),
-       '--custom-trusted-root', str(roots), '--repo', repository,
-       '--cert-identity', f'https://github.com/{repository}/{workflow}@{ref}',
-       '--source-ref', ref, '--source-digest', commit, '--signer-digest', commit,
-       '--deny-self-hosted-runners')
-verify(root/'developer-selection.json', root/'SHA256SUMS.sigstore.json',
-       '.github/workflows/native-runtime-release.yml', f'refs/tags/{version}', source)
-selection = json.loads((root/'developer-selection.json').read_text())
-assert selection['version'] == version and selection['purpose'] == 'controlled-development-toolkit'
-for name in ('linux', 'native', language):
-    directory = root/name
-    directory.mkdir()
-    bundle = selection['bundles'][name]
-    for file in bundle['files']:
-        gh('release', 'download', version, '--repo', repository, '--dir', str(directory), '--pattern', file['asset'])
-        downloaded = directory/file['asset']
-        with downloaded.open('rb') as stream:
-            assert hashlib.file_digest(stream, 'sha256').hexdigest() == file['sha256'], 'Package digest mismatch'
-        downloaded.rename(directory/file['name'])
-    policy = selection['policies'][bundle['policy']]
-    attestation = 'SHA256SUMS.sigstore.json' if name == 'native' else 'attestation.json'
-    verify(directory/'SHA256SUMS', directory/attestation, policy['workflow'], policy['sourceRef'], policy['sourceCommit'])
-for kind, name in [('developer', 'developer-policy.json'), ('runtime', 'native-policy.json')]:
-    (root/name).write_text(json.dumps(selection['policies'][kind])+'\n')
-frontend = root/'frontend'
-manifest = json.loads((root/'linux/developer-bundle.json').read_text())
-with zipfile.ZipFile(root/'linux'/manifest['archive']['name']) as archive:
-    archive.extractall(frontend)
-for file in manifest['files']:
-    path = frontend/file['path']
-    path.chmod(0o700 if file['executable'] else 0o600)
-print('Verified toolkit:', root)
-print('Frontend:', frontend/'bin/latent-dev')
-PY
-"$PWD/frontend/bin/latent-dev" dev doctor
+    return subprocess.check_output(['gh', *args], timeout=300)
+
+review = gh('api', '--hostname', 'github.com', '-H', 'Accept: application/vnd.github.raw+json',
+            f'repos/{repo}/contents/packaging/dev/release-selection.json?ref={commit}')
+selection = json.loads(review)
+source = selection['sourceCommit']
+if (selection['version'] != version or selection['purpose'] != 'controlled-development-toolkit'
+        or not re.fullmatch('[a-f0-9]{40}', source)):
+    raise SystemExit('Wrong toolkit selection.')
+policies = selection['policies']
+for key in ('developer', 'runtime'):
+    policy = policies[key]
+    if (policy['sourceCommit'] != source or policy['sourceRef'] != 'refs/heads/development'
+            or policy['version'] != version):
+        raise SystemExit('Mismatched policy.')
+records = {item['name']: item for item in selection['bundles']['setup']['files']}
+for name in ('get-lsf-candidate.pyz', 'attestation.json'):
+    entry = records[name]
+    dest = root/name
+    gh('release', 'download', version, '--repo', repo,
+       '--pattern', 'dev-setup-' + name, '--output', str(dest))
+    if dest.stat().st_size != entry['size'] or hashlib.sha256(dest.read_bytes()).hexdigest() != entry['sha256']:
+        raise SystemExit('Starter digest mismatch.')
+gh('attestation', 'verify', str(root/'get-lsf-candidate.pyz'), '--repo', repo,
+   '--bundle', str(root/'attestation.json'), '--deny-self-hosted-runners',
+   '--cert-identity', f'https://github.com/{repo}/.github/workflows/developer-tools.yml@refs/heads/development',
+   '--source-ref', 'refs/heads/development', '--source-digest', source, '--signer-digest', source)
+with (root/'approved-policies.json').open('x', encoding='utf-8') as stream:
+    json.dump(policies, stream)
+print('Verified starter for', version, 'from', source)
+print('Reviewed selection:', 'sha256:' + hashlib.sha256(review).hexdigest())
 ```
 
-Open Bash and run:
+Choose `rust`, `c`, `typescript`, `go`, `java` or `dotnet` (C#).
+Set `ReleaseCommit` first. Stop on any error. The second command uses the
+verified starter to authenticate the release selection and original packages.
+For the counter, use the [transaction download options](../how-to/verify-candidate.md#download-a-release-with-a-signed-toolkit)
+after verifying the starter and setting `Policies`. Skip the standard download in that case.
+
+**Windows with WSL2**
+
+```powershell
+py -3.13 -I -B get-lsf-tools.py $ReleaseCommit
+if ($LASTEXITCODE -ne 0) { throw 'Starter verification failed.' }
+$Policies = (Resolve-Path -LiteralPath 'starter/approved-policies.json').Path
+$Inputs = "$HOME/LSF-standard"
+py -3.13 -I -B starter/get-lsf-candidate.pyz --policies "$Policies" `
+    --release-commit "$ReleaseCommit" --backend wsl2 --language rust `
+    --profile standard --output "$Inputs"
+if ($LASTEXITCODE -ne 0) { throw 'Toolkit preparation failed.' }
+```
+
+**Linux**
 
 ```bash
-bash "$HOME/Downloads/get-lsf-tools.sh" rust
+python3.13 -I -B get-lsf-tools.py "$ReleaseCommit" || exit 1
+Policies="$PWD/starter/approved-policies.json"
+export LSF_INPUTS="$HOME/LSF-standard"
+python3.13 -I -B starter/get-lsf-candidate.pyz --policies "$Policies" \
+  --release-commit "$ReleaseCommit" --backend linux --language rust \
+  --profile standard --output "$LSF_INPUTS" || exit 1
 ```
 
 ## Check the result
 
-After verification the frontend reports prerequisites. Continue with
-[workspace setup](development-workspace.md) to start your first node.
-If setup fails, keep the directory for diagnosis. Retry a download in a
-new directory using `-Inputs PATH` on Windows or the second argument on
-Linux. Follow your organization's PowerShell policy for downloaded scripts.
+Compare the printed `developerSelectionSha256` with the reviewed selection.
+Keep the smaller install selection digest `selectionSha256` as
+`SelectionSha256` and `workspaceScriptSha256` as `WorkspaceScriptSha256`
+somewhere separate from the downloaded directory. You need them again.
+[Verify the script](#verify-the-workspace-script), then
+[set up your workspace](development-workspace.md). When a check fails, keep
+the failed files for diagnosis and retry in an empty private directory.
 
 ## Keep or remove the inputs
 
-Keep the packages and public verification files for offline reuse. When
-finished, remove only the download directory. Use the [workspace commands](../how-to/developer-commands.md#stop-and-remove-workspaces)
+Keep the packages and public verification files for [offline reuse](../how-to/verify-candidate.md).
+Remove only the download directory when finished. Use the
+[workspace commands](../how-to/developer-commands.md#stop-and-remove-workspaces)
 to stop nodes, purge workspaces or remove WSL.
 
 ## Download development candidates
@@ -297,5 +242,6 @@ if ($WorkspaceScriptSha256 -cne "sha256:$ScriptHash") { throw 'Workspace script 
 If your policy requires a signed PowerShell script, follow your organization's
 approval process. Leave the execution policy in place.
 
-Continue with [create a stateful capsule](../learn/create-a-stateful-capsule.mdx)
+Continue with [a standard workspace](development-workspace.md),
+[create a stateful capsule](../learn/create-a-stateful-capsule.mdx)
 or [install a transaction client](../learn/install-a-transaction-client.mdx).

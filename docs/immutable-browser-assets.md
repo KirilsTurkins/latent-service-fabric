@@ -94,7 +94,7 @@ HTML media type is supported. Script/style/image/font/manifest destinations
 and JSON/API misses receive 404 even when fallback is enabled; filename
 extensions do not decide navigation eligibility.
 
-The development-only optional `staticRouting.errorDocument` has the closed
+The optional `staticRouting.errorDocument` has the closed
 shape `{"profile":"html-not-found-v1","document":"/404.html"}`. It names one
 normal same-publication admitted HTML asset; old closed validators reject this
 extension and omission retains the previous empty miss. Unlike SPA fallback,
@@ -102,7 +102,7 @@ error-document selection additionally excludes missing non-HTML filename
 extensions and site-local `/api` and `/_lsf` namespaces even when a native caller
 spoofs navigation metadata. It never changes signed route matches or API trigger
 precedence. There is no recursive fallback, renderer or runtime HTML rewrite.
-See the [capture/migration recipe](component-development/static-sites.md#optional-signed-404-document-development).
+See the [capture/migration recipe](component-development/static-sites.md#optional-signed-404-document).
 
 The unsuccessful representation always remains 404. Its ETag, media type and
 Content-Length describe the selected immutable HTML bytes; HEAD suppresses the

@@ -127,12 +127,12 @@ known-ID cancellation/status after response loss, tenant rejection, absolute
 deadlines, capacity, exact explicit mutation replay, full-width audit values,
 bounded pages/messages, no reconnect and actual transport shutdown. Unit
 tests additionally check protected configuration, ambiguous audit metadata,
-canonical typed failures and physical reservation retention. The peer is
-**not** an LSF node or a provider-backed guest; those tests alone do not satisfy
-the real-node acceptance criterion of #228.
+canonical typed failures and physical reservation retention. The peer isolates
+transport behavior.
 
 The [provider client example](../../sdk/rust/README.md) invokes the maintained
-HTTP/blob guest contracts and reads only a protected node-client credential.
-Its standalone provider-backed qualification depends on the node wiring and
-workflow delivered with #226. Until that complete real-node workflow is run
-and recorded, #228 remains open. A compiled example is not runtime evidence.
+HTTP and blob guest contracts and reads only a protected node-client credential.
+The [native provider matrix](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35506375888)
+exercised the six client transports against separate authenticated nodes and
+signed guests. See [transaction clients](../development/transaction-clients.md)
+for command and query support.

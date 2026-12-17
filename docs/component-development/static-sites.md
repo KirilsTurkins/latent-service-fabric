@@ -10,7 +10,7 @@ GET/HEAD promotion and rollback without a Rust toolchain. This page explains
 the inventory and routing inputs used by that workflow.
 
 To share eligible scripts, styles or fonts with another browser origin, use
-Development's [publication-scoped cross-origin grants](../operations/cross-origin-static-assets.md).
+[publication-scoped cross-origin grants](../operations/cross-origin-static-assets.md).
 Public document navigation alone grants no readable asset access. CORS requires
 the exact admitted publication, explicit HTTPS origins and omitted credentials;
 it does not relax capsule API or document policy.
@@ -211,9 +211,9 @@ entry as the SPA fallback. For static-generator output, choose `redirect` with
 Include `/guide/index.html` explicitly to serve `/guide/`. A request to `/guide`
 then redirects to `/guide/` with status 308; `/guide/missing` remains 404.
 
-### Optional signed 404 document (development)
+### Optional signed 404 document
 
-The development capture/native tools support an optional finite extension:
+Add this field to the static routing configuration for the site's own 404 page.
 
 ```json
 "errorDocument": {"profile": "html-not-found-v1", "document": "/404.html"}
@@ -229,7 +229,7 @@ The profile fixes status 404 and cannot name a renderer or another publication.
 This is an optional closed-contract extension, retaining `lsf.web-release.v1`
 and `static-site-v1`. Omitting it preserves existing manifests and empty-miss
 behavior. Older closed readers, including the retained alpha.4/alpha.5 tools,
-reject the new member: use matching development capture, package, admission and
+reject the new member. Use matching beta capture, package, admission and
 node tools, then recapture, resign and republish. Do not patch an existing signed
 manifest. Historical release receipts and documentation remain unchanged.
 

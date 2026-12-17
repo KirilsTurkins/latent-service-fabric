@@ -19,7 +19,7 @@ state-mode file; offline requests cannot create a missing source store.
 ## Closed native input and output
 
 Invoke `latentd transaction-recovery --config CONFIG --credential-file FILE
---tenant TENANT --request-file REQUEST` from the installed Development node
+--tenant TENANT --request-file REQUEST` from the installed node
 binary on Linux x86-64. The protected request is at most 16 KiB and has
 `publication`, `request`, and optional `decoderSources`. Neither digests nor
 paths convey authority. Decoder selectors are closed objects containing only

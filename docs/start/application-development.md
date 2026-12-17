@@ -5,10 +5,11 @@ node. The `latent-dev` toolkit creates the project and manages the compiler,
 node and credentials. You do not need to build LSF or install a language compiler
 on your desktop.
 
-This download path uses the published alpha.5 toolkit. For newer source workflows,
-start with [Changes since alpha.5](development-changes.md). Its library capture,
-approved generators, composition inspection and explicit transaction profiles
-have separate tool and node requirements.
+The greeting uses the **standard** toolkit selection. Once it works, choose a
+new **transaction** workspace to [commit state and stage an effect](../learn/create-a-stateful-capsule.mdx).
+To call a separate node on Linux, [install a client](../learn/install-a-transaction-client.mdx)
+without a guest compiler. See [Changes since alpha.5](development-changes.md)
+for library capture, approved generators and composition checks.
 
 Follow this path once, choosing your language and OS inside the guides:
 

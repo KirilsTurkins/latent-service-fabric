@@ -5,23 +5,20 @@ and [#308](https://github.com/KirilsTurkins/latent-service-fabric/issues/308).
 
 ## Choose the installation source
 
-For an ordinary installation, use the [published alpha.5 assets](https://github.com/KirilsTurkins/latent-service-fabric/releases/tag/0.1.0-alpha.5)
-and their [publisher-attested acceptance record](https://github.com/KirilsTurkins/latent-service-fabric/releases/download/0.1.0-alpha.5/native-release-acceptance.json).
-The published native pair is alpha.4 to alpha.5. Both use installer and node
-configuration format 1. This release predates the transactional store and its
-guest and client profiles.
+For an ordinary installation use the [release assets](https://github.com/KirilsTurkins/latent-service-fabric/releases)
+and the attached `native-release-acceptance.json` for the chosen version.
+Beta.0 selects the published alpha.5 archive as its stateless predecessor.
+Both use installer and node configuration format 1. The
+[upgrade procedure](../../packaging/linux/INSTALL.md#upgrade-a-stateless-alpha5-node-to-beta0)
+requires a reviewed transition digest. Check readiness and the retained
+publication before using the [transaction profile](installed-transaction-rpc.md).
 
-For transactional state, select the authenticated development candidate and
-the [matching application profile](installed-transaction-rpc.md). A candidate
-can share the package version with the public release. Check its source,
-archive digest and signer independently. Use the [development upgrade
-procedure](#test-an-upgrade-between-development-snapshots) for a specific
-predecessor and successor. Preserve the original storage, credentials,
-authority, snapshots and pending work through the transition.
-
-The [promotion runbook](../operations/native-release-promotion.md) covers a
-future release. Each publication requires a new review. Neither a candidate
-nor its test signer conveys public release authority.
+Development candidates can share the version text with a release. Check the
+source, archive digest and signer independently. Use the
+[development upgrade procedure](#test-an-upgrade-between-development-snapshots)
+for a specific pair. Preserve the original storage, credentials, authority,
+snapshots and pending work. The [promotion runbook](../operations/native-release-promotion.md)
+covers the separate release tag, exact publication review and signer.
 
 ## Publisher identity and offline verification
 
@@ -122,6 +119,14 @@ gh workflow run native-runtime.yml --ref "$TARGET_BRANCH" \
   -f upgrade_from="$RUN_ID:$SOURCE_COMMIT:$VERSION:$ARCHIVE_SHA256"
 ```
 
+For the alpha.5 rehearsal only, create the disposable
+`phase4/rehearse-alpha5-1217` branch at the exact
+[alpha.5 source](https://github.com/KirilsTurkins/latent-service-fabric/tree/f6d8f32177208b60a68f14070f549f927052dd48).
+Use a successful manual **Native runtime candidate** run on this branch
+without test-node features as the predecessor. Check its own signed
+archive digest. Publication always uses the original release workflow
+artifact and tag identity, even when the candidate archive is reproducible.
+
 The workspace version stays unchanged. The nonpublishing package adds a
 `vm-pair` suffix derived from the target commit and predecessor archive. The
 complete identities are in the signed manifest and build provenance. The
@@ -135,6 +140,14 @@ already has state must recover the original committed value and rejection after
 upgrade, including after a refused downgrade. The rootless run repeats the
 retained-state checks without systemd. The old application keeps its original
 publisher policy even when the new archive carries different example bytes.
+
+Alpha.5 has no store. That pair must preserve the original echo publication,
+refuse compiler changes without explicit approval under enforced admission,
+and exercise the **new** counter after the upgrade. The service and rootless
+checks recover the original commit, rejection and minimum view even after
+the closed alpha.5 engine reader refuses a downgrade. They cannot certify
+an upgrade from an older transaction database.
+
 For a VM-only retry, supply the target `artifact_run` and the same
 `upgrade_from` value. An ordinary run without a predecessor leaves the
 cross-version check open.
@@ -226,9 +239,9 @@ Before dispatch, the release maintainer must select and review:
 2. A genuine previous native version/artifact from this same release workflow.
    Commit its exact version/source/archive digest in
    [compatibility.json](../../packaging/linux/compatibility.json), with no migration
-   and compatible runtime/storage/host ABI. The current manifest names alpha.4
-   for the published alpha.5 line. Before another release, review the actual
-   predecessor and qualify that exact pair on both VM profiles.
+   and the explicit engine transition. For beta.0 this is the signed
+   alpha.5 archive from [the release workflow](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36470347745).
+   Qualify that exact pair on both VM profiles.
 3. An existing exact release tag and the publisher identity described here.
    Neither workflow creates or moves tags. GitHub must have registered this
    workflow for dispatch. Default-branch workflow activation is a separate

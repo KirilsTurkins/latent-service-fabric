@@ -168,7 +168,7 @@ Retiring or revoking a publication denies future eligible use; it does not remov
 retained deployment, trigger, rollout, reader or rollback-pin references. Use
 [publication retention](../operations/publication-retention.md) to inspect that
 ownership and [explicit deletion](../operations/publication-deletion.md) for the
-current Development maintenance path.
+maintenance procedure.
 
 Visibility removal and physical namespace/blob reclamation are separate audited
 operations. Reclamation retains the original deletion operation, actor, targets

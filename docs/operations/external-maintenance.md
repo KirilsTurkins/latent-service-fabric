@@ -2,15 +2,16 @@
 
 An operator-managed scheduler may initiate a finite authenticated invocation
 through the [existing CLI or clients](../protocol/invocation-service.md). It runs
-outside LSF; no guest stays alive between runs. The interim example here observes
-expiry in synthetic records, performs no mutation and uses no persistence layer.
-It is compatible with the stateless alpha.4/alpha.5 boundary, not transactional cleanup.
+outside LSF. Each run starts a fresh invocation. This stateless example checks
+expiry in synthetic records. For changes to durable records, use an
+[authorized command](transaction-recovery.md#run-a-command-once) with a stable
+identity for each scheduled run.
 
 | Timing contract | Versioned support and owner |
 | --- | --- |
 | External authenticated trigger | Current bounded invocation API; schedule, missed-run and overlap policy belong to the operator. |
-| Timer inside an active invocation | Planned [SDK runtime #736](https://github.com/KirilsTurkins/latent-service-fabric/issues/736), language ports #741–#746; alpha.4 and a clock-read grant do not establish it. |
-| Durable future application invocation | Phase 6 under [#379's roadmap handoff](https://github.com/KirilsTurkins/latent-service-fabric/issues/379); this guide and Phase 4 do not ship it. |
+| Timer inside an active invocation | Use the [selected language runtime](../component-development/runtime-capabilities.md) and its timer support. The invocation deadline and quotas still apply. |
+| Durable future application invocation | An external scheduler must trigger the next invocation. Durable workflow scheduling remains on the [roadmap](../roadmap.md). |
 
 A root deadline interrupting a wait is cancellation, not successful timer expiry.
 No recurring callback survives activation retirement. Use the qualified standard

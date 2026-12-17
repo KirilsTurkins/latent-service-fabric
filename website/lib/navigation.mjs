@@ -53,7 +53,7 @@ export function buildSidebars(pages) {
     {label: 'Your first application', collapsed: false, ids: ['start/index', 'start/application-development', 'start/developer-setup', 'start/development-workspace']},
     {label: 'Install a node', ids: ['installation', 'reference/standalone-node']},
     {label: 'Build from source', ids: ['start/first-node']},
-    {label: 'After alpha.5', ids: ['start/development-changes']},
+    {label: 'What’s new in beta.0', ids: ['start/development-changes']},
   ], 'Getting started');
   sidebars.learn = sections(sidebars.learn, [
     {label: 'Write and run capsules', collapsed: false, ids: ['component-development/creating-a-capsule',

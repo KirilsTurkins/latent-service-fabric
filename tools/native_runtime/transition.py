@@ -26,6 +26,45 @@ def identity(metadata: dict) -> dict:
             "archiveSha256": metadata["archive"]["sha256"]}
 
 
+# This is a one-way change of default engine and host ABI. Only the authenticated
+# stateless predecessor can take it. A VM rehearsal has its own version and
+# publisher, and binds the exact rebuilt archive instead of the published one.
+STATELESS_VERSION = "0.1.0-alpha.5"
+STATELESS_COMMIT = "f6d8f32177208b60a68f14070f549f927052dd48"
+STATELESS_ARCHIVE = "873e597e5b3f4694e2204bf58b05d1be41a624927f02ef25be5ab5899f071725"
+FIRST_STATE_VERSION = "0.1.0-beta.0"
+
+
+def first_state(previous: dict, target: dict) -> bool:
+    if previous.get("version") != STATELESS_VERSION or previous.get("sourceCommit") != STATELESS_COMMIT:
+        return False
+    archive = previous.get("archiveSha256", "")
+    if target["version"] == FIRST_STATE_VERSION:
+        return archive == STATELESS_ARCHIVE
+    rehearsal = f"{FIRST_STATE_VERSION}.vm-pair.{target['sourceCommit'][:16]}.{archive[:16]}"
+    return target["version"] == rehearsal and len(archive) == 64
+
+
+def check_engine(previous: dict, target: dict) -> None:
+    old, new = previous["engine"], target["engine"]
+    same_dependencies = old["dynamicDependencies"] == new["dynamicDependencies"]
+    if first_state(identity(previous), target):
+        profile = transaction_engine(new)
+        require(same_dependencies and transaction_engine(old) is None and profile is not None
+                and "developmentTest" not in previous and "developmentTest" not in target
+                and old["wasmtimeVersion"] == "47.0.4" and old["hostAbiProfile"] == "lsf-host-abi-phase3-v4"
+                and new["wasmtimeVersion"] == "48.0.11" and new["hostAbiProfile"] == "lsf-host-abi-phase3-v5"
+                and profile["store"]["engineVersion"] == "5.0.1",
+                "unsupported-first-state-runtime-transition")
+        return
+    require(same_dependencies and all(new[key] == old[key] for key in ("wasmtimeVersion", "hostAbiProfile")),
+            "unsupported-upgrade-or-downgrade-no-files-changed")
+    retained = transaction_engine(old)
+    if retained is not None:
+        require(transaction_engine(new) == retained,
+                "retained-transaction-format-change-requires-qualified-upgrade")
+
+
 def describe(metadata: dict) -> dict:
     engine = metadata["engine"]
     entries = {row["path"]: row["sha256"] for row in metadata["files"]}
@@ -62,6 +101,9 @@ def compare(layout: Layout, owner: tuple[int, int], state: dict,
         unit_digest = inspect_unit(unit, {state["unitSha256"]} if state["status"] == "installed" else set())
     change = installed["version"] != candidate["version"]
     enabled = node.get("state") is not None
+    if first_state(identity(previous), release.metadata):
+        require(not enabled and node.get("rendererProfile") is None,
+                "first-state-upgrade-requires-stateless-node-without-renderer")
     require(enabled or not os.path.lexists(layout.data / "state"),
             "existing-transaction-storage-requires-state-configuration")
     require(not enabled or candidate["transactionState"] is not None,

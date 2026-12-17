@@ -10,7 +10,8 @@ from pathlib import Path
 import re
 
 from tools.native_release_gate import check_completed_vm
-from tools.native_runtime import files, verify
+from tools.native_runtime import files, transition, verify
+from tools.native_upgrade_candidate import predecessor_ref
 from tools.native_runtime.common import InstallError, document, require
 
 
@@ -48,12 +49,17 @@ def compare(prior: tuple[dict, dict], target: tuple[dict, dict], receipts: Path)
                 "archiveSha256": previous["archive"]["sha256"]}
     require(not verify.upgrade_version(previous["version"]) and verify.upgrade_version(manifest["version"])
             and manifest["version"].endswith(f"vm-pair.{manifest['sourceCommit'][:16]}.{identity['archiveSha256'][:16]}")
-            and first["policy"]["sourceRef"] == "refs/heads/development"
+            and first["policy"]["sourceRef"] == predecessor_ref(identity)
             and first["policy"]["purpose"] == second["policy"]["purpose"] == "candidate"
             and previous["sourceCommit"] != manifest["sourceCommit"]
             and identity in manifest["compatibility"]["upgradeFrom"], "exact-declared-native-candidate-pair-required")
     guest = next((item["sha256"] for item in previous["files"] if item["path"] == "examples/counter/component.wasm"), None)
-    require(guest and any(item["path"] == "examples/counter/component.wasm" for item in manifest["files"]),
+    if transition.first_state(identity, manifest):
+        transition.check_engine(previous, manifest)
+        require(guest is None, "stateless-predecessor-required")
+    else:
+        require(guest, "both-packaged-counters-required")
+    require(any(item["path"] == "examples/counter/component.wasm" for item in manifest["files"]),
             "both-packaged-counters-required")
     pinned = document(files.read(Path(__file__).with_name("native-vm-profile.json")))
     profiles, boots = {}, set()

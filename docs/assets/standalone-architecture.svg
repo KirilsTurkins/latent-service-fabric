@@ -18,7 +18,7 @@
   </defs>
   <rect width="1440" height="1104" rx="28" fill="#0D0D0B"/>
   <text x="72" y="98" class="heading">One shared node, fresh execution per invocation</text>
-  <text x="72" y="138" class="subtitle">Development topology. Protected transactions require the separately installed Phase 4 profile.</text>
+  <text x="72" y="138" class="subtitle">One Linux node serves stateless requests and optional protected transactions.</text>
   <g data-card="Management RPC">
   <rect x="72" y="176" width="384" height="96" rx="24" fill="#191812" stroke="#9F8C62" stroke-width="2"/>
   <text x="104" y="220" class="title">Management RPC</text>

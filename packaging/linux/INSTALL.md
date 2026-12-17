@@ -432,13 +432,54 @@ with `--resume`. There is no automatic binary rollback or profile fallback.
 Corrupt journals, partial credential/key writes, unknown files or substitutions
 fail closed and require a stopped-node restoration of a verified complete backup.
 
-Different versions require `--upgrade` and a publisher-authenticated exact
-predecessor entry matching version, source commit and archive digest, unchanged
-Wasmtime/host ABI/dynamic dependencies, no migration and successful candidate
-`check-config` under the service identity before stopping the old node.
-Consult the new release's signed `compatibility.upgradeFrom` entries for the
-approved predecessor. A running server upgrade also requires `--start`.
-Four release inventories are the hard retention ceiling.
+Different versions require `--upgrade`, a signed `compatibility.upgradeFrom`
+entry matching the installed version, source commit and archive digest, and
+successful candidate `check-config` under the service identity. A running
+server upgrade also requires `--start`. Keep at most four release inventories.
+Dependencies must match. A retained store requires compatible Wasmtime, host
+ABI and transaction formats. The installer performs no data migration.
+
+### Upgrade a stateless alpha.5 node to beta.0
+
+The one supported change of engine is from the published `0.1.0-alpha.5`
+archive to `0.1.0-beta.0`. Wasmtime moves from 47.0.4 to 48.0.11 and the
+default host profile moves from `lsf-host-abi-phase3-v4` to
+`lsf-host-abi-phase3-v5`. This path requires a stateless installation without
+an active renderer. It refuses to adopt existing transaction data. Development
+builds with the same version string have different identities.
+
+1. Schedule downtime. Stop the old node, back up the complete installation
+   as described below, and retain the original verified download separately.
+2. [Verify the beta download](#prerequisites-and-independent-bootstrap-trust).
+   Use its installer to inspect the existing installation as shown above.
+   Check the source, compiler, license and archive identities. Save the
+   mandatory `transition.sha256` in `REVIEWED_TRANSITION`.
+3. As the original rootless owner, run the following in the new download.
+   Keep the same installation directory and port.
+
+```bash
+python3 -I ./lsf-install.pyz install --directory "$HOME/lsf-evaluation" \
+  --version "$VERSION" --release-directory "$PWD" --publisher-policy "$PUBLISHER_POLICY" \
+  --trusted-root "$TRUSTED_ROOT" --profile local-experimental-v1 --acknowledge-experimental \
+  --upgrade --expect-transition-sha256 "$REVIEWED_TRANSITION" --port 50051
+python3 -I ./lsf-install.pyz run-local --directory "$HOME/lsf-evaluation"
+```
+
+For a system service repeat the [original install command](#persistent-server)
+from the verified beta download, preserving the original profile. Add
+`--upgrade --expect-transition-sha256 "$REVIEWED_TRANSITION"`. For enforced
+admission, also pass `--approve-compiler-sha256` with the reviewed compiler
+digest. Keep the existing admission policy and signing authority.
+
+Check readiness and invoke the retained deployment before enabling state.
+Its publication ID and component digest must match your pre-upgrade record.
+Then stop the node and follow the state setup instructions for a new store.
+A previously stateless application does not acquire state permissions.
+Alpha.5 cannot read the beta engine metadata or restore a beta store.
+Recovery requires the matching complete backup. A binary downgrade cannot
+undo committed commands or external actions.
+
+### Check existing transaction state
 
 For an existing stateful installation, the candidate checks retained
 transaction formats after physical stop and before release selection. The

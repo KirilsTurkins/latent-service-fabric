@@ -48,8 +48,9 @@ bytes still compare exactly. System clock/entropy readings are not compared.
 
 ## Supported boundary
 
-The qualified Windows environment uses `latent.dev.portable-request.v1`,
-`lsf-host-abi-phase3-v4` and Wasmtime 47.0.4. It reuses production component,
+The original Windows qualification above used `latent.dev.portable-request.v1`,
+`lsf-host-abi-phase3-v4` and Wasmtime 47.0.4. For current host selection see
+[the Windows setup](windows-developer-workflow.md). The portable host reuses component,
 canonical-value, capability and provider implementations with fresh invocation
 state. The closed supported imports are context, log, monotonic/wall clock,
 random, custom telemetry and buffered HTTP at the versions recorded in the

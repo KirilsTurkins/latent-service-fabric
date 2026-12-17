@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1008" role="img" aria-labelledby="transaction-command-recovery-title transaction-command-recovery-description">
   <title id="transaction-command-recovery-title">Host-owned atomic command commitment and original-identity recovery</title>
-  <desc id="transaction-command-recovery-description">The optional Development Phase 4 profile admits an original command key and namespace scope under current authority and finite budgets. A fresh guest reads one view and stages bounded writes and logical effect intents. The host validates output, authorization and the optimistic-concurrency fence, then seals an eligible commit plan. One durable envelope contains state changes, outbox intents, the original command outcome and applicable inbox facts. Standalone transactional input remains gated on source custody. With current result-read authority a caller can recover the original command after losing its reply. The dispatcher sends the recorded intent under its own authority. Inspecting that effect requires the original command association and current inspect-effect permission. Broker acknowledgement records acceptance by the broker.</desc>
+  <desc id="transaction-command-recovery-description">The optional transaction profile admits an original command key and namespace scope under current authority and finite budgets. A fresh guest reads one view and stages bounded writes and logical effect intents. The host validates output, authorization and the optimistic-concurrency fence, then seals an eligible commit plan. One durable envelope contains state changes, outbox intents, the original command outcome and applicable inbox facts. Standalone transactional input remains gated on source custody. With current result-read authority a caller can recover the original command after losing its reply. The dispatcher sends the recorded intent under its own authority. Inspecting that effect requires the original command association and current inspect-effect permission. Broker acknowledgement records acceptance by the broker.</desc>
   <defs>
     <marker id="transaction-command-recovery-arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8" orient="auto">
       <path d="M 1 1 L 11 6 L 1 11 z" fill="#F2CA68"/>
@@ -18,7 +18,7 @@
   </defs>
   <rect width="1440" height="1008" rx="28" fill="#0D0D0B"/>
   <text x="72" y="98" class="heading">Commit state once; recover by the original command</text>
-  <text x="72" y="138" class="subtitle">Development Phase 4 success path: protected engine, signed companion and current scoped authority.</text>
+  <text x="72" y="138" class="subtitle">A successful command requires a protected engine, a signed companion and current scoped authority.</text>
   <g data-card="Admit original identity">
   <rect x="72" y="192" width="384" height="210" rx="24" fill="#191812" stroke="#9F8C62" stroke-width="2"/>
   <text x="104" y="236" class="title">Admit original identity</text>

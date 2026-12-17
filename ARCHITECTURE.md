@@ -36,21 +36,20 @@ standalone node as a non-root process. Optional node-level adapters provide
 operation identities and recovery. These helpers do not add an idle process per
 capsule or establish support for unqualified cloud hosts and storage mounts.
 
-Development adds explicitly configured protected state, host-owned transactions,
+Standalone nodes can enable protected state, host-owned transactions,
 durable effect outboxes and original-result recovery. The
-[state/effect architecture](docs/architecture/state-and-effects.md) and
-[installed transaction runtime](docs/development/installed-transaction-rpc.md)
-describe those owners and remaining acceptance gates. These profiles are outside
-the published alpha.5 toolkit; clustering and durable workflows remain planned.
+[state and effect architecture](docs/architecture/state-and-effects.md) describes
+the ownership model. See [installed transaction RPCs](docs/development/installed-transaction-rpc.md)
+for configuration and authorization. Clustering and durable workflows remain planned.
 Maintainer acceptance and historical
 measurements are collected in [engineering records](docs/development/engineering-records.md).
 
 ## Execution, delivery and authority
 
 Start with the overview, then follow the owner of the behavior being changed.
-These pages describe Development; the [release changes guide](docs/start/development-changes.md)
-separates it from the published toolkit. Accepted ADRs record decisions, while
-the linked implementation and qualification pages establish availability.
+The [beta guide](docs/start/development-changes.md) lists changes since alpha.5.
+Accepted ADRs record design decisions. The implementation and qualification
+pages describe the supported profiles and limits.
 
 - [Overview](docs/architecture/overview.md)
 - [Control plane](docs/architecture/control-plane.md)

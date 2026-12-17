@@ -1,11 +1,10 @@
 # Java preparation and activation diagnostic program
 
-Issue #709 still requires measured composed overload, guest exhaustion, provider
-timeout, paging, retention expiry and concurrent inspection evidence. The
-collector in `tools/qualify_java_preparation_diagnostics.py` prepares review
-inputs and executes the existing Java composition owners in two separate steps.
-Its source tests validate refusal and ownership controls; they do not qualify a
-Java component, native node, packaged installation or any runtime scenario.
+Use `tools/qualify_java_preparation_diagnostics.py` to prepare review inputs
+and run the Java composition tests for overload, guest exhaustion, provider
+timeout, paging, retention expiry and concurrent inspection. The source tests
+cover refusal and ownership controls. To inspect an installed node, follow
+[activation inspection](../reference/activation-inspection.md).
 
 The explicit native path retains three independent identities:
 
@@ -52,7 +51,7 @@ build attempt; no success marker or receipt may be fabricated.
 
 ## Prepare without capability application
 
-Run in a private, unprivileged Linux environment using Python 3.13.5. Mount the
+Run in a private, unprivileged Linux environment using Python 3.13.17. Mount the
 original six native executables, compiler captures and signed releases read-only.
 Use a fresh private output directory and the actual original qualified native
 receipt, not a reconstructed metadata document:
@@ -150,7 +149,6 @@ pool or diagnostic runtime is created.
 
 The final collector keeps `allAcceptanceCriteriaPassed=false` and
 `packagedDistributionQualified=false`. A successful runtime scenario program is
-evidence for its measured cases. Issue completion still requires review against
-every #709 requirement and current CI, including safe generated-client/public
-projection and immutable runtime/guest provenance. Neither an expired journal
-entry nor a clean local teardown proves an external mutation's disposition.
+evidence for the measured cases. Check the client projection and the original
+runtime and guest identities separately. Neither an expired journal entry
+nor local teardown proves an external mutation's disposition.

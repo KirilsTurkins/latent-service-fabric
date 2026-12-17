@@ -6,9 +6,9 @@ applies only to its named version. Obtain authorization for the selected release
 and keep CI, artifact authentication, VM acceptance and environment reviews in place.
 
 See the [native release gate](../development/native-release-gate.md) for the
-published release identities. The development runtime has a different engine and
-host ABI from the published alpha.5 archive. Matching source version text alone
-cannot authorize a replacement.
+published release identities. Beta.0 changes the engine and host ABI from
+alpha.5. Its [stateless upgrade](../../packaging/linux/INSTALL.md#upgrade-a-stateless-alpha5-node-to-beta0) requires
+an independently reviewed transition and no pre-existing transaction store.
 
 ## 1. Prepare and review development
 
@@ -99,16 +99,18 @@ Require the release workflow's tag/source/signer identities and check every
 listed digest before running downloaded code. The predecessor entry in
 `packaging/linux/compatibility.json` must match the authenticated manifest.
 
-For the packaged state profile, use a predecessor that includes the counter
-and a compatible transaction format. The VM runs the original signed application
-even if the target ships different example bytes. Check the original component,
-command identities and results in both transitions.
+For the alpha.5 to beta.0 transition, start with the authenticated stateless
+echo publication. On both systemd and rootless installations, verify the same
+publication after upgrade, then enable protected state with the **target**
+counter. Commit a change, reject a second command, refuse the reverse
+transition and verify the original results and minimum-view read. The
+predecessor has no transaction store. This tests first enablement only.
 
-- On a stateless systemd installation, verify the existing echo publication after
-  upgrade, then explicitly enable state and commit a change.
-- With state already enabled, commit and reject an update before replacement.
-  Recover both original results and the minimum-view read after upgrading and
-  after refusing the reverse transition. Run this on systemd and rootless hosts.
+For a predecessor with compatible state, also run the already-enabled path.
+Commit and reject updates with the original signed application before replacing
+the runtime. Check its original component and command identities, both outcomes
+and the minimum-view read after upgrading and after a refused downgrade. Run
+both paths on systemd and rootless hosts.
 
 Keep the upgrade unqualified if the authenticated predecessor is unavailable or
 incompatible. A same-version reinstall exercises a different path.

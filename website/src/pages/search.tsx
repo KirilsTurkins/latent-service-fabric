@@ -5,7 +5,7 @@ import {useHistory, useLocation} from '@docusaurus/router';
 import useIsBrowser from '@docusaurus/useIsBrowser';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import MiniSearch from 'minisearch';
-import {SEARCH_LIMITS, searchDocuments, searchOptions, searchState} from '../../lib/search.mjs';
+import {SEARCH_LIMITS, matchesSearch, searchDocuments, searchFile, searchOptions, searchState} from '../../lib/search.mjs';
 import '../css/discovery.css';
 
 export default function Search(): React.ReactNode {
@@ -17,14 +17,17 @@ export default function Search(): React.ReactNode {
   const channels = ['development', ...publications.map(item => item.version)];
   const selected = searchState(browser ? location.search : '', channels);
   const [draft, setDraft] = useState('');
-  const [index, setIndex] = useState<MiniSearch | null>(null);
-  const [failure, setFailure] = useState('');
+  const [loaded, setLoaded] = useState<{channel: string; index?: MiniSearch; error?: string}>();
+  const channel = selected.version;
+  const index = loaded?.channel === channel ? loaded.index : undefined;
+  const failure = loaded?.channel === channel ? loaded.error : undefined;
   useEffect(() => { setDraft(selected.query); }, [selected.query]);
   useEffect(() => {
+    if (!channels.includes(channel)) return;
     const cancellation = new AbortController();
     async function load() {
       try {
-        const response = await fetch(`${siteConfig.baseUrl}search-index.json`, {signal: cancellation.signal, credentials: 'omit'});
+        const response = await fetch(siteConfig.baseUrl + searchFile(channel), {signal: cancellation.signal, credentials: 'omit'});
         if (!response.ok || !response.body) throw new Error('index unavailable');
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -40,18 +43,17 @@ export default function Search(): React.ReactNode {
           }
         } finally { await reader.cancel(); }
         json += decoder.decode();
-        const value = JSON.parse(json);
+        const value: unknown = JSON.parse(json);
         const identity = siteConfig.customFields?.contentIdentity as {revision: string};
-        if (value.schema !== 1 || value.sourceRevision !== identity.revision || value.baseUrl !== siteConfig.baseUrl || value.records > SEARCH_LIMITS.records
-          || JSON.stringify(value.channels) !== JSON.stringify(channels)) throw new Error('index identity');
-        if (!cancellation.signal.aborted) setIndex(MiniSearch.loadJSON(value.index, searchOptions));
+        if (!matchesSearch(value, identity.revision, siteConfig.baseUrl, channels, channel)) throw new Error('index identity');
+        if (!cancellation.signal.aborted) setLoaded({channel, index: MiniSearch.loadJSON(value.index, searchOptions)});
       } catch {
-        if (!cancellation.signal.aborted) setFailure('Search is unavailable. Reload this page or use the guide catalogue.');
+        if (!cancellation.signal.aborted) setLoaded({channel, error: 'Search is unavailable. Reload this page or use the guide catalogue.'});
       }
     }
     void load();
     return () => cancellation.abort();
-  }, [siteConfig.baseUrl, publications]);
+  }, [siteConfig.baseUrl, publications, channel]);
   const results = useMemo(() => index && !selected.error ? searchDocuments(index, selected.query, selected.version) : [],
     [index, selected.query, selected.version, selected.error]);
   function update(query: string, version: string) {

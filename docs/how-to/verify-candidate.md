@@ -51,6 +51,12 @@ Use this route only when a release includes the verified starter and all
 18 development bundles. **Alpha.5 does not include that selection.** For
 current development builds, use [workflow artifacts](../start/developer-setup.md#download-development-candidates).
 
+If you ran the [release starter check](../start/developer-setup.md#download-your-toolkit),
+keep the same `ReleaseCommit` and set `Policies` to the absolute path of
+`starter/approved-policies.json`. Skip to [select the products](#select-the-products).
+
+### Verify the starter manually
+
 Obtain the release tag `Version`, its exact commit `ReleaseCommit`, the
 qualified developer commit `Source` and the matching [approved policies](developer-commands.md#candidate-selection)
 independently. The release commit authenticates the selection. The developer
@@ -66,6 +72,8 @@ gh release download "$Version" --repo KirilsTurkins/latent-service-fabric --patt
 gh release download "$Version" --repo KirilsTurkins/latent-service-fabric --pattern dev-setup-attestation.json --output starter/attestation.json
 gh attestation verify starter/get-lsf-candidate.pyz --bundle starter/attestation.json --repo KirilsTurkins/latent-service-fabric --cert-identity https://github.com/KirilsTurkins/latent-service-fabric/.github/workflows/developer-tools.yml@refs/heads/development --source-ref refs/heads/development --source-digest "$Source" --signer-digest "$Source" --deny-self-hosted-runners
 ```
+
+### Select the products
 
 Choose the guest language and backend for a transaction workspace.
 The examples include a disposable broker for effect delivery. Choose
@@ -102,7 +110,16 @@ unverified until you run the download with `--output`.
 Use the same language, backend and client options as the
 [development download](../start/developer-setup.md#download-transaction-candidates).
 Omit both run flags. For Linux clients alone, use `--backend client` without
-a language, profile or peer. The downloader authenticates the tagged
+a language, profile or peer. From the directory containing `starter` run
+
+```bash
+export LSF_INPUTS="$HOME/LSF-callers"
+python3.13 -I -B starter/get-lsf-candidate.pyz \
+  --release-commit "$ReleaseCommit" --policies "$Policies" \
+  --backend client --output "$LSF_INPUTS" || exit 1
+```
+
+The downloader authenticates the tagged
 selection and checks the starter before fetching the selected bundles.
 It verifies the original candidate signatures and prints the release
 commit, original run IDs and two digests. Keep `developerSelectionSha256`

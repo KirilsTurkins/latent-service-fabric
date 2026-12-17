@@ -6,8 +6,8 @@ The [standalone node](reference/standalone-node.md) runs stateless capsules in
 fixed execution cells, serves static releases and supports selected Angular
 rendering profiles. Operators can [deliver signed packages](package-delivery.md),
 shift traffic, observe a canary and roll back a deployment.
-Use the [installation guide](installation.md) for the published alpha.5 binaries
-and [Development changes](start/development-changes.md) for source workflows.
+Use [installation](installation.md) for versioned binaries and
+[Changes since alpha.5](start/development-changes.md) for the beta feature guide.
 
 ## SDK libraries and activation runtimes
 
@@ -24,14 +24,13 @@ describe the remaining production requirements.
 
 ## Phase 4: state and effects
 
-Development includes single-node transactions on Linux. The released
-alpha.5 toolkit predates this profile. Use
-[approved Development candidates](start/developer-setup.md#download-development-candidates)
-for a disposable workspace. Check the [host and language matrix](development/packaged-developer-qualification.md)
-and [delivery review](https://github.com/KirilsTurkins/latent-service-fabric/issues/405)
-for the scope of the installed tests. [#379](https://github.com/KirilsTurkins/latent-service-fabric/issues/379)
-tracks [guide publication](https://github.com/KirilsTurkins/latent-service-fabric/issues/406)
-and the [completion review](https://github.com/KirilsTurkins/latent-service-fabric/issues/407).
+The beta profile supports single-node transactions on Linux. Use the
+[developer toolkit](start/developer-setup.md) for a disposable workspace or
+[install a native node](installation.md) for a persistent service.
+The [host and language matrix](development/packaged-developer-qualification.md)
+describes the scope of the installed tests. The
+[delivery review](https://github.com/KirilsTurkins/latent-service-fabric/issues/407)
+collects implementation, distribution and published guide coverage.
 
 The [host-owned transaction decision](../adr/0062-host-own-serializable-transactions-and-durable-outcomes.md)
 and [state/effect architecture](architecture/state-and-effects.md) define

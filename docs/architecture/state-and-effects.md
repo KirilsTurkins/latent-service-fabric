@@ -6,7 +6,7 @@ queries. Use the [executable reference model](../../crates/latent-commit/src/mod
 to reason about decision order and the [storage profile](../testing/transaction-store-engine.md)
 to check persistence assumptions. Stateless activations keep their existing
 capability profile.
-Development additionally installs the explicit `lsf-host-abi-phase4-v1` command,
+The node can also install the explicit `lsf-host-abi-phase4-v1` command,
 query and intent profile through the
 [configured transaction runtime](../development/installed-transaction-rpc.md).
 It requires protected storage, current namespace/result/effect authority and
@@ -70,10 +70,10 @@ opaque scope/incarnation/schema/recovery-aware versions and are distinct from
 activation OCC.
 Clients and recovery never silently refresh the original expected version.
 
-ADR-0062's original restore-incarnation wording differs from this installed
-epoch split; its [implementation note](../../adr/0062-host-own-serializable-transactions-and-durable-outcomes.md#implementation-status-and-restore-identity)
-records the variance and required explicit decision before restore/collective
-acceptance. This source description does not approve that architectural change.
+[ADR-0065](../../adr/0065-preserve-business-identity-across-restore.md)
+defines the recovery epoch rule. See [namespace history](namespace-history-epochs.md)
+for token checks and [reviewed restore](reviewed-older-history-restore.md) for
+source custody, paused adoption and reconciliation.
 
 ## Host-owned transaction lifecycle
 
@@ -82,8 +82,7 @@ acceptance. This source description does not approve that architectural change.
 [Open the command/recovery diagram at full size](../assets/transaction-command-recovery.svg).
 
 This is the successful business-command path in the explicitly installed
-Development profile, not a workflow checkpoint or a claim of complete packaged
-qualification. Rejections and conflicts retain their own dispositions below.
+transaction profile. Rejections and conflicts retain their own dispositions below.
 Reply delivery, effect completion and physical cleanup remain separate from
 the local durable commit.
 

@@ -22,9 +22,20 @@ mod current {
         digest: [u8; 32],
     }
 
-    // The current SDK's HTTP adapter changes the runtime section by 158
-    // bytes. Keep the application shell, original delta and WIT checks exact.
+    // The beta.0 HTTP adapter produces a 31-byte shorter outer section.
+    // The nested application, original code and WIT checks remain independent.
     const OUTER: Shell = Shell {
+        offset: 339039,
+        kind: 4,
+        bytes: 361425,
+        digest: [
+            0x0e, 0x08, 0x17, 0xf6, 0x33, 0x07, 0xa2, 0x04, 0x62, 0xab, 0x1c, 0x80, 0x41, 0x88,
+            0xb5, 0xad, 0x02, 0xfc, 0x23, 0x43, 0x92, 0x67, 0x3d, 0x85, 0xb1, 0x92, 0x29, 0x10,
+            0xcf, 0xf9, 0x34, 0x25,
+        ],
+    };
+    // Retain the framing of packages signed with the preceding SDK.
+    const PRE_BETA_OUTER: Shell = Shell {
         offset: 339070,
         kind: 4,
         bytes: 361456,
@@ -124,6 +135,7 @@ mod current {
     pub fn verify(wrapped: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
         let (component, delta) = rust_original_delta::split_unverified(wrapped)?;
         let application = child(component, &OUTER)
+            .or_else(|_| child(component, &PRE_BETA_OUTER))
             .or_else(|_| child(component, &LARGER_OUTER))
             .or_else(|_| child(component, &PREVIOUS_OUTER))
             .or_else(|_| child(component, &LEGACY_OUTER))?;

@@ -1,9 +1,7 @@
 # Stopped-node audit-journal lifecycle
 
-**Version boundary:** this guide describes the current-development lifecycle
-commands, not the released alpha.4/alpha.5 binaries. Use a reviewed matching
-node and CLI that include them. For the complete live renewal and maintenance
-sequence, use [renew static-site evidence](static-evidence-renewal.md).
+Use the matching beta node and CLI. For a live renewal with maintenance,
+follow [renew static-site evidence](static-evidence-renewal.md).
 
 This is the bounded local-owner lifecycle for the durable administrative journal
 at `dataDirectory/audit`. It is not publication/content retention, a background

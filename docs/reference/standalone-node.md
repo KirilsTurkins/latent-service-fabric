@@ -10,7 +10,7 @@ It adds policy/provider-binding management and sealed revision checks; it does n
 install application providers or change dormant-service execution resources.
 
 The optional `budgetProfile` selector enables [capability accounting and descendant
-limits](../runtime/descendant-budgets.md) with `mode: "phase3"`. Development's
+limits](../runtime/descendant-budgets.md) with `mode: "phase3"`. Selecting
 `phase4` additionally requires explicit state-read, state-write and effect-count
 ceilings together with the configured state/transaction authority owners. The
 default `mode: "phase1"` supplies basic execution accounting. Optional provider
@@ -39,9 +39,9 @@ with an ephemeral endpoint and private credentials. Generated Tonic clients can
 also use the [management](management-services.md) and
 [invocation](../protocol/invocation-service.md) contracts directly.
 
-## Optional transactional state in Development
+## Optional transactional state
 
-Current source accepts the version-2 `state` member defined by
+The beta node accepts the version-2 `state` member defined by
 [the node-state schema](../../schemas/node-state.schema.json). Omission disables
 state; `null` is invalid. It requires Phase 4 accounting, enforced supply-chain,
 audit and capability-policy owners together. Store/native/dispatcher ceilings,
@@ -66,12 +66,11 @@ Missing namespace installation exposes authenticated management
 until creation and restart capture the current lifecycle. A changed deployment
 needs a new startup selection.
 
-On Linux x86-64, the Development node exposes `latentd transaction-recovery`
+On Linux x86-64, the node exposes `latentd transaction-recovery`
 for protected offline actions. Stop the node and supply its configuration,
 tenant, protected administrator credential file and protected request file.
 The [installed recovery guide](../testing/installed-transaction-recovery.md)
-describes the exact inputs and execution coverage. The published alpha.5
-tools have their own versioned guides.
+describes the exact inputs and execution coverage.
 
 ## Execution security profile
 
@@ -483,7 +482,7 @@ The [explicit stopped-node lifecycle](../operations/audit-journal-lifecycle.md)
 seals a full epoch without an ordinary record reservation and preserves its
 history in finite custody. It requires the actual owning service UID, exclusive
 access and real filesystem space; it never moves a live journal or disables
-audit. These inventory/maintenance features are not in released alpha.4/alpha.5.
+audit.
 The configured record and record-byte ceilings bound the active epoch, not all
 archived history. See the [static evidence renewal runbook](../operations/static-evidence-renewal.md)
 for scheduling, recovery and the separate publication-freshness checks.

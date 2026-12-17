@@ -27,7 +27,7 @@ private state directory for the cache and reports.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$Inputs = Join-Path $HOME 'LSF-inputs-alpha5'
+$Inputs = Join-Path $HOME 'LSF-standard'
 $State = Join-Path $env:LOCALAPPDATA 'LatentDev-portable'
 $Project = 'C:\Projects\My greeting'
 $Frontend = Join-Path $Inputs 'frontend/bin/latent-dev.exe'

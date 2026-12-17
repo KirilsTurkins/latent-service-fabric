@@ -28,18 +28,19 @@ unreferenced snippet regions, Wiki trees, component review pages and test-only
 build directories are never added to the corpus. An archived page can remain
 readable while opting out of search using Docusaurus `noIndex: true` front matter.
 
-The index is limited to 6,000 records and 16 MiB. This byte budget accommodates
-the current guides and three retained release snapshots, including alpha.5,
-without silently omitting older searchable guides. Individual rendered sections are
-limited to 256 KiB and split into 6,000-character search records without dropping
-their remaining text. Exceeding these limits fails the build and requires review.
-The maintained build check recomputes the expected index from the actual HTML
-and publication identity, rejecting altered or stale content. Browser loading
-also checks the revision, base path, channel inventory and byte limit.
+The build writes a separate index for each channel. Development uses
+`search-index.json` and each release uses `search-index-<version>.json`.
+Each file is limited to 8,000 records and 8 MiB. A section can contain up to
+262,144 characters and is split into 6,000-character search records. Exceeding
+a limit fails the build. The publication check rebuilds every index from its
+own rendered pages and rejects missing, stale or extra versions. The browser
+checks the requested version, source revision, base path, channel list and
+size before using an index.
 
-Queries execute in the reader's browser. Only the static same-origin index is
-downloaded; there is no search backend, third-party query collection, account or
-secret. Query URLs use `search/?q=publication&version=0.1.0-alpha.3`. Results are
+Queries execute in the reader's browser. Selecting a different version cancels
+the previous request and loads only the selected channel from the same origin.
+The site sends no search terms to a search service. A search URL can include
+`search/?q=publication&version=0.1.0-alpha.5`. Results are
 restricted to that selected channel and labelled with its version and profile.
 Unknown versions and empty results have explicit recovery states. The navbar
 preserves the selected documentation channel; optional local storage failure

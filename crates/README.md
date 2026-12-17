@@ -1,12 +1,12 @@
 # Workspace package index
 
-The root [Cargo workspace](../Cargo.toml) contains **56 Rust packages**: 44 libraries under `crates/`, three applications, three Rust SDK/compiler-support packages and six tool packages. Every member has a package README linked below. This index covers workspace members; independently built application examples and captured upstream sources retain their own guides and provenance.
+The [Cargo workspace](../Cargo.toml) has **58 Rust packages**. There are 44 libraries and a test package under `crates/`, three applications, four SDK and compiler support packages, and six tools. The index links each member to its guide. Independently built examples and captured upstream sources have their own guides and provenance.
 
 Use [the package architecture walkthrough](../docs/development/workspace-packages.md) for end-to-end flows, ownership boundaries and test selection. Package READMEs map concrete modules, implementation status, lifetimes, dependency/feature gates, source tests and related specifications. The manifest and implementation remain the authority for exact signatures and limits.
 
 ## Status and navigation
 
-An interface trait is not an installed service. In particular, workflows, remote invocation and the clustered control binary remain scaffolds; identity/trigger traits have concrete adapters elsewhere. Optional research backends are not workspace runtime implementations. Development transaction code has separate remaining qualification gates and is outside the published alpha.5 toolkit.
+The workflow, remote invocation and clustered control packages define interfaces for future integration. The identity and trigger interfaces have concrete adapters elsewhere. For supported deployment profiles, see the [standalone node](../docs/reference/standalone-node.md) and [installed transactions](../docs/development/installed-transaction-rpc.md).
 
 ## Foundations and generated contracts
 
@@ -52,6 +52,7 @@ An interface trait is not an installed service. In particular, workflows, remote
 | [`latent-vault`](latent-vault/README.md) | Linux x86-64 Vault KV-v2 secret provider using explicit references and bounded shared plaintext ownership. |
 | [`latent-http`](latent-http/README.md) | Shared configured buffered/streaming HTTP provider plus a restricted transport for trusted protocol adapters. |
 | [`latent-streams`](latent-streams/README.md) | Bounded outbound TCP/TLS stream implementation for explicit qualification. |
+| [`latent-streams-coupled`](latent-streams-coupled/README.md) | Linux test package for signed guests and the host TLS provider. |
 | [`latent-stream-factory-native`](latent-stream-factory-native/README.md) | Fixed Linux ioctl/descriptor boundary for the selected trusted stream-factory image; admission and physical retirement remain caller-owned. |
 | [`latent-nats`](latent-nats/README.md) | Shared bounded TLS JetStream publication, explicit pull triggers and a qualified deferred event adapter. |
 | [`latent-blobs`](latent-blobs/README.md) | Immutable large-value storage with staged writers, ranged readers and explicit transfer ownership. |
@@ -107,6 +108,7 @@ An interface trait is not an installed service. In particular, workflows, remote
 | [`latent-sdk`](../sdk/rust/README.md) | External Rust client SDK for standalone invocation, management and additive transaction/dispatcher operations. |
 | [`latent-guest`](../sdk/rust-guest/README.md) | Typed Rust capability and ownership helpers inside a WebAssembly component. |
 | [`latent-standard-stdio`](../sdk/rust-standard-stdio/README.md) | Compiler-owned wasm32 bridge from the selected Rust stdio PAL to typed bounded LOG calls. |
+| [`latent-standard-network`](../sdk/rust-standard-network/README.md) | Rust standard-library TCP bridge with optional nonblocking I/O and named IPv4 grants. |
 
 ## Build, test and measurement tools
 
@@ -122,7 +124,7 @@ An interface trait is not an installed service. In particular, workflows, remote
 ## Isolated package projects
 
 Two additional tracked Rust packages declare independent workspaces and locks.
-They are outside the root's 56-member build/test selection; their READMEs explain
+They are outside the root's 58-member build and test selection. Their READMEs explain
 the consuming qualification or source investigation.
 
 | Package | Responsibility |

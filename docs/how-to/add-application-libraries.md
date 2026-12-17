@@ -1,10 +1,9 @@
 # Add application libraries
 
-Use this workflow with the Development source tools and an existing capsule
-project. It captures your application's dependencies separately from the SDK and
-compiler. The alpha.5 downloads do not include all these newer authoring commands;
-start with [Changes since alpha.5](../start/development-changes.md) and the pinned
-[toolchain](../development/toolchain.md).
+Open an existing capsule project with the [beta tools](../start/developer-setup.md).
+The workflow captures your application's dependencies separately from the SDK and
+compiler. If a recipe calls for a source build, use the matching
+[pinned toolchain](../development/toolchain.md).
 
 ## Select the language recipe
 

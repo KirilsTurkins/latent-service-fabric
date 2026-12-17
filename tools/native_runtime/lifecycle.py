@@ -135,14 +135,8 @@ def compatible(state: dict, selected: VerifiedRelease, upgrade: bool, profile: s
         return
     require(upgrade, "different-version-requires-explicit-upgrade")
     expected = release_identity(old)
-    require(expected in new["compatibility"]["upgradeFrom"]
-            and all(new["engine"][name] == old["engine"][name]
-                    for name in ("wasmtimeVersion", "hostAbiProfile", "dynamicDependencies")),
-            "unsupported-upgrade-or-downgrade-no-files-changed")
-    retained = transaction_engine(old["engine"])
-    if retained is not None:
-        require(transaction_engine(new["engine"]) == retained,
-                "retained-transaction-format-change-requires-qualified-upgrade")
+    require(expected in new["compatibility"]["upgradeFrom"], "unsupported-upgrade-or-downgrade-no-files-changed")
+    transition.check_engine(old, new)
     require(len(state["releases"]) < 4 or new["version"] in state["releases"], "retained-release-limit")
 
 
@@ -284,6 +278,9 @@ def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: P
         if state:
             require(state["status"] != "removing-stopped", "finish-interrupted-removal-before-installation")
             compatible(state, release, upgrade, profile)
+            previous = state["releases"][state["currentVersion"]]["metadata"]
+            if transition.first_state(release_identity(previous), release.metadata):
+                require(expected_transition is not None, "first-state-upgrade-requires-reviewed-transition")
         require(state is not None or expected_transition is None, "expected-transition-requires-existing-installation")
         if os.path.lexists(layout.transaction):
             pending = document(files.read(layout.transaction, MAX_STATE, owners={0, controller[0]}), MAX_STATE)

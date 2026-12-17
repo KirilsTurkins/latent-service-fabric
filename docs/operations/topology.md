@@ -8,10 +8,11 @@ let permitted capsules use external services and local objects. Shared applicati
 ingress serves [static sites](../component-development/static-sites.md) and
 [Angular applications](../component-development/angular-build.md).
 
-Plan this installation as one node. Development's optional protected transaction
-runtime adds state, fresh queries and durable effect dispatch to that same node;
-the published alpha.5 container workflow does not install it. Cluster placement
-and durable workflows remain planned.
+Plan this installation as one node. The
+[optional transaction profile](../installation.md) adds protected state,
+fresh queries and durable effect dispatch to that node. The
+[container workflow](container-runtime.md) has its own runtime selection.
+Cluster placement and durable workflows remain planned.
 
 ## Implemented single-node topology
 
@@ -107,4 +108,4 @@ the node configuration does not install one. PostgreSQL-backed control, remote
 placement and durable workflow suspension remain planned. Explicit transaction
 configuration, installed authority and recovery use the
 [state runtime](../development/installed-transaction-rpc.md), not an arbitrary
-provider name. See the [roadmap](../roadmap.md) for its remaining acceptance work.
+provider name. See the [roadmap](../roadmap.md) for platform limits and future work.

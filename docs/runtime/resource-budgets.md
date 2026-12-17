@@ -186,7 +186,7 @@ publication and accounting finalization.
 ## Unsupported features
 
 This basic accounting layer does not provide tenant billing, a distributed
-quota ledger, cluster-wide budgets or durable cancellation. Development's
+quota ledger, cluster-wide budgets or durable cancellation. The
 explicitly installed [state/effect profile](../architecture/state-and-effects.md)
 has separate storage, authority and qualification owners; selecting the basic
 budget does not install it.

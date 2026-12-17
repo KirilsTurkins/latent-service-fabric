@@ -1,8 +1,9 @@
 # ADR-0061: Bound standard outbound streams beneath language runtimes
 
 - Date: 2026-09-30
-- Status: Accepted as the bounded design contract on 2026-10-16; production
-  installation remains disabled pending the implementation and qualification gates.
+- Status: Accepted as the bounded design contract on 2026-10-16.
+  [Installation](../docs/reference/standalone-streams.md) requires the explicit
+  development feature. Ordinary runtime packages leave this provider disabled.
 - Acceptance: [owner decision and literal criterion record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/runtime/outbound-stream-acceptance-2026-10-16.md).
 - Decision owner: [#737](https://github.com/KirilsTurkins/latent-service-fabric/issues/737)
 - Implementation owners: [provider #738](https://github.com/KirilsTurkins/latent-service-fabric/issues/738),

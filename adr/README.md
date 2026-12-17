@@ -16,12 +16,12 @@ See the [architecture overview](../docs/architecture/overview.md),
 [execution profiles](../docs/runtime/execution-security-profiles.md) and
 [current host ABI](../docs/runtime/host-abi-profile.md) for the supported boundary.
 
-Development also provides explicitly installed host-owned transactions, fresh
-queries and separately authorized deferred HTTP dispatch. The protected store,
-signed operation companion, namespace and current policies remain required;
-the [installed runtime](../docs/development/installed-transaction-rpc.md) and
+The optional transaction profile provides host-owned commands, fresh queries
+and deferred HTTP and JetStream delivery. Operators install a protected store,
+signed operation companion, namespace and current policies. See the
+[installed runtime](../docs/development/installed-transaction-rpc.md) and
 [recovery qualification](../docs/testing/installed-transaction-recovery.md)
-describe the implementation and outstanding terminal/pending and packaged gates.
+for supported profiles and limits.
 
 Clustered control and durable workflow execution remain planned. A fixed
 execution-host backend for process-compromise containment is unavailable;
@@ -51,11 +51,9 @@ Dates, original rationale and historical measurements remain useful decision
 history. Current guides and reference pages must use the implemented contract;
 old implementation snapshots are not setup instructions.
 
-ADR-0062 also records an explicit [restore identity variance](0062-host-own-serializable-transactions-and-durable-outcomes.md#implementation-status-and-restore-identity):
-its original decision changes incarnation, while current protected restore
-preserves business identity and advances recovery epoch. Current guides describe
-the installed owner; they do not silently amend that accepted decision. The
-restore/collective gates still need an explicit scoped ADR resolution.
+[ADR-0065](0065-preserve-business-identity-across-restore.md) supersedes
+ADR-0062's older-history restore rule. Restoring earlier state preserves the
+business incarnation and advances the separate recovery epoch.
 
 ## Decision index
 
@@ -143,3 +141,4 @@ restore/collective gates still need an explicit scoped ADR resolution.
 
 - [ADR-0062: Host-own serializable transactions and durable outcomes](0062-host-own-serializable-transactions-and-durable-outcomes.md)
 - [ADR-0063: Select redb for transactional host state](0063-select-redb-for-transactional-host-state.md)
+- [ADR-0065: Preserve business identity across an older-history restore](0065-preserve-business-identity-across-restore.md)

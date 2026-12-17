@@ -7,8 +7,7 @@ This is the native `cross-origin-assets-v1` behavior specified by
 separate listener or a `profile` configuration field. Omission or `[]` retains
 [strict same-origin defaults](../security/browser-boundary.md).
 
-**Version boundary:** this guide requires matching development node/CLI source
-that includes #660; it is not a configuration for the published alpha.5 toolkit.
+Use the [beta node and CLI](../installation.md) together.
 The [native qualification record](../testing/cross-origin-static-assets.md)
 covers signed publications served directly by LSF over test TLS, including
 actual Chromium and publication lifecycle changes. It is not production

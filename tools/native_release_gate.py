@@ -16,7 +16,7 @@ import tomllib
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.native_runtime import files, verify
+from tools.native_runtime import files, transition, verify
 from tools.native_runtime.common import InstallError, document, encode, execute, require
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,26 +64,74 @@ def require_remote_tag(version: str, commit: str) -> None:
     raise InstallError("remote-release-tag-not-resolved")
 
 
+def check_first_state(report: dict, manifest: dict, phases: dict, external: bool) -> None:
+    """Check retained stateless work and the first store, never claim an old database upgrade."""
+    from tools.native_upgrade_candidate import predecessor_ref
+
+    previous = report["predecessor"]
+    require(previous in manifest["compatibility"]["upgradeFrom"]
+            and "predecessorCounterSha256" not in report and verify.transaction_engine(manifest["engine"]) is not None,
+            "first-state-requires-authenticated-stateless-predecessor")
+    purpose = report["purpose"]
+    auth = report["predecessorAuthentication"]
+    policy = verify.publisher_policy(auth["policy"], previous["version"], purpose == "candidate")
+    require(policy["purpose"] == purpose and policy["sourceCommit"] == previous["sourceCommit"]
+            and (purpose == "release" or policy["sourceRef"] == predecessor_ref(previous))
+            and (purpose == "candidate") == verify.upgrade_version(manifest["version"])
+            and all(auth.get(key) == report["authentication"][key] for key in ("verifierSha256", "trustedRootSha256"))
+            and all(verify.SHA256.fullmatch(auth.get(key, "")) for key in ("checksumsSha256", "attestationSha256")),
+            "first-state-predecessor-authentication")
+    echo = report.get("predecessorEchoSha256", "")
+    pair = phases["upgrade"]["details"]["upgrade"]
+    observed = set(phases["upgrade"]["checks"])
+    require(verify.SHA256.fullmatch(echo) and pair.get("stateBeforeUpgrade") is False
+            and pair.get("onlyApprovedCompilerDigestChanged") is True
+            and pair.get("retained", {}).get("componentDigest") == "sha256:" + echo
+            and pair["retained"].get("publicationId")
+            and {"reviewed-upgrade-installed", "packaged-echo-invocation-after-compatible-upgrade",
+                 "packaged-echo-invocation-after-unsupported-downgrade-rejection",
+                 "downgrade-refused-release-engine-identity"} <= observed,
+            "first-state-requires-retained-echo-and-downgrade-refusal")
+    if external:
+        require("compiler-refused-before-journal" in observed
+                and "retainedUpgrade" not in phases["upgrade"]["details"],
+                "first-state-compiler-approval-and-no-retained-store")
+    else:
+        rootless = phases["rootless"]
+        retained = rootless["details"].get("previousEcho", {})
+        require(retained.get("componentDigest") == "sha256:" + echo and retained.get("publicationId")
+                and {"packaged-echo-invocation-rootless-stateless-upgrade", "downgrade-refused-release-engine-identity"}
+                <= set(rootless["checks"]), "first-state-rootless-echo-required")
+
+
 def counter_upgrades(report: dict, manifest: dict) -> None:
     digest = next((entry["sha256"] for entry in manifest["files"]
                    if entry["path"] == "examples/counter/component.wasm"), None)
-    if digest is None:
-        return
-    prior_guest = report.get("predecessorCounterSha256")
-    require(report.get("counterComponentSha256") == digest and isinstance(prior_guest, str)
-            and verify.SHA256.fullmatch(prior_guest), "counter-upgrade-guest-identity")
-    phases = {item["phase"]: item for item in report["guestResults"]}
     previous = report["predecessor"]
+    first = transition.first_state(previous, manifest)
+    if digest is None:
+        require(not first and "transactionState" not in manifest.get("engine", {}), "packaged-counter-required")
+        return
+    phases = {item["phase"]: item for item in report["guestResults"]}
     external = report["profile"] == "external-capsule-v1"
+    if first:
+        check_first_state(report, manifest, phases, external)
+    expected_guest = digest if first else report.get("predecessorCounterSha256")
+    require(report.get("counterComponentSha256") == digest and isinstance(expected_guest, str)
+            and verify.SHA256.fullmatch(expected_guest), "counter-upgrade-guest-identity")
     if external:
         required = {"initial": {"same-version", "original"},
                     "retained": {"reboot", "stopped-backup", "remove-and-reinstall"},
-                    "upgrade": {"stateless-downgrade-refusal", "retained-upgrade", "stateful-downgrade-refusal"}}
-        transitions = [("upgrade", "upgrade", False), ("upgrade", "retainedUpgrade", True)]
+                    "upgrade": {"stateless-downgrade-refusal"}}
+        transitions = [("upgrade", "upgrade", False)]
+        if not first:
+            required["upgrade"].update({"retained-upgrade", "stateful-downgrade-refusal"})
+            transitions.append(("upgrade", "retainedUpgrade", True))
     else:
         required = {"rootless": {"rootless-reinstall", "rootless-remove-and-reinstall",
-                                 "rootless-retained-upgrade", "rootless-downgrade-refusal"}}
-        transitions = [("rootless", "retainedUpgrade", True)]
+                                 "rootless-first-state" if first else "rootless-retained-upgrade",
+                                 "rootless-downgrade-refusal"}}
+        transitions = [("rootless", "firstStateUpgrade" if first else "retainedUpgrade", not first)]
     target_phase = "initial" if external else "rootless"
     require("refused-missing-checkpoint-without-initialization" in phases[target_phase].get("checks", []),
             "candidate-missing-checkpoint-control-required")
@@ -97,7 +145,7 @@ def counter_upgrades(report: dict, manifest: dict) -> None:
         require(pair.get("fromVersion") == previous["version"] and pair.get("fromCommit") == previous["sourceCommit"]
                 and pair.get("toVersion") == manifest["version"] and pair.get("toCommit") == manifest["sourceCommit"]
                 and pair.get("stateBeforeUpgrade") is stateful and pair.get("unsupportedDowngradeRejected") is True
-                and original.get("selected", {}).get("componentDigest") == "sha256:" + prior_guest
+                and original.get("selected", {}).get("componentDigest") == "sha256:" + expected_guest
                 and all(isinstance(original.get(key), str) and re.fullmatch(r"[a-f0-9]{64}", original[key])
                         for key in ("commit", "reject"))
                 and original["commit"] != original["reject"] and original.get("minimum"),
@@ -324,6 +372,57 @@ def authenticate_developer_selection(arguments, publisher, policy):
     return selected
 
 
+def release_title(version: str) -> str:
+    if version == transition.FIRST_STATE_VERSION:
+        return f"LSF {version} - Transactional state and durable effects"
+    return f"LSF {version} - Experimental native Linux runtime"
+
+
+def beta_notes(metadata: dict, toolkit: dict, source: str) -> str:
+    version = metadata["version"]
+    repository = f"https://github.com/{verify.REPOSITORY}"
+    docs = f"https://kirilsturkins.github.io/latent-service-fabric/docs/{version}"
+    return (
+        f"# LSF {version}\n\n"
+        "Beta.0 adds host-owned transactions to standalone Linux nodes. A command can update "
+        "application state, record its outcome and stage external work in one commit. "
+        "Stateless services can keep running without a transaction store.\n\n"
+        "## State, queries and delivery\n\n"
+        "- Recover a committed result or durable rejection with the original command identity after a lost reply. "
+        "Use expected versions for stale edits and independent queries for fresh reads.\n"
+        "- Stage JetStream or qualified HTTP delivery. Inspect attempts, pause dispatch, reconcile "
+        "uncertain acknowledgements and handle dead letters. Recipients still need a deduplication policy.\n"
+        "- Process incoming events and entity commands without keeping guest processes resident. "
+        "The Order Draft example demonstrates browser recovery with current caller authorization.\n"
+        "- Operate a protected embedded store with quotas, linked retention, checkpoints and "
+        "paused recovery after restoring older history. No external database is required.\n\n"
+        "## SDKs and tools\n\n"
+        "Rust, C, TypeScript, Go, Java and C#/.NET have separate guest templates and external "
+        "transaction clients. The toolkit includes standard and transaction compiler selections, "
+        "offline editor support, dependency capture and supported library profiles. "
+        "Use a fresh input directory. C and Go source SDKs follow this tag. "
+        "No external package registry publication is implied.\n\n"
+        f"- [Get the developer tools]({docs}/start/developer-setup/)\n"
+        f"- [Create a stateful capsule]({docs}/learn/create-a-stateful-capsule/)\n"
+        f"- [Install a client]({docs}/learn/install-a-transaction-client/) and "
+        f"[call a stateful capsule]({docs}/learn/call-a-stateful-capsule/)\n"
+        f"- [Recover a draft]({docs}/learn/recover-a-draft/) and "
+        f"[operate transactions]({docs}/operations/transaction-recovery/)\n\n"
+        "## Installation and upgrades\n\n"
+        f"For a server, use `{metadata['archive']['name']}` with the "
+        f"[matching installer and verification files]({source}/packaging/linux/INSTALL.md). "
+        "The supported upgrade starts from the published stateless 0.1.0-alpha.5 archive. "
+        "Back up the node, review the engine and compiler change, verify the retained deployment "
+        "and enable transaction storage separately. Active renderers require separate migration. "
+        "The store requires local ext4. Clustering, remote filesystems, general exactly-once "
+        "delivery and Windows production hosting remain outside this profile.\n\n"
+        f"[Full source comparison]({repository}/compare/{transition.STATELESS_VERSION}...{version})\n\n"
+        "## Release verification\n\n"
+        f"[Packaged developer qualification]({repository}/actions/runs/{toolkit['qualificationRun']}) "
+        "covers the selected developer artifacts. "
+    )
+
+
 def release_notes(metadata, reviewed_ci_url, toolkit=None):
     """Describe only the verified archive at the reviewed source commit."""
     from tools.dev_workflow import candidate_release
@@ -348,9 +447,11 @@ def release_notes(metadata, reviewed_ci_url, toolkit=None):
             "#download-a-release-with-a-signed-toolkit) before running the starter. "
             "The original candidate signatures and their test scope still apply.\n"
         )
+    intro = (beta_notes(metadata, toolkit, source)
+             if metadata["version"] == transition.FIRST_STATE_VERSION and toolkit is not None
+             else f"# LSF {metadata['version']}\n\n")
     return (
-        "# Experimental native Linux runtime\n\n"
-        f"Exact source: `{commit}`. Version: `{metadata['version']}`.\n\n"
+        f"{intro}The exact release commit is `{commit}`.\n\n"
         f"Original LSF work in this release uses the [Elastic License 2.0 (ELv2)]({source}/LICENSE) "
         f"(`Elastic-2.0`). See [NOTICE]({source}/NOTICE) for third-party terms. "
         "Earlier releases retain their own licenses.\n\n"
@@ -358,7 +459,7 @@ def release_notes(metadata, reviewed_ci_url, toolkit=None):
         "Verify SHA256SUMS using an independently trusted GitHub CLI, provisioned Sigstore roots "
         "and the exact repository/release-workflow/tag/source identity before executing lsf-install.pyz. "
         "The archive includes LICENSE, NOTICE, INSTALL.md, SPDX SBOM, build provenance and all three native executables.\n\n"
-        f"CI: {reviewed_ci_url}. Both packaged-artifact VM profiles, real reboot, "
+        f"[Exact-source CI]({reviewed_ci_url}) passed. Both packaged-artifact VM profiles, real reboot, "
         "retained deployments, rootless evaluation and the declared native upgrade pair are bound "
         "in native-release-acceptance.json and the independently verifiable VM receipts. "
         "Capsule admission authority is separate from runtime publisher authentication.\n\n"
@@ -419,7 +520,7 @@ def publish_assets(arguments):
     decision["publicationOutcome"] = "uncertain-inspect-remote-release-before-any-retry"
     files.replace(arguments.output, encode(decision))
     status, output = execute(["gh", "release", "create", arguments.version, "--repo", verify.REPOSITORY,
-                              "--verify-tag", "--prerelease", "--title", arguments.version + " native experimental",
+                              "--verify-tag", "--prerelease", "--title", release_title(arguments.version),
                               "--notes-file", str(notes), *map(str, assets)],
                              environment=github_environment(), timeout=1800, maximum=65536, stdout_only=True)
     require(status == 0, "publication-outcome-uncertain-inspect-remote-release-do-not-retry")

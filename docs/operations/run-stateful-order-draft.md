@@ -2,10 +2,9 @@
 
 ## Choose the runtime
 
-Select the Development CLI and Linux x86-64 node from an authenticated candidate
-that includes the Phase 4 transaction profile. The alpha.5 release supports
-the greeting tutorial. This walkthrough needs the Development runtime and
-the matching signed transaction companion.
+Use the 0.1.0-beta.0 CLI, Linux x86-64 node and matching signed transaction
+companion. Choose the `transaction` profile when
+[selecting developer tools](../start/developer-setup.md).
 
 For a persistent node, follow the [native installation](../../packaging/linux/INSTALL.md#persistent-server)
 using the enforced external-capsule profile. For a Development candidate, use
@@ -13,10 +12,9 @@ its independently approved publisher policy and `--allow-candidate` in the
 verification and installation commands. [Verify the candidate publisher](../development/native-release-gate.md#publisher-identity-and-offline-verification)
 
 For a developer workspace, use the Windows x86-64 frontend with its owned WSL2
-workspace, or select a direct Linux or SSH backend. Follow the workspace setup
-for the host selection and supply the approved Development runtime in the
-`dev install` input document. Use compiler and template artifacts selected for
-the same Development workflow. [Set up the workspace](../start/development-workspace.md)
+workspace, or select a direct Linux or SSH backend. Follow the
+[workspace setup](../start/development-workspace.md) for your host. Keep
+the test node, compiler and templates from the same signed selection.
 
 Configure the protected state store and checkpoint, enforced supply-chain
 policy, audit owner, and current capability policies. Use a separate test

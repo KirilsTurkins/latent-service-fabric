@@ -183,13 +183,13 @@ retry. An ambiguous timeout or an unconfirmed cancellation supplies no fence.
 ## Private aggregate stream
 
 Use this optional fixture on a new `test-` workspace with the matching
-Development frontend, helper, transaction compiler and signed development
+beta frontend, helper, transaction compiler and signed development
 test node. It supports the six maintained transactional aggregates on
 the local experimental profile. The operator must control the disposable
 node. For the full command sequence, follow
 [Create a stateful capsule](../learn/create-a-stateful-capsule.mdx#prepare-a-private-event-stream).
 
-The candidate download option `--aggregate-peer` stages the
+The toolkit download option `--aggregate-peer` stages the
 [NATS 2.14.6 Linux archive](https://github.com/nats-io/nats-server/releases/download/v2.14.6/nats-server-v2.14.6-linux-amd64.tar.gz).
 Its size is 6,874,606 bytes and its SHA-256 is
 `61c3d55f69f61ec616b75782250936445f2819e9e5f2ae6159b10a31abd2200c`.

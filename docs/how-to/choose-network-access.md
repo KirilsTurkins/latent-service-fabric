@@ -2,7 +2,7 @@
 
 Start with the call the library makes. A package lock determines which code
 you build. The node checks what that code can do when the capsule runs.
-These recipes use the Development tools. For an installed release, check the
+These recipes require specific compiler and host profiles. Check the
 [version and supported targets](../start/development-changes.md) first.
 
 | What the application does | Select | What to authorize |

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {parse} from 'parse5';
 import MiniSearch from 'minisearch';
-import {SEARCH_LIMITS, searchOptions} from './search.mjs';
+import {SEARCH_LIMITS, searchFile, searchOptions} from './search.mjs';
 import {htmlElements, requireValue} from './repository.mjs';
 
 const attribute = (node, name) => node.attrs?.find(item => item.name === name)?.value;
@@ -42,14 +42,16 @@ export function pageRecords(html, page, profile) {
   return records;
 }
 
-export function searchDocument(output, manifest) {
-  const profiles = new Map([['development', 'Development preview'], ...manifest.versions.map(version => [version.version, `Version ${version.runtimeVersion}`])]);
+// Build and verify one complete channel at a time. An unrelated snapshot
+// must cost the browser neither download bytes nor indexing work.
+function channelIndex(output, manifest, profiles, channel) {
   const records = [];
   let indexedPages = 0;
   for (const page of manifest.pages) {
+    if ((page.channel ?? 'development') !== channel) continue;
     const filename = path.join(output, ...decodeURIComponent(page.route).split('/').filter(Boolean), 'index.html');
     requireValue(fs.statSync(filename).size <= 4 * 1024 * 1024, 'Oversized search HTML input');
-    const selected = pageRecords(fs.readFileSync(filename, 'utf8'), page, profiles.get(page.channel ?? 'development'));
+    const selected = pageRecords(fs.readFileSync(filename, 'utf8'), page, profiles.get(channel));
     if (selected.length) indexedPages++;
     records.push(...selected);
     requireValue(records.length <= SEARCH_LIMITS.records,
@@ -57,23 +59,40 @@ export function searchDocument(output, manifest) {
   }
   const index = new MiniSearch(searchOptions);
   index.addAll(records.map((record, id) => ({id, ...record})));
-  const document = {schema: 1, sourceRevision: manifest.revision, baseUrl: manifest.baseUrl,
-    channels: [...profiles.keys()], indexedPages, records: records.length, index: JSON.stringify(index)};
-  const json = JSON.stringify(document);
-  requireValue(Buffer.byteLength(json) <= SEARCH_LIMITS.bytes, 'Search index exceeds its reviewed byte budget');
-  return {json, indexedPages, records: records.length, bytes: Buffer.byteLength(json)};
+  const document = {schema: 2, sourceRevision: manifest.revision, baseUrl: manifest.baseUrl,
+    channels: [...profiles.keys()], channel, indexedPages, records: records.length, index: JSON.stringify(index)};
+  const json = JSON.stringify(document) + '\n';
+  const bytes = Buffer.byteLength(json);
+  requireValue(bytes <= SEARCH_LIMITS.bytes, `Search index exceeds its reviewed byte budget for ${channel}`);
+  return {json, indexedPages, records: records.length, bytes};
 }
 
-export function buildSearch(output, manifest) {
-  const {json, ...receipt} = searchDocument(output, manifest);
-  fs.writeFileSync(path.join(output, 'search-index.json'), json + '\n');
+function searchIndexes(output, manifest, write) {
+  const profiles = new Map([['development', 'Development preview'],
+    ...manifest.versions.map(version => [version.version, `Version ${version.runtimeVersion}`])]);
+  requireValue(profiles.size === manifest.versions.length + 1, 'Duplicate search version');
+  requireValue(manifest.pages.every(page => profiles.has(page.channel ?? 'development')), 'Unregistered search version');
+  const files = new Set([...profiles.keys()].map(searchFile));
+  for (const name of fs.readdirSync(output)) {
+    if (/^search-index(?:-.*)?\.json$/i.test(name)) requireValue(files.has(name), 'Stale search version');
+  }
+  const receipt = {indexedPages: 0, records: 0, bytes: 0, channels: []};
+  for (const channel of profiles.keys()) {
+    const filename = path.join(output, searchFile(channel));
+    const {json, indexedPages, records, bytes} = channelIndex(output, manifest, profiles, channel);
+    if (write) {
+      fs.writeFileSync(filename, json);
+    } else {
+      requireValue(fs.lstatSync(filename).isFile() && fs.statSync(filename).size <= SEARCH_LIMITS.bytes
+        && fs.readFileSync(filename, 'utf8') === json, 'Search index differs from the actual built pages or publication identity');
+    }
+    receipt.channels.push({channel, indexedPages, records, bytes});
+    receipt.indexedPages += indexedPages;
+    receipt.records += records;
+    receipt.bytes += bytes;
+  }
   return receipt;
 }
 
-export function validateSearch(output, manifest) {
-  const filename = path.join(output, 'search-index.json');
-  requireValue(fs.statSync(filename).size <= SEARCH_LIMITS.bytes, 'Search index exceeds its reviewed byte budget');
-  const {json, ...receipt} = searchDocument(output, manifest);
-  requireValue(fs.readFileSync(filename, 'utf8') === json + '\n', 'Search index differs from the actual built pages or publication identity');
-  return receipt;
-}
+export const buildSearch = (output, manifest) => searchIndexes(output, manifest, true);
+export const validateSearch = (output, manifest) => searchIndexes(output, manifest, false);

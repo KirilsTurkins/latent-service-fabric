@@ -1,7 +1,7 @@
 # API surface map
 
 Use the [standalone node reference](reference/standalone-node.md) for available
-interfaces. [Development changes](start/development-changes.md) covers the
+interfaces. [Beta changes](start/development-changes.md) covers the
 newer SDK and transaction profiles. Check the version that matches your node.
 Generating a binding does not install a provider or enable a service.
 
@@ -55,7 +55,7 @@ one bounded authenticated loopback listener on Linux.
 | Service | Implemented standalone surface |
 | --- | --- |
 | `InvocationService` | Invoke, Cancel and GetActivation through the local activation owner. |
-| `ReleaseService` | Publish/Get/List, lifecycle status, retained operation lookup, revoke/retire and detached evidence renewal. Development adds retention snapshots, pin/unpin, explicit deletion/assessment/reclamation and original maintenance-operation lookup. Package publication uses independent current node admission; destructive maintenance requires durable audit. |
+| `ReleaseService` | Publish/Get/List, lifecycle status, retained operation lookup, revoke/retire and detached evidence renewal. It also supports retention snapshots, pin/unpin, explicit deletion/assessment/reclamation and original maintenance-operation lookup. Package publication uses independent current node admission; destructive maintenance requires durable audit. |
 | `DeploymentService` | Apply/Get/List/Delete, optional managed operation IDs and exact object/state preconditions, coherent operation snapshots and GetDeploymentOperation. |
 | `RolloutService` | Optional audited Start/Change/Evaluate/Get/List/GetOperation; Change includes manual stages, pause/resume/abort, sealed canary promotion and explicit rollback. |
 | `AuditService` | Optional `QueryPhase2Audit` with typed scope, filters, records, cursors and loss coverage. |
@@ -200,7 +200,7 @@ The [operator CLI](reference/operator-cli.md) exposes local package
 build/inspect/verify, scoped OCI push/pull, release evidence/lifecycle and
 operation lookup, legacy or managed deployment writes, coherent operation reads,
 rollout/canary/rollback, audit queries and retained invocation/route/node calls.
-Development also exposes the explicit state/transaction groups described by
+The CLI also exposes the explicit state/transaction groups described by
 [transaction recovery](operations/transaction-recovery.md).
 It performs one control RPC per command, keeps caller operation identities for
 recovery and never retries a mutation automatically. New typed counters and
@@ -211,7 +211,7 @@ interfaces. All six request models expose optional activation/root/parent IDs
 and cancellation/status by known activation ID. C cancellation uses a callback
 with a separate transport-error channel. Their [contract fixtures](../sdk/README.md)
 cover absence, lineage and in-flight ownership. All six native client transports
-have maintained stateless workflows; Development additionally provides the
-[six transaction facades](development/transaction-clients.md). Complete
-management, real-node/browser and packaged matrices retain their own acceptance
-requirements. Guest authoring SDKs are separate from these external clients.
+support stateless invocation and [transaction APIs](development/transaction-clients.md).
+Review the [tested combinations](testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations)
+for installed guest and client coverage. Guest authoring SDKs are separate
+from these external clients.

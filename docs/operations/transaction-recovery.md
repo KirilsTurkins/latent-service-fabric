@@ -1,7 +1,7 @@
 # Recover a transaction and inspect deferred work
 
-Use the Development operator CLI with an explicitly configured Phase 4 node.
-Alpha.5 does not provide this transaction workflow. The node needs the protected
+Use the beta operator CLI with a node configured for transactions.
+The node needs the protected
 store, signed transaction companion, installed deployment and current namespace,
 result-read and effect permissions described in
 [installed transaction RPCs](../development/installed-transaction-rpc.md).
@@ -10,11 +10,9 @@ same original-identity recovery boundary on their existing transports.
 To create a test namespace and submit its first browser command, see
 [Run a stateful order draft](run-stateful-order-draft.md).
 
-Current installed recovery remains a Development workflow with outstanding
-complete terminal/pending native and packaged qualification. The
-[installed recovery contract](../testing/installed-transaction-recovery.md)
-describes native action inputs, original source identities, destination custody
-and retained acceptance limits.
+Check the [installed recovery guide](../testing/installed-transaction-recovery.md)
+for native action inputs, original source identities, destination custody
+and the tested guest and client combinations.
 
 ## Restart with retained state
 

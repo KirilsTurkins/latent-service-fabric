@@ -17,7 +17,7 @@ if __package__ in (None, ""):
 from tools.native_release_gate import github
 from tools.native_runtime import files, verify
 from tools.native_runtime.common import InstallError, encode, require
-from tools.native_upgrade_candidate import Upgrade
+from tools.native_upgrade_candidate import REHEARSAL, Upgrade
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,8 +36,9 @@ def candidate_source(run):
 def predecessor_policy(pair: Upgrade) -> dict:
     run = github("actions/runs/" + pair.run)
     commit, reference = candidate_source(run)
+    event = "workflow_dispatch" if reference == REHEARSAL else "push"
     require(run.get("status") == "completed" and run.get("conclusion") == "success"
-            and run["event"] == "push" and str(run.get("id")) == pair.run,
+            and run["event"] == event and str(run.get("id")) == pair.run,
             "successful-development-native-predecessor-required")
     return pair.policy(commit, reference)
 
