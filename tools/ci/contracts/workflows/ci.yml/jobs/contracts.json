@@ -22,7 +22,7 @@
       {
         "if": "matrix.lane == 'python'",
         "name": "Fetch the source-bound Python policy baseline",
-        "run": "# The event supplies the comparison commit; this is source input, not a base-branch test run.\n# tools/ci_python_policy.py\nbase=\"$(python3 -c 'import json,os; from tools.ci_python_policy import event_baseline; print(event_baseline(os.environ[\"GITHUB_EVENT_NAME\"], json.load(open(os.environ[\"GITHUB_EVENT_PATH\"], encoding=\"utf-8\")), os.environ[\"GITHUB_SHA\"]))')\"\ngit fetch --no-tags --depth=1 origin \"$base\"\nprintf 'LSF_PYTHON_POLICY_BASE=%s\\n' \"$base\" >> \"$GITHUB_ENV\"\n"
+        "run": "# The event supplies the comparison commit; this is source input, not a base-branch test run.\n# tools/ci_python_policy.py\nbase=\"$(python3 -c 'import json,os; from tools.ci_python_policy import event_baseline; print(event_baseline(os.environ[\"GITHUB_EVENT_NAME\"], json.load(open(os.environ[\"GITHUB_EVENT_PATH\"], encoding=\"utf-8\")), os.environ[\"GITHUB_SHA\"]))')\"\ngit fetch --no-tags --depth=1 origin \"$base\"\nreviewed=\"$(python3 -c 'import sys; from tools.ci_python_policy import reviewed_import; print(reviewed_import(sys.argv[1]) or \"\")' \"$base\")\"\nif [[ -n \"$reviewed\" ]]; then git fetch --no-tags --depth=1 origin \"$reviewed\"; fi\nprintf 'LSF_PYTHON_POLICY_BASE=%s\\n' \"$base\" >> \"$GITHUB_ENV\"\n"
       },
       {
         "if": "matrix.lane == 'python'",
@@ -252,7 +252,7 @@
   },
   "jobId": "contracts",
   "kind": "job",
-  "reviewReason": "Integrate discovery receipts and a single execution owner while retaining required CI steps Replace only the failed Buf setup with the pinned, size- and digest-verified release asset; retain all existing checks. Replace only the failing wasm-tools setup with the existing bounded digest-verified asset route; retain lane guards and validation. Fetch the existing Rust HTTP historical test preimage by its pinned commit before Python discovery; retain all tests and other inputs. Retry the same pinned Rust setup in an isolated home only if its initial installation fails.",
+  "reviewReason": "Check existing platform predicates against immutable reviewed development sources during the first release import while preserving the original event base and discovery controls.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/ci.yml"
 }

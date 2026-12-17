@@ -147,6 +147,15 @@ against the tested source and recipe. Existing platform exceptions are checked
 against their baseline source. Direct new skip or discovery controls fail closed;
 review must also examine indirect helper and environment changes. A missing comparison commit is a failure, not an approval.
 
+The release branch last published before this policy existed. For the one
+promotion based on [that exact commit](https://github.com/KirilsTurkins/latent-service-fabric/commit/0ad80497604b2815487e4e5c870aa8fa1f1a0a61),
+CI also fetches the [reviewed development source](https://github.com/KirilsTurkins/latent-service-fabric/commit/8958b9eff8cbb0c83ccfb066592bcd8183775687).
+Only identical test modules, allowing Git line endings, inherit its platform
+conditions. CI checks existing class discovery against the release and
+imported predicates against both commits. Edited modules still need the
+original comparison. A missing input fails the check. Later promotions
+use the usual event base.
+
 ## Lossless migration and rebasing existing PRs
 
 The migration source is development
