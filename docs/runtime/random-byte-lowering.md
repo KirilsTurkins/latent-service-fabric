@@ -14,26 +14,14 @@ lowering reallocates guest memory and copies the source before returning.
 The private fixed-scalar completion trait remains closed. Other strings,
 resources, retained list bindings and detached work keep their existing owners.
 
-Previously each completed random byte result stayed in the Store-wide lowering
-list. Sequential calls could exhaust simultaneous native-owner capacity even
-after their host buffers had been copied and destroyed. The regression now
-requires33 real sequential copies in each of two fresh invocations; the existing
-sixteen-live-result negative holds the actual native buffers and still refuses
-the seventeenth before entropy generation. Destination rejection, an actual
-trapping guest realloc, provider failure/cancellation and fresh reuse remain
-mandatory. No allowance is raised and no synthetic entropy is supplied.
+## Check capacity and cleanup
 
-The [actual native campaign](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39359322603/job/118421487525)
-passed all15 original named random cases plus two new cases:17 passed, zero
-failed/ignored/filtered. It built one ordinary normal host from the same frozen
-`75b408ea0184936aa1dc21df2c9dd5e6c44bbc46` source for a separate published-library
-experiment. Artifact12237197879 retains the raw test log, exact native source
-archive, Cargo product/profile record and binary. The complete3295-file source
-archive matches the frozen Git bytes; the host uses ordinary defaults, no extra
-features, and retains debug assertions and overflow checks. Implicit compiler
-inputs are not attested.
+Run 33 sequential copies in each of two fresh invocations. Completed copies
+must free simultaneous call capacity while still counting against the
+cumulative byte budget. Then hold 16 native results live and check that
+the seventeenth request fails before the provider generates bytes.
 
-A byte-entropy capacity denial was retained during Polly8.6.3 `AddRetry`
-diagnostics. The passing host controls do not establish that this fix qualifies
-its modern pipeline; that exact four-case guest replay remains separate. No full
-#681, #746 or #679 completion is claimed.
+The [native controls](../../crates/latent-wasmtime/tests/random.rs) also
+exercise destination rejection, trapping guest reallocation, provider
+failure, cancellation and reuse. To test a captured library, run the signed
+guest workload with its own entropy grant and budget.

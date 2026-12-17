@@ -63,15 +63,14 @@ The shared physical-return observation proves only the existing original Root
 bank/actor-reference return under that image's guards. It is not native refund,
 full socket allocation closure or production stream accounting.
 
-The fixed image input is the actual #1398 source
-`0f1e453448bc10a7d2c60453ab69140283834182`, run40036590425,
-job120697476339, artifact12538540188. The original 17,174,886-byte ZIP is pinned
-by SHA256 `8d5fe3c3fce9ea944f8e11a3bc2a59101e284ba8a9404ac134c51efc18a96875`.
-The strict reader requires its successful run/job/origin, all55 CRCs, exact raw
-qualification/selection receipts, all294 unchanged kernel-producing materials,
-original config, image and firmware identities. Unknown or expired products
-refuse; there is no kernel rebuild or moving-reference fallback. The historical
-three-boot result keeps its original attribution and is not replayed here.
+The image comes from [run 40036590425](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40036590425),
+job `120697476339`, at `0f1e453448bc10a7d2c60453ab69140283834182`.
+The strict reader requires artifact `12538540188` (17,174,886 bytes,
+SHA-256 `8d5fe3c3fce9ea944f8e11a3bc2a59101e284ba8a9404ac134c51efc18a96875`),
+all 55 CRCs, the qualification and selection records, all 294 kernel
+inputs and the original configuration, image and firmware. If that
+artifact has expired, this replay is unavailable. Use the separate
+[fresh kernel check](kernel-native-return-vm.md) for a new build.
 
 The new programme builds only its ordinary source-matched Rust example and C
 supervisor. It uses the installed pinned native Rust target and host GCC with
@@ -83,7 +82,7 @@ its validator copies that grammar with only this file limit changed, under an
 exact inverse source control. Both actual loaded spans, including BSS and gaps,
 must additionally sum to at most the original 4-MiB image allowance. The child
 partition is not a general limit knob or an increase to native provider capacity.
-The original image helper and all294 kernel-producing inputs remain byte-identical.
+The image helper and all 294 kernel inputs stay byte-identical.
 If either executable or the aggregate does not fit, this candidate fails. The
 fixed newc transformation preserves the
 original console/proc/sys entries, replaces only init, and adds only the native

@@ -154,9 +154,7 @@ to enqueue another prefix until the original flight drains. Both sides
 compare their full byte patterns before continuing to a smaller exchange
 and closing the TLS connection.
 
-The [first TCP run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48966161239)
-observed eight final frees. Its [boot log and source](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48966161239/artifacts/16612824158)
-cover the original single-part reply. The test consumer supplies the scope and
+The test consumer supplies the scope and
 loopback device state. It exercises the native wire path without installing a
 production factory or authenticating a node image.
 
@@ -165,11 +163,12 @@ passed both split exchanges with no skips. The TCP case recorded eight final fre
 The DNS case recorded twelve, including both socket files. The UDP and TCP
 objects occupied 24,576 bytes together at handoff. One reservation stayed
 in force until the retained UDP reference and the TCP transport had both retired.
-[Kernel, source and logs](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48967126173/artifacts/16613672924)
 
 ## Run the prebuilt x86 kernel
 
-Extract the `stream-lifetime-x86` artifact on Linux and install `qemu-system-x86`.
+Download `stream-lifetime-x86` from a successful **Linux socket allocation
+lifetimes** run or [build it locally](#rebuild-from-source).
+Install `qemu-system-x86` on Linux.
 The guest runs the userspace cases with UID and GID 65534 over loopback.
 No hypervisor, external network interface or host kernel changes are needed.
 
@@ -180,10 +179,8 @@ qemu-system-x86_64 -machine pc,accel=tcg -cpu qemu64 -nic none -m 1024 \
   -append 'console=ttyS0 kunit.enable=1 kunit.filter_glob=lsf-stream-lifetime kunit_shutdown=reboot'
 ```
 
-The [16-case run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48964508621)
-passed with zero skips. Inspect `boot.log` in the archive for the KTAP results.
-The [artifact](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48964508621/artifacts/16612189821)
-also includes the kernel config, source overlay and the unmodified Linux archive.
+Inspect `boot.log` in the archive for the KTAP results. The archive also
+includes the kernel config, source overlay and unmodified Linux archive.
 
 ## Run the prebuilt UML kernel
 

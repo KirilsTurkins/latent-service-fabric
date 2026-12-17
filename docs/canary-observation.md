@@ -157,7 +157,7 @@ catalog still verifies exact configured owner/control binding and policy itself;
 possession of copied counters or a diagnostic assessment cannot mint this input.
 Each attempted seal has a finite immediate result and creates no waiting task.
 
-The small unit tests retain PR176's limits/fresh-ownership/label cases and add
+Unit tests cover limits, fresh ownership, labels,
 success-to-cap followed by rejected failure, exact selection, live retirement,
 snapshot ownership, gate contention, shared loss, missing terminals, epoch
 separation, half-open membership and late terminal accounting. Actual activation

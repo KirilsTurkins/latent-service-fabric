@@ -205,12 +205,11 @@ checked by real composition, not import renaming or semver substitution. Final
 imports must stay within the declared LSF surface; no filesystem, socket or
 process authority is supplied by the internal WASI interface names.
 
-Historical signed evidence includes [#1085's original plus synchronous `Send` cases](https://github.com/KirilsTurkins/latent-service-fabric/issues/693#issuecomment-6258891568)
-and [#1091's original plus async/pre-cancel cases](https://github.com/KirilsTurkins/latent-service-fabric/issues/693#issuecomment-6261245915).
-Each preserves its own component, compiler, adapter, host and source identities;
-these receipts are not rebound to current source. They establish a useful
-closed-WASI outgoing HTTP slice, including real peer calls and retirement, while
-#693/#746 retain their broader unsupported and unqualified surfaces.
+For .NET, check [synchronous `Send`](https://github.com/KirilsTurkins/latent-service-fabric/issues/693#issuecomment-6258891568)
+and [asynchronous sends and pre-cancellation](https://github.com/KirilsTurkins/latent-service-fabric/issues/693#issuecomment-6261245915)
+against a real peer. Verify that outstanding requests retire. Compare these
+HTTP calls with the [socket provider](../runtime/outbound-stream-operator.md)
+separately. A successful HTTP exchange grants no raw socket authority.
 
 Every row must execute at least two unchanged independently maintained clients
 through the same selected backend and ordinary constructors, plus a compatible
@@ -245,18 +244,11 @@ Run the bounded peer controls with:
 python -m unittest tools.tests.test_standard_http
 ```
 
-The initial Windows run passes 30 peer/parser/observation controls. Normal-node
-streaming installation also passes three closed schema controls and four native
-Rust configuration/startup controls at source `4c47482b`. The pinned Rust 1.97.1
-Linux run builds every workspace crate from this source, retaining only external
-dependency caches; no older workspace executable qualifies it. The test binary
-is 170,246,304 bytes with SHA-256
-`a13c687e2f6c9b9e4b0404bcf9a926c60d68f2b35de56b5e03240cc3fbd54ed0`.
-The ordinary production-feature lifecycle control starts/stops 32 nodes and
-verifies credential retirement, clean I/O ownership and no destination contact.
-Both earlier setup failures are retained separately from the passing attempt.
-No standard language client, complete #680 acceptance, or production raw-stream
-enablement is claimed by these source and fixture checks.
+These controls check peer behavior, parsing and observations. To qualify a
+client, also run the [signed component cases](sdk-http-qualification.md)
+for the selected language. Check the original request counts, permission
+denials, provider retirement and clean shutdown. Use a fresh build of each
+workspace product on the source under test.
 
 ### Bodyless representation metadata
 

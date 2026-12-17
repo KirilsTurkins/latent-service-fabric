@@ -249,9 +249,7 @@ Each cancellation and deadline is followed by a call from a second publication w
 its own tenant, grants, endpoint and credential. The first publication
 also completes a new call after each interruption. The node has one
 execution cell. The two peers see 20 and eight requests respectively.
-Earlier reports with 18 primary requests carry no live stop result.
-The archive keeps full pending and retired observations in separate
-`node/rust-thread-http-*.json` files. The summary binds each additional
-file to its SHA-256 digest. The
-[first two-tenant run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49077041209)
-reached the final write but exceeded the 256 KiB summary limit.
+Inspect the pending and retired observations in the separate
+`node/rust-thread-http-*.json` files. The summary binds each file to its
+SHA-256 digest so the observations fit within the 256 KiB summary budget.
+Require the explicit live stop result alongside the two request counts.

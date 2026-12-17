@@ -66,8 +66,8 @@ shared a 2 MiB stack mapping between the peer and the provider.
 TLS 1.3 ran first, with resident bytes rising
 from 49,152 to 266,240. TLS 1.2 used the same thread and reached 274,432
 resident bytes. The pages remained resident after each connection retired.
-The [provider report](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48970629531/artifacts/16614998353)
-records all six samples.
+The shared stack prevents attributing the increase to the provider alone.
+Use the separate-thread setup above when collecting new samples.
 
 Use current TLS 1.2 and 1.3 maximum-valid chains/roots/extensions as well as
 hostile/truncated/oversized inputs. Retain the original amplification RED and

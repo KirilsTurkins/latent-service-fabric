@@ -49,5 +49,6 @@ retained paid constructor/quarantine state and release of `factoryLock` across
 unbounded original queue waits. A timeout cannot refund live callbacks. Actual
 Task/stack/IRQ/RCU execution, physical native return, sealed installation and
 provider/operator/component conformance also remain required. No kernel was
-linked, booted or installed; production and complete allocation gates remain
-false. No whole issue acceptance criterion is completed by this observation.
+linked, booted or installed by this check. See the separate
+[controlled Linux runs](../../research/standard-outbound/linux-6.12-lineage/kunit/README.md)
+for the limits of the booted configuration.

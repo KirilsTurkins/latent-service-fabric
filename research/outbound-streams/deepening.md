@@ -44,15 +44,6 @@ The separate Go SMTP proof does not compose with this Rust regression. Productio
 DNS/credentials, required durable audit and descendant-call composition are not
 newly qualified by it.
 
-The Rust source was first committed as
-[`cc97d0a682075b5a99c43534ec95f564fdb425e3`](https://github.com/KirilsTurkins/latent-service-fabric/commit/cc97d0a682075b5a99c43534ec95f564fdb425e3).
-Its [CI run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36475260722)
-is the remote execution record. At the recorded review checkpoint, formatting,
-workspace compilation, Clippy, harness build and exact test discovery had passed;
-test execution was still in progress. This document does not convert that
-checkpoint into a test pass. The native receipt does not include any Rust result.
-Use the run's actual conclusion and exact head when assessing completed coverage.
-
 ### Consequence for any later gateway approval
 
 LSF accounts its HTTP/provider owners only. An independently operated gateway must

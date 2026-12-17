@@ -204,8 +204,8 @@ and session backing increases by 8 bytes. Each retained stream read separately
 prepays its actual chunk Arc: 264 bytes including bookkeeping, within the existing
 512-byte node metadata window and in addition to the unchanged 16 KiB connection
 allowance. These original-activation reservations precede allocation and may
-cause earlier refusal under a tight budget. Broader read and lowering-copy
-lifecycle qualification remains open. The production connection path now
+cause earlier refusal under a tight budget. These figures cover the retained
+chunk only. Measure lowering copies separately. The connection path
 prepays a private shared scope from its original activation before allocating
 its Arc. On the pinned Linux x86-64 build this adds 232 bytes including
 bookkeeping; the last private handle moves the scope and its charge out only
@@ -220,7 +220,7 @@ before its original connection reservation. A second
 destructor panic during an existing unwind can abort the process; these controls
 do not establish recovery from that case.
 
-#736 readiness records park only the calling logical thread with sealed Store
+Readiness records park only the calling logical thread with a sealed Store
 generation; siblings/nested calls may progress. No mutable Store borrow spans
 external I/O. Only positive read/write progress renews idle time; polling, DNS,
 notifications or trickle beyond the absolute deadline cannot extend activation.

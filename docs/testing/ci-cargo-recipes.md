@@ -2,18 +2,15 @@
 
 ## Status and decision
 
-Planning/implementation baseline: `development` at
-`50f003dd006e0786494936c49e55dc683cf26fd6`, pinned Rust 1.97.1 and MSRV 1.94.1.
-The reviewed Cargo recipes and opt-in cache configuration are implemented.
-The completed six-sample GitHub cache-service comparison and reviewed selection
-for [issue #432](https://github.com/KirilsTurkins/latent-service-fabric/issues/432)
-are retained below, together with the earlier negative and mechanism observations.
+Use the baseline dependency cache and ordinary dev/test profiles by default.
+The [CI workflow](../../.github/workflows/ci.yml) selects Rust 1.97.1 and tests
+the minimum supported version, Rust 1.95.0, separately. All build, check and
+test commands remain required for the selected profile.
 
-**Retain the existing dependency cache and ordinary dev/test profiles as the
-selected defaults. No compile/check invocation is removed.** The candidate has
-no consistent warm-job advantage in this bounded comparison, uses a 43.9% larger
-cache, and has higher observed maximum-child RSS. This is a decision to retain
-the supported baseline; it does not claim a CI speedup or redundant coverage.
+The [six-sample comparison](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/37206419966)
+found no consistent warm-job advantage for the alternative cache. It occupied
+43.9% more space and had a higher observed maximum child RSS. Both the
+recipe key and the correctness profile remain opt-in.
 
 The ordinary CI workflow invokes reviewed recipes instead of duplicating Cargo
 argument lists in shell blocks. Existing job selection, required checks,
@@ -212,9 +209,8 @@ cold compilation rather than moving that cost out of the reported interval.
 
 These are observed whole-job intervals from the completed October 4 service
 trial, with one cold and two serial warm samples per measured configuration.
-Queue time is excluded. The detailed suite/cache-action observations and scope
-are below. Separate hosted runners and nonrandomized order limit the conclusion;
-no confidence interval or statistically supported speedup is claimed.
+Queue time is excluded. Separate hosted runners and a fixed trial order
+limit the comparison. These samples cannot establish a speedup.
 
 No failed, cancelled, incomplete or differently selected run is eligible as a
 favorable sample. A cache hit with no successful downstream validation is not a
@@ -247,24 +243,8 @@ The observer captures Cargo JSON stdout separately from fingerprint/debug stderr
 `cargo-diagnostics.log` retains redacted stderr. Both streams share the same
 16 MiB output bound, original deadline, and descendant-process owner. Combining
 their file descriptors can splice a debug write into a JSON record and omit a
-successfully compiled artifact from discovery. The full October 1 attempt exposed
-that failure in both configurations: compilation completed, but discovery found
-178 of 179 expected targets and stopped before ordinary test execution or warm
-replay. The missing target was `typescript_runtime_probe`; its compiled artifact
-record was interleaved with a fingerprint message. These failed attempts remain
-retained in [run 36834225838](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36834225838).
-They are not complete-suite or performance samples. Native split-write and
-descendant/overflow controls cover the repair; a fresh full replay is required.
-
-The next [full replay, 36856156214](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36856156214)
-used `bba4f0f6079d75d52f6b74aec82f6cbdb4061a85`. Its current configuration
-completed discovery with 2,980 active cases and completed the workspace-test,
-doctest and signing command invocations, then failed the independent supervisor
-case-coverage check before saving or restoring a warm cache. The supervisor
-intentionally writes its required `LSF_AOT_CASE` records to stderr; the
-evaluation had consumed only the isolated stdout log. The retained failed
-artifact is `11164108076`, SHA-256
-`6cbb75c2f607df5107b31d4421354726525175c53e3edef4f2380804dd03c81c`.
+successfully compiled target from discovery. The AOT supervisor writes its
+`LSF_AOT_CASE` records to stderr. Keep both streams for case validation.
 
 The evaluator now supplies both independently captured, redacted streams to
 the original exact-case validator, with a newline separating record boundaries.
@@ -284,87 +264,16 @@ are rejected. The raw stream is bounded to 16 MiB, fingerprint observations to
 20,000 files/16 MiB, and each JSON line to 1 MiB. These bounds fail explicitly,
 not by truncating a successful sample. Evidence stays outside dependency caches.
 
-### Retained real-compiler mechanism control
+### Test the archive before a full run
 
-[Run 36546155736](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36546155736),
-commit `4d65364ec0217f1224879b2c2a67331283142ac1`, completed on September 29, 2026.
-All 60 recipe/cache/observer tests passed on native Linux, without native-test
-skips. Artifact `11022761400` has ZIP SHA-256
-`a204ccd8a3d5932574b65dfac0f268a928de75f3cc1704e55866f724496fad18`.
-The retained [mechanism report](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/cargo-cache-mechanism-2026-09-29.json)
-is copied from its `probe/probe.json`, not generated from mocks.
+Use the small compiler probe first. Verify cold compilation, warm reuse,
+source and feature changes, and rejection of corrupt or incompatible entries.
+The probe checks the mechanism. Measure real suite duration separately.
 
-The fixture contains one application and one dependency with exactly three
-executed tests. Each configuration has one cold and two restored dependency-warm
-observations on the same runner. Application outputs are pruned before saving;
-every warm invocation rebuilds the application and executes all three tests.
-
-| Configuration | Cargo elapsed cold / warm 1 / warm 2 | Built / fresh artifact records cold; each warm | Local archive bytes | Maximum child RSS KiB cold / warm 1 / warm 2 |
-| --- | --- | --- | --- | --- |
-| Current | 0.23 / 0.11 / 0.11 s | 2 / 0; 1 / 1 | 3,668 | 237,012 / 237,508 / 237,012 |
-| Correctness | 0.15 / 0.10 / 0.11 s | 2 / 0; 1 / 1 | 3,649 | 234,976 / 236,864 / 235,024 |
-
-Current local archive save took 0.00329 s and restores 0.00268 / 0.00260 s;
-correctness save took 0.00245 s and restores 0.00254 / 0.00256 s. Pruning cost
-0.05561 / 0.05642 s respectively. Stage-owner totals in the JSON are separate
-from Cargo wall time; the first current stage includes first-use setup overhead.
-The report does not hide that cost by labeling it compiler time.
-
-All nine controls completed with the required outcome: a corrupt fingerprint
-rebuilt both artifact records; a corrupt dependency product failed explicitly
-with exit 101; a corrupt local archive was rejected before extraction; changed
-flags, features, target, toolchain and dependency each built new artifacts; an
-absent cache built and executed successfully. The target-change control is an
-explicit wasm check, not a claim that wasm tests executed. Expected corruption
-failures are mechanism outcomes, never successful performance samples.
-
-These tiny sequential trials have only one cold/two warm samples per profile,
-10 ms Cargo timer resolution, no randomized ordering and no network transfer.
-They establish invalidation/failure behavior, not a statistically supported LSF
-speedup. No confidence interval, default promotion or redundant-command removal
-is justified by them.
-
-### Warm archive repair on current development
-
-[Evaluation run 36547560769](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36547560769)
-failed in both full-recipe configurations after the cold Rust suites passed.
-The first warm restore rejected `unsafe-dependency-archive-member`: Cargo had
-created hardlinked regular products, and Python's tar writer encoded subsequent
-paths as hardlink members. The retained cold results do not count as completed
-cold/warm comparisons.
-
-Archive creation now snapshots each regular product's bytes with dereferencing
-explicitly enabled. Restore still rejects hardlink and symlink members, unsafe
-paths, collisions, invalid digests and all original count/byte-limit breaches.
-Native Linux controls verify that two hardlinked products restore as independent
-regular files and that a supplied hardlink archive is rejected before extraction.
-The evaluation workflow installs the MSRV declared by current development
-(1.95.0 at integration), and the command registrations use the current modular
-contracts while preserving the immutable v1 inventory and existing test guards.
-This repair changes no ordinary CI cache default or selected build recipe.
-
-The [October 1 mechanism replay](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/cargo-cache-mechanism-2026-10-01.json)
-completed on exact clean source `ecc5ffa994b2e848f3e6c8c5708710ffb836c976`
-in a private native Linux container capped at two CPUs/1 GiB, with Rust1.97.1,
-MSRV1.95.0 and Python3.13.5. All six cold/warm samples executed the three tests;
-all nine fault controls produced their required outcomes, including the retained
-Cargo101 corruption failure. Current Cargo times were 0.24/0.17/0.20 seconds;
-correctness times were 0.30/0.16/0.20 seconds. Both warm samples reused one
-dependency artifact and rebuilt the application. Maximum child RSS across the six successful samples was
-116,956?118,236 KiB. Local archive overhead,
-owner-stage time and exact toolchain observations remain in the raw receipt.
-This is a new synthetic mechanism observation, with no cache-network transfer
-or full-workspace speed claim. The diagnostic image's OCI index was
-`sha256:7cc3f5d034635d35c328591dbd993fb355816fc8124f6a6a9948f83cca74cbf0`;
-its native loader was Debian GCC12.2.0-14+deb12u1/libc2.36-9+deb12u14.
-
-The earlier local setup failures remain separate: missing Git, a timed-out
-Windows-bind-mounted Git status, and missing `cc` each stopped before a completed
-compiler sample. The successful retry used a clean Linux checkout and a new
-diagnostic image with the missing loader; no command deadline was increased.
-[Full recipe evaluation 36834225838](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36834225838)
-is dispatched for the repaired source; its pending work is not a successful
-comparison.
+Archive creation snapshots each regular product's bytes. Two hardlinked
+local products restore as independent files. Reject archives containing
+hardlink or symlink members, unsafe paths, collisions, invalid digests or
+entries outside the count and byte limits.
 
 ### Actual Rust recipe replay
 
@@ -429,86 +338,15 @@ not measure them independently. Maximum child RSS is not simultaneous process
 tree memory. Failed attempts and original recipe observations remain separate
 artifacts outside the dependency caches.
 
-This workflow and its regression controls provide the collection mechanism;
-they are not cache-service performance results. The existing completed local
-archive trials and older hosted recipe replays retain their original source,
-profiles, sample counts and backend boundaries. A new completed six-sample
-service report is required before selecting a different default or closing
-issue #432. Even a successful report never changes the default automatically:
-one cold and two serial warm samples on separate runners provide limited
-uncertainty evidence and must be reviewed with the actual end-to-end CI result.
+When reviewing a comparison, use all six successful samples and include
+restore, compilation, tests and cache upload costs. The baseline and
+candidate warm whole-job means in the linked comparison were 648.0 s and
+653.5 s respectively. Two warm samples per configuration on separate
+runners are too few to establish a stable speedup. The collector leaves
+promotion to the reviewer.
 
-The exporter also closes its temporary JSON file before atomic replacement.
-Actual Windows controls cover replacement and failure preserving the previous
-evidence; Linux collector controls retain all earlier process, stream, archive
-and failure assertions. No exporter success waives failed recipe execution.
-
-### Completed October 4 service comparison and reviewed decision
-
-[Run 37206419966](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/37206419966)
-completed all six sample jobs and reconciliation on exact development source
-`6de8dc93f867c90cef59f347a51cc82847e44290`. The retained
-[unmodified collector report](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/cargo-cache-service-2026-10-04.json)
-comes from artifact `11305359301`, ZIP SHA-256
-`4e09d1dd8a6b4b22cabf129939599a4a9402be9e01a76e25ec7d4761f9b3fea5`.
-The downloaded ZIP and its seven JSON files were checked against the
-authenticated artifact digest; all six original service samples accompany the
-collector report. Full native recipe diagnostics remain separate artifacts in
-the same completed run. Every sample completed
-all 21 reviewed invocations, exact discovery, authenticated AOT handoff, both
-Clippy policies, workspace tests, doctests and signing compatibility. Each had
-the same 3,184 active case identities and digest
-`5b8ff29a675cd60e3a675cbe96ac291ee86cccf641bd593d1ab573964311a803`.
-Warm jobs required exact service-cache hits and remained read-only; their
-successful results were freshly executed rather than restored positive tests.
-
-Both configurations used pinned Rust 1.97.1, two compiler jobs, no incremental
-compilation, and Ubuntu 24.04 runner image `20260927.320.1`. The effective
-baseline CI debug level was 0; the correctness candidate used 1. Assertions and
-overflow checks remained enabled in both. The trial varies the cache identity
-and correctness profile together, so its observations cannot be attributed to
-the key choice alone or described as reducing the baseline's debug information.
-
-| Configuration / sample | Completed recipe suite (s) | Restore / save-or-read-only-post action (s) | Built / fresh artifact records | Maximum child RSS (KiB) |
-| --- | --- | --- | --- | --- |
-| baseline / cold | 1000.28 | 2 / 15 | 1,804 / 3,178 | 1,863,276 |
-| baseline / warm-1 | 594.78 | 14 / 0 | 928 / 4,054 | 1,581,632 |
-| baseline / warm-2 | 553.47 | 13 / 0 | 928 / 4,054 | 1,586,616 |
-| recipe / cold | 945.27 | 2 / 16 | 1,911 / 3,071 | 2,330,836 |
-| recipe / warm-1 | 574.60 | 26 / 0 | 930 / 4,052 | 1,962,440 |
-| recipe / warm-2 | 561.83 | 25 / 1 | 930 / 4,052 | 1,964,316 |
-
-The baseline cache was 752,478,345 bytes; the candidate was 1,082,821,333 bytes
-(43.9% larger). Restore took 14/13 seconds for baseline warm jobs and 26/25
-seconds for candidate warm jobs. Those action intervals include service lookup,
-pruning/compression or extraction, and transfer. Separate network/extraction
-times remain unavailable, not zero. Cargo built/fresh artifact records are not
-compiler invocation counts, and maximum-child RSS is not simultaneous process
-tree or total job peak memory.
-
-The candidate's cold job was 45 seconds shorter. Its first warm job was 8 seconds
-shorter and its second was 19 seconds longer. The two warm whole-job means were
-648.0 seconds for baseline and 653.5 seconds for candidate. With only two serial
-warm samples on separate hosted runners, this supports **retaining baseline**;
-it does not establish a consistent net improvement. Preserve the candidate's
-larger cache, higher observed child RSS, and slower second warm result as
-negative evidence. Keep the recipe-key and correctness-profile alternatives
-explicitly opt-in, retain all independent commands, and use the rollback below.
-
-The observed Rust-recipe scope excludes independent MSRV, downstream renderer
-and provider qualification, release builds and resource calibration. They remain
-in ordinary CI. On this same exact source, the ordinary
-[CI run 37206419832](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/37206419832),
-[security run 37206419821](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/37206419821),
-[C authoring run 37206419769](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/37206419769)
-and [Rust authoring run 37206419635](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/37206419635)
-all completed successfully. This confirms the end-to-end CI outcome rather than
-reclassifying those independent lanes as service-trial measurements.
-
-The collector's original `defaultDecision` deliberately remains a pending-review
-statement and its automatic-promotion flags remain false. The reviewed decision
-in this document completes that manual reconciliation without altering the raw
-receipt, production cache identity, release profiles, or earlier evidence.
+Keep independent MSRV, renderer, provider, release and resource calibration
+checks in their own workflows. Those costs fall outside the Cargo comparison.
 
 ## Rollback
 
@@ -518,12 +356,10 @@ the existing cache without changing build/test selection. Stop passing
 checkout before collecting qualification evidence. No release setting, product
 state or evidence schema requires migration.
 
-To roll back the recipe refactor itself, revert this change's commit; the
-pre-change Cargo commands and baseline cache declarations are restored together.
-Do not restore an old namespace across incompatible recipe/profile changes or
-remove the independent checks while rolling back. A future compatibility change
-must update its represented inputs or namespace, never broaden restore fallback.
-Do not delete unrelated shared caches to force an experimental cold run.
+When changing a recipe or profile, update the represented inputs or the
+cache namespace. Keep the independent checks and avoid restore fallback to
+incompatible artifacts. Use an isolated namespace for a cold test so other
+jobs can still use their caches.
 
 ## Fast regression checks
 

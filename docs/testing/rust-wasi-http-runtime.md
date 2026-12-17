@@ -11,7 +11,7 @@ fresh reuse. See [the client selection](../component-development/rust-authoring.
 for the required asynchronous exports and authority.
 
 The upstream files are complete originals from
-[`wasip2 1.0.4+wasi-0.2.12`](https://crates.io/crates/wasip2/1.0.4+wasi-0.2.12).
+[`wasip2 1.0.4+wasi-0.2.12`](https://docs.rs/crate/wasip2/1.0.4+wasi-0.2.12/source/).
 `sdk/wasi-http-runtime/upstream-source.json` records the exact archive checksum,
 original file hashes, manifests and both licenses. The complete original I/O
 WIT is preserved under `upstream/wit/deps/io.wit`; the active owned copy changes

@@ -58,12 +58,14 @@ HTTP, admission and shutdown checks remain mandatory.
 
 Both ordinary offline builds retain the same source/SDK identities and exact
 `go-generator-inputs` digest and size in their signable build observations.
-Source controls model the process boundary and verify the real request,
-approval, adoption and later source validation. They do not establish actual
-namespace execution or emitted-component compatibility. Only a successful
-exact-source hosted qualification supplies those results. Use this recipe for generators in a captured Go module.
+The generator runs in an isolated Linux namespace. Test each signed output
+against the same requests, including the Unicode example. Matching source
+digests establish which inputs the compiler saw. Generated component bytes
+can differ across builds.
 
-Actual evidence: [run39316026182/job118277596859](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39316026182/job/118277596859), fixture `ba6e72625c16e523178b20ece48a58eaf89cc10f`, artifact `12218561654`.
-The fresh normal27-call programme passed, followed by two separately signed generated outputs (60calls, six request-derived generated cases); both nodes ended cleanly and were physically reaped.
-The native products were compiled at original source `3050cd9d33d74eed5d746f13fbb0e9125376a3b3`; current generation/capture/build/sign used the pinned tools and exact verified SDK/compiler preimages plus the explicitly reviewed authoring authority correction. This is no new current-development native compilation claim.
-The same run's private capture and two initial offline components passed their input/runtime checks, then an added raw-byte equality assertion refused differing components. The corrected private programme requires exact immutable inputs and separately signs/executes both initial outputs before update/removal; its actual four-node result is pending. No byte-reproducibility or full #686 qualification is claimed.
+The [private module lifecycle](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39319952997/job/118291123494)
+covers a separate concern. It runs the initial build, a fresh rebuild, an
+update and removal on separate nodes using the accepted lock and no registry
+credentials during offline compilation. A successful module capture never
+authorizes a generator. See the [Go guest workflow](../../.github/workflows/go-guest.yml)
+for both selections.

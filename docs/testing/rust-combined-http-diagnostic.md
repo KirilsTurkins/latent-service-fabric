@@ -1,11 +1,10 @@
 # Fixed Rust HTTP/thread diagnostic
 
-This is an opt-in `local-experimental-v1` host for one retained, byte-exact
-Rust HTTP/ThreadPool component. The selected image is the separate
-`rust_catalogue/combined-corrected-v1` set, not the historical failed image.
-It does not enable the normal Rust builder,
-qualify arbitrary Rust dependencies, or establish completion of #689 or #743.
-Ordinary binaries still refuse the component and the diagnostic profile.
+Use this opt-in `local-experimental-v1` host to examine one byte-exact
+Rust HTTP/ThreadPool component from `rust_catalogue/combined-corrected-v1`.
+Ordinary binaries refuse this diagnostic profile. To build an application,
+follow the [supported worker configuration](rust-owned-thread-source.md)
+and [HTTP qualification](sdk-http-qualification.md#reading-the-rust-worker-results).
 
 ## Reproduce the signed witness
 
@@ -155,11 +154,9 @@ verification-work reservation remains provisional and diagnostic-only.
 
 ## Observed signed result
 
-The maintained [signed workflow run 42371909980](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/42371909980)
-passed on published source `a8dea35261e951f7bd3076f9129bd57aa3bc82ca`.
-Both the outer programme and node witness report `passed` and
-`actualSignedSiblingProgress: true`. This is separate from the earlier
-same-tree preparation run `42371647596` and its local test commit.
+The [signed run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/42371909980)
+at `a8dea35261e951f7bd3076f9129bd57aa3bc82ca` recorded
+`actualSignedSiblingProgress: true` in the outer check and the node witness.
 
 The granted invocation returned the exact Waki/Golem result and consumed four
 outbound requests, 1,161,924 fuel, 12,564,711 peak memory bytes and 57,957
@@ -176,15 +173,7 @@ zero active provider work, deployment removal and reaped clean node shutdown.
 The selected host still used eight Tasks and the diagnostic-only ten Native
 owners described above. This is not an eight-Native-owner qualification.
 
-The retained [artifact 13574646336](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/42371909980/artifacts/13574646336)
-is 1,943,808 bytes, with SHA-256
-`ff6408af14052e6c4c07485b59b66d48a93e4e9673b6e33a2e0b4a47b2bb510f`;
-all 162 ZIP members passed CRC inspection. Its original records are
-`rust-combined-signed/witness.json` and
-`rust-combined-signed/node/witness.json`. Artifact retention is finite, and
-these historical identities do not turn a later missing artifact into a pass.
-
-Normal builder support, arbitrary dependency support, full #689/#743
-qualification and a universal physical verification-memory bound remain
-explicitly unqualified. General CI and a future head's signed execution are
-separate gates; this observation does not certify untested source.
+For a new run, inspect `rust-combined-signed/witness.json` and
+`rust-combined-signed/node/witness.json` together before the workflow
+artifacts expire. Match the component, host and owner limits to the exact
+run. These results apply to the selected fixture only.

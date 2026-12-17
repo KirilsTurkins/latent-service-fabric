@@ -160,32 +160,20 @@ compilations. A fresh build remains available through explicit manual selection.
 No native producer, engine build, HTTP policy or guest accounting code
 changes, and no raw socket/kernel/HTTPS qualification, are part of this slice.
 
-### Actual managed pending HTTP result
+### Check cancellation while both clients are active
 
-[Run39476760545/job118814611561](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39476760545/job/118814611561)
-passed on b8933155cec72572d462d15e958745c45f44f08d. Independent review
-authenticated all171 archive CRC/hash members,32 executed Git source materials,
-the original31 build-source materials,91 unchanged normal recipe files and60
-captured SDK files. The exact original component remains
-sha256:c12651aa625ec81ec0b30b3bfac210529eac974e27eb05606e0f5ded6b5f1a97
-(10,532,076 bytes); the replay performed no component or native compilation.
-The original failed programme remains failed and byte-exact.
+In the [managed HTTP check](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39476760545/job/118814611561),
+both clients returned context cancellation after the host observed pending
+work. Before releasing the peer, check the original Store and cell, one
+active HTTP connection and running request, two broker calls and an
+unfinished CLI process.
 
-Both ordinary clients returned context cancellation after an actual positive
-pending barrier. Each snapshot retained one original Store/cell, one active HTTP
-connection and running request, two broker calls, and an unfinished CLI. The
-private worker's wait-pending recorded TASK10; the context timer then admitted
-and entered its real next wait with TASK9/wait1/timer1. The selected total
-TASK16 still includes all eight maintained runtime reservations. Each accepted
-root subsequently closed; all three calls reaped and reached physical/provider
-zero. Four pre-entry denials, three exact peer contacts, the fresh parsed-domain
-result and clean node stop passed.
+Here the private worker waited with ten tasks live. The context timer then
+entered its own wait with nine tasks, one wait and one timer. The 16-task
+limit includes eight runtime reservations. After each root closes, check
+physical retirement and zero active provider owners before reusing the cell.
+Require the four denials before guest entry, three peer contacts, fresh
+parsed response and clean node stop.
 
-The [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-http-managed-pending-signed-2026-10-20.json)
-joins the earlier v4 HTTP and unchanged-library matrices. Final composition
-retains every executed source/SDK/recipe input. A separately reviewed optional
-TLS CLI addition in the shared peer leaves its default plaintext run AST exact;
-that file is outside the frozen construction/native input sets, so no historical
-guard or receipt is relaxed. This evidence supplies the finite typed-HTTP
-managed-progress requirement, not whole Go runtime, raw-stream, kernel or HTTPS
-qualification.
+This fixture exercises typed HTTP over a controlled plaintext connection.
+For socket grants and TLS, follow the [network selection guide](../how-to/choose-network-access.md).
