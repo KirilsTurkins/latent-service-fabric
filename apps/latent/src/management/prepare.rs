@@ -1,23 +1,23 @@
+mod local;
+pub use local::validate;
+
 use std::collections::BTreeSet;
 
 use latent_artifacts::{content_digest, decode_contract_metadata, ContractMetadataLimits};
 use latent_control_store::VersionedDeployment;
 use latent_manifest::{
-    JsonManifestCodec, ManifestCodec, ManifestLimits, ManifestValidationProfile, ManifestValidator,
-    Phase1ManifestValidator,
+    JsonManifestCodec, ManifestCodec, ManifestLimits, ManifestValidator, Phase1ManifestValidator,
 };
 use latent_wire::management::{deployment_to_proto, proto};
-use serde_json::json;
 
 use crate::args::{
     ActivationCommand, Command, DeploymentCommand, NodeCommand, PublishArgs, ReleaseCommand,
-    RouteCommand, ValidateCommand,
+    RouteCommand,
 };
 use crate::config::ResolvedConfig;
 use crate::error::Failure;
 use crate::input::{self, MAXIMUM_CONTRACT_BYTES, MAXIMUM_MANIFEST_BYTES};
 use crate::operation::Operation;
-use crate::output::Outcome;
 
 use super::{invalid_manifest, retention::prepare as prepare_retention};
 
@@ -152,38 +152,6 @@ fn activation(command: &ActivationCommand) -> Result<Operation, Failure> {
             "This is not a management operation.",
         )),
     }
-}
-
-pub fn validate(
-    command: &ValidateCommand,
-    profile: ManifestValidationProfile,
-) -> Result<Outcome, Failure> {
-    let (kind, bytes) = match command {
-        ValidateCommand::Capsule(args) => (
-            "Capsule",
-            input::read(&args.file, MAXIMUM_MANIFEST_BYTES, "manifest")?,
-        ),
-        ValidateCommand::Deployment(args) => (
-            "Deployment",
-            input::read(&args.file, MAXIMUM_MANIFEST_BYTES, "manifest")?,
-        ),
-    };
-    if kind == "Capsule" {
-        let manifest = codec()
-            .decode_capsule(&bytes)
-            .map_err(|_| invalid_manifest())?;
-        profile
-            .validate_capsule(&manifest)
-            .map_err(|_| invalid_manifest())?;
-    } else {
-        let manifest = codec()
-            .decode_deployment(&bytes)
-            .map_err(|_| invalid_manifest())?;
-        profile
-            .validate_deployment(&manifest)
-            .map_err(|_| invalid_manifest())?;
-    }
-    Ok(Outcome::success(json!({"kind":kind,"valid":true})))
 }
 
 fn publish(args: &PublishArgs, config: &ResolvedConfig) -> Result<Operation, Failure> {

@@ -2,6 +2,7 @@ mod association;
 mod inventory;
 mod preparation;
 mod publications;
+mod validation;
 
 use latent_control_store::VersionedDeployment;
 use latent_manifest::ManifestCodec;

@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 from tools import dev_candidate, transaction_build_matrix, transaction_installed_matrix
-from tools.dev_workflow import bundle, candidate_inputs as inputs, candidate_release as release, paths
+from tools.dev_workflow import bundle, candidate_inputs as inputs, candidate_release as release, candidate_runs, paths
 from tools.dev_workflow.common import DevError, decode, digest, encode, require
 from tools.native_runtime.common import InstallError
 from tools.prepare_dev_packaged_probe import TRUSTED_ROOT_SHA, VERIFIERS
@@ -119,23 +119,22 @@ def assemble(work: Path, verifier: Path, approved: dict, matrix: dict, observed:
                              work / "trusted_root.jsonl", version)
     tools = dev_candidate.successful_run(verifier, work, str(run), approved["developer"])
     node = dev_candidate.successful_run(verifier, work, str(candidates["runtime"]), approved["runtime"])
+    products = release.products()
+    archives = candidate_runs.select(tools, products.values(), node, starter=True)
     output = work / "review"
     paths.new_directory(output)
     paths.new_directory(output / "assets")
-    products = release.products()
     limits = release.file_limits(version)
     bundles, helpers = {}, set()
-    for role in ("setup", "native", *products):
+    for role, artifact in archives.items():
         directory = work / role
+        dev_candidate.download(verifier, directory, artifact)
         if role == "setup":
-            dev_candidate.download(verifier, directory, tools, "developer-setup-candidate-" + source)
             starter(directory, trust, approved, project)
         elif role == "native":
-            dev_candidate.download(verifier, directory, node, "native-runtime-candidate-development-test-" + source)
             runtime(directory, trust, approved, project, installed)
         else:
             product = products[role]
-            dev_candidate.download(verifier, directory, tools, product.artifact + "-candidate-" + source)
             helper = developer(directory, trust, product, project, matrix, installed)
             if helper:
                 helpers.add(helper)

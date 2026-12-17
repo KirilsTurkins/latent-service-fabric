@@ -19,6 +19,102 @@ class PackagedProbe(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def _plan(self, platform):
+        from unittest.mock import patch
+        from tools import check_dev_candidates
+        from tools.tests.test_dev_release import APPROVED, candidate_run
+        with patch.object(shutil, 'which', return_value=sys.executable), \
+                patch('tools.dev_candidate.successful_run', side_effect=candidate_run), \
+                patch('tools.dev_candidate.download', side_effect=AssertionError('unexpected payload')):
+            return check_dev_candidates.inspect(APPROVED, platform, '10', '11')
+
+    def test_schedule_preview_has_no_provisioning_authority_and_only_required_archives(self):
+        from tools.dev_packaged_download import inputs, LANGUAGES
+        from tools.dev_workflow.candidate_inputs import LANGUAGES as supported
+        self.assertCountEqual(LANGUAGES, supported)
+        expected = {
+            'windows-recovery': {'windows', 'wsl', 'native', 'rust', 'c-transaction'},
+            'windows': {'windows', 'wsl', 'native', *supported},
+            'java-composition': {'linux', 'java', 'native'},
+            'linux': {'linux', 'native', 'rust', 'clients', *(name + '-transaction' for name in supported)}}
+        expected['all'] = set.union(*expected.values())
+        for platform, required in expected.items():
+            result = self._plan(platform)
+            self.assertEqual(set(result['archives']), required)
+            self.assertNotIn('independentPolicyApproved', result)
+            self.assertEqual(result['uniqueArchiveBytes'], sum(v['size'] for v in result['archives'].values()))
+            self.assertEqual(result['totalTransferBytes'], sum(result['bytesBySchedule'].values()))
+            if platform in ('all', 'linux'):
+                self.assertGreater(result['totalTransferBytes'], result['uniqueArchiveBytes'])
+            with self.assertRaisesRegex(ProbeFailure, 'approval-required'):
+                inputs(result, 'windows')
+
+    def _approved(self, platform):
+        from tools.tests.test_dev_candidate import SOURCE
+        return {'independentPolicyApproved': True, 'consentProvisionAndInstall': True,
+                'downloads': self._plan(platform), 'sourceCommit': SOURCE,
+                'candidateRuns': {kind: {'id': number, 'sourceCommit': SOURCE}
+                                  for kind, number in [('developer', 10), ('runtime', 11)]}}
+
+    def test_candidate_schedule_rejects_mixed_selections_before_the_first_transfer(self):
+        from tools.dev_packaged_download import inputs
+        selection = self._approved('windows-recovery')
+        self.assertEqual(set(inputs(selection, 'windows')), {'windows', 'native', 'wsl', 'rust', 'cTransaction'})
+        for field in ('independentPolicyApproved', 'consentProvisionAndInstall'):
+            with self.assertRaisesRegex(ProbeFailure, 'approval-required'):
+                inputs({**selection, field: False}, 'windows')
+        with self.assertRaisesRegex(ProbeFailure, 'different-candidate-schedule'):
+            inputs(selection, 'linux-c')
+        with self.assertRaisesRegex(ProbeFailure, 'candidate-download-source-mismatch'):
+            inputs({**selection, 'sourceCommit': 'f' * 40}, 'windows')
+        archives = selection['downloads']['archives']
+        for field, value in [('name', archives['rust']['name']), ('run', '11')]:
+            original = archives['c-transaction'][field]
+            archives['c-transaction'][field] = value
+            with self.assertRaises(ProbeFailure):
+                inputs(selection, 'windows')
+            archives['c-transaction'][field] = original
+
+    def test_isolated_download_keeps_schedule_roles_verifiers_and_paths_separate(self):
+        from unittest.mock import patch
+        from tools import dev_packaged_download as transfer
+        from tools.dev_packaged_process import digest, read_json, write_json
+        cases = [('windows', 'win32', {'windows', 'wsl', 'native', 'cTransaction', *transfer.LANGUAGES}),
+                 ('java-composition', 'linux', {'linux', 'java', 'native'})]
+        for name in transfer.LANGUAGES:
+            keys = {'linux', 'native', name + 'Transaction'}
+            cases.append(('linux-' + name, 'linux', keys | {'rust', 'clients'} if name == 'c' else keys))
+        for schedule, host, expected in cases:
+            folder = self.root / schedule / 'packaged-support'
+            folder.mkdir(parents=True)
+            data = self._approved('java-composition' if schedule == 'java-composition' else 'all')
+            pins = {}
+            for key, name in [('windows', 'gh.exe'), ('linux', 'gh-linux'), ('roots', 'trusted_root.jsonl')]:
+                (folder / name).write_bytes(key.encode())
+                pins[key] = digest(folder / name)
+            root_pin = pins.pop('roots')
+            data['verificationInputs'] = {'verifierSha256': pins, 'trustedRootSha256': root_pin}
+            write_json(folder / 'selection.json', data)
+            with self.subTest(schedule=schedule), patch.object(sys, 'platform', host), \
+                    patch.object(transfer.subprocess, 'run') as retrieve:
+                transfer.stage(folder, schedule)
+                result = read_json(folder / ('java-inputs.json' if schedule == 'java-composition' else 'inputs.json'))
+                self.assertEqual(result['trust']['hostVerifierSha256'], pins['windows' if host == 'win32' else 'linux'])
+                self.assertEqual(result['trust']['guestVerifierSha256'], pins['linux'])
+                self.assertEqual(set(result['artifacts']), expected)
+                self.assertEqual(retrieve.call_count, len(expected))
+                for call in retrieve.call_args_list:
+                    argv, = call.args
+                    directory = Path(argv[-1])
+                    self.assertIn(directory.name, expected)
+                    self.assertEqual(result['artifacts'][directory.name], str(directory))
+                    self.assertEqual(argv[3], '11' if directory.name == 'native' else '10')
+                    self.assertEqual(call.kwargs, {'check': True, 'timeout': 300})
+                if host == 'win32':
+                    self.assertEqual(result['faultProbe'], str(folder / 'dev_node_fault_probe.py'))
+                if schedule.startswith('linux-'):
+                    self.assertEqual(result['transactionLanguage'], schedule[6:])
+
     def test_direct_process_cost_is_never_attributed_to_a_compiler_or_backend(self):
         process = Command([sys.executable, '-I', '-B', '-c', 'print(sum(range(100000)))'],
                           self.root, environment(self.root))

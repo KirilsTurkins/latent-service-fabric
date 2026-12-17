@@ -41,8 +41,8 @@
     },
     "sealed-web-validation": {
       "path": "crates/latent-manifest/src/validation.rs",
-      "digest": "sha256:edb83d9bb3b0eb18bcb121f9dadce6d7cbaff30307a473f16a6e8a4361470918",
-      "commit": "015560c556f3867238bd47fd236646d55f2c92e3"
+      "digest": "sha256:6d882e2b0ce896725a431baea99bd705b3582b2ef5d6e33ab43bd4f3386c78ab",
+      "commit": "5ced5b4fe41f16f337a2ca6facb27bb3a7fe6992"
     },
     "former-reproduction": {
       "path": "apps/latentd/src/config/development_preparation.rs",

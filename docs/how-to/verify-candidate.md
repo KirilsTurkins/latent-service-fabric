@@ -92,6 +92,13 @@ py -3.13 -I -B starter/get-lsf-candidate.pyz `
 if ($LASTEXITCODE -ne 0) { throw 'Toolkit preparation failed.' }
 ```
 
+To inspect the size first, replace `--output` and the directory with
+`--plan` in the matching command. The starter retrieves the signed selection
+and its signature, checks the release identity and lists the selected
+asset sizes. `bundleBytes` excludes the selection, its signature and the
+separate downloads in `extraDownloads`. The bundles themselves remain
+unverified until you run the download with `--output`.
+
 Use the same language, backend and client options as the
 [development download](../start/developer-setup.md#download-transaction-candidates).
 Omit both run flags. For Linux clients alone, use `--backend client` without

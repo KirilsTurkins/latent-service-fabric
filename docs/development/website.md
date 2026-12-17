@@ -34,23 +34,25 @@ Angular qualification profiles. [The private package](../../website/package.json
 root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.1 and TypeScript 7.0.2
 are exact pins, not floating recommendations. There is no root npm workspace.
 
-The explicit `npm-12.2.3-lsf-bundle-v8` derivation replaces npm's bundled
-`ip-address`/`undici`/`brace-expansion`/`http-cache-semantics`/`postcss-selector-parser`
-with 10.7.7/6.29.1/5.1.2/4.3.0/7.2.1 and adapts npm and its consumers to tar 8.0.5 before executing the package manager.
-Preparation authenticates nine registry archives and four SHA-bound source repair
-documents, executes no package code and writes deterministic TARs under ignored
-`target/`. The npm bundle includes the maintained HTTP cache repair; website and
-framework locks select the same repaired cache and bounded braces distribution.
-Their exact archive integrities are checked before use. All bundled packages
-remain in advisory scanning.
-The npm bundle also retains glob 13.0.6 and minimatch 10.2.5 with reviewed
-source backports for glob cancellation and minimatch pattern-expansion bounds.
-The repair covers default and raw CommonJS and ESM entry points, including
-minimatch inlined in glob; its upstream package versions remain in the inventory.
-The brace-expansion replacement retains only its reviewed `balanced-match` requirement
-and the exact 4.0.4 package already present in the authenticated npm archive;
-new dependencies or nested shadow copies are rejected.
-The selector parser now depends only on `util-deprecate` 1.0.2. The website and framework inventories also
+The [package manager inputs](../../website/toolchain/source.json) define
+`npm-12.2.3-lsf-bundle-v9`. Preparation verifies 16 registry archives
+and four local change descriptions before writing deterministic TARs
+under `target/`. It executes no downloaded code. The toolchain lock
+authenticates the whole npm archive. The website and framework locks
+select the same reviewed HTTP cache, braces and deepmerge sources.
+
+The bundle uses upstream glob 14.0.9 and minimatch 11.0.13. The glob
+stream API is required for the cancellation checks. Pattern expansion
+beyond its limit raises an error. For a hidden workspace, list its
+directory explicitly. A recursive pattern such as `**/.*` must not
+silently add a workspace. The [consumer changes](../../website/toolchain/repairs/npm-consumers.json)
+preserve this rule and adapt npm tools to the tar 8.1.9 stream API.
+
+Preparation verifies the dependencies of all 13 selected packages,
+including scoped packages. The matcher uses brace-expansion 5.1.5
+and the existing balanced-match 4.0.4. The selector parser uses
+util-deprecate 1.0.2. All installed packages remain in advisory
+scanning. The website and framework inventories also
 pin tinypool 2.2.0, source-map-js 1.3.0, postcss-selector-parser 7.2.1 and KaTeX
 0.19.1, including transitive copies, for the October 2026 advisory fixes. Current
 website overrides also pin serialize-javascript 7.1.5, launch-editor 2.14.2 and

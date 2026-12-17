@@ -180,6 +180,43 @@ class ProjectNotices(unittest.TestCase):
                     project_notices(root, root / "licenses")
                 self.assertFalse((root / "licenses").exists())
 
+    def test_assembly_rejects_mixed_project_terms_before_creating_a_candidate(self):
+        from tools.dev_distribution import assemble, project_notices
+        source = Path(__file__).resolve().parents[2]
+        for name in ("LSF.txt", "LSF-NOTICE.txt"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                payload = root / "payload"
+                project_notices(source, payload / "licenses")
+                path = payload / "licenses" / name
+                path.write_bytes(path.read_bytes() + b"changed")
+                (payload / "sbom.spdx.json").write_bytes(b"{}")
+                with self.assertRaisesRegex(common.DevError, "developer-distribution-notices-changed"):
+                    assemble(payload, root / "candidate", commit="a" * 40, version="notice-test",
+                             target="linux-x86_64", epoch=0, executables=set())
+                self.assertFalse((root / "candidate").exists())
+
+    def test_program_inventories_bind_executable_hashes_without_relicensing_the_image(self):
+        from tools.build_dev_rootfs import image_packages
+        from tools.dev_distribution import program_package
+        identity = {"sourceCommit": "a" * 40, "recipeSha256": common.digest(b"recipe")}
+        project = {"version": "0.1.0-test", "license": "Elastic-2.0"}
+        checksum = common.digest(b"helper")
+        record = {**identity, "helperSha256": checksum,
+                  "packages": [{"name": "ubuntu-input", "version": "1", "licenseFile": "licenses/ubuntu.txt"}]}
+        helper, ubuntu, python = image_packages(record, identity, checksum, project)
+        self.assertEqual((ubuntu["licenseDeclared"], python["licenseDeclared"]), ("NOASSERTION", "Python-2.0"))
+        self.assertEqual(helper["packageFileName"], "opt/latent-dev/helper.pyz")
+        frontend = program_package("latent-dev", "bin/latent-dev.exe", common.digest(b"cli"),
+                                   project, identity["sourceCommit"])
+        for entry, raw in ((helper, b"helper"), (frontend, b"cli")):
+            self.assertEqual(entry["licenseDeclared"], "Elastic-2.0")
+            self.assertEqual(entry["checksums"], [{"algorithm": "SHA256", "checksumValue": common.digest(raw)[7:]}])
+            self.assertTrue(entry["sourceInfo"].endswith("/" + identity["sourceCommit"]))
+        for key in ("helperSha256", "sourceCommit", "recipeSha256"):
+            with self.subTest(key=key), self.assertRaisesRegex(common.DevError, "rootfs-helper-or-source-changed"):
+                image_packages({**record, key: "changed"}, identity, checksum, project)
+
     def test_rootfs_inventory_retains_the_project_notice_without_a_container(self):
         import json
         from tools import dev_rootfs_inventory as inventory
@@ -895,10 +932,12 @@ class CompilerDownloadBounds(unittest.TestCase):
 
     def test_selected_archives_retry_opening_timeouts_only_on_the_same_url(self):
         import io
-        for name in ("zig", "wasm-tools"):
+        from tools import dev_managed_distribution
+        selected = {name: self.builder.SOURCES[name] for name in ("zig", "wasm-tools")}
+        selected.update(dev_managed_distribution.SOURCES)
+        for name, archive in selected.items():
             with self.subTest(name=name):
-                self.source.update(url=self.builder.SOURCES[name]["url"],
-                                   connectionAttempts=self.builder.SOURCES[name]["connectionAttempts"])
+                self.source.update(url=archive["url"], connectionAttempts=archive["connectionAttempts"])
                 failures = [TimeoutError("first response"),
                             self.builder.urllib.error.URLError(TimeoutError("second response"))]
                 with patch.object(self.builder.urllib.request, "urlopen",

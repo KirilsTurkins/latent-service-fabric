@@ -30,10 +30,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def registry_archive(pin: dict) -> bytes:
     name, version = pin["name"], pin["version"]
-    require(re.fullmatch(r"[a-z][a-z0-9-]*", name) is not None
+    require((name in BUNDLE_PACKAGES or re.fullmatch(r"[a-z][a-z0-9-]*", name) is not None)
             and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) is not None,
             "invalid-npm-repair-upstream-identity")
-    url = f"https://registry.npmjs.org/{name}/-/{name}-{version}.tgz"
+    leaf = name.rsplit("/", 1)[-1]
+    url = f"https://registry.npmjs.org/{name}/-/{leaf}-{version}.tgz"
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     with opener.open(url, timeout=30) as response:
         require(response.status == 200 and response.url == url, "npm-repair-upstream-unavailable")
@@ -121,6 +122,17 @@ def source_repair(files: dict, repair: dict, pin: dict) -> dict:
     return output
 
 
+# Only the fixed npm member set can add scoped downloads. This table
+# limits the names independently of source.json and package metadata.
+BUNDLE_PACKAGES = {
+    "ip-address", "undici", "brace-expansion", "http-cache-semantics",
+    "postcss-selector-parser", "tar", "minimatch", "glob", "path-scurry",
+    "lru-cache", "@isaacs/nonrecursive-glob-match", "@npmcli/package-json",
+    "@npmcli/map-workspaces",
+}
+NEW_MEMBER = "@isaacs/nonrecursive-glob-match"
+
+
 BUNDLE_REPAIR_FILES = {
     "node_modules/pacote/lib/dir.js",
     "node_modules/pacote/lib/fetcher.js",
@@ -129,30 +141,16 @@ BUNDLE_REPAIR_FILES = {
     "node_modules/node-gyp/lib/install.js",
     "node_modules/libnpmdiff/lib/tarball.js",
     "node_modules/libnpmdiff/lib/untar.js",
-    "node_modules/minimatch/dist/commonjs/escape.js", "node_modules/minimatch/dist/esm/escape.js",
-    "node_modules/minimatch/dist/commonjs/unescape.js", "node_modules/minimatch/dist/esm/unescape.js",
-    "node_modules/minimatch/dist/commonjs/index.js", "node_modules/minimatch/dist/esm/index.js",
-    "node_modules/glob/dist/commonjs/glob.js", "node_modules/glob/dist/esm/glob.js",
-    "node_modules/glob/dist/commonjs/ignore.js", "node_modules/glob/dist/esm/ignore.js",
-    "node_modules/glob/dist/commonjs/walker.js", "node_modules/glob/dist/esm/walker.js",
-    "node_modules/glob/dist/commonjs/index.min.js", "node_modules/glob/dist/esm/index.min.js",
+    "node_modules/@npmcli/map-workspaces/lib/index.js",
 }
 
 
 def bundle_source_repair(files: dict, repair: dict, base: dict) -> dict:
     """Independently reconstruct the fixed npm bundle without executing it."""
     require(set(repair) == {"schema", "profile", "name", "version", "upstreamIntegrity", "files"}
-            and repair["schema"] == 1 and repair["profile"] == "npm-12.2.3-lsf-glob-minimatch-source-v1"
+            and repair["schema"] == 1 and repair["profile"] == "npm-12.2.3-lsf-consumer-compat-v1"
             and repair["name"] == base["name"] and repair["version"] == base["version"]
             and repair["upstreamIntegrity"] == base["integrity"], "npm-bundle-repair-identity")
-    for name, version, dependencies in (
-            ("glob", "13.0.6", {"minimatch": "^10.2.2", "minipass": "^7.1.3", "path-scurry": "^2.0.2"}),
-            ("minimatch", "10.2.5", {"brace-expansion": "^5.0.5"})):
-        prefix = f"package/node_modules/{name}/"
-        manifest(files, name, version, dependencies, prefix)
-        require(not any(key.startswith(prefix + "node_modules/") for key in files), "npm-bundle-repair-shadow")
-        all_manifests = [key for key in files if key.endswith(f"/node_modules/{name}/package.json")]
-        require(all_manifests == [prefix + "package.json"], "npm-bundle-repair-extra-member")
     rows = repair["files"]
     require(isinstance(rows, list) and len(rows) == len(BUNDLE_REPAIR_FILES)
             and {row.get("path") for row in rows} == BUNDLE_REPAIR_FILES, "npm-bundle-repair-coverage")
@@ -209,22 +207,20 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
                 "npm-repair-control-input-drift")
     source = decode_json(read_file(repo, "website/toolchain/source.json"))
     require(set(source) == {"schema", "profile", "base", "patches", "libraries", "repairs", "bundleRepair"}
-            and source["schema"] == 1 and source["profile"] == "npm-12.2.3-lsf-bundle-v8"
-            and isinstance(source["patches"], list) and len(source["patches"]) == 6
+            and source["schema"] == 1 and source["profile"] == "npm-12.2.3-lsf-bundle-v9"
+            and isinstance(source["patches"], list) and len(source["patches"]) == len(BUNDLE_PACKAGES)
             and isinstance(source["libraries"], list)
             and [pin.get("name") for pin in source["libraries"]] == ["braces", "deepmerge"], "npm-repair-source-profile")
     pins = source["patches"] + source["libraries"]
-    require(len({pin["name"] for pin in pins}) == 8
-            and {pin["name"] for pin in pins} == {"ip-address", "undici", "brace-expansion", "http-cache-semantics", "braces", "postcss-selector-parser", "deepmerge", "tar"},
+    require({pin["name"] for pin in source["patches"]} == BUNDLE_PACKAGES,
             "npm-repair-upstream-coverage")
     material = {}
     for pin in pins:
         raw = fetch(pin)
         require(integrity(raw) == pin["integrity"], "npm-repair-upstream-integrity")
         files = members(raw)
-        dependencies = {"balanced-match": "^4.0.2"} if pin["name"] == "brace-expansion" else (
-            {"fill-range": "^7.1.1"} if pin["name"] == "braces" else
-            {"util-deprecate": "^1.0.2"} if pin["name"] == "postcss-selector-parser" else {})
+        dependencies = (pin["dependencies"] if pin["name"] in BUNDLE_PACKAGES else
+                        {"fill-range": "^7.1.1"} if pin["name"] == "braces" else {})
         manifest(files, pin["name"], pin["version"], dependencies)
         material[pin["name"]] = files
     receipts = []
@@ -258,19 +254,34 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
             and not any(path in bundle for path in ("package/package-lock.json", "package/npm-shrinkwrap.json")),
             "npm-repair-bundle-graph")
     reviewed = policy["bundle_repair"]
-    require(set(reviewed) == {"profile", "repair_sha256", "advisories"}
-            and reviewed["profile"] == "npm-12.2.3-lsf-glob-minimatch-source-v1"
-            and set(reviewed["advisories"]) == {"glob", "minimatch"}, "npm-bundle-repair-policy")
-    repair_path = "website/toolchain/repairs/npm-glob-minimatch.json"
+    require(set(reviewed) == {"profile", "repair_sha256"}
+            and reviewed["profile"] == "npm-12.2.3-lsf-consumer-compat-v1", "npm-bundle-repair-policy")
+    repair_path = "website/toolchain/repairs/npm-consumers.json"
     repair_raw = read_file(repo, repair_path).replace(b"\r\n", b"\n")
     require(len(repair_raw) <= 65536 and digest(repair_raw) == reviewed["repair_sha256"]
-            and source["bundleRepair"] == {"path": "repairs/npm-glob-minimatch.json", "sha256": reviewed["repair_sha256"]},
+            and source["bundleRepair"] == {"path": "repairs/npm-consumers.json", "sha256": reviewed["repair_sha256"]},
             "npm-bundle-repair-document")
     for pin in source["patches"]:
         name = pin["name"]
         prefix = f"package/node_modules/{name}/"
-        old = decode_json(bundle[prefix + "package.json"][0])
-        require(old["name"] == name and old["version"] == pin["from"], "npm-repair-original-bundle-member")
+        members_found = [key for key in bundle if key.endswith("/node_modules/" + name + "/package.json")]
+        if name == NEW_MEMBER:
+            require(pin["from"] is None and not members_found and not any(k.startswith(prefix) for k in bundle),
+                    "npm-repair-unexpected-existing-matcher")
+        else:
+            require(members_found == [prefix + "package.json"]
+                    and not any(k.startswith(prefix + "node_modules/") for k in bundle),
+                    "npm-repair-shadowed-bundle-dependency")
+            old = decode_json(bundle[prefix + "package.json"][0])
+            require(old["name"] == name and old["version"] == pin["from"], "npm-repair-original-bundle-member")
+        if name == "tar":
+            # tar 8 is self-contained. Only remove the three obsolete root
+            # packages. The nested yallist 4 dependency must be retained.
+            for dep, version, requirements in (("@isaacs/fs-minipass", "4.0.1", {"minipass": "^7.0.4"}),
+                                               ("chownr", "3.0.0", {}), ("yallist", "5.0.0", {})):
+                root = "package/node_modules/" + dep + "/"
+                manifest(bundle, dep, version, requirements, root)
+                bundle = {k: v for k, v in bundle.items() if not k.startswith(root)}
         if name == "brace-expansion":
             require(old.get("dependencies") == {"balanced-match": "^4.0.2"}
                     and not any(key.startswith(prefix + "node_modules/") for key in bundle),
@@ -296,21 +307,16 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
             require(bundle_integrity == profile["integrity"]
                     and lock["packages"]["node_modules/npm"]["integrity"] == bundle_integrity,
                     "npm-repair-bundle-distribution-drift")
-            for name, version, advisory_ids in (("glob", "13.0.6", {"GHSA-3g3m-2fjr-6pw4", "GHSA-qxr8-q827-836c", "GHSA-c6wh-w8c3-cv3g"}),
-                                                ("minimatch", "10.2.5", {"GHSA-g3hv-75wg-m249", "GHSA-c859-jr93-m5j4"})):
+            # Each official version is inventoried as shipped. The compatibility
+            # edits contain no source-based advisory acknowledgements.
+            for pin in source["patches"]:
+                name = pin["name"]
                 rows = [(key, value) for key, value in lock["packages"].items()
                         if key.rsplit("node_modules/", 1)[-1] == name]
                 require(len(rows) == 1 and rows[0][0] == f"node_modules/npm/node_modules/{name}"
-                        and rows[0][1].get("version") == version and rows[0][1].get("inBundle") is True
+                        and rows[0][1].get("version") == pin["version"] and rows[0][1].get("inBundle") is True
+                        and rows[0][1].get("dependencies", {}) == pin["dependencies"]
                         and not rows[0][1].get("resolved"), "npm-bundle-repair-lock-identity")
-                advisories = reviewed["advisories"][name]
-                require(isinstance(advisories, list) and len(advisories) == len(advisory_ids)
-                        and {a["id"] for a in advisories} == advisory_ids
-                        and all(set(a) == {"id", "modified"} and isinstance(a["modified"], str) for a in advisories), "npm-bundle-repair-advisory")
-                receipts.append({"name": name, "version": version, "profile": reviewed["profile"],
-                                 "upstream_integrity": base["integrity"], "derived_integrity": bundle_integrity,
-                                 "repair_sha256": reviewed["repair_sha256"], "files": len(BUNDLE_REPAIR_FILES),
-                                 "locks": [entry["lock"]], "advisories": advisories})
             for receipt in receipts:
                 if receipt["name"] == "http-cache-semantics":
                     receipt["locks"].append(entry["lock"])

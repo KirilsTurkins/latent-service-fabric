@@ -17,7 +17,7 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.build_dev_frontend import helper
-from tools.dev_distribution import assemble, file_digest
+from tools.dev_distribution import assemble, file_digest, program_package
 from tools.dev_workflow.common import encode, require
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +27,22 @@ IMAGES = {"ubuntu": "ubuntu@sha256:008173c23f95b170204355c12626cb5a965d779a7e128
 
 def run(*argv, **kwargs):
     return subprocess.run(list(argv), check=True, timeout=600, **kwargs)
+
+
+def image_packages(record: dict, identity: dict, helper_digest: str, project: dict) -> list[dict]:
+    require(all(record.get(key) == value for key, value in identity.items())
+            and record.get("helperSha256") == helper_digest, "rootfs-helper-or-source-changed")
+    packages = [program_package("latent-dev-helper", "opt/latent-dev/helper.pyz", helper_digest,
+                                project, identity["sourceCommit"])]
+    for index, package in enumerate(record["packages"]):
+        packages.append({"SPDXID": f"SPDXRef-ubuntu-{index}", "name": package["name"], "versionInfo": package["version"],
+            "downloadLocation": "https://archive.ubuntu.com/ubuntu", "filesAnalyzed": False,
+            "licenseDeclared": "NOASSERTION", "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION",
+            "comment": "Redistributed package copyright and license terms: " + package["licenseFile"]})
+    packages.append({"SPDXID": "SPDXRef-cpython", "name": "CPython", "versionInfo": "3.13.17", "filesAnalyzed": False,
+        "downloadLocation": "https://www.python.org/ftp/python/3.13.17/Python-3.13.17.tar.xz", "licenseDeclared": "Python-2.0",
+        "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION", "comment": "Binary from " + IMAGES["python"]})
+    return packages
 
 
 def main() -> int:
@@ -40,7 +56,7 @@ def main() -> int:
     require(args.allow_dirty or not dirty, "clean-source-required-for-candidate")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     epoch = int(subprocess.check_output(["git", "show", "-s", "--format=%ct", "HEAD"], cwd=ROOT))
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    project = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]
     output.mkdir(parents=True)
     context = output / "context"
     context.mkdir()
@@ -50,7 +66,7 @@ def main() -> int:
     identity = {"sourceCommit": commit, "sourceDirty": dirty, "baseImages": IMAGES, "aptSnapshot": snapshots[0],
                 "recipeSha256": file_digest(ROOT / "packaging/dev/wsl.Dockerfile")[0]}
     (context / "source.json").write_bytes(encode(identity))
-    helper(context / "helper.pyz")
+    helper_digest = helper(context / "helper.pyz")
     for source, destination in (("packaging/dev/wsl.Dockerfile", "Dockerfile"), ("packaging/dev/wsl.conf", "wsl.conf"),
                                 ("packaging/dev/wsl-ubuntu.lock", "ubuntu-packages.lock"),
                                 ("packaging/dev/install-ubuntu-packages.sh", "install-ubuntu-packages.sh"),
@@ -77,15 +93,7 @@ def main() -> int:
             run("docker", "rm", name)
         run("docker", "image", "rm", name)
     record = json.loads((payload / "rootfs-inventory.json").read_bytes())
-    packages = []
-    for index, package in enumerate(record["packages"]):
-        packages.append({"SPDXID": f"SPDXRef-ubuntu-{index}", "name": package["name"], "versionInfo": package["version"],
-            "downloadLocation": "https://archive.ubuntu.com/ubuntu", "filesAnalyzed": False,
-            "licenseDeclared": "NOASSERTION", "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION",
-            "comment": "Redistributed package copyright and license terms: " + package["licenseFile"]})
-    packages.append({"SPDXID": "SPDXRef-cpython", "name": "CPython", "versionInfo": "3.13.17", "filesAnalyzed": False,
-        "downloadLocation": "https://www.python.org/ftp/python/3.13.17/Python-3.13.17.tar.xz", "licenseDeclared": "Python-2.0",
-        "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION", "comment": "Binary from " + IMAGES["python"]})
+    packages = image_packages(record, identity, helper_digest, project)
     sbom = {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
         "name": "LSF developer WSL Ubuntu image", "documentNamespace": "https://github.com/KirilsTurkins/latent-service-fabric/dev-wsl-sbom/" + commit,
         "creationInfo": {"creators": ["Tool: latent-dev-rootfs-builder-v1"],
@@ -93,7 +101,7 @@ def main() -> int:
         "packages": packages, "relationships": [{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES",
                                                    "relatedSpdxElement": package["SPDXID"]} for package in packages]}
     (payload / "sbom.spdx.json").write_bytes(encode(sbom))
-    value = assemble(payload, output / "candidate", commit=commit, version=version,
+    value = assemble(payload, output / "candidate", commit=commit, version=project["version"],
                      target="linux-x86_64-wsl-rootfs", epoch=epoch, executables=set())
     print(encode({"target": value["target"], "source": identity, "archive": value["archive"],
                   "helperSha256": record["helperSha256"], "publisherAuthenticated": False}).decode(), end="")

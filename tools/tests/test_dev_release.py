@@ -17,7 +17,7 @@ from tools.dev_workflow.common import DevError, HOST_ABI, TRANSACTION_HOST_ABI, 
 from tools.native_release_gate import reviewed_toolkit
 from tools.native_runtime import verify
 from tools.native_runtime.common import InstallError
-from tools.tests.test_dev_candidate import DEVELOPER, RUNTIME, SOURCE, VERSION
+from tools.tests.test_dev_candidate import DEVELOPER, RUNTIME, SOURCE, VERSION, catalog
 from tools.tests.test_native_runtime import fixture
 
 TAG_COMMIT = "e" * 40
@@ -25,6 +25,12 @@ APPROVED = {"developer": DEVELOPER, "runtime": RUNTIME}
 CLIENTS = {lang: digest(lang.encode()) for lang in inputs.LANGUAGES}
 TERMS = {name: (stage.ROOT / name).read_bytes() for name in ("LICENSE", "NOTICE")}
 ROOTS = (stage.ROOT / "packaging/dev/qualification-trusted-root.jsonl").read_bytes()
+
+
+def candidate_run(verifier, directory, number, policy):
+    names = (["developer-setup-candidate-", *(p.artifact + "-candidate-" for p in release.products().values())]
+             if number == "10" else ["native-runtime-candidate-development-test-"])
+    return catalog(int(number), policy["workflow"], names)
 
 
 def native(directory):
@@ -119,7 +125,7 @@ class ToolkitRelease(unittest.TestCase):
         with patch.object(shutil, "which", return_value=str(cls.verifier)), \
                 patch.object(stage.transaction_build_matrix, "collect", return_value=cls.matrix) as builds, \
                 patch.object(stage.transaction_installed_matrix, "installed", return_value=cls.observed) as installs, \
-                patch.object(dev_candidate, "successful_run", side_effect=lambda v, w, n, p: n), \
+                patch.object(dev_candidate, "successful_run", side_effect=candidate_run), \
                 patch.object(dev_candidate, "download", side_effect=cls.download), \
                 patch.object(bundle, "verify_inventory") as attest:
             cls.receipt = stage.prepare(cls.args)
@@ -129,7 +135,8 @@ class ToolkitRelease(unittest.TestCase):
         cls.index = decode((cls.output / release.SELECTION).read_bytes())
 
     @classmethod
-    def download(cls, verifier, directory, run, name):
+    def download(cls, verifier, directory, selected):
+        run, name = selected["run"], selected["name"]
         role = directory.name
         prefix = {"setup": "developer-setup", "native": "native-runtime"}
         artifact = prefix[role] if role in prefix else release.products()[role].artifact
@@ -183,6 +190,18 @@ class ToolkitRelease(unittest.TestCase):
         else:
             self.assertEqual(subject, "SHA256SUMS")
             self.assertEqual(policy, RUNTIME if proof == b"native proof" else DEVELOPER)
+
+    def test_release_plan_authenticates_the_selection_without_fetching_any_bundle(self):
+        result = self.transfer(plan=True)
+        self.assertEqual(result["transport"], "release-assets")
+        self.assertEqual(result["releaseCommit"], TAG_COMMIT)
+        roles = {"windows" if sys.platform == "win32" else "linux", "native", "go-transaction"}
+        self.assertEqual(result["bytesByRole"], {role: sum(row["size"] for row in self.index["bundles"][role]["files"])
+                                                 for role in roles})
+        self.assertCountEqual(self.fetched, [release.SIGNATURE, release.SELECTION])
+        self.assertEqual(self.proofs, [release.SELECTION])
+        self.assertNotIn("selectionSha256", result)
+        self.assertFalse(self.inputs.exists())
 
     def transfer(self, backend="ssh", language="go", **changes):
         args = SimpleNamespace(backend=backend, language=language, include_clients=False, output=self.inputs,
@@ -261,7 +280,7 @@ class ToolkitRelease(unittest.TestCase):
                 patch.object(shutil, "which", return_value=str(self.verifier)), \
                 patch.object(stage.transaction_build_matrix, "collect", return_value=self.matrix) as builds, \
                 patch.object(stage.transaction_installed_matrix, "installed", return_value=self.observed) as installs, \
-                patch.object(dev_candidate, "successful_run", side_effect=lambda v, w, n, p: n), \
+                patch.object(dev_candidate, "successful_run", side_effect=candidate_run), \
                 patch.object(dev_candidate, "download", side_effect=self.download), \
                 patch.object(bundle, "verify_inventory") as signatures:
             for pin in ("", "a" * 64, digest(b"other selection")):

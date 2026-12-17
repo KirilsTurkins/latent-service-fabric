@@ -8,7 +8,6 @@ import io
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import tarfile
 import urllib.request
@@ -28,7 +27,7 @@ CONDUCTORS = ('dev_packaged_probe', 'dev_packaged_process', 'dev_packaged_bootst
     'dev_packaged_isolation', 'dev_packaged_watch_guest', 'dev_packaged_watch_observer',
     'dev_watch_case_inputs', 'dev_watch_inflight', 'dev_watch_revocation', 'dev_packaged_authority',
     'dev_packaged_recovery_guest', 'dev_packaged_recovery_windows', 'dev_packaged_newcomer',
-    'dev_packaged_transaction', 'ci_docker_mirror')
+    'dev_packaged_transaction', 'dev_packaged_download', 'ci_docker_mirror')
 
 
 def checked(condition, code):
@@ -36,10 +35,8 @@ def checked(condition, code):
         raise ValueError(code)
 
 
-def download(url, *, token=None, maximum=64 * 1024 * 1024):
+def download(url, *, maximum=64 * 1024 * 1024):
     headers = {'User-Agent': 'LSF-packaged-qualification'}
-    if token:
-        headers['Authorization'] = 'Bearer ' + token
     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as response:
         data = response.read(maximum + 1)
     checked(len(data) <= maximum, 'verification-input-download-limit')
@@ -47,31 +44,21 @@ def download(url, *, token=None, maximum=64 * 1024 * 1024):
 
 
 def main():
-    selected = json.loads(os.environ['LSF_APPROVED_POLICIES'])
-    checked(set(selected) == {'developer', 'runtime'}, 'two-independent-policies-required')
-    source = selected['developer']['sourceCommit']
-    checked(re.fullmatch(r'[a-f0-9]{40}', source), 'exact-source-required')
-    for name, workflow in (('developer', 'developer-tools.yml'), ('runtime', 'native-runtime.yml')):
-        value = selected[name]
-        checked(set(value) == {'schemaVersion', 'repository', 'workflow', 'sourceRef', 'sourceCommit', 'version', 'purpose'},
-                'publisher-policy-fields')
-        checked(value['schemaVersion'] == 'latent.native-publisher-policy.v1'
-                and value['repository'] == 'KirilsTurkins/latent-service-fabric'
-                and value['workflow'] == '.github/workflows/' + workflow and value['purpose'] == 'candidate'
-                and value['sourceCommit'] == source and value['version'] == selected['developer']['version']
-                and re.fullmatch(r'refs/heads/[A-Za-z0-9._/-]+', value['sourceRef']), 'candidate-policy-selection')
+    if not __package__:
+        import sys
+        sys.path.insert(0, str(ROOT))
+    from tools.check_dev_candidates import inspect
+    from tools.dev_workflow.common import decode
+
+    selected = decode(os.environ['LSF_APPROVED_POLICIES'].encode(), 16384)
+    numbers = {'developer': os.environ['LSF_DEVELOPER_RUN'], 'runtime': os.environ['LSF_RUNTIME_RUN']}
+    downloads = inspect(selected, os.environ['LSF_PLATFORM'], numbers['developer'], numbers['runtime'])
+    source = downloads['sourceCommit']
+    runs = {kind: {'id': int(number), 'sourceCommit': source, 'conclusion': 'success',
+                   'url': f'https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/{number}'}
+            for kind, number in numbers.items()}
     target = Path(os.environ['RUNNER_TEMP']) / 'packaged-support'
     target.mkdir()
-    runs = {}
-    for kind, variable, workflow in (('developer', 'LSF_DEVELOPER_RUN', 'developer-tools.yml'),
-                                     ('runtime', 'LSF_RUNTIME_RUN', 'native-runtime.yml')):
-        number = os.environ[variable]
-        checked(re.fullmatch(r'[0-9]{1,20}', number), 'numeric-candidate-run-required')
-        run = json.loads(download(f'https://api.github.com/repos/KirilsTurkins/latent-service-fabric/actions/runs/{number}',
-                                 token=os.environ['GH_TOKEN'], maximum=1024 * 1024))
-        checked(run['head_sha'] == source and run['status'] == 'completed' and run['conclusion'] == 'success'
-                and run['path'] == '.github/workflows/' + workflow, 'successful-exact-candidate-workflow-required')
-        runs[kind] = {'id': int(number), 'url': run['html_url'], 'sourceCommit': source, 'conclusion': run['conclusion']}
     for name in CONDUCTORS:
         shutil.copyfile(ROOT / 'tools' / (name + '.py'), target / (name + '.py'))
     guide = ROOT / 'docs/learn/deliver-and-recover-a-capsule.md'
@@ -121,7 +108,7 @@ def main():
         'approvedDeveloperPolicy': selected['developer'], 'approvedRuntimePolicy': selected['runtime'],
         'consentProvisionAndInstall': True, 'independentPolicyApproved': True, 'transactionProbeSha256': probe,
         'verificationInputs': {'verifierSha256': verifiers, 'trustedRootSha256': 'sha256:' + TRUSTED_ROOT_SHA},
-        'candidateRuns': runs, 'conductorSourceCommit': os.environ['GITHUB_SHA'],
+        'candidateRuns': runs, 'downloads': downloads, 'conductorSourceCommit': os.environ['GITHUB_SHA'],
         'newcomerGuide': {'path': guide.relative_to(ROOT).as_posix(),
             'sha256': 'sha256:' + hashlib.sha256((target / 'deliver-and-recover-a-capsule.md').read_bytes()).hexdigest()},
         'faultProbeSha256': 'sha256:' + hashlib.sha256((target / 'dev_node_fault_probe.py').read_bytes()).hexdigest(),

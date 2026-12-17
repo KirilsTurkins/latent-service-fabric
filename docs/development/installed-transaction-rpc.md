@@ -298,6 +298,8 @@ to make an edit current.
 
 ## Check the packaged workflow
 
+[Check the candidate inventory](packaged-developer-qualification.md#check-qualification-inputs-before-scheduling-hosts)
+to review required bundles and download sizes for each platform.
 After a maintainer approves both candidate policies and the disposable hosts,
 run the [packaged qualification workflow](../../.github/workflows/developer-packaged-qualification.yml)
 for the selected developer tools and development-test node builds. They must

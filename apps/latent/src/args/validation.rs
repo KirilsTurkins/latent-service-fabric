@@ -49,9 +49,16 @@ impl Cli {
                 Ok(())
             }
             Command::Package(command) => command.validate(self.tenant.as_deref()),
-            Command::Validate(
-                ValidateCommand::Capsule(args) | ValidateCommand::Deployment(args),
-            ) => path_argument(&args.file),
+            Command::Validate(ValidateCommand::Capsule(args)) => path_argument(&args.file),
+            Command::Validate(ValidateCommand::Deployment(args)) => {
+                for value in [args.binding.as_deref(), args.namespace.as_deref()]
+                    .into_iter()
+                    .flatten()
+                {
+                    latent_core::transaction_contract::identity(value).map_err(|_| invalid())?;
+                }
+                args.inputs().try_for_each(path_argument)
+            }
             Command::Release(command) => release(command),
             Command::Deployment(command) => deployment(command),
             Command::Route(super::RouteCommand::Target(args)) => {

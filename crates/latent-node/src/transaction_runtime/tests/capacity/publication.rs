@@ -56,6 +56,11 @@ async fn withdrawing_waiter_after_original_accept_keeps_the_committed_result() {
 
 async fn withdraw(before: bool) {
     let fixture = Fixture::with_staging_limits(one_slot()).await;
+    // A committed outbox row is immediately eligible for dispatch. Its
+    // worker shares the one native slot and can reacquire it between
+    // writer retirement and the snapshot. Keep the durable row pending
+    // so the capacity assertions observe only the original command.
+    fixture.pause_effect_dispatch();
     let (admission, envelope, budget) = fixture.invocation(false, "disconnected-writer");
     let route = Arc::new(Route::default());
     let admission = Arc::try_unwrap(admission)
@@ -134,6 +139,14 @@ async fn withdraw(before: bool) {
         .await
         .unwrap()
         .unwrap();
+    let retired = fixture.native.snapshot().unwrap();
+    assert!(retired.physically_retired(), "{retired:?}");
+    let next = fixture
+        .owners
+        .reserve_ingress(512, Instant::now() + Duration::from_secs(1))
+        .unwrap();
+    assert_eq!(fixture.native.snapshot().unwrap().ordinary.slots, 1);
+    drop(next);
     assert!(fixture.native.snapshot().unwrap().physically_retired());
     let (command, body) = fixture.inspect(key).await;
     assert_eq!(fixture.rows(Family::Command).await, 1);

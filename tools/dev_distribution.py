@@ -4,21 +4,43 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import os
+import re
 from pathlib import Path
 import stat
 import zipfile
 
-from tools.dev_workflow import bundle, paths
+from tools.dev_workflow import bundle, candidate_release, paths
 from tools.dev_workflow.common import HOST_ABI, PROTOCOL, encode, guest_host_abi, require
 
 
 def project_notices(source: Path, licenses: Path) -> None:
     """Retain the project's license and notice before inventorying a bundle."""
     records = [(name, paths.read(source, name, 65536)) for name in ("LICENSE", "NOTICE")]
-    require(all(raw for _name, raw in records), "project-license-and-notice-required")
+    candidate_release.terms(*(raw for _, raw in records))
     licenses.mkdir(parents=True, exist_ok=True)
     for name, raw in records:
         paths.write_new(licenses / ("LSF.txt" if name == "LICENSE" else "LSF-NOTICE.txt"), raw)
+
+
+def program_package(name: str, filename: str, checksum: str, project: dict, commit: str) -> dict:
+    """Describe the first-party program separately from its bundled dependencies."""
+    require(project["license"] == "Elastic-2.0" and re.fullmatch("sha256:[a-f0-9]{64}", checksum),
+            "invalid-developer-program-identity")
+    return {"SPDXID": "SPDXRef-lsf-" + name, "name": name, "versionInfo": project["version"],
+            "packageFileName": filename, "downloadLocation": "NOASSERTION", "filesAnalyzed": False,
+            "licenseDeclared": project["license"], "licenseConcluded": "NOASSERTION",
+            "copyrightText": "NOASSERTION", "checksums": [{"algorithm": "SHA256", "checksumValue": checksum[7:]}],
+            "sourceInfo": "https://github.com/KirilsTurkins/latent-service-fabric/tree/" + commit,
+            "comment": "Original LSF code uses licenses/LSF.txt. See licenses/LSF-NOTICE.txt for upstream notices."}
+
+
+def check_project_notices(entries: list[dict]) -> None:
+    root = Path(__file__).resolve().parents[1]
+    expected = candidate_release.terms(paths.read(root, "LICENSE", 65536), paths.read(root, "NOTICE", 65536))
+    hashes = {entry["path"]: entry["sha256"] for entry in entries}
+    require(hashes.get("licenses/LSF.txt") == "sha256:" + expected["sha256"]
+            and hashes.get("licenses/LSF-NOTICE.txt") == "sha256:" + expected["noticeSha256"],
+            "developer-distribution-notices-changed")
 
 
 def file_digest(path: Path) -> tuple[str, int]:
@@ -70,6 +92,7 @@ def assemble(payload: Path, output: Path, *, commit: str, version: str, target: 
             entries.append({"path": relative, "sha256": sha256, "size": size, "executable": relative in executables})
             require(len(entries) <= bundle.MAX_ENTRIES, "developer-distribution-entry-limit")
     entries.sort(key=lambda entry: entry["path"])
+    check_project_notices(entries)
     require(executables <= {entry["path"] for entry in entries}, "distribution-executable-missing")
     require(sum(entry["size"] for entry in entries) <= bundle.MAX_BUNDLE * 2, "developer-expanded-byte-limit")
     output.mkdir(parents=True)

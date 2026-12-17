@@ -34,6 +34,25 @@ guest SPDX inventory describe the update and read operations. The example
 stages a little-endian 64-bit counter update before deciding whether to reject
 it. A rejected update must leave the previous value readable.
 
+After installation, check the exact files together with the installed client.
+Set `PREFIX` to `/opt/lsf` for systemd or `$HOME/lsf-evaluation` for the
+rootless example. No credentials or running node are required.
+
+```bash
+COUNTER="$PREFIX/current/examples/counter"
+"$PREFIX/current/bin/latent" --output json --phase4 validate deployment \
+  "$COUNTER/deployment.json" --capsule "$COUNTER/capsule.json" \
+  --component "$COUNTER/component.wasm" \
+  --transaction-binding "$COUNTER/transaction-binding.json" \
+  --binding native-counter --namespace transactional-aggregate \
+  --state-schema "$COUNTER/state-schema.json"
+```
+
+Expect two declared operations and `requestDispatched` set to `false`.
+Compare the component, companion and schema digests with the verified files.
+If they differ, stop and check the selected installation. This comparison
+does not run the component or change stored data.
+
 These files are package inputs. Publishing them requires an independently
 authorized publisher and builder, current evidence and explicit state grants.
 The installer leaves state disabled by default. The native VM test uses its

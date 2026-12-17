@@ -153,13 +153,23 @@ class NpmSourceRepairTests(unittest.TestCase):
         patches = []
         for name, old, version, dependencies in [
                 ("ip-address", "10.5.0", "10.7.2", {}), ("undici", "6.28.0", "6.28.1", {}),
-                ("tar", "7.5.22", "8.0.5", {}),
+                ("tar", "7.5.22", "8.1.9", {}),
+                ("glob", "13.0.6", "14.0.9", {"minimatch": "^11.0.8", "path-scurry": "^3.0.0", "minipass": "^7.1.3"}),
+                ("path-scurry", "2.0.2", "3.0.3", {"lru-cache": "^11.0.0", "minipass": "^7.1.2"}),
+                ("lru-cache", "11.5.2", "11.6.0", {}),
+                ("minimatch", "10.2.5", "11.0.13", {"@isaacs/nonrecursive-glob-match": "^1.1.0", "brace-expansion": "^5.0.12"}),
+                ("@isaacs/nonrecursive-glob-match", None, "1.1.0", {}),
+                ("@npmcli/package-json", "8.0.0", "8.0.1", {"glob": "^14.0.3"}),
+                ("@npmcli/map-workspaces", "6.0.0", "6.0.1", {"@npmcli/package-json": "^8.0.1", "glob": "^14.0.5"}),
                 ("brace-expansion", "5.0.9", "5.0.12", {"balanced-match": "^4.0.2"}),
                 ("postcss-selector-parser", "7.1.6", "7.2.1", {"util-deprecate": "^1.0.2"})]:
             files = {"package/package.json": (json.dumps({"name": name, "version": version,
                      "dependencies": dependencies}).encode(), 0o644)}
+            if name == "@npmcli/map-workspaces":
+                files["package/lib/index.js"] = b"fixture original bytes", 0o644
             raw = tarball(files)
-            pin = {"name": name, "from": old, "version": version, "integrity": sources.integrity(raw)}
+            pin = {"name": name, "from": old, "version": version, "dependencies": dependencies,
+                   "integrity": sources.integrity(raw)}
             patches.append(pin)
             material[name], raw_inputs[name] = files, raw
         libraries = []
@@ -176,18 +186,18 @@ class NpmSourceRepairTests(unittest.TestCase):
                             "repair_sha256": sources.digest(encoded),
                             "integrity": sources.integrity(sources.distribution(material[name])), "advisories": []}
             (patches if name == "http-cache-semantics" else libraries).append(
-                {**pin, "from": "4.2.0"} if name == "http-cache-semantics" else pin)
+                {**pin, "from": "4.2.0", "dependencies": {}} if name == "http-cache-semantics" else pin)
         base_files = {"package/package.json": (b'{"name":"npm","version":"12.2.3"}', 0o644),
                       "package/node_modules/balanced-match/package.json": (b'{"name":"balanced-match","version":"4.0.4"}', 0o644),
                       "package/node_modules/cssesc/package.json": (b'{"name":"cssesc","version":"3.0.0"}', 0o644),
                       "package/node_modules/util-deprecate/package.json": (b'{"name":"util-deprecate","version":"1.0.2"}', 0o644)}
-        base_files["package/node_modules/glob/package.json"] = (json.dumps({"name": "glob", "version": "13.0.6",
-            "dependencies": {"minimatch": "^10.2.2", "minipass": "^7.1.3", "path-scurry": "^2.0.2"}}).encode(), 0o644)
-        base_files["package/node_modules/minimatch/package.json"] = (json.dumps({"name": "minimatch", "version": "10.2.5",
-            "dependencies": {"brace-expansion": "^5.0.5"}}).encode(), 0o644)
         base_files.update({"package/" + path: (b"fixture original bytes", 0o644) for path in sources.BUNDLE_REPAIR_FILES})
         derived = base_files.copy()
         del derived["package/node_modules/cssesc/package.json"]
+        for name, version, deps in (("@isaacs/fs-minipass", "4.0.1", {"minipass": "^7.0.4"}),
+                                    ("chownr", "3.0.0", {}), ("yallist", "5.0.0", {})):
+            base_files[f"package/node_modules/{name}/package.json"] = (
+                json.dumps({"name": name, "version": version, "dependencies": deps}).encode(), 0o644)
         for pin in patches:
             prefix = "package/node_modules/" + pin["name"] + "/"
             old = {"name": pin["name"], "version": pin["from"]}
@@ -195,35 +205,31 @@ class NpmSourceRepairTests(unittest.TestCase):
                 old["dependencies"] = {"balanced-match": "^4.0.2"}
             if pin["name"] == "postcss-selector-parser":
                 old["dependencies"] = {"cssesc": "^3.0.0", "util-deprecate": "^1.0.2"}
-            base_files[prefix + "package.json"] = json.dumps(old).encode(), 0o644
+            if pin["from"] is not None:
+                base_files[prefix + "package.json"] = json.dumps(old).encode(), 0o644
             derived.update({prefix + name.removeprefix("package/"): value for name, value in material[pin["name"]].items()})
         raw_inputs["npm"] = tarball(base_files)
         base_pin = {"name": "npm", "version": "12.2.3", "integrity": sources.integrity(raw_inputs["npm"])}
-        bundle_repair = {"schema": 1, "profile": "npm-12.2.3-lsf-glob-minimatch-source-v1",
+        bundle_repair = {"schema": 1, "profile": "npm-12.2.3-lsf-consumer-compat-v1",
             "name": "npm", "version": "12.2.3", "upstreamIntegrity": base_pin["integrity"],
             "files": [{"path": path, "beforeSha256": sources.digest(b"fixture original bytes"),
                        "afterSha256": sources.digest(b"fixture repaired bytes"),
                        "edits": [{"before": "fixture original bytes", "after": "fixture repaired bytes", "count": 1}]}
                       for path in sorted(sources.BUNDLE_REPAIR_FILES)]}
         encoded_bundle = (json.dumps(bundle_repair) + "\n").encode()
-        (root / "website/toolchain/repairs/npm-glob-minimatch.json").write_bytes(encoded_bundle)
+        (root / "website/toolchain/repairs/npm-consumers.json").write_bytes(encoded_bundle)
         derived = sources.bundle_source_repair(derived, bundle_repair, base_pin)
-        source = {"schema": 1, "profile": "npm-12.2.3-lsf-bundle-v8", "patches": patches,
+        source = {"schema": 1, "profile": "npm-12.2.3-lsf-bundle-v9", "patches": patches,
                   "libraries": libraries, "repairs": repairs,
                   "base": base_pin,
-                  "bundleRepair": {"path": "repairs/npm-glob-minimatch.json", "sha256": sources.digest(encoded_bundle)}}
+                  "bundleRepair": {"path": "repairs/npm-consumers.json", "sha256": sources.digest(encoded_bundle)}}
         source_path = root / "website/toolchain/source.json"
         source_path.write_text(json.dumps(source), encoding="utf-8")
         builder = root / "website/toolchain/prepare.py"
         builder.write_bytes(b"trusted builder identity; scanner never executes this\n")
         control = {"schema": 1, "source_sha256": sources.digest(source_path.read_bytes()),
                    "builder_sha256": sources.digest(builder.read_bytes()), "repairs": policy,
-                   "bundle_repair": {"profile": bundle_repair["profile"], "repair_sha256": sources.digest(encoded_bundle),
-                       "advisories": {"glob": [{"id": "GHSA-3g3m-2fjr-6pw4", "modified": "reviewed-glob"},
-                                               {"id": "GHSA-qxr8-q827-836c", "modified": "reviewed-ignore"},
-                                               {"id": "GHSA-c6wh-w8c3-cv3g", "modified": "reviewed-root"}],
-                                      "minimatch": [{"id": "GHSA-g3hv-75wg-m249", "modified": "reviewed-minimatch"},
-                                                    {"id": "GHSA-c859-jr93-m5j4", "modified": "reviewed-escape"}]}}}
+                   "bundle_repair": {"profile": bundle_repair["profile"], "repair_sha256": sources.digest(encoded_bundle)}}
         (root / "npm-source-repairs.json").write_text(json.dumps(control), encoding="utf-8")
         entries, packages = [], []
         for directory in ("website", "examples/framework-compatibility", "website/toolchain"):
@@ -232,8 +238,9 @@ class NpmSourceRepairTests(unittest.TestCase):
             if directory.endswith("toolchain"):
                 selected = {"integrity": sources.integrity(sources.distribution(derived))}
                 lock["packages"]["node_modules/npm"] = {"integrity": selected["integrity"]}
-                for name, version in (("glob", "13.0.6"), ("minimatch", "10.2.5")):
-                    lock["packages"]["node_modules/npm/node_modules/" + name] = {"version": version, "inBundle": True}
+                for pin in patches:
+                    lock["packages"]["node_modules/npm/node_modules/" + pin["name"]] = {
+                        "version": pin["version"], "dependencies": pin["dependencies"], "inBundle": True}
                 kind = "derived_bundle"
             else:
                 selected = {"libraries": {name: {"integrity": row["integrity"]} for name, row in policy.items()}}
@@ -253,9 +260,8 @@ class NpmSourceRepairTests(unittest.TestCase):
             packages, config, fetch = self.verification_fixture(root)
             with patch.object(sources, "POLICY", root):
                 result = sources.verify_sources(root, packages, config, fetch)
-            self.assertEqual({row["name"] for row in result}, {"braces", "http-cache-semantics", "deepmerge", "glob", "minimatch"})
             self.assertEqual({row["name"]: len(row["locks"]) for row in result},
-                             {"braces": 2, "http-cache-semantics": 3, "deepmerge": 2, "glob": 1, "minimatch": 1})
+                             {"braces": 2, "http-cache-semantics": 3, "deepmerge": 2})
 
     def test_independent_reconstruction_rejects_upstream_source_lock_and_patch_drift(self):
         for change in ("upstream", "source", "lock", "repair", "bundle-repair", "builder"):
@@ -264,7 +270,7 @@ class NpmSourceRepairTests(unittest.TestCase):
                 packages, config, fetch = self.verification_fixture(root)
                 paths = {"source": "website/toolchain/source.json", "lock": "website/package-lock.json",
                          "repair": "website/toolchain/repairs/braces.json", "builder": "website/toolchain/prepare.py",
-                         "bundle-repair": "website/toolchain/repairs/npm-glob-minimatch.json"}
+                         "bundle-repair": "website/toolchain/repairs/npm-consumers.json"}
                 if change == "upstream":
                     fetch = lambda pin: b"unauthenticated replacement"
                 else:
@@ -273,24 +279,22 @@ class NpmSourceRepairTests(unittest.TestCase):
                 with patch.object(sources, "POLICY", root), self.assertRaises(SecurityError):
                     sources.verify_sources(root, packages, config, fetch)
 
-    def test_bundle_receipts_are_bound_to_exact_versions_locks_and_advisory_revisions(self):
+    def test_upstream_matchers_never_receive_source_based_advisory_credit(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             packages, config, fetch = self.verification_fixture(root)
             with patch.object(sources, "POLICY", root):
                 receipts = sources.verify_sources(root, packages, config, fetch)
-            selected = [row for row in receipts if row["name"] in {"glob", "minimatch"}]
-            known = [finding("osv", row["advisories"][0]["id"], row["locks"][0],
-                             f'npm:{row["name"]}@{row["version"]}') for row in selected]
-            future = finding("osv", "GHSA-future-test", known[0].path, known[0].package)
-            observations = [{"advisories": [{"package": {"name": row["name"], "version": row["version"],
-                              "path": row["locks"][0]}, **row["advisories"][0]} for row in selected]}]
-            self.assertEqual(sources.resolve_findings(known + [future], observations, selected), ([future], known))
-            observations[0]["advisories"][0]["modified"] = "changed-revision"
-            remaining, fixed = sources.resolve_findings(known, observations, selected)
-            self.assertEqual(remaining, [known[0]])
-            self.assertEqual(fixed, [known[1]])
-        for change in ("missing", "version", "duplicate"):
+            path = config["manifests"][-1]["lock"]
+            for name, version, advisory in (("glob", "14.0.9", "GHSA-qxr8-q827-836c"),
+                                            ("minimatch", "11.0.13", "GHSA-c859-jr93-m5j4")):
+                notice = finding("osv", advisory, path, f"npm:{name}@{version}")
+                observations = [{"advisories": [{"package": {"name": name, "version": version, "path": path},
+                                                  "id": advisory, "modified": "new-review"}]}]
+                self.assertEqual(sources.resolve_findings([notice], observations, receipts), ([notice], []))
+
+    def test_every_bundle_member_requires_one_exact_lock_identity(self):
+        for change in ("missing", "version", "graph", "duplicate", "scoped-duplicate"):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 packages, config, fetch = self.verification_fixture(root)
@@ -302,6 +306,12 @@ class NpmSourceRepairTests(unittest.TestCase):
                     del lock["packages"][key]
                 elif change == "version":
                     lock["packages"][key]["version"] = "13.0.5"
+                elif change == "graph":
+                    lock["packages"][key]["dependencies"]["minimatch"] = "^10.0.0"
+                elif change == "scoped-duplicate":
+                    matcher = "@isaacs/nonrecursive-glob-match"
+                    lock["packages"][key + "/node_modules/" + matcher] = dict(
+                        lock["packages"]["node_modules/npm/node_modules/" + matcher])
                 else:
                     lock["packages"]["node_modules/glob"] = dict(lock["packages"][key])
                 path.write_text(json.dumps(lock), encoding="utf-8")

@@ -74,6 +74,13 @@ impl Fixture {
         &self.store
     }
 
+    pub(super) fn pause_effect_dispatch(&self) {
+        self.dispatcher.pause();
+        let snapshot = self.dispatcher.snapshot().unwrap();
+        assert!(snapshot.paused);
+        assert_eq!(snapshot.accepted_effects, 0);
+    }
+
     pub async fn new() -> Self {
         Self::with_native_limits(latent_core::native_capacity::NativeCapacityLimits::default())
             .await

@@ -1,5 +1,6 @@
 // Public, read-only publication smoke. No node credentials or Pages token.
 import assert from 'node:assert/strict';
+import {checkLicense} from '../lib/browser-readiness.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {repositoryRoot, websiteRoot} from '../lib/repository.mjs';
@@ -79,6 +80,7 @@ try {
   for (const snapshot of snapshots) {
     const selected = snapshot.manifest;
     await version(`${selected.version} (alpha)`, selected.version);
+    await checkLicense(page, selected.runtimeSource);
     assert.ok(new URL(page.url()).pathname.includes(`/docs/${selected.version}/`));
     if (snapshot.examples.bundle.examples.some(example => example.id === 'guest/tutorial-greeting')) {
       await visit(`docs/${selected.version}/learn/author-your-first-capsule/`);
@@ -99,6 +101,7 @@ try {
     }
   }
   await version('Development', 'development');
+  await checkLicense(page, source);
   await visit('docs/development/website-code-examples/');
   const example = page.locator('[data-example="guest/rust-echo"]');
   assert.equal(await example.getAttribute('data-document-version'), 'development');

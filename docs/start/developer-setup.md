@@ -1,42 +1,34 @@
 # Get the developer tools
 
-Download the `0.1.0-alpha.5` toolkit once, then create applications without an
-LSF source checkout or a host language compiler. Choose Rust, C, TypeScript,
-Go, Java or C#. The toolkit contains the frontend, selected compiler and templates,
-and a development-test node. Windows also uses a managed WSL2 image.
+The `0.1.0-alpha.5` toolkit builds greeting apps without an LSF checkout
+or host compiler. It includes a frontend, one guest compiler, templates
+and a disposable test node. Windows also uses a managed WSL2 image.
 
-These are the exact packages used in the completed Windows/WSL, native Windows,
-Linux and SSH qualification. Their original development-test signatures remain
-intact. The release signs the selection that identifies those packages. Use
-[native installation](../installation.md) for a persistent server; the toolkit's
-test node enables explicit disposable test fixtures.
+For [transactions](#download-development-candidates) or
+[current standard templates](../component-development/creating-a-capsule.md#use-a-standard-development-candidate),
+use a Development candidate. The released toolkit predates transactions.
+For a persistent server, follow [native installation](../installation.md).
 
-For transaction development, [download a Development candidate](#download-development-candidates).
-For the current greeting tools, [select a standard candidate](../component-development/creating-a-capsule.md#use-a-standard-development-candidate).
-The released greeting tools below do not contain the transaction templates.
+Install **GitHub CLI 2.96.0 or newer** independently. Connect to GitHub
+and sign in if prompted. Both hosts require x86-64.
 
-You need an independently installed **GitHub CLI 2.96.0 or newer** and network
-access for the download. Windows needs PowerShell, its `tar` command, x86-64
-hardware and working WSL2. Linux needs the supported Ubuntu 24.04 x86-64 host,
-Python 3.12 or newer and the helper prerequisites described in the
-[workspace setup](development-workspace.md#if-you-use-linux).
-If GitHub CLI asks you to sign in, finish its normal sign-in flow first.
+- Windows needs PowerShell, `tar` and working WSL2.
+- Ubuntu 24.04 needs Python 3.12 or newer and the
+  [helper prerequisites](development-workspace.md#if-you-use-linux).
 
-The commands authenticate the release selection before trusting its package
-names, then check each original signature and file digest. They do not start a
-node, install a system service, import a WSL distro or generate credentials.
-Keep the resulting directory for offline setup and future projects.
+The signed release selection identifies the packages tested on Windows,
+WSL2, Linux and SSH. The scripts verify it before checking each original
+signature and file digest. Downloading starts no node, installs no service,
+imports no WSL image and creates no credentials.
 
 ## Download your toolkit
 
-Save the setup file for your OS to **Downloads**, then run the short command
-below it. Choose `rust`, `c`, `typescript`, `go`, `java` or `dotnet` (C#). You can expand **View the setup
-script** to read exactly what it does; you do not need to copy or edit the script.
-It keeps the publisher and package checks in place and stops if any check fails.
+Save your OS script to **Downloads** and run the command below it.
+Choose `rust`, `c`, `typescript`, `go`, `java` or `dotnet` (C#).
+Expand **View the setup script** to inspect the checks.
 
-The download can be several hundred megabytes. The default destination is
-`LSF-inputs-alpha5` in your home folder and must not already exist. If Downloads
-is elsewhere on your machine, substitute that folder in the command.
+Allow several hundred megabytes. The destination `LSF-inputs-alpha5`
+in your home folder must be new. Adjust the Downloads path if needed.
 
 ### If you use Windows
 
@@ -200,24 +192,22 @@ to stop nodes, purge workspaces or remove WSL.
 
 ## Download development candidates
 
-Keep approved **Development** inputs separate from release downloads.
-Use Python 3.13 and an independent GitHub CLI 2.96.0 or newer with Actions
-read access on x86-64 Windows or Linux. Downloading never imports a distro
-or starts a node.
+Keep Development inputs separate. On x86-64 Windows or Linux, use Python 3.13
+and an independent GitHub CLI 2.96.0 or newer with Actions read access.
 
-Obtain the following from the maintainer over a trusted channel.
+Obtain these values from a maintainer over a trusted channel.
 
-- Set `Source` to the reviewed 40-character `development` commit.
-- Set `ToolsRun` to the successful Developer tools run number for that commit.
-- For guest development set `RuntimeRun` to the successful Native runtime
-  run number with `development_test_node=true` for the same commit.
-- Set `Policies` to the absolute path of the approved JSON file. Use the same
-  two policy objects as packaged qualification. The client-only option needs
-  just `developer`. Never derive approval from downloaded artifacts.
+- `Source` is the reviewed 40-character `development` commit.
+- `ToolsRun` is its successful Developer tools run ID.
+- Guests also need `RuntimeRun`, its successful Native runtime run ID
+  with `development_test_node=true`.
+- `Policies` is the absolute path to the approved
+  [policy file](../how-to/developer-commands.md#candidate-selection).
+  Check both policies against the reviewed commit and version.
+  Client-only downloads need just `developer`. Never infer approval from artifacts.
 
-Check the approved [policy file](../how-to/developer-commands.md#candidate-selection)
-against the reviewed commit and version. In an empty directory outside your
-project, run both commands in Bash or PowerShell. Stop if either fails.
+In an empty directory outside your project, run both commands in Bash or
+PowerShell. Stop if either fails.
 
 ```shell
 gh run download "$ToolsRun" --repo KirilsTurkins/latent-service-fabric --name "developer-setup-candidate-$Source" --dir starter
@@ -226,20 +216,23 @@ gh attestation verify starter/get-lsf-candidate.pyz --bundle starter/attestation
 
 ### Download transaction candidates
 
-For greeting, word count and shipping, [select `--profile standard`](../component-development/creating-a-capsule.md#use-a-standard-development-candidate).
-The default guest profile is `transaction`. A broker archive requires this
-profile. For a client-only download omit both profile and language.
+Use [`--profile standard`](../component-development/creating-a-capsule.md#use-a-standard-development-candidate)
+for greeting, word count and shipping. For the
+[counter](../learn/create-a-stateful-capsule.mdx), keep the default
+`transaction` profile and choose a guest and backend. Use `dotnet` for C#
+and `ssh` for remote builds. On Windows, `devcontainer` includes the
+[Linux frontend](../component-development/devcontainer.md#use-a-transaction-candidate).
 
-For the [counter](../learn/create-a-stateful-capsule.mdx), select your
-guest and backend. C# uses `dotnet`. For remote builds choose `ssh`.
-On Windows, `devcontainer` includes the Linux frontend for the
-[terminal container](../component-development/devcontainer.md#use-a-transaction-candidate).
+Only the private counter exercise needs `--aggregate-peer`. It downloads the
+pinned Linux broker for [stream setup](../development/installed-transaction-rpc.md#private-aggregate-stream).
+Omit it for an operator-managed stream, Order Draft or a client-only download.
+Clients alone need neither profile nor language.
 
-For the private counter exercise, include `--aggregate-peer` as shown
-below. This downloads a pinned Linux broker archive. The
-[disposable operator steps](../development/installed-transaction-rpc.md#private-aggregate-stream)
-configure the stream later. Omit the option for an operator-managed
-stream or Order Draft. A client-only selection cannot include it.
+**Preview the download** by replacing `--output` and its directory with
+`--plan`. The starter checks run metadata and lists archive sizes and expiry
+dates without creating files or installation pins. Allow space for
+`bundleBytes`, `extraDownloads` and unpacking. Restore `--output` and its
+directory to recheck availability and download.
 
 For a Linux frontend, `--include-clients` is optional.
 

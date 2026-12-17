@@ -22,7 +22,7 @@
           "TRANSACTION_LANGUAGE": "${{ matrix.guest }}"
         },
         "name": "Download the exact frontend, transaction compiler and native test runtime",
-        "run": "python3 -B - <<'PY'\nfrom pathlib import Path\nimport json, os, re, subprocess\nsupport = Path(os.environ['RUNNER_TEMP']) / 'packaged-support'\nselected = json.loads((support / 'selection.json').read_bytes())\nsha = selected['sourceCommit']\nassert re.fullmatch(r'[a-f0-9]{40}', sha)\ntarget = Path(os.environ['RUNNER_TEMP']) / 'packaged-candidates'\ntarget.mkdir()\nselected['artifacts'] = {}\nlanguage = os.environ['TRANSACTION_LANGUAGE']\nassert language in ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')\nselected['transactionLanguage'] = language\ncandidates = [\n    ('linux', 'developer', 'developer-linux-candidate-' + sha),\n    (language + 'Transaction', 'developer', 'developer-' + language + '-transaction-tools-candidate-' + sha),\n    ('native', 'runtime', 'native-runtime-candidate-development-test-' + sha)]\nif language == 'c':\n    candidates.extend([\n        ('rust', 'developer', 'developer-rust-tools-candidate-' + sha),\n        ('clients', 'developer', 'developer-external-clients-candidate-' + sha)])\nfor name, kind, artifact in candidates:\n    destination = target / name\n    subprocess.run(['gh', 'run', 'download', str(selected['candidateRuns'][kind]['id']),\n        '--repo', 'KirilsTurkins/latent-service-fabric', '--name', artifact, '--dir', str(destination)],\n        check=True, timeout=300)\n    selected['artifacts'][name] = str(destination)\n(support / 'gh-linux').chmod(0o700)\nselected['trust'] = {\n    'developerPolicy': str(support / 'developer-policy.json'),\n    'runtimePolicy': str(support / 'runtime-policy.json'),\n    'trustedRoot': str(support / 'trusted_root.jsonl'),\n    'trustedRootSha256': selected['verificationInputs']['trustedRootSha256'],\n    'hostVerifier': str(support / 'gh-linux'), 'guestVerifier': str(support / 'gh-linux'),\n    'hostVerifierSha256': selected['verificationInputs']['verifierSha256']['linux'],\n    'guestVerifierSha256': selected['verificationInputs']['verifierSha256']['linux']}\n(support / 'inputs.json').write_text(json.dumps(selected), encoding='utf-8')\nPY\n"
+        "run": "python3 -I -B \"$RUNNER_TEMP/packaged-support/dev_packaged_download.py\" \"linux-$TRANSACTION_LANGUAGE\""
       },
       {
         "name": "Run the authenticated packages in a clean compiler-free disconnected Ubuntu container",
@@ -93,7 +93,7 @@
   },
   "jobId": "linux",
   "kind": "job",
-  "reviewReason": "Use the Docker Hub cache only on idle GitHub-hosted Linux runners. Keep recipe names, content digests and qualification commands unchanged.",
+  "reviewReason": "Fetch the selected transaction compiler and the shared Linux inputs through the checked schedule.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-packaged-qualification.yml"
 }

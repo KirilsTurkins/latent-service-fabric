@@ -31,6 +31,16 @@ on:
         type: boolean
         default: false
         required: false
+  pull_request:
+    # Only the unprivileged contract jobs can run on a PR. Provisioning is manual.
+    paths:
+      - .github/workflows/developer-packaged-qualification.yml
+      - tools/check_dev_candidates.py
+      - tools/dev_packaged_*.py
+      - tools/dev_workflow/candidate_runs.py
+      - tools/prepare_dev_packaged_probe.py
+      - tools/tests/test_dev_packaged_probe.py
+      - packaging/dev/qualification.Dockerfile
   push:
     branches: [feat/559-packaged-qualification]
     paths:
@@ -78,6 +88,7 @@ jobs:
           LSF_APPROVED_POLICIES: ${{ inputs.policies }}
           LSF_DEVELOPER_RUN: ${{ inputs.developer_run }}
           LSF_RUNTIME_RUN: ${{ inputs.runtime_run }}
+          LSF_PLATFORM: ${{ inputs.platform }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -B tools/prepare_dev_packaged_probe.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -105,38 +116,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $Support = Join-Path $env:RUNNER_TEMP 'packaged-support'
-          $Selection = Get-Content (Join-Path $Support 'selection.json') -Raw | ConvertFrom-Json -AsHashtable
-          $Artifacts = Join-Path $env:RUNNER_TEMP 'packaged-candidates'
-          New-Item -ItemType Directory -Path $Artifacts | Out-Null
-          $Sha = $Selection.sourceCommit
-          if ($Sha -notmatch '^[a-f0-9]{40}$') { throw 'Exact candidate source required.' }
-          $Names = [ordered]@{ windows="developer-windows-candidate-$Sha"; wsl="developer-wsl-candidate-$Sha" }
-          foreach ($Language in @('rust','c','java','dotnet','go','typescript')) {
-              $Names[$Language] = "developer-$Language-tools-candidate-$Sha"
-          }
-          $Names['cTransaction'] = "developer-c-transaction-tools-candidate-$Sha"
-          $Selection.artifacts = @{}
-          foreach ($Name in $Names.Keys) {
-              $Destination = Join-Path $Artifacts $Name
-              & gh run download $Selection.candidateRuns.developer.id --repo KirilsTurkins/latent-service-fabric --name $Names[$Name] --dir $Destination
-              if ($LASTEXITCODE -ne 0) { throw "Candidate download failed: $Name" }
-              $Selection.artifacts[$Name] = $Destination
-          }
-          $Destination = Join-Path $Artifacts 'native'
-          & gh run download $Selection.candidateRuns.runtime.id --repo KirilsTurkins/latent-service-fabric --name "native-runtime-candidate-development-test-$Sha" --dir $Destination
-          if ($LASTEXITCODE -ne 0) { throw 'Native candidate download failed.' }
-          $Selection.artifacts.native = $Destination
-          $Selection.trust = @{
-              developerPolicy=(Join-Path $Support 'developer-policy.json'); runtimePolicy=(Join-Path $Support 'runtime-policy.json');
-              trustedRoot=(Join-Path $Support 'trusted_root.jsonl'); trustedRootSha256=$Selection.verificationInputs.trustedRootSha256;
-              hostVerifier=(Join-Path $Support 'gh.exe'); hostVerifierSha256=$Selection.verificationInputs.verifierSha256.windows;
-              guestVerifier=(Join-Path $Support 'gh-linux'); guestVerifierSha256=$Selection.verificationInputs.verifierSha256.linux
-          }
-          $Selection.faultProbe = Join-Path $Support 'dev_node_fault_probe.py'
-          $Selection | ConvertTo-Json -Depth 15 | Set-Content (Join-Path $Support 'inputs.json') -Encoding utf8
+        run: python -I -B "$env:RUNNER_TEMP/packaged-support/dev_packaged_download.py" windows
       - name: Exercise packaged frontend with host SDKs and Python absent from its PATH
         if: inputs.platform != 'windows-recovery'
         shell: pwsh
@@ -194,45 +174,7 @@ jobs:
         env:
           TRANSACTION_LANGUAGE: ${{ matrix.guest }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 -B - <<'PY'
-          from pathlib import Path
-          import json, os, re, subprocess
-          support = Path(os.environ['RUNNER_TEMP']) / 'packaged-support'
-          selected = json.loads((support / 'selection.json').read_bytes())
-          sha = selected['sourceCommit']
-          assert re.fullmatch(r'[a-f0-9]{40}', sha)
-          target = Path(os.environ['RUNNER_TEMP']) / 'packaged-candidates'
-          target.mkdir()
-          selected['artifacts'] = {}
-          language = os.environ['TRANSACTION_LANGUAGE']
-          assert language in ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')
-          selected['transactionLanguage'] = language
-          candidates = [
-              ('linux', 'developer', 'developer-linux-candidate-' + sha),
-              (language + 'Transaction', 'developer', 'developer-' + language + '-transaction-tools-candidate-' + sha),
-              ('native', 'runtime', 'native-runtime-candidate-development-test-' + sha)]
-          if language == 'c':
-              candidates.extend([
-                  ('rust', 'developer', 'developer-rust-tools-candidate-' + sha),
-                  ('clients', 'developer', 'developer-external-clients-candidate-' + sha)])
-          for name, kind, artifact in candidates:
-              destination = target / name
-              subprocess.run(['gh', 'run', 'download', str(selected['candidateRuns'][kind]['id']),
-                  '--repo', 'KirilsTurkins/latent-service-fabric', '--name', artifact, '--dir', str(destination)],
-                  check=True, timeout=300)
-              selected['artifacts'][name] = str(destination)
-          (support / 'gh-linux').chmod(0o700)
-          selected['trust'] = {
-              'developerPolicy': str(support / 'developer-policy.json'),
-              'runtimePolicy': str(support / 'runtime-policy.json'),
-              'trustedRoot': str(support / 'trusted_root.jsonl'),
-              'trustedRootSha256': selected['verificationInputs']['trustedRootSha256'],
-              'hostVerifier': str(support / 'gh-linux'), 'guestVerifier': str(support / 'gh-linux'),
-              'hostVerifierSha256': selected['verificationInputs']['verifierSha256']['linux'],
-              'guestVerifierSha256': selected['verificationInputs']['verifierSha256']['linux']}
-          (support / 'inputs.json').write_text(json.dumps(selected), encoding='utf-8')
-          PY
+        run: python3 -I -B "$RUNNER_TEMP/packaged-support/dev_packaged_download.py" "linux-$TRANSACTION_LANGUAGE"
       - name: Run the authenticated packages in a clean compiler-free disconnected Ubuntu container
         run: |
           cd "$RUNNER_TEMP/packaged-support"
@@ -282,38 +224,7 @@ jobs:
         id: selected-archives
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 -B - <<'PY'
-          from pathlib import Path
-          import json, os, re, subprocess
-          support = Path(os.environ['RUNNER_TEMP']) / 'packaged-support'
-          selected = json.loads((support / 'selection.json').read_bytes())
-          sha = selected['sourceCommit']
-          assert re.fullmatch(r'[a-f0-9]{40}', sha)
-          target = Path(os.environ['RUNNER_TEMP']) / 'packaged-java-candidates'
-          target.mkdir()
-          selected['artifacts'] = {}
-          for name, kind, artifact in (
-              ('linux', 'developer', 'developer-linux-candidate-' + sha),
-              ('java', 'developer', 'developer-java-tools-candidate-' + sha),
-              ('native', 'runtime', 'native-runtime-candidate-development-test-' + sha)):
-              destination = target / name
-              subprocess.run(['gh', 'run', 'download', str(selected['candidateRuns'][kind]['id']),
-                  '--repo', 'KirilsTurkins/latent-service-fabric', '--name', artifact, '--dir', str(destination)],
-                  check=True, timeout=300)
-              selected['artifacts'][name] = str(destination)
-          verifier = support / 'gh-linux'
-          verifier.chmod(0o700)
-          selected['trust'] = {
-              'developerPolicy': str(support / 'developer-policy.json'),
-              'runtimePolicy': str(support / 'runtime-policy.json'),
-              'trustedRoot': str(support / 'trusted_root.jsonl'),
-              'trustedRootSha256': selected['verificationInputs']['trustedRootSha256'],
-              'hostVerifier': str(verifier), 'guestVerifier': str(verifier),
-              'hostVerifierSha256': selected['verificationInputs']['verifierSha256']['linux'],
-              'guestVerifierSha256': selected['verificationInputs']['verifierSha256']['linux']}
-          (support / 'java-inputs.json').write_text(json.dumps(selected), encoding='utf-8')
-          PY
+        run: python3 -I -B "$RUNNER_TEMP/packaged-support/dev_packaged_download.py" java-composition
       - name: Check original package rejection and bounded process contracts
         id: conductor-contracts
         run: python3 -B -m unittest tools.tests.test_dev_packaged_probe tools.tests.test_java_provider_timeout tools.tests.test_java_resource_diagnostics

@@ -58,24 +58,36 @@ class PreparationTests(unittest.TestCase):
                      ('package/node_modules/cssesc/package.json', {'name': 'cssesc', 'version': '3.0.0'}),
                      ('package/node_modules/util-deprecate/package.json', {'name': 'util-deprecate', 'version': '1.0.2'})]
         self.base.extend([
-            ('package/node_modules/glob/package.json', {'name': 'glob', 'version': '13.0.6',
-                'dependencies': {'minimatch': '^10.2.2', 'minipass': '^7.1.3', 'path-scurry': '^2.0.2'}}),
-            ('package/node_modules/minimatch/package.json', {'name': 'minimatch', 'version': '10.2.5',
-                'dependencies': {'brace-expansion': '^5.0.5'}}),
+            (f'package/node_modules/{name}/package.json', {'name': name, 'version': version})
+            for name, version in (('@isaacs/fs-minipass', '4.0.1'), ('chownr', '3.0.0'), ('yallist', '5.0.0'))
         ] + [('package/' + path, b'fixture original bytes') for path in prepare.BUNDLE_REPAIR_FILES])
         self.patches = []
         for name, old, new in [('ip-address', '10.5.0', '10.7.4'), ('undici', '6.28.0', '6.29.1'),
                                ('http-cache-semantics', '4.2.0', '4.3.0'),
                                ('postcss-selector-parser', '7.1.4', '7.1.6'),
-                               ('tar', '7.5.22', '8.0.5'), ('brace-expansion', '5.0.9', '5.0.12')]:
+                               ('tar', '7.5.22', '8.1.9'), ('minimatch', '10.2.5', '11.0.13'),
+                               ('glob', '13.0.6', '14.0.9'), ('path-scurry', '2.0.2', '3.0.3'),
+                               ('lru-cache', '11.5.2', '11.6.0'), ('@isaacs/nonrecursive-glob-match', None, '1.1.0'),
+                               ('@npmcli/package-json', '8.0.0', '8.0.1'), ('@npmcli/map-workspaces', '6.0.0', '6.0.1'),
+                               ('brace-expansion', '5.0.9', '5.0.12')]:
+            path = f'package/node_modules/{name}/package.json'
+            if old and not any(existing == path for existing, _ in self.base):
+                self.base.append((path, {'name': name, 'version': old}))
             manifest = {'name': name, 'version': new}
             if name == 'brace-expansion':
                 manifest['dependencies'] = {'balanced-match': '^4.0.2'}
             elif name == 'postcss-selector-parser':
                 manifest['dependencies'] = {'util-deprecate': '^1.0.2'}
-            raw = archive([('package/package.json', manifest),
-                           ('package/index.js', b'patched bytes')])
-            self.patches.append(({'name': name, 'from': old, 'version': new, 'integrity': prepare.integrity(raw)}, raw))
+            elif name == 'minimatch':
+                manifest['dependencies'] = {'@isaacs/nonrecursive-glob-match': '^1.1.0', 'brace-expansion': '^5.0.12'}
+            elif name == 'glob':
+                manifest['dependencies'] = {'minimatch': '^11.0.8', 'minipass': '^7.1.3', 'path-scurry': '^3.0.0'}
+            files = [('package/package.json', manifest), ('package/index.js', b'patched bytes')]
+            if name == '@npmcli/map-workspaces':
+                files.append(('package/lib/index.js', b'fixture original bytes'))
+            raw = archive(files)
+            self.patches.append(({'name': name, 'from': old, 'version': new, 'integrity': prepare.integrity(raw),
+                                  'dependencies': manifest.get('dependencies', {})}, raw))
 
     def test_deterministic_tar_ignores_input_order_timestamps_and_gzip(self):
         a = prepare.compose(archive(self.base), self.patches)
@@ -229,7 +241,7 @@ class PreparationTests(unittest.TestCase):
     def test_bundle_repair_requires_every_entry_and_exact_source(self):
         files = prepare.unpack(archive(self.base))
         pin = {'name': 'npm', 'version': '12.2.3', 'integrity': 'exact upstream'}
-        repair = {'schema': 1, 'profile': 'npm-12.2.3-lsf-glob-minimatch-source-v1',
+        repair = {'schema': 1, 'profile': 'npm-12.2.3-lsf-consumer-compat-v1',
                   'name': 'npm', 'version': '12.2.3', 'upstreamIntegrity': pin['integrity'],
                   'files': [{'path': path, 'beforeSha256': hashlib.sha256(b'fixture original bytes').hexdigest(),
                              'afterSha256': hashlib.sha256(b'fixture repaired bytes').hexdigest(),
@@ -244,10 +256,41 @@ class PreparationTests(unittest.TestCase):
                         {**repair, 'files': [{**repair['files'][0], 'afterSha256': '0' * 64}, *repair['files'][1:]]}):
             with self.subTest(altered=altered), self.assertRaises(ValueError):
                 prepare.repair_bundle(files, altered, pin)
-        changed = dict(files)
-        changed['package/node_modules/glob/package.json'] = (b'{"name":"glob","version":"14.0.2"}', 0o644)
-        with self.assertRaisesRegex(ValueError, 'package graph'):
-            prepare.repair_bundle(changed, repair, pin)
+
+    def test_scoped_matcher_is_new_and_cannot_be_shadowed(self):
+        for root in ('package', 'package/node_modules/minimatch'):
+            shadow = self.base + [(root + '/node_modules/@isaacs/nonrecursive-glob-match/package.json',
+                                  {'name': '@isaacs/nonrecursive-glob-match', 'version': '1.1.0'})]
+            with self.subTest(root=root), self.assertRaisesRegex(ValueError, 'existing matcher|shadowed'):
+                prepare.compose(archive(shadow), self.patches)
+        with tempfile.TemporaryDirectory() as directory:
+            pin, raw = next(item for item in self.patches if item[0]['name'] == '@npmcli/package-json')
+            cache = Path(directory)
+            (cache / 'package-json-8.0.1.tgz').write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, 'offline input missing'):
+                prepare.acquire(pin, cache, True)
+            (cache / '@npmcli-package-json-8.0.1.tgz').write_bytes(raw)
+            self.assertEqual(prepare.acquire(pin, cache, True), raw)
+            for name in ('@other/package-json', '@npmcli/../x', '@npmcli/package-json/extra'):
+                with self.assertRaisesRegex(ValueError, 'invalid package identity'):
+                    prepare.acquire({**pin, 'name': name}, cache, True)
+
+    def test_upstream_graph_and_legacy_tar_dependency_identity(self):
+        for name in ('minimatch', 'glob'):
+            pin, _ = next(item for item in self.patches if item[0]['name'] == name)
+            raw = archive([('package/package.json', {'name': name, 'version': pin['version']})])
+            with self.assertRaisesRegex(ValueError, 'graph requires review'):
+                prepare.compose(archive(self.base), [(p, raw if p == pin else b) for p, b in self.patches])
+        wrong = [(p, {**v, 'version': '5.0.1'} if p.endswith('/yallist/package.json') else v)
+                 for p, v in self.base]
+        with self.assertRaisesRegex(ValueError, 'tar dependency'):
+            prepare.compose(archive(wrong), self.patches)
+        nested = 'package/node_modules/minipass-pipeline/node_modules/yallist/package.json'
+        base = self.base + [(nested, {'name': 'yallist', 'version': '4.0.0'})]
+        with tarfile.open(fileobj=io.BytesIO(prepare.compose(archive(base), self.patches)), mode='r:') as reader:
+            self.assertIn(nested, reader.getnames())
+            for name in ('yallist', '@isaacs/fs-minipass', 'chownr'):
+                self.assertNotIn(f'package/node_modules/{name}/package.json', reader.getnames())
 
     def test_links_traversal_absolute_and_duplicate_paths_rejected(self):
         for files in [[('package/link', None)], [('package/../escape', b'x')],
@@ -295,7 +338,8 @@ class PreparationTests(unittest.TestCase):
             base = archive(self.base)
             (cache / 'npm-12.2.3.tgz').write_bytes(base)
             for pin, raw in self.patches:
-                (cache / f'{pin["name"]}-{pin["version"]}.tgz').write_bytes(raw)
+                stem = pin['name'].replace('/', '-')
+                (cache / f'{stem}-{pin["version"]}.tgz').write_bytes(raw)
             repairs = []
             libraries = []
             for name, version, profile, names, dependencies in [
@@ -326,15 +370,15 @@ class PreparationTests(unittest.TestCase):
             config = {'schema': 1, 'profile': prepare.PROFILE,
                       'base': {'name': 'npm', 'version': '12.2.3', 'integrity': prepare.integrity(base)},
                       'patches': [pin for pin, _ in self.patches], 'libraries': libraries, 'repairs': repairs}
-            bundle_document = {'schema': 1, 'profile': 'npm-12.2.3-lsf-glob-minimatch-source-v1',
+            bundle_document = {'schema': 1, 'profile': 'npm-12.2.3-lsf-consumer-compat-v1',
                 'name': 'npm', 'version': '12.2.3', 'upstreamIntegrity': prepare.integrity(base),
                 'files': [{'path': path, 'beforeSha256': hashlib.sha256(b'fixture original bytes').hexdigest(),
                     'afterSha256': hashlib.sha256(b'fixture repaired bytes').hexdigest(),
                     'edits': [{'before': 'fixture original bytes', 'after': 'fixture repaired bytes', 'count': 1}]}
                     for path in prepare.BUNDLE_REPAIR_FILES]}
             bundle_encoded = (json.dumps(bundle_document) + '\n').encode()
-            (root / 'repairs/npm-glob-minimatch.json').write_bytes(bundle_encoded)
-            config['bundleRepair'] = {'path': 'repairs/npm-glob-minimatch.json',
+            (root / 'repairs/npm-consumers.json').write_bytes(bundle_encoded)
+            config['bundleRepair'] = {'path': 'repairs/npm-consumers.json',
                                       'sha256': hashlib.sha256(bundle_encoded).hexdigest()}
             (root / 'source.json').write_text(json.dumps(config))
             target = root / 'generated.tar'

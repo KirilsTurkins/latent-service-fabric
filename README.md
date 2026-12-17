@@ -1,14 +1,17 @@
 # Latent Service Fabric
 
-Latent Service Fabric (LSF) runs stateless service capsules on a standalone Linux
-node. A capsule is a WebAssembly component with typed interfaces and declared
-capabilities. Deploying another service adds code and bounded metadata; it does
-not create an idle service process, thread, socket, guest heap or connection pool.
+Latent Service Fabric (LSF) runs WebAssembly services on a standalone Linux
+node. Each capsule declares typed interfaces and the capabilities it needs.
+Development also supports optional host-owned transactions with durable
+state and deferred effects. The published alpha.5 runtime is stateless.
+
+Deploying another service adds code and bounded metadata. It requires no
+idle service process, thread, socket, guest heap or connection pool.
 
 An incoming request creates an **activation** in a fixed pool of execution cells.
 Each activation gets fresh guest state. Completion, failure, timeout or
-cancellation starts cleanup. The backend's proof governs cell reuse; retained
-memory stays charged until its actual owner retires.
+cancellation starts cleanup. The runtime reuses a cell only after cleanup is confirmed.
+Retained memory stays charged until its owner retires.
 
 ## Try LSF
 
@@ -49,6 +52,7 @@ Use the published version's guides for downloaded alpha.5 tools.
 | Goal | Current support | Start here |
 | --- | --- | --- |
 | Run a stateless service | Typed Component Model contracts, bounded execution and fresh state per activation | [Create a capsule](docs/component-development/creating-a-capsule.md) |
+| Commit state and stage an effect on Development | Fresh queries, explicit expected versions and recovery by the original command ID | [Create a stateful capsule](docs/learn/create-a-stateful-capsule.mdx) |
 | Call a service from an application | Native Rust, C, TypeScript, Go, Java and C# clients using the shared local RPC profile | [Client guide](docs/learn/use-a-client.mdx) |
 | Use host capabilities | Policy-controlled providers with shared pools and activation-owned resources | [Use capabilities](docs/learn/use-capabilities.md) |
 | Add a library | Review a dependency graph, build offline and choose a supported runtime | [Add application libraries](docs/how-to/add-application-libraries.md) |

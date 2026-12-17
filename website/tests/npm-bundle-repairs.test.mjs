@@ -36,15 +36,26 @@ for (const format of ['commonjs', 'esm']) {
   test(`bounded minimatch expansion in standalone and glob bundle (${format})`, async () => {
     const minimatch = await load('minimatch', format, 'index.js');
     const glob = await load('glob', format, 'index.min.js');
-    const pattern = Array(7).fill('**/../a/b').join('/');
+    const pattern = Array(6).fill('**/../a/b').join('/');
+    const overLimit = pattern + '/**/../a/b';
     const options = {optimizationLevel: 2, braceExpandMax: 64};
     assert.equal(new minimatch.Minimatch(pattern, options).set.length, 64);
     assert.equal(new glob.Glob(pattern, {...options, cwd: website}).patterns.length, 64);
-    const notDeduped = new minimatch.Minimatch('{x,*}/{0..999}', {optimizationLevel: 2});
-    assert.equal(notDeduped.set.length, 2000);
-    assert.equal(notDeduped.match('x/5'), true);
-    assert.equal(notDeduped.match('y/999'), true);
-    assert.equal(new glob.Glob('{x,*}/{0..999}', {optimizationLevel: 2, cwd: website}).patterns.length, 2000);
+    // Upstream refuses an over-limit expansion instead of truncating it.
+    assert.throws(() => new minimatch.Minimatch(overLimit, options), RangeError);
+    assert.throws(() => new glob.Glob(overLimit, {...options, cwd: website}), RangeError);
+    // The new matcher can keep a numeric range compact. Exercise every
+    // requested match as well as both boundaries in the emitted pattern.
+    const range = '{x,*}/{0..999}';
+    const matcher = new minimatch.Minimatch(range, {optimizationLevel: 2});
+    const compiled = new glob.Glob(range, {optimizationLevel: 2, cwd: website});
+    assert.ok(compiled.patterns.length > 0 && compiled.patterns.length <= 2000);
+    assert.ok(matcher.set.length > 0 && matcher.set.length <= 2000);
+    for (const prefix of ['x', 'y']) {
+      for (let i = 0; i < 1000; i++) assert.ok(matcher.match(`${prefix}/${i}`));
+      assert.equal(matcher.match(`${prefix}/-1`), false);
+      assert.equal(matcher.match(`${prefix}/1000`), false);
+    }
   });
   for (const entry of ['index.js', 'index.min.js']) {
     test(`glob stops traversal after cancellation (${format}, ${entry})`, async () => {
@@ -110,6 +121,12 @@ test('the original hidden workspace selection remains unchanged', async () => {
     await fsp.writeFile(path.join(directory, '.a/package.json'), JSON.stringify({name: 'hidden', version: '1.0.0'}));
     const result = await mapWorkspaces({cwd: directory, pkg: {workspaces: ['**/.*']}});
     assert.deepEqual([...result.keys()], []);
+    const explicit = await mapWorkspaces({cwd: directory, pkg: {workspaces: ['.a']}});
+    assert.deepEqual([...explicit.keys()], ['hidden']);
+    const excluded = await mapWorkspaces({cwd: directory, pkg: {workspaces: ['.a', '!.a']}});
+    assert.deepEqual([...excluded.keys()], []);
+    const lock = {packages: {'': {workspaces: ['**/.*']}, '.a': {name: 'hidden'}}};
+    assert.deepEqual([...mapWorkspaces.virtual({cwd: directory, lockfile: lock}).keys()], []);
   } finally {
     await fsp.rm(directory, {recursive: true, force: true});
   }
