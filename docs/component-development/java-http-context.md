@@ -7,16 +7,12 @@ grants. The adapter omits `latent:context/context@0.1.0`; this installed standal
 profile does not supply an ordinary context provider. Exporting `handle` does
 not select a sealed web publication or grant core context authority.
 
-The versioned [installation table](../../contracts/guest-context/installation-v1.json)
-records the supported publication/import/provider combinations. The released
-`0.1.0-alpha.4` tag resolves to
-`2d6cc2eafc0a17dfe573be4252fa49835bebbbd6`. That source already limits implicit
-broker context to a verified native `CheckedWebLayout` renderer projection. The current development
-profile preserves that authority boundary. Its per-component transfer limits,
-diagnostic tree and generated example are development changes; this guide does
-not identify a released binary containing them. The historical private Java
-application's failed receipt remains historical evidence and is not overwritten
-by a new successful fixture run.
+The [installation table](../../contracts/guest-context/installation-v1.json)
+records the supported publication, import and provider combinations. In
+`0.1.0-beta.0`, only a verified native `CheckedWebLayout` renderer projection
+receives implicit broker context. Use the generated example below to inspect
+transfer limits and trace the child call. Keep the adapter's import list and
+the domain capsule's own grants separate.
 
 | Publication and installed profile | Context import | Result |
 | --- | --- | --- |

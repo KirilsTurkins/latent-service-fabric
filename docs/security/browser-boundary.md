@@ -422,5 +422,5 @@ with that prepared public component. It checks the real fixed 502 response,
 successful subsequent requests and the admitted activation's bounded nonterminal
 output-validation diagnostic through tenant-scoped operator journal queries.
 
-See the [bounded local validation observations](../testing/browser-boundary.md)
-for exact tested code, dependency heads, counts and redacted artifact identities.
+See [Verify the browser boundary](../testing/browser-boundary.md) for the
+renderer workflow, expected diagnostics and stateful application checks.

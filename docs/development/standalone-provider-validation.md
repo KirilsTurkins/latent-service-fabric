@@ -33,22 +33,13 @@ It requires the frozen V5 runtime bridge and the typed HTTP installation
 prerequisite when composing those capabilities. Neither installing a provider
 nor recognizing an interface supplies a deployment grant.
 
-At source `38d7f8cdc08cf0f278e972d8a530ae73d7521820`, the six normal native
-tools compiled with the locked Rust 1.97.1 toolchain, unchanged managed Cargo
-profile, default features, no network, two CPUs and 4 GiB of container memory.
-Four configuration controls passed. The normal node provider startup test
-also passed all 32 installation/retirement cycles, asserting clean retirement
-and zero control, connection, request, worker, broker, I/O and secret ownership
-counters. The source inventory was rechecked after execution. The exact
-[observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/activation-runtime-installation-observation.json) records the
-integration parents, tool digests, log identities and retained first failure.
-
-The first attempt compiled the tools but could not compile the test because its
-assertions referred to nonexistent shutdown-report fields. The corrected test
-uses the actual flattened report; the failed attempt remains separate. This
-evidence covers configuration and idle installation/retirement. Signed runtime
-invocation, language scheduling, sibling host-I/O progress and ordinary
-HttpClient execution remain pending.
+Run the configuration and startup controls when changing the provider owner.
+Across repeated startup and retirement, check the control, connection, request,
+worker, broker, I/O and secret counters after shutdown. The
+[original installation test](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/activation-runtime-installation-observation.json)
+covers 32 idle cycles. Exercise signed guest work and pending sibling calls
+separately using the [runtime matrix](../component-development/runtime-capabilities.md)
+and [standard HTTP tests](../testing/standard-http-conformance.md).
 
 ## Shared SDK/management fixture contract
 

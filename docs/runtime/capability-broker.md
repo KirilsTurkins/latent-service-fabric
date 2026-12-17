@@ -40,8 +40,12 @@ revision and publication dependencies. It adds no competing route journal.
 `Arc<ActivationCapabilityRuntime>`. A managed factory requires its exact catalog
 and clock owner. Standalone composition additionally checks the exact configured policy
 store; an equivalent directory path or matching generation is insufficient.
-The existing standalone configuration does not yet construct this plan source;
-enabling policy CRUD alone does not silently switch guest authorization modes.
+On Linux x86-64, [provider startup](../../apps/latentd/src/standalone/providers/runtime.rs)
+constructs the broker from the node's catalog authority, policy store, clock
+and audit sink. The deployment repository supplies the binding plans. Enabling
+a [transactional incoming trigger](nats-triggers.md#transactional-inbox-status)
+without a separate provider configuration selects the incoming-only setup.
+Editing policy alone installs no provider and enables no additional imports.
 Trusted embeddings with `capabilities: None` retain the existing built-in host
 profile and exposure policy. Unmanaged factories reject a supplied managed broker.
 

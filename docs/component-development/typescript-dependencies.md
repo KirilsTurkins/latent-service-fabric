@@ -152,11 +152,12 @@ pass signed execution independently. Wizer retains owned temporary argv/home pat
 byte-identical component reproducibility remains unclaimed. The campaign
 retains the original normal tutorial/fault/HTTP programme, and adds three fresh signed calls per phase
 and for the separately signed initial offline rebuild
-with selected-revision, process-reaping, physical-owner and provider-idle checks. Source controls and
-the local HTTPS peer are checked. Pinned esbuild/Node controls pass both conditional branches and
-all selected resources in twelve fresh processes; these controls do not qualify npm acquisition or
-an emitted component. Native capture, offline components and signed execution remain
-pending until its retained hosted `latent.npm.private-dependencies.qualification.v1` receipt passes.
+with selected-revision, process-reaping, physical-owner and provider-idle
+checks. See the [private npm and signed component job](../../.github/workflows/typescript-guest.yml).
+Check `npm-private-dependencies/qualification.json` for the
+`latent.npm.private-dependencies.qualification.v1` result. The host esbuild
+and Node checks cover conditional exports and resource selection. They
+cannot establish that the emitted guest runs after the registry goes away.
 
 ## Node compression streams
 

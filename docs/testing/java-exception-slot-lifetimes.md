@@ -152,6 +152,6 @@ existing sealed compiler and capture boundaries still apply.
 python3 -m unittest tools.tests.test_runtime_merge_integration
 ```
 
-These controls exercise the sealed-build route and native C exception macros,
-not the hosted Java compiler or signed component execution. The integrated
-source still requires the ordinary hosted qualification programme.
+These controls exercise the sealed build and native C exception macros.
+Run the [Java guest workflow](../../.github/workflows/java-guest-feasibility.yml)
+for the hosted compiler and signed component checks.

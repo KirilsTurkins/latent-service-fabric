@@ -2,10 +2,9 @@
 
 `latent.standard-http.conformance.v1` identifies the common controlled-peer
 vectors and observation predicates in [tools/standard_http](../../tools/standard_http/).
-They exercise HTTP operations independently of library names. The initial
-implementation qualifies the bounded peer protocol only. Language/component
-receipts below have their own source and execution scope; the peer alone proves
-no ordinary default client or host memory accounting.
+They exercise HTTP operations independently of library names. Test the peer
+and each signed language component separately. The peer alone cannot verify a
+client's default backend, host memory accounting or cleanup.
 
 ## Current host contract
 
@@ -121,49 +120,38 @@ them with original broker/I/O/native/guest ledger reservations, actual physical
 owner destruction and authenticated node cleanup. None alone proves a refund,
 root result eligibility, cross-tenant freshness or external rollback.
 
-## Language port plan and qualification
+## Language profiles and qualification
 
-The host operation/error/ownership contract above is reusable. An API/runtime
-profile additionally identifies its supported constructors, options, sync/async
-paths, body APIs and runtime initialization beneath direct/transitive code.
-Unsupported members need precise #679 diagnostics. An optional injected
-transport remains a separate public extension and cannot qualify a default path.
+Select the [guest runtime](../component-development/runtime-capabilities.md)
+and the [network path](../how-to/choose-network-access.md) before comparing
+two clients. A library using a TCP socket needs a stream grant. A typed HTTP
+binding alone cannot authorize that socket. A custom transport supplied by
+the application tests a different path from the library's default backend.
 
-| Language | Ordinary API and default backend selection | Initialization / async ownership | Current delivery boundary |
-| --- | --- | --- | --- |
-| Java #688 | `URL.openConnection()` / `HttpURLConnection` through the compiler-owned connection factory; unchanged callers keep that factory | Maintained TeaVM connection implementation; synchronous acquisition/body ownership, with #741 owning wider logical-thread/timer semantics | Actual standard and published `http-request` signed subsets, plus private captured wrappers; complete two-client/options/async/TLS matrix remains with #688 |
-| Rust #689 | Planned `reqwest::Client::new()`, `Client::builder().build()` and `RequestBuilder::send().await` through reqwest's ordinary native backend | Planned Tokio runtime, timer and reactor integration beneath unchanged dependency code; #743 owns runtime support | Named reference plan below; no maintained default reqwest backend or qualified LSF runtime profile is claimed |
-| C #690 | libcurl 8.23.0 HTTP-only easy and multi APIs through their ordinary initialization and request paths | CMake-selected cooperative POSIX sockets, poll and callback ownership through the explicit stream grant. #744 owns wider runtime support | Signed HTTP status/body, callback, timeout, redirect, credential stripping, borrowed and copied POST buffers, lost replies and queued/dispatched cancellation. The [libfetch and libucl pair](evidence/c-http-pair-signed-2026-10-31.json) separately qualified the typed HTTP backend. HTTPS on the libcurl socket backend remains open. [Signed cases](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-redirects-2026-12-05.json) |
-| TypeScript #691 | `globalThis.fetch`, `Request`, `Response`, `Headers`, `AbortSignal`; maintained compiler-owned global implementation, without injected transport | App-realm promises, body/abort continuation and #745 microtask/runtime owner | Actual parsed UTF-8/HTTP-error/fresh signed subset; complete browser-compatible options/body/async matrix remains with #691 |
-| Go #692 | `http.Client`, `http.DefaultClient`, `http.DefaultTransport` and advertised `Transport` members through the maintained standard-library backend | Maintained Go activation/net-poll/context ownership; #742 owns the wider runtime | Actual normal, standard and adversarial signed subsets including redirect/credential and root-retirement controls; complete standard-client contract remains with #692 |
-| .NET #693 | Ordinary `HttpClient` / BCL handler through the selected `dotnet-http-runtime` composition, without application handler replacement | Activation-owned WASI HTTP/poll/stream adapter; #746 owns the wider managed runtime | Actual original, synchronous `Send` and async/pre-cancel signed subsets; complete handler/options/managed-runtime contract remains with #693 |
+| Language | Client under test | What to verify |
+| --- | --- | --- |
+| Java | [HttpURLConnection, http-request and DavidWebb](java-published-http.md) | Use the TeaVM URL connection factory. Exercise the transitive JSON parser and blocking calls. This profile does not install `java.net.http.HttpClient`. |
+| Rust | [Waki and Golem WASI HTTP](../component-development/rust-authoring.md#selected-ordinary-wasi-http-clients) | Check resource identity and pending requests through the composed WASI runtime. For [two default thread pools](rust-owned-thread-source.md#two-default-threadpools-with-wasi-http), budget ten Native owners. |
+| C | [libfetch](../component-development/c-authoring.md#ordinary-libfetch-http-profile) and [libucl](evidence/c-http-pair-signed-2026-10-31.json) use typed HTTP. libcurl uses sockets. | Check socket authority per hop, borrowed buffer lifetimes and cancellation. HTTPS requires the separate guest TLS build described below. |
+| TypeScript | [Global Fetch, Ky and Wretch](typescript-published-fetch.md) | Test the chosen [Fetch profile](../component-development/typescript-fetch-profiles.md), including reason metadata, abort, body consumption and Promise retirement. |
+| Go | [net/http](../development/go-standard-http-candidate.md), Sling and Requests | Test the maintained default transport and context deadlines with a pending response. A custom dialer has separate requirements. |
+| C# / .NET | [HttpClient, Flurl and Refit](../component-development/application-dependencies.md#choose-an-http-client) | Check synchronous and asynchronous sends, cancellation, generated methods and disposal through the selected WASI adapter. |
 
-### Named Rust and C reference plan
+### Rust and C backend selection
 
-The named Rust and C APIs define implementation targets for #689 and #690.
-The table above records which paths have signed execution evidence. Capture the selected library version, features,
-TLS/resolver backend, target, runtime/automatic patch and final WIT identity before
-qualifying a port. The shared contract does not require every language port to
-finish before a direct API mapping can ship.
+Use the [selected Rust runtime](rust-wasi-http-runtime.md) for ordinary
+`waki 0.5.1` and `golem-wasi-http 0.2.0` calls. Test the request, HTTP status,
+parsed body and ownership of a sibling call while the first response waits.
+These libraries import WASI HTTP. The native reqwest backend's Tokio networking,
+TLS and reactor dependencies are outside that profile. Do not treat a Cargo
+resolution or a successful native build as guest execution.
 
-The Rust reference is [reqwest 0.13.5's native async `Client`](https://docs.rs/reqwest/0.13.5/reqwest/struct.Client.html)
-and its [builder options](https://docs.rs/reqwest/0.13.5/reqwest/struct.ClientBuilder.html).
-Its [versioned native backend manifest](https://github.com/seanmonstar/reqwest/blob/v0.13.5/Cargo.toml)
-selects hyper/hyper-util with Tokio networking/timers; `default-tls` selects
-rustls, with its explicit crypto-provider and platform-verifier dependencies.
-Those default backend dependencies must be ported/captured or refused precisely,
-not silently replaced by a different application client or permissive verifier.
-Its ordinary factory, initialization failures, response/status/body/error values
-and connection reuse must remain observable through unchanged dependency calls.
-The native API is target-gated upstream; naming it does not make it available on
-the maintained component target. #689 must supply and qualify the underlying
-Tokio readiness/timer/backend integration rather than requiring a caller-provided
-LSF client, executor or transport. Ordinary `#[tokio::main]` and
-`tokio::runtime::Builder` initialization must either select a supported scheduler
-with its actual worker/timer limits or refuse precisely; a multithread selection
-cannot silently become a single-thread executor. A blocking facade needs
-separately supported logical-thread parking; synchronous waiting on an async
-export is insufficient.
+For C, use [the typed HTTP pair](evidence/c-http-pair-signed-2026-10-31.json)
+when checking the host's HTTP policy. For a socket client, build libcurl
+against the [selected C socket ABI](../component-development/c-standard-facilities.md#optional-nonblocking-streams).
+The nonblocking companion supplies connect and poll. If the client copies a
+resolved address, select the [name-bound ABI](../component-development/c-standard-facilities.md#name-bound-ipv4-sockets)
+consistently across the application and its libraries.
 
 The C reference is the [libcurl easy interface](https://curl.se/libcurl/c/curl_easy_perform.html),
 with ordinary [global/easy initialization](https://curl.se/libcurl/c/curl_easy_init.html),
@@ -179,14 +167,18 @@ under the typed HTTP policy. The peer records borrowed and copied binary POST
 bodies, a committed POST with a lost reply, and root cancellation on either
 side of dispatch. The queued cancellation consumes zero outbound requests.
 The dispatched cancellation consumes one and the peer retains its four bytes.
-Socket-based HTTPS remains open.
+For [HTTPS with guest-side TLS](../component-development/c-standard-facilities.md#https-with-guest-side-tls),
+build libcurl with Mbed TLS 3.6.8 and the named IPv4 profile. Verify the peer
+name, trust roots, redirects, short bodies and cleanup. Exercise
+[connection reuse](../component-development/c-standard-facilities.md#https-connection-reuse)
+and [session cookies](../component-development/c-standard-facilities.md#in-memory-session-cookies)
+only when those options were included in the tested build. This path uses
+guest cryptography over an authorized TCP connection. It grants no host TLS
+provider or production TCP installation.
 
-FreeBSD libfetch and libucl previously passed five signed cases apiece through
-the typed HTTP backend. [Typed HTTP client pair](evidence/c-http-pair-signed-2026-10-31.json)
-
-For both plans, record reference defaults and explicit option changes for
-redirects, retries, proxies, authentication, cookies, pooling, decompression,
-TLS and connect/read/total timeouts. Preserve them where supported. Reject
+Record reference defaults and explicit option changes for redirects, retries,
+proxies, authentication, cookies, pooling, decompression, TLS and
+connect/read/total timeouts. Preserve them where supported. Reject
 unsupported selections precisely before effects instead of silently disabling
 options, adding attempts or substituting success. Every additional library call
 remains independently authorized and charged. Per-call timeouts narrow the
@@ -244,8 +236,8 @@ DNS/TLS and physical ownership campaigns remain required separately.
 Useful closed WASI composition must preserve shared resource identities and
 actual semantics. Renaming imports, trapping supported operations, returning
 fake successful resources or joining a Promise/Task with a synchronous export
-cannot satisfy the supported profile. Existing synchronous SDK and pure library
-profiles remain separately documented while runtime ports qualify.
+cannot satisfy the supported profile. Test synchronous SDK wrappers and
+pure libraries separately from asynchronous runtime behavior.
 
 Run the bounded peer controls with:
 

@@ -34,6 +34,7 @@ five product identities, 3,315 native source files and 114 auxiliary material
 rows match the exact Git inputs. The compact retained evidence is
 [http-operational-native-products-2026-10-20.json](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/http-operational-native-products-2026-10-20.json).
 
-Fresh signed Java/TypeScript programme results remain pending. Earlier 6f5
-products and failed consumer receipts retain their original source attribution;
-this native proof does not convert them into a passing guest qualification.
+Check the language adapters independently. The [TypeScript Fetch profiles](../component-development/typescript-fetch-profiles.md)
+show how the declared interface selects the backend. The [Java client tests](java-published-http.md)
+exercise ordinary callers. A successful native packaging test alone proves
+neither guest execution nor the authority of a particular deployment.
