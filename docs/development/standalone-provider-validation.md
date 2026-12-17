@@ -98,11 +98,13 @@ Invocation RPC timeouts must be at most the configured 5000 ms ceiling. The
 CLI helper selects `--budget-profile phase3` explicitly, without changing node
 authority or enabling unsupported state/effect budget dimensions.
 
-Keep SDK runners separate (for example `tools/run_rust_sdk_workflow.py`) and
-reuse setup only. Client, node and HTTP peer have disjoint working directories;
-the client uses transport credentials and never reads node data or provider
-credential files. The management runner checks invocation, grant revocation,
-inspection, restart identity, no hidden provider retries, and clean shutdown.
+Use the [SDK provider runner](../testing/sdk-provider-workflow.md) with
+`--language rust` and the real Rust participant for the Rust case. Reuse
+only the fixture setup between languages. The client, node and HTTP peer
+have disjoint working directories. The client uses its own transport credentials.
+It never reads node data or provider credential files. The management runner
+checks invocation, grant revocation, inspection, restart identity, absence of
+hidden provider retries and clean shutdown.
 The shutdown report distinguishes live work from persistent blob inventory:
 `blobHandles` and `blobWork` must be zero, while `blobStages` reports abandoned,
 still-accounted durable staging records. Clean shutdown neither deletes those

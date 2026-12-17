@@ -55,10 +55,11 @@ repairs, deploys or repeats an application call automatically.
 ## Inspect the exact installed target
 
 For an existing Java HTTP installation, set `Publication` to its real
-`publication:sha256:` identity and use the configured tenant administrator CLI:
+`publication:sha256:` identity. Set `OperatorConfig` to the path to the
+[tenant administrator CLI configuration](../reference/operator-cli.md#credentials-and-limits).
 
 ```bash
-latent route target --service examples/java-http-adapter \
+latent --config "$OperatorConfig" --output json route target --service examples/java-http-adapter \
   --contract latent:web/application@0.1.0 --function handle \
   --publication "$Publication" --include-preparation
 ```
@@ -77,11 +78,12 @@ normal dispatch checks current authority again. See
 ## Inspect an actual failure
 
 After sending one controlled request, find the retained roots for its real
-service and inspect the returned activation ID:
+service. Set `ActivationId` to an ID returned by the first command before
+running the second.
 
 ```bash
-latent activation roots --service examples/java-http-adapter --page-size 32 --output json
-latent activation tree "$ActivationId" --page-size 32 --output json
+latent --config "$OperatorConfig" activation roots --service examples/java-http-adapter --page-size 32 --output json
+latent --config "$OperatorConfig" activation tree "$ActivationId" --page-size 32 --output json
 ```
 
 Follow a returned page token explicitly. Diagnostics describe the producer's

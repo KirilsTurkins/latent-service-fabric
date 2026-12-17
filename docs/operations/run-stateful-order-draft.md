@@ -19,8 +19,14 @@ the private aggregate stream. This draft uses the operator's two destinations.
 Keep the test node, compiler and templates from the same signed selection.
 
 Configure the protected state store and checkpoint, enforced supply-chain
-policy, audit owner, and current capability policies. Use a separate test
+policy, audit owner and current capability policies. Use a separate test
 namespace. [Configure installed transactions](../development/installed-transaction-rpc.md)
+
+Keep the node's private `NodeConfig` separate from `OperatorConfig`, the path
+to an [authenticated CLI configuration](../reference/operator-cli.md#credentials-and-limits)
+for the tenant operator. Run `latentd` with the node configuration. Use
+`latent` with the operator profile for preparation and namespace management.
+Give the browser and the external clients their own caller credentials.
 
 ## Select the two destinations
 
@@ -91,13 +97,14 @@ before starting the node and preparing the backend. Apply the scoped runtime
 clock grants in the [Java authoring guide](../component-development/java-authoring.md#4-start-a-node-with-enforced-admission).
 
 Prepare each admitted backend before opening the browser. Set `Publication`
-to its admitted publication ID. Read the lifecycle generation and use the
-returned value for `GuestGeneration` in the preparation request. Repeat for
+to its admitted publication ID. Read the lifecycle generation and set
+`GuestGeneration` to that value before running the second command. Repeat for
 Bob's backend.
 
 ```bash
-latent --phase4 release lifecycle --publication "$Publication"
-latent --phase4 --rpc-timeout-ms 120000 release prepare \
+latent --config "$OperatorConfig" --phase4 --output json release lifecycle \
+  --publication "$Publication"
+latent --config "$OperatorConfig" --phase4 --rpc-timeout-ms 120000 release prepare \
   --publication "$Publication" --lifecycle-generation "$GuestGeneration" \
   --maximum-wait-ms 120000
 ```
@@ -183,12 +190,14 @@ origin and path. The provider credentials stay in their protected files.
 
 Pass the frontend's current publication, revision and deployment generation
 to `--renderer-selection` in the reference deployment helper and apply the
-emitted GET and HEAD triggers. Prepare the approved publication on the
-running node before opening the page. Read its lifecycle generation with
-`latent web get`.
+emitted GET and HEAD triggers. Before opening the page, use the first
+command to read the renderer's lifecycle generation. Set `FrontendGeneration`
+to that value and prepare the approved publication in the running node.
 
 ```bash
-latent --phase4 --rpc-timeout-ms 120000 web prepare \
+latent --config "$OperatorConfig" --phase4 --output json web get \
+  --publication "$FrontendPublication"
+latent --config "$OperatorConfig" --phase4 --rpc-timeout-ms 120000 web prepare \
   --publication "$FrontendPublication" --lifecycle-generation "$FrontendGeneration" \
   --maximum-wait-ms 120000
 ```
@@ -206,20 +215,31 @@ and `NamespaceConfig` to the bounded schema and quota configuration for
 the limits granted to the installed tenant.
 
 ```bash
-latent --phase4 state create \
+latent --config "$OperatorConfig" --phase4 --output json state create \
   --namespace order-drafts-alice --incarnation 1 \
   --authorization-publication "$Publication" --operation-id "$CreateOperationId" \
   --expected-generation 0 --configuration "$NamespaceConfig"
 ```
 
-Repeat with the installed Bob publication, its configuration for
-`order-drafts-bob` and a fresh operation ID. If a create response is lost,
-recover that same operation via
-`latent --phase4 state operation` with the same namespace, incarnation,
-publication and operation ID. After successful creation, stop the node cleanly
-and restart it with the same installed configuration. Readiness captures the
-actual namespace and current deployment. Inspect it with
-`latent --phase4 state inspect` and the same namespace selector.
+If the create response is lost, look up the original operation. Keep the
+same publication, namespace, incarnation and operation ID.
+
+```bash
+latent --config "$OperatorConfig" --phase4 --output json state operation \
+  --namespace order-drafts-alice --incarnation 1 \
+  --authorization-publication "$Publication" --operation-id "$CreateOperationId"
+```
+
+Repeat the creation with the installed Bob publication, its configuration
+for `order-drafts-bob` and a fresh operation ID. After successful creation,
+stop the node cleanly and restart it with the same installed configuration.
+Readiness captures the actual namespace and current deployment. For each
+backend, set `Namespace` and `Publication` to its own pair and inspect it.
+
+```bash
+latent --config "$OperatorConfig" --phase4 --output json state inspect \
+  --namespace "$Namespace" --incarnation 1 --authorization-publication "$Publication"
+```
 
 Open the installed draft application with Alice's authorized credential.
 Change the units and choose **Save draft**. The command keeps the screen's

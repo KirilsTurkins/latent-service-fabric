@@ -414,17 +414,28 @@ spec:
     method: GET
 ```
 
-Use the authenticated operator profile and the generation/state version from
-`latent trigger get orders-get` as explicit compare-and-set preconditions:
+Save the reviewed manifest as `orders-get.yaml`. Set `OperatorConfig` to
+the [private CLI configuration](../reference/operator-cli.md#credentials-and-limits)
+for the tenant operator. Read the current trigger before applying a change.
 
 ```sh
-latent trigger apply orders-get.yaml --operation-id orders-to-b \
-  --expected-generation <current-trigger-generation> \
-  --expected-state-version <current-state-version>
-latent trigger operation orders-to-b
+latent --config "$OperatorConfig" --output json trigger get orders-get
 ```
 
-A new trigger has generation zero. Create a separate named HEAD trigger with
+Set `TriggerGeneration` to `data.trigger.generation` and `StateVersion` to
+`data.stateVersion`. For a confirmed absent trigger use generation zero and
+the state version from the same observation. A failed connection is not an
+absence observation. Choose a fresh `OperationId` and retain it with those
+values.
+
+```sh
+latent --config "$OperatorConfig" --output json trigger apply orders-get.yaml \
+  --operation-id "$OperationId" --expected-generation "$TriggerGeneration" \
+  --expected-state-version "$StateVersion"
+latent --config "$OperatorConfig" --output json trigger operation "$OperationId"
+```
+
+Create a separate named HEAD trigger with
 `method: HEAD` when HEAD is required; unrelated application triggers do not
 inherit GET behavior. For the generator mounted at `/docs`, build its public
 links with that mount and use `path: /docs` with `pathMatch: prefix`.

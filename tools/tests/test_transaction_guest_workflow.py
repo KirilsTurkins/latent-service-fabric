@@ -315,6 +315,28 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(common.DevError, "requires-phase4-budgets"):
             command_budget(original, {}, {})
 
+    def test_recovery_commands_supply_distinct_cli_credentials(self):
+        import shlex
+
+        guide = Path(__file__).resolve().parents[2] / "docs/operations/transaction-recovery.md"
+        profiles = {}
+        # Read only the CLI invocations. Do not execute Markdown or load a real credential.
+        for line in guide.read_text(encoding="utf-8").replace("\\\n", " ").splitlines():
+            if not line.lstrip().startswith("latent "):
+                continue
+            args = shlex.split(line)
+            family = next((key for key in ("state", "transaction", "dispatcher") if key in args), None)
+            if family is None:
+                continue
+            with self.subTest(command=line):
+                self.assertEqual(args.count("--config"), 1)
+                profile = args[args.index("--config") + 1]
+                self.assertTrue(profile.startswith("$"))
+                profiles.setdefault(family, set()).add(profile)
+        self.assertEqual(set(profiles), {"state", "transaction", "dispatcher"})
+        caller, operator, dispatcher = (profiles[k] for k in ("transaction", "state", "dispatcher"))
+        self.assertTrue(caller.isdisjoint(operator | dispatcher))
+
     def test_operator_and_client_examples_select_the_installed_draft_service(self):
         from tools.dev_workflow.order_draft import names
 

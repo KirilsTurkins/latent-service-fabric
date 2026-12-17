@@ -88,17 +88,39 @@ claims and knowledge of an operation ID cannot replace those checks. Omission
 keeps the table empty, and application command/query admission keeps its
 original-caller behavior.
 
-The CLI requires an explicit node scope:
+Set `DispatcherConfig` to the node operator's [private CLI configuration](../reference/operator-cli.md#credentials-and-limits).
+The CLI requires explicit node scope. Inspect before each change and copy the
+decimal strings from `data.dispatcher.generation.ownerEpoch` and
+`data.dispatcher.generation.revision`. Use a unique operation ID for each
+change. A pause affects all namespaces.
 
-```shell
-latent dispatcher inspect --scope node
-latent dispatcher pause --scope node --operation-id control-42 --expected-owner-epoch 7 --expected-revision 3
-latent dispatcher resume --scope node --operation-id control-43 --expected-owner-epoch 7 --expected-revision 4
-latent dispatcher operation --scope node --operation-id control-42 --original-action pause --expected-owner-epoch 7 --expected-revision 3
+```sh
+latent --config "$DispatcherConfig" --phase4 --output json dispatcher inspect --scope node
+latent --config "$DispatcherConfig" --phase4 --output json dispatcher pause \
+  --scope node --operation-id "$PauseOperationId" \
+  --expected-owner-epoch "$OwnerEpoch" --expected-revision "$Revision"
 ```
 
-The final command recovers the original receipt without submitting another
-mutation. Epochs and revisions remain lossless decimal strings in CLI output.
+If the response is lost, recover the original receipt with the exact pause
+ID, action, epoch and revision. This call submits no new mutation.
+
+```sh
+latent --config "$DispatcherConfig" --phase4 --output json dispatcher operation \
+  --scope node --operation-id "$PauseOperationId" --original-action pause \
+  --expected-owner-epoch "$OwnerEpoch" --expected-revision "$Revision"
+```
+
+Review outstanding work and authority. Inspect again and use the fresh
+`ResumeOwnerEpoch` and `ResumeRevision` for the resume.
+
+```sh
+latent --config "$DispatcherConfig" --phase4 --output json dispatcher resume \
+  --scope node --operation-id "$ResumeOperationId" \
+  --expected-owner-epoch "$ResumeOwnerEpoch" --expected-revision "$ResumeRevision"
+```
+
+For the full sequence see [transaction recovery](../operations/transaction-recovery.md#choose-operator-actions-deliberately).
+
 Portable tests cover exact RPC validation, CLI preparation and real-engine
 acceptance/denial schedules. The native gateway schedules use authenticated
 contexts, the installed dispatcher, its protected engine, global recovery
