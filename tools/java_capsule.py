@@ -203,6 +203,11 @@ def main(argv: list[str] | None = None) -> int:
             from tools.dev_workflow import paths
             result = dependencies.failure(args.command, error)
             try:
+                from tools.java_application_dependencies import DuplicateEntry
+                if isinstance(error, DuplicateEntry):
+                    detail = dependencies.record(args.project, error.details)
+                    result['localDetails'] = dependencies.STATE + '/' + detail.name
+                    result['hint'] = 'Open localDetails relative to the project root. Remove one owner, resolve and review again.'
                 dependencies.record(args.project, result)
                 if args.command == 'resolve' and result['reason'] not in {
                         'java-lock-candidate-exists', 'java-dependency-candidate-use-fresh-attempt',

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 from pathlib import Path
+import re
 import struct
 import zipfile
 
@@ -74,29 +75,89 @@ def deterministic_jar(files: dict[str, bytes]) -> bytes:
     return output.getvalue()
 
 
-def classpath(closure: Closure | None, destination: Path, *, release: int = 25) -> tuple[tuple[Path, ...], dict]:
-    if closure is None:
-        return (), {"formatVersion": 1, "release": release, "artifacts": [], "resources": []}
+def _paths(artifacts: list[dict], owners: tuple[str, str]) -> list[list[str]]:
+    """One deterministic shortest selected path to each owner, even in a diamond."""
+    from collections import deque
+    graph = {row["id"]: row["dependencies"] for row in artifacts}
+    incoming = {edge for edges in graph.values() for edge in edges}
+    parent = {root: None for root in sorted(graph.keys() - incoming)}
+    pending = deque(parent)
+    while pending:
+        current = pending.popleft()
+        for edge in sorted(graph[current]):
+            if edge in graph and edge not in parent:
+                parent[edge] = current
+                pending.append(edge)
+    paths = []
+    for owner in owners:
+        path = [owner]
+        while (previous := parent.get(path[-1])) is not None:
+            path.append(previous)
+        paths.append(path[::-1])
+    return paths
+
+
+def _coordinate(identity: str) -> str:
+    # Manually assigned IDs can look like absolute paths or credentials.
+    # Retain exact ordinary Maven and local IDs. Never copy a source URL.
+    if re.fullmatch(r"[a-zA-Z0-9_+.-]+(?:[/:][a-zA-Z0-9_+.-]+)*", identity):
+        return identity
+    return digest(identity.encode())
+
+
+class DuplicateEntry(DependencyError):
+    """Keep the public reason static. Only the local authoring receipt gets details."""
+
+    def __init__(self, release, artifacts, entry, first, second):
+        super().__init__("java-duplicate-class-or-resource")
+        paths = _paths(artifacts, (first[0], second[0]))
+        self.details = {"formatVersion": 1, "release": release, "entry": entry, "owners": [
+            {"id": _coordinate(identity), "selectedVersion": version,
+             "dependencyPath": [_coordinate(edge) for edge in path]}
+            for (identity, version), path in zip((first, second), paths)]}
+
+
+def selected_jars(lock, read, release):
+    """Use one classpath selection and collision policy for inspection and compilation."""
     if type(release) is not int or release != 25:
         raise DependencyError("java-release-must-match-pinned-profile")
-    artifacts = [row for row in closure.lock["artifacts"] if row["role"] == "application"
+    artifacts = [row for row in lock["artifacts"] if row["role"] == "application"
                  and row["metadata"].get("assetType") != "maven-resolution-metadata"]
     if any(row["format"] != "file" or not row["mount"].endswith(".jar") for row in artifacts):
         raise DependencyError("java-application-dependency-must-be-captured-jar")
+    owners = {}
+    for item in artifacts:
+        original = read(item)
+        selected, origins = entry_selection(original, release)
+        for name in selected:
+            if per_jar_metadata(name):
+                continue
+            owner = item["id"], origins[name]["selectedVersion"]
+            if name in owners:
+                raise DuplicateEntry(release, artifacts, name, owners[name], owner)
+            owners[name] = owner
+        yield item, original, selected
+
+
+def inspect_classpath(verified) -> None:
+    def read(item):
+        entry, = item["files"]
+        return verified.store.get(entry["digest"], entry["size"])
+
+    # No class loader, compiler process, extracted files or repository access.
+    for _ in selected_jars(verified.lock, read, 25):
+        pass
+
+
+def classpath(closure: Closure | None, destination: Path, *, release: int = 25) -> tuple[tuple[Path, ...], dict]:
+    if closure is None:
+        return (), {"formatVersion": 1, "release": release, "artifacts": [], "resources": []}
     destination.mkdir()
-    owners, paths, receipts, resources = {}, [], [], []
-    for index, item in enumerate(artifacts):
-        original = read_bytes(closure.work / item["mount"])
-        selected = selected_entries(original, release)
+    paths, receipts, resources = [], [], []
+    jars = selected_jars(closure.lock, lambda item: read_bytes(closure.work / item["mount"]), release)
+    for index, (item, original, selected) in enumerate(jars):
         for name, data in selected.items():
-            # Signature/manifest/index/module metadata identifies its own JAR rather
-            # than an application classpath lookup; retain in each artifact.
-            per_jar = per_jar_metadata(name)
-            if not per_jar:
-                if name in owners:
-                    raise DependencyError("java-duplicate-class-or-resource")
-                owners[name] = item["id"]
-            if not name.endswith(".class") and not per_jar:
+            if not name.endswith(".class") and not per_jar_metadata(name):
                 if name.startswith("META-INF/services/"):
                     try:
                         lines = data.decode("utf-8").splitlines()

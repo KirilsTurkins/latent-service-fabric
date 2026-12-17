@@ -46,6 +46,22 @@ class JavaDependencies(unittest.TestCase):
         self.assertEqual(receipt["artifacts"][1]["selection"]["classpathOrder"], 1)
         closure.check_unchanged()
 
+    def test_identical_and_different_duplicates_have_the_same_private_owner_paths(self):
+        from tools.java_application_dependencies import DuplicateEntry
+        entry = "com/example/data/SomeType.class"
+        for other in (class_bytes(), class_bytes() + b"different"):
+            root, closure = self.prepare([
+                ("left", {"a/Left.class": class_bytes()}, ["left-child"]),
+                ("right", {"b/Right.class": class_bytes()}, ["right-child"]),
+                ("left-child", {entry: class_bytes()}, []),
+                ("right-child", {entry: other}, [])])
+            with self.assertRaises(DuplicateEntry) as caught:
+                classpath(closure, root / "jars")
+            self.assertEqual(str(caught.exception), "java-duplicate-class-or-resource")
+            self.assertEqual(caught.exception.details["entry"], entry)
+            self.assertEqual([owner["dependencyPath"] for owner in caught.exception.details["owners"]],
+                             [["left", "left-child"], ["right", "right-child"]])
+
     def test_duplicate_class_and_duplicate_resource_are_rejected(self):
         for name, content in (("org/external/Pure.class", class_bytes()), ("data/resource.txt", b"same")):
             with self.subTest(name=name):
