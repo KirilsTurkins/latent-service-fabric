@@ -352,6 +352,30 @@ class ManifestTests(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, "tampered-local-donor"):
                 inspect(child, [donor], checksums, policy)
 
+    def test_predecessor_fixture_only_archives_its_own_completed_purge(self):
+        from tools import native_vm_guest as guest
+
+        plan = {"version": "0.1.0-beta.0", "sourceCommit": "a" * 40}
+        marker = {"system": True, "status": "purged", "installationId": "b" * 32,
+                  "currentVersion": plan["version"], "releases": {plan["version"]: {"metadata": plan}}}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            prefix = root / "system"
+            prefix.mkdir()
+            source = prefix / "installed.json"
+            target = root / "purged-beta-installation.json"
+            with patch.object(guest, "ROOT", root), patch.object(guest, "PREFIX", prefix), patch.object(guest, "CHECKS", []):
+                for mutation in ({"status": "removed"}, {"system": False}, {"installationId": "c" * 32}):
+                    source.write_bytes(encode(marker | mutation))
+                    with self.assertRaises(guest.Failure):
+                        guest.archive_purged_fixture(plan, marker["installationId"])
+                    self.assertTrue(source.exists())
+                    self.assertFalse(target.exists())
+                source.write_bytes(encode(marker))
+                guest.archive_purged_fixture(plan, marker["installationId"])
+                self.assertEqual(target.read_bytes(), encode(marker))
+                self.assertFalse(source.exists())
+
     def test_vm_cold_starts_respect_installed_service_burst_without_retry(self):
         from tools import native_vm_guest as guest
 
