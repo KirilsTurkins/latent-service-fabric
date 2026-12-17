@@ -123,32 +123,74 @@ public final class ManagedCachedHandoffActivationControl {
             pool.shutdownNow();
         }
     }
+    // The guest switches fibers cooperatively. Keep both JVM workers live and
+    // both handoffs reserved, but order their returns through the single-store
+    // activation registry and the private host ledger.
+    private static final class GatedCall implements java.util.concurrent.Callable<Void> {
+        final CountDownLatch started = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final AtomicInteger calls = new AtomicInteger();
+        Thread worker;
+
+        @Override public Void call() throws InterruptedException {
+            require(calls.incrementAndGet() == 1, "duplicate-callback");
+            worker = Thread.currentThread();
+            boolean interrupted = Thread.interrupted();
+            started.countDown();
+            try { await(release, "callback-not-released"); }
+            finally { if (interrupted) worker.interrupt(); }
+            return null;
+        }
+
+        void complete(Future<?> result) throws Exception {
+            release.countDown();
+            result.get(5, TimeUnit.SECONDS);
+        }
+    }
+
     private static void two() throws Exception {
-        Object root = enter(); var started = new CountDownLatch(2); var release = new CountDownLatch(1);
-        var threads = new java.util.concurrent.CopyOnWriteArrayList<Thread>(); var calls = new AtomicInteger();
+        Object root = enter();
+        var left = new GatedCall(); var right = new GatedCall();
+        var first = new GatedCall(); var second = new GatedCall();
+        var threads = new java.util.concurrent.CopyOnWriteArrayList<Thread>();
+        var failure = new AtomicReference<Throwable>();
         var pool = Executors.newCachedThreadPool(command -> {
             Thread thread = new Thread(() -> {
                 try { Activation.starting(Thread.currentThread()); command.run(); }
                 finally { Activation.finished(Thread.currentThread()); }
             });
+            thread.setUncaughtExceptionHandler((ignored, error) -> failure.compareAndSet(null, error));
             threads.add(thread); return thread;
         });
         try {
-            Future<?> a = pool.submit(() -> { started.countDown(); try { await(release, "first-release"); } catch (InterruptedException e) { throw new AssertionError(e); } });
-            Future<?> b = pool.submit(() -> { started.countDown(); try { await(release, "second-release"); } catch (InterruptedException e) { throw new AssertionError(e); } });
-            await(started, "workers-not-running"); release.countDown(); a.get(5, TimeUnit.SECONDS); b.get(5, TimeUnit.SECONDS);
-            require(threads.size() == 2, "worker-count"); for (Thread thread : threads) waitIdle(thread); held(1, 0, 0, 1, 2);
-            Future<?> first, second;
+            var a = pool.submit(left);
+            await(left.started, "left-not-running");
+            var b = pool.submit(right);
+            await(right.started, "right-not-running");
+            require(threads.size() == 2 && left.worker != right.worker, "worker-count");
+            left.complete(a); waitIdle(left.worker);
+            right.complete(b); waitIdle(right.worker);
+            Future<?> firstResult, secondResult;
             synchronized (pool) {
-                first = pool.submit(calls::incrementAndGet); second = pool.submit(calls::incrementAndGet); held(1, 2, 2, 1, 2);
+                held(1, 0, 0, 1, 2);
+                firstResult = pool.submit(first); secondResult = pool.submit(second); held(1, 2, 2, 1, 2);
                 closeRoot(); require((boolean)invoke("pending") && !(boolean)invoke("retireIdlePools"), "handoffs-not-fenced");
-                require(pool.shutdownNow().isEmpty() && calls.get() == 0, "handoffs-returned");
+                require(pool.shutdownNow().isEmpty() && first.calls.get() == 0 && second.calls.get() == 0, "handoffs-returned");
             }
-            first.get(5, TimeUnit.SECONDS); second.get(5, TimeUnit.SECONDS);
-            for (Thread thread : threads) thread.join(5000);
-            require(pool.awaitTermination(5, TimeUnit.SECONDS) && calls.get() == 2, "handoffs-not-retired");
+            await(first.started, "first-not-running"); await(second.started, "second-not-running");
+            require(threads.size() == 2 && first.worker != second.worker, "handoff-workers");
+            held(1, 0, 2, 1, 2);
+            first.complete(firstResult); first.worker.join(5000);
+            require(!first.worker.isAlive() && !secondResult.isDone() && (boolean)invoke("pending"), "early-retirement");
+            held(1, 0, 1, 1, 1);
+            second.complete(secondResult); second.worker.join(5000);
+            if (failure.get() != null) throw new AssertionError("handoff-worker-failed", failure.get());
+            require(!second.worker.isAlive() && pool.awaitTermination(5, TimeUnit.SECONDS), "handoffs-not-retired");
             held(1, 0, 0, 0, 0); invoke("retireIdlePools"); finish(root);
-        } finally { release.countDown(); pool.shutdownNow(); }
+        } finally {
+            left.release.countDown(); right.release.countDown();
+            first.release.countDown(); second.release.countDown(); pool.shutdownNow();
+        }
     }
     public static void main(String[] args) throws Exception {
         switch (args[0]) {
