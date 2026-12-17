@@ -15,10 +15,12 @@ if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from dev_packaged_bootstrap import authenticate, extract
     from dev_packaged_process import Command, ProbeFailure, digest, environment, read_json, require, write_json
+    from dev_packaged_linux_host import home_volume
     from dev_packaged_windows import Frontend, acquire
 else:
     from .dev_packaged_bootstrap import authenticate, extract
     from .dev_packaged_process import Command, ProbeFailure, digest, environment, read_json, require, write_json
+    from .dev_packaged_linux_host import home_volume
     from .dev_packaged_windows import Frontend, acquire
 
 CLI_SHA512 = 'LzaoOGKQ/Zql6PsiZ4hVIYVZagzWkD65aG/1ou5/Kly5Y1PtjLg1yn7qu+LZCzVoAl6DZZ/pbz8qOO4RLNlqMg=='
@@ -118,6 +120,7 @@ def run(config, linux_output, output):
                 and inspected_peer['HostConfig']['NetworkMode'] == 'none'
                 and inspected_peer['HostConfig']['Privileged'] is False, 'owned-peer-identity')
         report['peer'] = {'id': peer, 'image': image, 'network': 'none'}
+        report['homeVolume'] = home_volume(inspected_peer)
         # Copy only the pinned OS interpreter for the separate test conductor.
         # It is a read-only test mount, not an application or image prerequisite.
         python_root = output / 'conductor-python'

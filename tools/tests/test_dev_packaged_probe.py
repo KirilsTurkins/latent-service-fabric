@@ -19,6 +19,24 @@ class PackagedProbe(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_home_volume_cannot_be_a_bind_a_shared_volume_or_an_overlay(self):
+        from tools.dev_packaged_linux import home_filesystem
+        from tools.dev_packaged_linux_host import home_volume
+        home = {'Type': 'volume', 'Name': 'a' * 64, 'Destination': '/home', 'Driver': 'local', 'RW': True}
+        inputs = {'Type': 'bind', 'Destination': '/qualification-inputs', 'RW': False}
+        self.assertEqual(home_volume({'Mounts': [home, inputs]})['target'], '/home')
+        for mounts in ([inputs], [dict(home, Type='bind')], [dict(home, Driver='remote')], [dict(home, RW=False)],
+                       [dict(home, Name='reused')], [home, dict(home, Destination='/other')],
+                       [home, dict(inputs, Destination='/home/lsfremote')]):
+            with self.subTest(mounts=mounts), self.assertRaises(ProbeFailure):
+                home_volume({'Mounts': mounts})
+        ext4 = '48 21 8:1 /data /home rw,relatime - ext4 /dev/root rw'
+        root = '21 20 0:8 / / rw - overlay overlay rw'
+        self.assertEqual(home_filesystem(root + '\n' + ext4), 'ext4')
+        for mounts in (root, ext4.replace('ext4', 'overlay'), ext4.replace('ext4', 'tmpfs'), ext4 + '\n' + ext4):
+            with self.subTest(mounts=mounts), self.assertRaises(ProbeFailure):
+                home_filesystem(mounts)
+
     def _plan(self, platform):
         from unittest.mock import patch
         from tools import check_dev_candidates

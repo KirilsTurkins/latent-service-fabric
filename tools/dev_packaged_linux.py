@@ -27,6 +27,18 @@ else:
     from .dev_packaged_failures import node_campaign
 
 
+def home_filesystem(mountinfo):
+    """Check the kernel mount type before installing the disposable node."""
+    types = []
+    for line in mountinfo.splitlines():
+        details, separator, device = line.partition(' - ')
+        fields = details.split()
+        if separator and len(fields) >= 6 and fields[4] == '/home':
+            types.extend(device.split()[:1])
+    require(types == ['ext4'], 'qualification-home-requires-local-ext4')
+    return types[0]
+
+
 def reject_ssh_mismatch(api, selected):
     wrong_key = api.root / 'wrong-known-hosts'
     public = Path(selected['identityFile'] + '.pub').read_text()
@@ -57,6 +69,7 @@ def run(config, output):
         'cleanup': 'not-started', 'limits': {'scheduleSeconds': 7200, 'commandsPerBackend': MAX_COMMANDS}}
     apis = {}
     try:
+        report['homeFilesystem'] = home_filesystem(Path('/proc/self/mountinfo').read_text(encoding='ascii'))
         report['absentHostCompilers'] = [name for name in ('gcc', 'g++', 'clang', 'rustc', 'cargo', 'dotnet', 'javac', 'go', 'node')
                                        if shutil.which(name) is None]
         require(len(report['absentHostCompilers']) == 9, 'clean-os-host-compiler-absence')

@@ -24,4 +24,8 @@ COPY --chown=0:0 helper.pyz /opt/latent-dev/helper.pyz
 COPY --chown=0:0 conductor/ /qualification/
 RUN chmod 0755 /opt/latent-dev /qualification \
     && chmod 0644 /opt/latent-dev/helper.pyz /qualification/*.py
+# Docker gives each direct/SSH host, including the devcontainer peer, a
+# separate local volume populated with the two private account homes.
+# The writable image layer cannot back an ext4 transaction store.
+VOLUME ["/home"]
 ENTRYPOINT ["/usr/local/bin/python3.13", "-I", "-B", "/qualification/dev_packaged_linux_entry.py"]
