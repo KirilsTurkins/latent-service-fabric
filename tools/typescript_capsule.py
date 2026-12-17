@@ -127,7 +127,8 @@ def main(argv: list[str] | None = None):
     args = command_line.parse_args(argv)
     if args.command == "editor":
         from tools.guest_editor import command
-        return command(args.project, "typescript")
+        from tools.typescript_guest import editor
+        return command(args.project, "typescript", editor)
     authoring = args.command in {'add', 'update', 'remove', 'lock', 'resolve', 'review-lock', 'dependencies', 'test', 'watch', 'generator-request', 'generate'}
     try:
         if args.command == "install-tools":

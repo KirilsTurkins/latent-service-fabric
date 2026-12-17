@@ -112,20 +112,12 @@ def refresh(payload, inputs, descriptor, adapter):
         return destination / entry, diagnostics
 
 
-def command(project, language):
+def command(project, language, adapter):
+    # Each CLI owns its adapter import. The isolated compiler recipes also
+    # follow function-local imports when staging their Python dependencies.
     try:
-        if language == "c":
-            from tools.c_guest import editor
-        elif language == "java":
-            from tools.java_guest import editor
-        elif language == "dotnet":
-            from tools.dotnet_guest import editor
-        elif language == "typescript":
-            from tools.typescript_guest import editor
-        else:
-            raise ValueError("unsupported-editor-language")
         captured = ("node_modules",) if language == "typescript" else ()
-        entry, diagnostics = refresh(*verified_project(project, language, exclude_when_captured=captured), editor)
+        entry, diagnostics = refresh(*verified_project(project, language, exclude_when_captured=captured), adapter)
         print(json.dumps({"editor": str(entry), "language": language, "check":
                           "failed" if diagnostics else "generated" if diagnostics is None else "passed"}))
         if diagnostics:

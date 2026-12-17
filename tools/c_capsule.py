@@ -106,7 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     args = command_line.parse_args(argv)
     if args.command == "editor":
         from tools.guest_editor import command
-        return command(args.project, "c")
+        from tools.c_guest import editor
+        return command(args.project, "c", editor)
     authoring = args.command in {"add", "update", "remove", "resolve", "review-lock", "dependencies", "test", "watch", "generator-request", "generate"}
     try:
         if args.command == "new":

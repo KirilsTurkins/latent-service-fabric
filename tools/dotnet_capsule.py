@@ -148,7 +148,8 @@ def main(argv: list[str] | None = None) -> int:
     args = command_line.parse_args(argv)
     if args.command == "editor":
         from tools.guest_editor import command
-        return command(args.project, "dotnet")
+        from tools.dotnet_guest import editor
+        return command(args.project, "dotnet", editor)
     authoring = args.command in {'add', 'update', 'remove', 'resolve', 'review-lock', 'dependencies', 'test', 'watch'}
     try:
         if authoring:

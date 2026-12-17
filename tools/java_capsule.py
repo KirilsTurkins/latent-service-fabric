@@ -120,7 +120,8 @@ def main(argv: list[str] | None = None) -> int:
     args = command_line.parse_args(argv)
     if args.command == "editor":
         from tools.guest_editor import command
-        return command(args.project, "java")
+        from tools.java_guest import editor
+        return command(args.project, "java", editor)
     authoring = args.command not in {'new', 'new-server', 'build'}
     try:
         if authoring:
