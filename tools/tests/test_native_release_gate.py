@@ -32,6 +32,14 @@ class ReleaseGateTests(unittest.TestCase):
         for value in (toolkit["sourceCommit"], toolkit["selectionSha256"], "71 original files",
                       "disposable test node", "verify-candidate.md#download-a-release-with-a-signed-toolkit"):
             self.assertIn(value, full)
+        from tools.native_release_gate import release_title
+        beta = "0.1.0-beta.0"
+        self.assertEqual(release_title(beta), f"LSF {beta} - Transactional state and durable effects")
+        named = release_notes(dict(metadata, version=beta, archive={"name": "native.tar.gz"}), ci,
+                              dict(toolkit, qualificationRun=456)).decode()
+        for value in (f"# LSF {beta}", "0.1.0-alpha.5..." + beta, "native.tar.gz", "actions/runs/456",
+                      "/learn/create-a-stateful-capsule/", "Elastic License 2.0", "JetStream", "local ext4"):
+            self.assertIn(value, named)
         for i, row in enumerate(metadata["files"]):
             self.assertIn(f"https://github.com/{REPOSITORY}/blob/{metadata['sourceCommit']}/{row['path']}", notes)
             for missing in (True, False):
@@ -285,6 +293,114 @@ class ReleaseGateTests(unittest.TestCase):
                 counter_upgrades(dict(report, counterComponentSha256="0" * 64), manifest)
             with self.assertRaisesRegex(InstallError, "actual-counter-upgrade-pair"):
                 counter_upgrades(dict(report, predecessorCounterSha256=digest), manifest)
+
+    def test_first_state_edge_is_only_for_the_reviewed_stateless_build(self):
+        import json
+        from tools.native_runtime import transition
+        from tools.native_upgrade_candidate import Upgrade, REHEARSAL
+        from tools.select_native_vm_artifact import predecessor_policy
+
+        approved = json.loads((Path(__file__).resolve().parents[2] / "packaging/linux/compatibility.json").read_bytes())
+        identity, = approved["upgradeFrom"]
+        old, _ = fixture(identity["version"])
+        old["sourceCommit"] = identity["sourceCommit"]
+        old["archive"]["sha256"] = identity["archiveSha256"]
+        old["engine"].update(hostAbiProfile="lsf-host-abi-phase3-v4", wasmtimeVersion="47.0.4")
+        new, _ = fixture(transition.FIRST_STATE_VERSION, transactional=True)
+        new["engine"]["transactionState"]["store"]["engineVersion"] = "5.0.1"
+        transition.check_engine(old, new)
+        for key in ("sourceCommit", "version", "archiveSha256"):
+            changed = copy.deepcopy(old)
+            if key == "archiveSha256":
+                changed["archive"]["sha256"] = "2" * 64
+            else:
+                changed[key] = "2" * 40
+            with self.subTest(key=key), self.assertRaises(InstallError):
+                transition.check_engine(changed, new)
+        for change in ({"dynamicDependencies": ["libm.so.6"]}, {"wasmtimeVersion": "49.0.0"},
+                       {"hostAbiProfile": "lsf-host-abi-phase3-v6"}):
+            with self.subTest(change=change), self.assertRaises(InstallError):
+                transition.check_engine(old, dict(new, engine=new["engine"] | change))
+        with self.assertRaises(InstallError):
+            transition.check_engine(dict(old, engine=old["engine"] | {
+                "transactionState": new["engine"]["transactionState"]}), new)
+        with self.assertRaises(InstallError):
+            transition.check_engine(old, dict(new, version="0.1.0-beta.1"))
+        with self.assertRaises(InstallError):
+            transition.check_engine(old, fixture(transition.FIRST_STATE_VERSION)[0])
+
+        pair = Upgrade("12", identity["sourceCommit"], identity["version"], "9" * 64)
+        candidate = dict(new, version=pair.package_version(new["version"], new["sourceCommit"]))
+        self.assertTrue(transition.first_state(pair.identity(), candidate))
+        self.assertFalse(transition.first_state(pair.identity(), new))
+        self.assertFalse(transition.first_state(identity, candidate))
+        run = {"head_sha": pair.commit, "head_branch": REHEARSAL.removeprefix("refs/heads/"), "id": 12,
+               "head_repository": {"full_name": REPOSITORY}, "path": ".github/workflows/native-runtime.yml",
+               "event": "workflow_dispatch", "status": "completed", "conclusion": "success"}
+        with patch("tools.select_native_vm_artifact.github", return_value=run):
+            self.assertEqual(predecessor_policy(pair)["purpose"], "candidate")
+        for change in ({"event": "push"}, {"head_sha": new["sourceCommit"]}, {"head_branch": "other"},
+                       {"path": RELEASE_WORKFLOW}, {"conclusion": "failure"}):
+            with self.subTest(change=change), patch("tools.select_native_vm_artifact.github", return_value=run | change), \
+                    self.assertRaises(InstallError):
+                predecessor_policy(pair)
+
+    def test_first_state_vm_requires_previous_echo_and_target_counter_in_both_profiles(self):
+        from tools.native_release_gate import counter_upgrades
+        from tools.native_runtime import transition
+
+        previous = {"version": transition.STATELESS_VERSION, "sourceCommit": transition.STATELESS_COMMIT,
+                    "archiveSha256": transition.STATELESS_ARCHIVE}
+        manifest, _ = fixture(transition.FIRST_STATE_VERSION, transactional=True)
+        manifest["compatibility"]["upgradeFrom"] = [previous]
+        manifest["files"].append({"path": "examples/counter/component.wasm", "sha256": "e" * 64})
+        echo = {"componentDigest": "sha256:" + "d" * 64, "publicationId": "old"}
+        auth = {"trustedRootSha256": "0" * 64, "verifierSha256": "1" * 64, "checksumsSha256": "2" * 64,
+                "attestationSha256": "3" * 64, "policy": policy_fixture(previous)}
+        counter = {"selected": {"componentDigest": "sha256:" + "e" * 64},
+                   "commit": "f" * 64, "reject": "7" * 64, "minimum": "view"}
+        pair = {"fromVersion": previous["version"], "fromCommit": previous["sourceCommit"],
+                "toVersion": manifest["version"], "toCommit": manifest["sourceCommit"],
+                "unsupportedDowngradeRejected": True, "counter": counter, "stateBeforeUpgrade": False,
+                "onlyApprovedCompilerDigestChanged": True, "retained": echo}
+        check = "retained-counter-commit-rejection-and-minimum-view-"
+        missing = "refused-missing-checkpoint-without-initialization"
+        refused = "downgrade-refused-release-engine-identity"
+        system = {"phase": "upgrade", "details": {"upgrade": pair}, "checks": [
+            "reviewed-upgrade-installed", "packaged-echo-invocation-after-compatible-upgrade", refused,
+            "packaged-echo-invocation-after-unsupported-downgrade-rejection", "compiler-refused-before-journal",
+            check + "stateless-downgrade-refusal"]}
+        external = [{"phase": "initial", "checks": [missing, check + "original", check + "same-version"]},
+                    {"phase": "retained", "checks": [check + stage for stage in
+                     ("reboot", "stopped-backup", "remove-and-reinstall")]}, system]
+        local = [dict(system, details={"upgrade": dict(pair, counter=None)}),
+                 {"phase": "rootless", "details": {"previousEcho": echo, "firstStateUpgrade": pair},
+                  "checks": [missing, refused, "packaged-echo-invocation-rootless-stateless-upgrade",
+                             check + "rootless-reinstall", check + "rootless-remove-and-reinstall",
+                             check + "rootless-first-state", check + "rootless-downgrade-refusal"]}]
+        for profile, phases in (("local-experimental-v1", local), ("external-capsule-v1", external)):
+            report = {"profile": profile, "purpose": "release", "predecessor": previous,
+                      "authentication": dict(auth, policy=policy_fixture(manifest)), "predecessorAuthentication": auth,
+                      "counterComponentSha256": "e" * 64, "predecessorEchoSha256": "d" * 64, "guestResults": phases}
+            counter_upgrades(report, manifest)
+            for change in ({"predecessorCounterSha256": "e" * 64}, {"predecessorEchoSha256": "1" * 64},
+                           {"predecessorAuthentication": dict(auth, trustedRootSha256="7" * 64)},
+                           {"predecessorAuthentication": dict(auth, policy=policy_fixture(manifest))}):
+                with self.subTest(profile=profile, change=list(change)), self.assertRaises(InstallError):
+                    counter_upgrades(report | change, manifest)
+            for field in ("stateBeforeUpgrade", "counter", "unsupportedDowngradeRejected"):
+                broken = copy.deepcopy(report)
+                key = "firstStateUpgrade" if profile == "local-experimental-v1" else "upgrade"
+                del broken["guestResults"][-1]["details"][key][field]
+                with self.subTest(profile=profile, field=field), self.assertRaises(InstallError):
+                    counter_upgrades(broken, manifest)
+            for index in range(len(phases[-1]["checks"])):
+                broken = copy.deepcopy(report)
+                removed = broken["guestResults"][-1]["checks"].pop(index)
+                with self.subTest(profile=profile, missing=removed), self.assertRaises(InstallError):
+                    counter_upgrades(broken, manifest)
+        with self.assertRaisesRegex(InstallError, "packaged-counter"):
+            counter_upgrades(report, dict(manifest, files=[]))
 
     def test_candidate_upgrades_pin_both_packages_and_never_grant_release_authority(self):
         from tools.native_upgrade_candidate import Upgrade

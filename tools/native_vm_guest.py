@@ -607,8 +607,21 @@ def upgrade(plan):
     require(recent["bootId"] == Path("/proc/sys/kernel/random/boot_id").read_text().strip(), "upgrade-boot-changed")
     SERVICE_STARTS.extend(recent["starts"])
     DETAILS["upgrade"] = upgrade_pair(plan, "stateless")
-    if plan["profile"] == "external-capsule-v1" and "counterFixture" in plan:
+    if plan["profile"] == "external-capsule-v1" and "counterFixture" in plan["predecessor"]:
         DETAILS["retainedUpgrade"] = upgrade_pair(plan, "stateful")
+
+
+def refuse_previous(previous, first, prefix, *extra):
+    # The stateless installer's closed engine schema rejects transactionState
+    # while reading installed.json, before reaching its compatibility table.
+    expected = "release-engine-identity" if first else "unsupported-upgrade-or-downgrade-no-files-changed"
+    installed = digest(prefix / "installed.json")
+    current = (prefix / "current").readlink()
+    status, denied = bootstrap(previous, "install", "--upgrade", *extra, codes=None)
+    require(status != 0 and denied.get("diagnostic") == expected
+            and not (prefix / "transaction.json").exists() and digest(prefix / "installed.json") == installed
+            and (prefix / "current").readlink() == current, "unsupported-downgrade-not-safely-rejected")
+    passed("downgrade-refused-" + expected)
 
 
 def upgrade_pair(plan, scenario):
@@ -619,7 +632,9 @@ def upgrade_pair(plan, scenario):
     external = plan["profile"] == "external-capsule-v1"
     if external:
         next_plan["admissionPolicy"] = previous["admissionPolicy"]
-        if "counterFixture" in plan:
+        if plan.get("firstState"):
+            next_plan["counterFixture"] = plan["firstCounterFixture"]
+        elif "counterFixture" in plan:
             # Use the original admitted package, even when the new example differs.
             next_plan["counterFixture"] = previous["counterFixture"]
             next_plan["counterRelease"] = previous["version"]
@@ -653,9 +668,8 @@ def upgrade_pair(plan, scenario):
     elif external and "counterFixture" in plan:
         counter = system_counter(next_plan, retained)
     retained_hashes = protected_hashes()
-    status, denied = bootstrap(previous, "install", "--upgrade", codes=None)
-    require(status != 0 and denied.get("diagnostic") == "unsupported-upgrade-or-downgrade-no-files-changed", "unsupported-downgrade-not-rejected")
-    require(protected_hashes() == retained_hashes and not (PREFIX / "transaction.json").exists(), "unsupported-downgrade-mutated-installed-state")
+    refuse_previous(previous, plan.get("firstState", False), PREFIX)
+    require(protected_hashes() == retained_hashes, "unsupported-downgrade-mutated-installed-state")
     invoke(next_plan, retained, "after-unsupported-downgrade-rejection")
     if counter is not None:
         counter_for(next_plan).verify(counter, scenario + "-downgrade-refusal")
@@ -718,39 +732,48 @@ def rootless_counter(target, *, upgrade=False):
     if upgrade:
         authenticate(plan)
     installed = bootstrap(plan, "install", "--port", "50052")[1]
-    counter = counter_for(plan)
 
     def stage(operation):
         time.sleep(6)
         with foreground(plan):
             return operation()
 
-    original = exercise_counter(counter, stage)
-    counter.refuse_downgrade()
-    time.sleep(6)
-    if not upgrade:
-        counter.refuse_missing_checkpoint()
-    bootstrap(plan, "preflight", "--retained-state")
+    def initialize():
+        counter = counter_for(plan)
+        original = exercise_counter(counter, stage)
+        counter.refuse_downgrade()
+        time.sleep(6)
+        if not upgrade:
+            counter.refuse_missing_checkpoint()
+        bootstrap(plan, "preflight", "--retained-state")
+        return original
+
+    first = upgrade and target.get("firstState", False)
+    original = None if first else initialize()
     protected = protected_hashes(directory / "config")
     if upgrade:
         previous = plan
         plan = dict(target, **locations)
         time.sleep(6)
-        flags = transition_pin(plan, predecessor=previous, stateful=True)
+        flags = transition_pin(plan, predecessor=previous, stateful=not first)
         result = bootstrap(plan, "install", "--port", "50052", "--upgrade", *flags)[1]
         require(result["installationId"] == installed["installationId"] and result["version"] == plan["version"]
                 and protected_hashes(directory / "config") == protected, "rootless-upgrade-changed-operator-state")
+        if first:
+            # The old installer has no state commands. Enable the target store
+            # only after the stateless transition and configuration check.
+            original = initialize()
+            protected = protected_hashes(directory / "config")
         counter = counter_for(plan)
-        stage(lambda: counter.verify(original, "rootless-retained-upgrade"))
-        status, denied = bootstrap(previous, "install", "--port", "50052", "--upgrade", codes=None)
-        require(status != 0 and denied.get("diagnostic") == "unsupported-upgrade-or-downgrade-no-files-changed"
-                and protected_hashes(directory / "config") == protected and not (directory / "transaction.json").exists(),
-                "rootless-downgrade-not-safely-rejected")
+        stage(lambda: counter.verify(original, "rootless-first-state" if first else "rootless-retained-upgrade"))
+        refuse_previous(previous, first, directory, "--port", "50052")
+        require(protected_hashes(directory / "config") == protected, "rootless-downgrade-mutated-configuration")
         stage(lambda: counter.verify(original, "rootless-downgrade-refusal"))
-        DETAILS["retainedUpgrade"] = {
+        DETAILS["firstStateUpgrade" if first else "retainedUpgrade"] = {
             "fromVersion": previous["version"], "fromCommit": previous["sourceCommit"],
             "toVersion": plan["version"], "toCommit": plan["sourceCommit"],
-            "stateBeforeUpgrade": True, "counter": original, "unsupportedDowngradeRejected": True}
+            "stateBeforeUpgrade": not first, "counter": original, "unsupportedDowngradeRejected": True}
+    counter = counter_for(plan)
     bootstrap(plan, "install", "--port", "50052", *transition_pin(plan, stateful=True))
     stage(lambda: counter.verify(original, "rootless-reinstall"))
     bootstrap(plan, "remove")
@@ -774,11 +797,28 @@ def rootless(plan):
     plan = {**plan, "profile": "local-experimental-v1", "localDirectory": str(Path.home() / "lsf-evaluation"),
             "inputDirectory": str(inputs)}
     authenticate(plan)
-    bootstrap(plan, "install", "--port", "50052")
     directory = Path(plan["localDirectory"])
-    protected = protected_hashes(directory / "config")
+    previous = None
+    if plan.get("firstState"):
+        previous = dict(plan["predecessor"], localDirectory=str(directory), inputDirectory=str(inputs))
+        authenticate(previous)
+        original = bootstrap(previous, "install", "--port", "50052")[1]
+        with foreground(previous):
+            retained = publish(previous)
+        protected = protected_hashes(directory / "config")
+        flags = transition_pin(plan, predecessor=previous)
+        result = bootstrap(plan, "install", "--port", "50052", "--upgrade", *flags)[1]
+        require(result["installationId"] == original["installationId"]
+                and protected_hashes(directory / "config") == protected, "rootless-echo-configuration-changed")
+        DETAILS["previousEcho"] = retained
+    else:
+        bootstrap(plan, "install", "--port", "50052")
+        protected = protected_hashes(directory / "config")
     with foreground(plan):
-        publish(plan)
+        if previous:
+            invoke(plan, retained, "rootless-stateless-upgrade")
+        else:
+            publish(plan)
         transition_pin(plan)
         status, rejected = bootstrap(plan, "remove", codes=None)
         require(status != 0 and rejected.get("diagnostic") == "installation-busy", "rootless-live-mutation-not-serialized")
@@ -787,7 +827,7 @@ def rootless(plan):
     bootstrap(plan, "remove")
     installation = bootstrap(plan, "status")[1]["installationId"]
     bootstrap(plan, "purge", "--confirm-installation", installation)
-    (inputs / ("deployment-" + plan["version"] + ".json")).unlink()
+    (inputs / ("deployment-" + (previous or plan)["version"] + ".json")).unlink()
     if "counterFixture" in plan:
         rootless_counter(plan)
         if "predecessor" in plan:

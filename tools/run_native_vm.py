@@ -23,7 +23,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.native_release_gate import check_guest_results
-from tools.native_runtime import archive, files, verify
+from tools.native_runtime import archive, files, transition, verify
 from tools.native_runtime.common import InstallError, document, encode, execute, require
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -153,7 +153,7 @@ def check_public_fixture(fixture, component=None):
         require(metadata.get("componentDigest") == "sha256:" + component, "test-fixture-component-mismatch")
 
 
-def fresh_fixture(args, release, policy, root, name):
+def fresh_fixture(args, release, policy, root, name, *, first_counter=False):
     require(args.fixture_helper is not None, "fresh-native-fixture-helper-required")
     approved = document(files.read(policy, 8192, owners={0, os.geteuid()}))
     helper_policy = document(files.read(root / "publisher-policy.json", 8192, owners={0, os.geteuid()}))
@@ -167,6 +167,20 @@ def fresh_fixture(args, release, policy, root, name):
     with verify.release(release, approved["version"], trust) as authenticated:
         archive.extract(authenticated.archive_fd, extracted, authenticated.metadata["files"])
         archive.check_tree(extracted, authenticated.metadata["files"])
+    if first_counter:
+        # Sign the old echo and the new counter with the same ephemeral test
+        # keys. The retained operator policy must not be changed on upgrade.
+        # Only the private test-helper inputs are combined, never either archive.
+        target = root / "authenticated-counter-source"
+        target.mkdir(mode=0o700)
+        trust = verify.PublisherTrust(root / "publisher-policy.json", args.trusted_root, args.verifier,
+                                      args.purpose == "candidate")
+        with verify.release(args.release_directory, args.version, trust) as authenticated:
+            archive.extract(authenticated.archive_fd, target, authenticated.metadata["files"])
+            archive.check_tree(target, authenticated.metadata["files"])
+        require(not (extracted / "examples/counter").exists(), "unexpected-old-counter")
+        (target / "examples/counter").rename(extracted / "examples/counter")
+        files.remove_tree(target, maximum=8192)
     fixture = root / name
     checked([args.fixture_helper, "--test-only", extracted, fixture], timeout=120)
     check_public_fixture(fixture, files.digest(extracted / "examples/echo/echo-capsule.wasm"))
@@ -265,12 +279,23 @@ def provision(guest, args, policy, root, report):
                 require(predecessor["archiveSha256"] == args.predecessor_sha256,
                         "native-predecessor-archive-identity")
             require(predecessor in metadata["compatibility"]["upgradeFrom"], "release-does-not-declare-exact-predecessor")
+            transition.check_engine(previous.metadata, metadata)
+            first = transition.first_state(predecessor, metadata)
             previous_archive = previous.metadata["archive"]["name"]
+            if first:
+                require(counter is not None, "packaged-first-counter-required")
+                old_echo = next(item["sha256"] for item in previous.metadata["files"]
+                                if item["path"] == "examples/echo/echo-capsule.wasm")
+                report["predecessorEchoSha256"] = old_echo
+                plan["firstState"] = True
             if counter is not None:
                 previous_counter = next((entry["sha256"] for entry in previous.metadata["files"]
                                          if entry["path"] == "examples/counter/component.wasm"), None)
-                require(previous_counter is not None, "packaged-predecessor-counter-required")
-                report["predecessorCounterSha256"] = previous_counter
+                if first:
+                    require(previous_counter is None, "unexpected-predecessor-counter")
+                else:
+                    require(previous_counter is not None, "packaged-predecessor-counter-required")
+                    report["predecessorCounterSha256"] = previous_counter
         guest.ssh(["sudo", "install", "-d", "-m", "0755", "/opt/lsf-native-test/predecessor"])
         inputs += [(args.predecessor_directory / name, "/opt/lsf-native-test/predecessor/" + name, "0644") for name in
                    (previous_archive, "release.json", "lsf-install.pyz", "SHA256SUMS", "SHA256SUMS.sigstore.json")]
@@ -280,8 +305,12 @@ def provision(guest, args, policy, root, report):
                                "publisherPolicy": "/opt/lsf-verification/predecessor-policy.json"}
         plan["predecessor"].pop("counterFixture", None)
         if args.profile == "external-capsule-v1" or counter is not None:
-            older_fixture = fresh_fixture(args, args.predecessor_directory, args.predecessor_policy, root, "predecessor-admission")
-            if counter is not None:
+            older_fixture = fresh_fixture(args, args.predecessor_directory, args.predecessor_policy, root,
+                                          "predecessor-admission", first_counter=first)
+            if first:
+                check_public_fixture(older_fixture / "counter", counter)
+                plan["firstCounterFixture"] = "/opt/lsf-verification/predecessor-admission/counter"
+            elif counter is not None:
                 check_public_fixture(older_fixture / "counter", previous_counter)
                 plan["predecessor"]["counterFixture"] = "/opt/lsf-verification/predecessor-admission/counter"
             inputs += fixture_inputs(guest, older_fixture, "/opt/lsf-verification/predecessor-admission")

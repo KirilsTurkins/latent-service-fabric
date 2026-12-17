@@ -6,9 +6,9 @@ applies only to its named version. Obtain authorization for the selected release
 and keep CI, artifact authentication, VM acceptance and environment reviews in place.
 
 See the [native release gate](../development/native-release-gate.md) for the
-published release identities. The development runtime has a different engine and
-host ABI from the published alpha.5 archive. Matching source version text alone
-cannot authorize a replacement.
+published release identities. Beta.0 changes the engine and host ABI from
+alpha.5. Its [stateless upgrade](../../packaging/linux/INSTALL.md#upgrade-a-stateless-alpha5-node-to-beta0) requires
+an independently reviewed transition and no pre-existing transaction store.
 
 ## 1. Prepare and review development
 
