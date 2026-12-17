@@ -90,7 +90,7 @@ def main(argv=None):
     from tools.rust_capsule_project import canonical, digest, inventory, snapshot
     # The owning controller validates the complete maintained inventory before
     # and after this namespace. Its exact digest selects this readonly mount;
-    # the recipe does not depend on the controller-only inventory module.
+    # the isolated compiler does not rely on the host-test command's check.
     before = json.loads((payload/'guest-tools.json').read_bytes())['identity']
     captured = inventory(snapshot(capture))
     record = {'schemaVersion': 'latent.rust.wasi-http.installed-build.v1', 'status': 'incomplete',

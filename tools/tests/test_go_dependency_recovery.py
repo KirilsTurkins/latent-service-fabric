@@ -110,11 +110,15 @@ class GoCancellationWorkload(unittest.TestCase):
             root = Path(temporary)
             project = root / 'application'
             (project / 'src').mkdir(parents=True)
-            (project / 'src/main.go').write_bytes(b'package main\nimport (\n)\nfunc greet(name string) string { return "Hello, " + name + "!" }\n')
+            adapter = Path(__file__).resolve().parents[2] / 'sdk/go-guest/templates/greeting.go'
+            (project / 'src/main.go').write_bytes(adapter.read_bytes())
             with patch.object(fixture.native_authoring, 'edit', side_effect=StopBeforeNativeAuthoring) as native:
                 with self.assertRaises(StopBeforeNativeAuthoring):
                     fixture.install(project, root / 'outside', root / 'not-executed-go')
             native.assert_called_once()
+            source = (project / 'src/main.go').read_text(encoding='utf-8')
+            self.assertIn('greeting.Greet(name)', source)
+            self.assertIn('applicationPrefix(name) + strings.TrimPrefix(message, "Hello, ")', source)
             generated = (root / 'outside/developer-owned-library/prefix.go').read_text(encoding='utf-8')
         spin = generated.split('case "spin":', 1)[1].split('//go:generate', 1)[0]
         # Bulk memory.copy is priced per byte in the pinned engine. The cancel
