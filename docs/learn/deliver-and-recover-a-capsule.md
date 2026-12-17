@@ -9,10 +9,9 @@ Complete [Creating a capsule](../component-development/creating-a-capsule.md)
 through the greeting's first invocation. Keep the working terminal, project and
 workspace. This guide uses its `dev` shortcut on Windows or Linux.
 
-For C, use a [standard Development candidate](../component-development/creating-a-capsule.md#use-a-standard-development-candidate)
-to change the greeting length. The released alpha.5 C template assumes a
-fixed prefix length. Keep the same frontend, helper and compiler selection
-throughout this exercise.
+Use the same standard frontend, helper and compiler selection throughout.
+If you started on alpha.5, create a fresh beta workspace first. The older C
+template assumed a fixed greeting length.
 
 ## 1. Choose the update path for your project
 
@@ -58,15 +57,14 @@ For the Rust trusted-local greeting, first stop the ordinary foreground session:
 dev down --workspace "$Workspace"
 ```
 
-In the second terminal, start watch with the same workspace and project. The
-commands below use the release defaults. For a standard candidate, substitute
-your verified input folder (`LSF-standard` in the tutorial) for
-`LSF-inputs-alpha5`. Keep your original state directory and project path.
+In the second terminal, start watch with the same workspace and project.
+These examples use the verified standard selection and default paths.
+Keep your original input directory, state directory and project path.
 
 **If you use Windows (PowerShell):**
 
 ```powershell
-& (Join-Path $env:USERPROFILE 'LSF-inputs-alpha5/frontend/bin/latent-dev.exe') `
+& (Join-Path $env:USERPROFILE 'LSF-standard/frontend/bin/latent-dev.exe') `
     --state-root (Join-Path $env:LOCALAPPDATA 'LatentDev-tutorial') --editor-diagnostics `
     dev up --workspace test-my-greeting --project "$env:USERPROFILE/Projects/My greeting" `
     --watch --test-select greeting-0
@@ -75,7 +73,7 @@ your verified input folder (`LSF-standard` in the tutorial) for
 **If you use Linux (Bash):**
 
 ```bash
-"$HOME/LSF-inputs-alpha5/frontend/bin/latent-dev" --state-root "$HOME/.latent-dev-tutorial" \
+"$HOME/LSF-standard/frontend/bin/latent-dev" --state-root "$HOME/.latent-dev-tutorial" \
     --editor-diagnostics dev up --workspace test-my-greeting --project "$HOME/Projects/My greeting" \
     --watch --test-select greeting-0
 ```

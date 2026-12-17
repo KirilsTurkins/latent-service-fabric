@@ -1,11 +1,16 @@
 # Install or build LSF
 
 Choose the **developer toolkit** to create and test an application, or the
-**native Linux runtime** for a persistent standalone server. Both are distributed
-with [0.1.0-alpha.5](https://github.com/KirilsTurkins/latent-service-fabric/releases/tag/0.1.0-alpha.5).
-The developer toolkit includes a disposable test node and six compiler choices;
-the server runtime has its own installer, security profiles and systemd service.
-The historical `0.1.0-alpha.3` release is source-only.
+**native Linux runtime** for a persistent standalone server. The target version
+is **0.1.0-beta.0**. Check [GitHub Releases](https://github.com/KirilsTurkins/latent-service-fabric/releases)
+for the signed assets before starting. The developer toolkit includes a disposable
+test node and six compiler choices. The server runtime has its own installer,
+security profiles and systemd service. Use the same version throughout.
+
+For transactions, choose the transaction compiler and provision protected
+storage on the execution host. A default stateless node will refuse the
+transaction profile. For older downloads, select the matching website version.
+The alpha.5 node has no transaction storage.
 
 ## Choose your starting point
 

@@ -1,16 +1,16 @@
 # Changes since alpha.5
 
-The published developer toolkit and native binaries are **0.1.0-alpha.5**.
-The Development documentation also describes source changes merged after that
-release. Select alpha.5 in the website version menu when following its downloaded
-tools; a Development example can require commands or profiles those binaries do
-not contain. Install releases through [developer setup](developer-setup.md) or
-[native installation](../installation.md).
+**0.1.0-beta.0** brings host-owned transactions and deferred effects to
+standalone Linux nodes. Select a guide for your exact toolkit version. The
+alpha.5 runtime is stateless. Its compiler and installer cannot enable these
+features by changing a manifest.
 
-For the newer workflows below, use a source checkout and its pinned
-[toolchain](../development/toolchain.md). Follow each language's authoring recipe
-and its stated qualification boundary. These changes do not select a new runtime
-automatically or upgrade an existing toolkit installation.
+Follow [developer setup](developer-setup.md) for a disposable workspace or
+[native installation](../installation.md) for a server. Use a fresh input
+directory. Keep the approved selection, original command identities and
+any existing node backups separate from downloads. For source work, use the
+[pinned toolchain](../development/toolchain.md) and each language's supported
+profile. See the [Elastic License 2.0](../../LICENSE) for this version.
 
 ## Choose the next task
 

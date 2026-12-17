@@ -5,12 +5,13 @@ import TabItem from '@theme/TabItem';
 
 You can submit an Order Draft edit and recover the outcome from separate processes
 without checking out LSF. Choose a client independently of the language that
-runs inside the node. This walkthrough uses the Linux x86-64 Development
-candidate and a previously installed, transaction-enabled native runtime.
+runs inside the node. Use the Linux x86-64 client bundle and a separately
+installed, transaction-enabled runtime.
 
 ## Get the client bundle
 
-Start in Bash with the [Development downloader](../start/developer-setup.md#download-development-candidates).
+Start in Bash with the [signed beta toolkit](../how-to/verify-candidate.md#download-a-release-with-a-signed-toolkit)
+or [Development downloader](../start/developer-setup.md#download-development-candidates).
 Choose `--backend client` on a client-only Linux machine, or add
 `--include-clients` to an existing Linux guest download. Keep the approved
 `selectionSha256` separately in `SelectionSha256`. Use the selected
