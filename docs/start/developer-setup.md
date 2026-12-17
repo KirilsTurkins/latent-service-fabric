@@ -241,6 +241,18 @@ below. This downloads a pinned Linux broker archive. The
 configure the stream later. Omit the option for an operator-managed
 stream or Order Draft. A client-only selection cannot include it.
 
+To see the transfer size first, replace `--output` **and its directory**
+in any example below with `--plan`. Keep your language, profile and backend.
+The starter checks the selected workflow runs and lists the required archives
+with their sizes and expiry dates. `bundleBytes` counts those downloads.
+Allow extra space for unpacking and the separate files in `extraDownloads`,
+such as the broker or the Linux verifier on Windows.
+
+A plan only reads metadata. It creates no input directory and supplies no
+installation pin. For the actual download, restore `--output` and the new
+directory. The starter rechecks availability before fetching the first
+bundle. If a compiler has expired, ask for a new approved selection.
+
 For a Linux frontend, `--include-clients` is optional.
 
 ```bash lsf-command=guest

@@ -13,7 +13,7 @@ from unittest.mock import patch
 import zipfile
 
 from tools import build_dev_candidate, dev_candidate
-from tools.dev_workflow import backend, bundle, candidate_inputs, candidate_setup, cli, paths
+from tools.dev_workflow import backend, bundle, candidate_inputs, candidate_runs, candidate_setup, cli, paths
 from tools.dev_workflow.common import DevError, HOST_ABI, TRANSACTION_HOST_ABI, digest, encode
 from tools.native_runtime import verify
 from tools.native_runtime.common import InstallError
@@ -25,6 +25,21 @@ DEVELOPER = dict(schemaVersion="latent.native-publisher-policy.v1", repository=b
                  workflow=bundle.WORKFLOW, version=VERSION, purpose="candidate",
                  sourceRef="refs/heads/development", sourceCommit=SOURCE)
 RUNTIME = dict(DEVELOPER, workflow=verify.CANDIDATE_WORKFLOW)
+
+
+def catalog_response(number, workflow, prefixes):
+    repository = {"id": 41, "full_name": bundle.REPOSITORY}
+    run = dict(id=number, status="completed", conclusion="success", path=workflow, event="workflow_dispatch",
+               repository=repository, head_repository=repository, head_branch="development", head_sha=SOURCE)
+    origin = dict(id=number, head_sha=SOURCE, head_branch="development", repository_id=41, head_repository_id=41)
+    rows = [dict(id=number * 100 + i, name=prefix + SOURCE, expired=False, expires_at="2027-01-01T00:00:00Z",
+                 size_in_bytes=100 + i, digest=PIN, workflow_run=origin) for i, prefix in enumerate(prefixes)]
+    return run, {"total_count": len(rows), "artifacts": rows}
+
+
+def catalog(number, workflow, prefixes):
+    responses = iter(catalog_response(number, workflow, prefixes))
+    return candidate_runs.catalog(lambda _: next(responses), str(number), dict(DEVELOPER, workflow=workflow))
 
 
 class CandidateSetup(unittest.TestCase):
@@ -79,6 +94,12 @@ class CandidateSetup(unittest.TestCase):
                                 cwd=self.root, capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(b"--developer-run", result.stdout)
+        self.assertIn(b"--plan", result.stdout)
+        ambiguous = subprocess.run([sys.executable, "-I", "-B", str(starter), "--plan", "--output", self.state,
+                                    "--policies", self.policies, "--developer-run", "10", "--backend", "ssh"],
+                                   cwd=self.root, capture_output=True, timeout=30)
+        self.assertEqual(ambiguous.returncode, 2)
+        self.assertFalse(self.state.exists())
         offline = subprocess.run([sys.executable, "-I", "-B", str(starter), "verify", "--help"],
                                  cwd=self.root, capture_output=True, timeout=30)
         self.assertEqual(offline.returncode, 0, offline.stderr)
@@ -171,12 +192,11 @@ class CandidateSetup(unittest.TestCase):
             candidate_inputs.policies(self.policies, "d" * 40, runtime=False)
 
     def test_wrong_workflow_repository_head_and_unfinished_runs_stop_before_artifacts(self):
-        run = dict(id=19, status="completed", conclusion="success", path=bundle.WORKFLOW,
-                   head_repository={"full_name": bundle.REPOSITORY}, event="workflow_dispatch",
-                   head_branch="development", head_sha=SOURCE)
+        run, _ = catalog_response(19, bundle.WORKFLOW, [])
         for changed in [dict(id=20), dict(status="in_progress"), dict(conclusion="failure"), dict(event="pull_request"),
                         dict(head_branch="other"), dict(head_sha="d" * 40), dict(path=RUNTIME["workflow"]),
-                        dict(head_repository={"full_name": "other/repository"})]:
+                        dict(head_repository={"id": 41, "full_name": "other/repository"}),
+                        dict(repository={"id": 42, "full_name": bundle.REPOSITORY}), dict(head_repository=None)]:
             with self.subTest(changed=changed), patch.object(dev_candidate, "gh",
                     return_value=encode(dict(run, **changed))) as call:
                 with self.assertRaisesRegex(DevError, "successful-approved-run"):
@@ -187,14 +207,58 @@ class CandidateSetup(unittest.TestCase):
                 dev_candidate.successful_run(Path("gh"), self.root, "19", DEVELOPER)
 
     def test_duplicate_expired_wrong_and_oversized_downloads_leave_no_files(self):
-        row = dict(name="exact", expired=False, size_in_bytes=100)
+        row = dict(name="exact" + SOURCE, expired=False, size_in_bytes=100)
         for rows in [[], [row, row], [dict(row, expired=True)], [dict(row, name="other")],
-                     [dict(row, size_in_bytes=dev_candidate.MAX_DOWNLOAD + 1)]]:
+                     [dict(row, size_in_bytes=candidate_runs.MAX_DOWNLOAD + 1)]]:
             with self.subTest(rows=rows), patch.object(dev_candidate, "gh") as call:
                 with self.assertRaisesRegex(DevError, "unexpired-candidate"):
-                    dev_candidate.download(Path("gh"), self.state, {"number": "19", "artifacts": rows}, "exact")
+                    run = candidate_runs.Run("19", SOURCE, "development", 41, rows)
+                    dev_candidate.download(Path("gh"), self.state, run.select("linux", "exact"))
                 call.assert_not_called()
                 self.assertFalse(self.state.exists())
+
+    def test_artifacts_are_bound_to_the_run_and_original_source(self):
+        for changed in [dict(id=21), dict(head_branch="other"), dict(head_sha="d" * 40),
+                        dict(repository_id=42), dict(head_repository_id=42)]:
+            run = catalog(19, bundle.WORKFLOW, ["developer-linux-candidate-"])
+            run.artifacts[0]["workflow_run"].update(changed)
+            with self.subTest(changed=changed), self.assertRaisesRegex(DevError, "artifact-run-mismatch-linux"):
+                run.select("linux", "developer-linux-candidate-")
+        for changed in [dict(id=False), dict(size_in_bytes=True), dict(digest="unverified")]:
+            run = catalog(19, bundle.WORKFLOW, ["developer-linux-candidate-"])
+            run.artifacts[0].update(changed)
+            with self.subTest(changed=changed), self.assertRaises(DevError):
+                run.select("linux", "developer-linux-candidate-")
+
+    def test_plan_and_real_download_preflight_the_last_bundle_before_fetching_any(self):
+        frontend = "windows" if sys.platform == "win32" else "linux"
+        prefixes = [f"developer-{frontend}-candidate-", "developer-go-transaction-tools-candidate-"]
+        def prepare(*, planning, expired=False):
+            developer = catalog_response(10, bundle.WORKFLOW, prefixes)
+            developer[1]["artifacts"][-1]["expired"] = expired
+            runtime = catalog_response(11, RUNTIME["workflow"], ["native-runtime-candidate-development-test-"])
+            responses = [b"gh version 2.96.0\n", *map(encode, (*developer, *runtime))]
+            args = argparse.Namespace(backend="ssh", language="go", include_clients=False, plan=planning, output=self.state,
+                                      policies=self.policies, developer_run="10", runtime_run="11", aggregate_peer=True)
+            with patch.object(shutil, "which", return_value=sys.executable), \
+                    patch.object(dev_candidate, "gh", side_effect=responses) as gh, \
+                    patch.object(dev_candidate, "stage_peer", side_effect=AssertionError("unexpected peer")), \
+                    patch.object(dev_candidate, "download", side_effect=AssertionError("unexpected transfer")):
+                try:
+                    return dev_candidate.prepare(args, SOURCE, ("gh-linux.tgz", PIN), b"roots")
+                finally:
+                    self.assertEqual(gh.call_count, 5)
+                    self.assertFalse(self.state.exists())
+        for planning in (True, False):
+            with self.assertRaisesRegex(DevError, "unexpired-candidate-required-go-transaction"):
+                prepare(planning=planning, expired=True)
+        result = prepare(planning=True)
+        self.assertEqual(result["profile"], "transaction")
+        self.assertEqual(result["bytesByRole"], {frontend: 100, "go-transaction": 101, "native": 100})
+        self.assertEqual(result["bundleBytes"], 301)
+        self.assertEqual(result["extraDownloads"]["aggregatePeer"], candidate_inputs.PEER_NAME)
+        self.assertFalse(result["payloadsVerified"])
+        self.assertNotIn("selectionSha256", result)
 
     def test_standard_selection_binds_one_language_abi_and_all_three_templates(self):
         for language in candidate_inputs.LANGUAGES:
@@ -708,7 +772,10 @@ class CandidateSetup(unittest.TestCase):
         fake.write_bytes(b"test")
         with patch.object(shutil, "which", return_value=str(fake)), \
                 patch.object(dev_candidate, "gh", return_value=b"gh version 2.96.0"), \
-                patch.object(dev_candidate, "successful_run", return_value={}), \
+                patch.object(dev_candidate, "successful_run", side_effect=[
+                    catalog(19, bundle.WORKFLOW, ["developer-linux-candidate-", "developer-windows-candidate-",
+                                                 "developer-c-transaction-tools-candidate-"]),
+                    catalog(20, RUNTIME["workflow"], ["native-runtime-candidate-development-test-"])]), \
                 patch.object(dev_candidate, "download"), \
                 patch.object(candidate_inputs.Authority, "runtime", side_effect=DevError("bad-runtime-signature")):
             with self.assertRaisesRegex(DevError, "bad-runtime-signature"):

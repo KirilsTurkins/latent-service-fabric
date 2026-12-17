@@ -329,23 +329,19 @@ python tools/prepare_packaged_library_fixture.py --language java --template clea
 Use the controller's usual `trust`, `build`, `prepare-test`, `up`, `deploy`,
 `test --environment node` and `down` commands for the new project. Use a fresh
 signed-test workspace when changing fixture inputs. The template supplies Java's
-monotonic and wall clock grants and .NET's monotonic clock grant. A direct
-invocation without those grants was denied before guest execution in both
-languages. Recreating the four projects from fresh release templates reproduced
-all 277 source and test inputs byte for byte.
+monotonic and wall clock grants and .NET's monotonic clock grant. Verify
+those grants before invoking a fixture. A missing grant prevents the guest
+from starting.
 
-Windows bundle acquisition now publishes a verified cache entry after the last
-file has been written. On a host with traditional Windows path limits enabled,
-the source controller acquired and reopened all 1,605 files in the signed Go
-bundle. The longest absolute path was 341 characters. Initializing a greeting
-from that cache reproduced all 136 files in the template snapshot.
+Windows bundle acquisition publishes the cache entry only after the last
+file has been written and verified. Keep the original application outside
+the cache so that a failed transfer leaves it available for inspection.
 
 The WSL image and packaged Linux qualification image install Ubuntu packages
 from checked-in SHA-256 locks. If Ubuntu's live archive, security mirror and
 dated snapshot cannot return a package, the installer requests the original
 filename from Ubuntu's Launchpad primary archive. Every source must match the
-same digest before offline installation. A superseded Python package exercised
-this path, including refusal of a changed digest.
+same digest before offline installation.
 
 The `Packaged developer qualification` workflow stages a small test conductor on
 a fresh Windows x86-64 runner and a disconnected Linux OS container. The Windows application runs the authenticated native
@@ -354,14 +350,41 @@ Windows job does not check out LSF or compile its runtime. The runner image has
 preinstalled development tools; the frontend receives a restricted environment
 whose PATH contains only Windows System32. Python runs the separate conductor.
 
-This lane is manual. Its inputs are the complete, independently approved
-developer/runtime publisher policies and their successful exact-source candidate
-workflow run IDs. A platform selector permits a fresh Windows or Linux attempt
-without repeating the other platform; skipped entries never count as qualified.
-The maintainer must approve those policies before selecting
-`policy_approved`. The conductor does not grant publishing authority. Its support
-job rejects unsuccessful, unfinished, wrong-workflow or wrong-source candidate
-runs. Candidate signatures and inventories are still verified before use.
+### Check qualification inputs before scheduling hosts
+
+From a maintainer checkout with Python 3.13 and GitHub CLI read access,
+compare the proposed [policy file](../how-to/developer-commands.md#candidate-selection)
+with the two workflow runs. Set `Policies`, `ToolsRun` and `RuntimeRun` as in
+[developer setup](../start/developer-setup.md#download-development-candidates).
+The runtime run must contain the development test node.
+
+```bash
+python3.13 -B -m tools.check_dev_candidates --policies "$Policies" \
+  --developer-run "$ToolsRun" --runtime-run "$RuntimeRun" --platform all
+```
+
+This command reads Actions metadata only. It checks each run's repository,
+workflow, branch and commit, then requires one available archive per role.
+Inspect `archives` for artifact IDs and expiry times. `uniqueArchiveBytes`
+counts each candidate once. `totalTransferBytes` includes repeated downloads
+by isolated runners. Both exclude test fixtures, verifiers and extracted files.
+
+| Platform | Selected work |
+| --- | --- |
+| `all` | Both Windows schedules and all six Linux jobs |
+| `linux` | Six transaction compilers, plus the C job's Rust, client, SSH and devcontainer checks |
+| `windows` | Native frontend, portable checks and six standard compilers on WSL |
+| `windows-recovery` | Windows and WSL recovery with the C transaction compiler and standard Rust compiler |
+| `java-composition` | Separate composition checks with the standard Java compiler on Linux |
+
+A missing, ambiguous or expired archive stops the check before host work.
+Obtain a matching pair of builds and review their identities independently.
+Only a maintainer who approves both exact policies and disposable provisioning
+may select `policy_approved` in [the manual workflow](../../.github/workflows/developer-packaged-qualification.yml).
+Its support job repeats the check. Each host authenticates the original
+candidate signatures and inventories before use. A metadata preview,
+a pull request contract check or a skipped schedule cannot qualify a host.
+The workflow grants no publication authority.
 
 The support artifact contains only the qualification scripts and independent
 verification inputs. GitHub CLI 2.96.0 archives are pinned to the digests recorded
@@ -369,8 +392,8 @@ by the official [GitHub CLI release](https://github.com/cli/cli/releases/tag/v2.
 The separately provisioned Sigstore trusted root is retained in
 `packaging/dev/qualification-trusted-root.jsonl`, SHA-256
 `65ca537f6ed8a47fd0e560c421baa1f6c1efb8b25fc200d8c5c02c0e92eb2b9c`.
-It is the independent root used for the earlier approved candidate verification;
-it is not selected from a candidate archive. Changing this input requires review.
+Review changes to the root independently. A candidate archive cannot
+supply its own trust root.
 
 The current schedule verifies the frontend before executing it, rejects a wrong
 target and a tampered archive, imports only its owned WSL image, and creates
@@ -594,18 +617,8 @@ the conductor verifies the original container identity, attempts its bounded
 stop, and inspects the result. Private state remains until runner teardown;
 an unconfirmed container stop is reported as unconfirmed.
 
-Each individual receipt deliberately keeps `qualificationComplete: false` even
-when its schedule passes. The [final combined report](windows-qualification-report.json)
-validates every required entry and scenario, and the accompanying handoff reviews
-the separate editor, newcomer, security/failure and portable support boundaries.
-Completed stages and failed attempts are recorded separately below. The successful
-[hosted WSL preflight](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/hosted-wsl-preflight-observation.json) proves that the
-Windows runner can execute WSL2; it does not supply those missing receipts.
-The [final source campaign](final-source-campaign-observation.json) records the
-separate successful isolation, watch and recovery source probes and their failed
-predecessors. Those observations likewise do not replace installed-candidate runs.
-The [candidate source campaign](candidate-source-campaign-observation.json)
-retains 34 passing probe, comparison and tutorial receipt identities from the
-complete candidate build at `f5d556d3`. It includes the corrected actual watch
-campaign, all provider cases, and native Windows/Linux comparisons, with their
-cleanup dispositions and original artifact references.
+Individual receipts carry `qualificationComplete: false`. Use the
+[installed host comparison](../testing/installed-transaction-recovery.md#compare-the-six-installed-compilers-and-hosts)
+to check that the Linux, Windows and WSL observations all belong to the
+same selected candidates. A successful WSL preflight alone cannot tell
+you whether installation, recovery and cleanup completed.

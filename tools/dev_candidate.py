@@ -19,12 +19,11 @@ import zipfile
 from tools.dev_workflow.candidate_inputs import (
     Authority, LANGUAGES, PROFILES, PEER_NAME, PEER_SHA256, PEER_BYTES, WORKSPACE_SCRIPTS, policies, selection, workspace_script,
 )
-from tools.dev_workflow import bundle, paths, process
+from tools.dev_workflow import bundle, candidate_runs, paths, process
 from tools.dev_workflow.common import DevError, decode, digest, encode, require
 from tools.native_runtime.common import InstallError
 
 REPOSITORY = bundle.REPOSITORY
-MAX_DOWNLOAD = bundle.MAX_BUNDLE + 4 * 1024 * 1024
 
 
 def gh(verifier: Path, cwd: Path, *args: str, timeout: int = 60) -> bytes:
@@ -41,27 +40,39 @@ def gh(verifier: Path, cwd: Path, *args: str, timeout: int = 60) -> bytes:
     return result.stdout
 
 
-def successful_run(verifier: Path, root: Path, number: str, policy: dict) -> dict:
-    require(isinstance(number, str) and re.fullmatch(r"[1-9][0-9]{0,19}", number), "numeric-run-required")
-    endpoint = f"repos/{REPOSITORY}/actions/runs/{number}"
-    run = decode(gh(verifier, root, "api", endpoint), 2 * 1024 * 1024)
-    require(run["id"] == int(number) and run["status"] == "completed" and run["conclusion"] == "success"
-            and run["event"] in {"workflow_dispatch", "push"} and run["path"] == policy["workflow"]
-            and run["head_repository"]["full_name"] == REPOSITORY and run["head_sha"] == policy["sourceCommit"]
-            and "refs/heads/" + run["head_branch"] == policy["sourceRef"], "successful-approved-run-required")
-    catalog = decode(gh(verifier, root, "api", endpoint + "/artifacts?per_page=100"), 2 * 1024 * 1024)
-    rows = catalog["artifacts"]
-    require(catalog["total_count"] == len(rows) <= 100, "candidate-inventory-limit")
-    return {"number": number, "artifacts": rows}
+def successful_run(verifier: Path, root: Path, number: str, policy: dict) -> candidate_runs.Run:
+    def get(endpoint):
+        return decode(gh(verifier, root, "api", endpoint), 2 * 1024 * 1024)
+    return candidate_runs.catalog(get, number, policy)
 
 
-def download(verifier: Path, directory: Path, run: dict, name: str) -> None:
-    rows = [item for item in run["artifacts"] if item["name"] == name]
-    require(len(rows) == 1 and rows[0]["expired"] is False
-            and 0 < rows[0]["size_in_bytes"] <= MAX_DOWNLOAD, "unique-unexpired-candidate-required")
+def download(verifier: Path, directory: Path, artifact: dict) -> None:
     paths.new_directory(directory)
-    gh(verifier, directory, "run", "download", run["number"], "--repo", REPOSITORY,
-       "--name", name, "--dir", str(directory), timeout=900)
+    gh(verifier, directory, "run", "download", artifact["run"], "--repo", REPOSITORY,
+       "--name", artifact["name"], "--dir", str(directory), timeout=900)
+
+
+def plan(receipt: dict, products, archives: dict, release, with_peer: bool, linux_pin) -> dict:
+    """Summarize transport metadata only. Never return an installation receipt."""
+    if release:
+        roles = [item.directory for item in products]
+        if receipt["backend"] != "client":
+            roles.append("native")
+        sizes = {role: sum(row["size"] for row in release.index["bundles"][role]["files"]) for role in roles}
+    else:
+        sizes = {role: item["size"] for role, item in archives.items()}
+    extra = {}
+    if sys.platform == "win32":
+        extra["linuxVerifier"] = linux_pin[0]
+    if with_peer:
+        extra["aggregatePeer"] = PEER_NAME
+    return {"schemaVersion": "latent.dev.download-plan.v1", "sourceCommit": receipt["sourceCommit"],
+            "version": receipt["version"], "backend": receipt["backend"], "language": receipt["language"],
+            "profile": receipt.get("profile", "transaction") if receipt["language"] else None,
+            "transport": "release-assets" if release else "workflow-artifacts",
+            "bytesByRole": sizes, "bundleBytes": sum(sizes.values()), "extraDownloads": extra,
+            "payloadsVerified": False, "installed": False,
+            **(release.identity if release else {"archives": archives})}
 
 
 def stage_peer(root: Path) -> str:
@@ -118,8 +129,11 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
     else:
         require(args.developer_run is None and args.runtime_run is None, "release-selects-original-candidate-runs")
     approved = policies(args.policies.absolute(), commit, runtime=native)
-    target = paths.absolute(args.output.absolute())
-    require(not os.path.lexists(target), "new-input-directory-required")
+    planning = getattr(args, "plan", False)
+    target = None if planning else paths.absolute(args.output.absolute())
+    if target is not None:
+        require(not os.path.lexists(target), "new-input-directory-required")
+    parent = target.parent if target is not None else paths.absolute(Path(tempfile.gettempdir()).resolve())
     command = shutil.which("gh")
     require(command, "install-github-cli-first")
     verifier = Path(command).resolve(strict=True)
@@ -131,8 +145,7 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
     if profile == "standard":
         # Keep the transaction and client receipts readable by their existing consumers.
         receipt["profile"] = profile
-    with paths.directory(target.parent), tempfile.TemporaryDirectory(
-            prefix=".lsf-candidate-", dir=target.parent) as temp:
+    with paths.directory(parent), tempfile.TemporaryDirectory(prefix=".lsf-candidate-", dir=parent) as temp:
         root = Path(temp) / "inputs"
         paths.new_directory(root)
         paths.private_root(root)
@@ -142,6 +155,7 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
         paths.write_new(root / "developer-policy.json", encode(approved["developer"]))
         paths.write_new(root / "trusted_root.jsonl", roots)
         trust = Authority(verifier, identity, root / "trusted_root.jsonl", version)
+        archives = {}
         release = None
         if release_commit is not None:
             from tools.dev_workflow.candidate_release import open_release, terms
@@ -153,14 +167,17 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
             receipt["developerRun"] = str(release.index["developerRun"])
         else:
             tools = successful_run(verifier, root, args.developer_run, approved["developer"])
+            node = successful_run(verifier, root, args.runtime_run, approved["runtime"]) if native else None
+            archives = candidate_runs.select(tools, products, node)
+        if planning:
+            return plan(receipt, products, archives, release, with_peer, linux_pin)
         if native:
             paths.write_new(root / "native-policy.json", encode(approved["runtime"]))
             if release:
                 release.download(transfer, root / "native")
                 receipt["runtimeRun"] = str(release.index["nativeRun"])
             else:
-                node = successful_run(verifier, root, args.runtime_run, approved["runtime"])
-                download(verifier, root / "native", node, "native-runtime-candidate-development-test-" + commit)
+                download(verifier, root / "native", archives["native"])
                 receipt["runtimeRun"] = args.runtime_run
             receipt["releaseManifestSha256"] = trust.runtime(root / "native", approved["runtime"])
         for product in products:
@@ -168,7 +185,7 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
             if release:
                 release.download(transfer, directory)
             else:
-                download(verifier, directory, tools, product.artifact + "-candidate-" + commit)
+                download(verifier, directory, archives[product.directory])
             selected = trust.authenticate(directory, product)
             receipt["bundles"][product.directory] = selected["archive"]["sha256"]
             if product.directory in {"linux", "windows"}:
@@ -210,7 +227,10 @@ def download_options() -> argparse.Namespace:
     parser.add_argument("--include-clients", action="store_true")
     parser.add_argument("--aggregate-peer", action="store_true",
                         help="also stage the pinned NATS archive for a disposable aggregate workspace")
-    parser.add_argument("--output", type=Path, required=True, help="new directory outside your application")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--plan", action="store_true",
+                        help="show required bundles and download sizes without fetching their payloads")
+    action.add_argument("--output", type=Path, help="new directory outside your application")
     return parser.parse_args()
 
 

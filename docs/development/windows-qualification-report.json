@@ -220,19 +220,19 @@
       "supersededBy": 603
     },
     {
-      "retainedReport": "packaged-candidate-attempt-observation.json",
+      "retainedReport": "https://github.com/KirilsTurkins/latent-service-fabric/blob/a6e051957c807bb0876bd7f8edd4209a3e01c64e/docs/development/packaged-candidate-attempt-observation.json",
       "sha256": "sha256:01c0623a913a64510dd591dee2b527cdba119b3bbb213a2596df816c2e1e2932"
     },
     {
-      "retainedReport": "packaged-candidate-c-install-attempt-observation.json",
+      "retainedReport": "https://github.com/KirilsTurkins/latent-service-fabric/blob/a6e051957c807bb0876bd7f8edd4209a3e01c64e/docs/development/packaged-candidate-c-install-attempt-observation.json",
       "sha256": "sha256:3ac2a91b6daffbac2dff870f02a6d7ae549db8d19990c30f3c1d773162303856"
     },
     {
-      "retainedReport": "packaged-monitor-candidate-attempt-observation.json",
+      "retainedReport": "https://github.com/KirilsTurkins/latent-service-fabric/blob/a6e051957c807bb0876bd7f8edd4209a3e01c64e/docs/development/packaged-monitor-candidate-attempt-observation.json",
       "sha256": "sha256:fd81dc05f4bbde95a8762743c388364c49247a01ae1b93d161782a83575dc29d"
     },
     {
-      "retainedReport": "candidate-source-campaign-observation.json",
+      "retainedReport": "https://github.com/KirilsTurkins/latent-service-fabric/blob/a6e051957c807bb0876bd7f8edd4209a3e01c64e/docs/development/candidate-source-campaign-observation.json",
       "sha256": "sha256:552b378ab1a74b2585aa76f6d1326f931fc3e344af3062dcf4afeba2fe1bc552"
     },
     {
