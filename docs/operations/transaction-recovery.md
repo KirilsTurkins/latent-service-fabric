@@ -87,6 +87,9 @@ deciding what to do next.
 
 ## Run a command once
 
+For the precompiled example shipped with the native server, use the
+[native counter instructions](../installation.md#check-a-native-counter-after-installation).
+The following commands target the six-language aggregate and its event binding.
 Install the signed aggregate's `query` and `update` operations with their
 configured routes. Create the namespace with the authorized operator and the
 signed schema, then restart the node so it binds the installed operations to
