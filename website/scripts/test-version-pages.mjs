@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {chromium, expect} from '@playwright/test';
 import {serveBuiltSite, validateBuiltSite} from '../lib/built-site.mjs';
-import {waitForHydration} from '../lib/browser-readiness.mjs';
+import {checkLicense, waitForHydration} from '../lib/browser-readiness.mjs';
 import {generatedDirectory} from '../lib/prepare.mjs';
 import {websiteRoot} from '../lib/repository.mjs';
 
@@ -13,11 +13,6 @@ const expectations = fixtures ? JSON.parse(fs.readFileSync(path.join(websiteRoot
 const output = generatedDirectory('.generated/version-review');
 const browser = await chromium.launch({headless: true, timeout: 15000});
 const results = [];
-async function checkLicense(page, commit) {
-  const license = page.locator('[data-doc-version] a[data-runtime-license]');
-  assert.equal(await license.getAttribute('href'),
-    `https://github.com/KirilsTurkins/latent-service-fabric/blob/${commit}/LICENSE`);
-}
 async function selectVersion(page, label) {
   const dropdown = page.locator('.navbar__item.dropdown').filter({has: page.locator('[aria-haspopup="true"]')});
   const toggle = dropdown.getByRole('button');
