@@ -4,10 +4,9 @@ import TabItem from '@theme/TabItem';
 
 # Create a stateful capsule
 
-Update a counter and stage a JetStream event in one transaction. Reject
-one command, commit another and inspect delivery. Use a disposable
-beta workspace and a private stream. You can act as operator to
-approve the grants. The application cannot grant itself access.
+Update a counter and stage a JetStream event atomically. Reject one
+command, commit another and inspect delivery in a disposable beta workspace.
+Only the operator can approve grants.
 
 ## 1. Choose a guest language
 
@@ -16,13 +15,11 @@ a stale precondition before running guest code.
 
 <CodeExample example="guest/transactional-aggregate" region="capsule" />
 
-The setup commands follow the guest tab. C# uses `dotnet` on the command line.
-Check that the download and setup show the same language.
-This tutorial calls the aggregate through `dev test`. For an external
-application use the [transaction client API](../development/transaction-clients.md#transport-and-recovery-apis)
-with this guest's contract. The [ready-to-run editor](./call-a-stateful-capsule.mdx)
-needs a separate Order Draft deployment. [Compare the three examples](../start/application-development.md#choose-a-stateful-example)
-before reusing an existing workspace.
+Match the download and setup to the guest tab (C# uses `dotnet`).
+This guide uses `dev test`. An [external client](../development/transaction-clients.md#transport-and-recovery-apis)
+must use the counter's contract. The [editor](./call-a-stateful-capsule.mdx)
+needs Order Draft. [Compare the examples](../start/application-development.md#choose-a-stateful-example)
+before reusing a workspace.
 
 ## 2. Prepare a workspace outside the repository
 
@@ -30,11 +27,9 @@ before reusing an existing workspace.
 on the Linux node host. For SSH and devcontainers check the remote account.
 
 Use the [signed release toolkit](../how-to/verify-candidate.md#download-a-release-with-a-signed-toolkit)
-with the `transaction` profile, or
-[Download a transaction candidate](../start/developer-setup.md#download-development-candidates).
-Include `--aggregate-peer` for this exercise. Save `selectionSha256` as
-`SelectionSha256`. Keep the frontend, compiler, helper and disposable node
-from the same selection.
+or [Download a transaction candidate](../start/developer-setup.md#download-development-candidates).
+Select `transaction` and `--aggregate-peer`. Save `selectionSha256` as
+`SelectionSha256`. Use that selection for every tool and the node.
 
 The [pinned broker](../development/installed-transaction-rpc.md#private-aggregate-stream)
 runs on Linux even with a Windows frontend. Use a [separate installation](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
@@ -70,11 +65,10 @@ and node run in Linux.
 </TabItem>
 <TabItem value="ssh" label="SSH">
 
-Prepare the [reviewed SSH selection](../how-to/developer-commands.md#configure-an-ssh-backend).
-Use the last argument below on Linux. On Windows supply `-SshBackend` and
-leave out `-Provision`. Setup connects to the selected host itself.
-The project stays on the client. The node, compiler, protected state and
-management endpoint stay on the remote Linux host.
+[Configure SSH](../how-to/developer-commands.md#configure-an-ssh-backend).
+Supply its file as the last Linux argument or use `-SshBackend` without
+`-Provision` on Windows. The project stays local. The remote Linux host
+runs the compiler and node and holds the state and management endpoint.
 
 ```bash lsf-command=guest
 source "$WorkspaceScript" rust test-stateful "$HOME/Projects/My counter" 18083 transaction "$SelectionSha256" "$HOME/LSF Private/ssh-backend.json"
@@ -89,41 +83,33 @@ source "$WorkspaceScript" rust test-stateful "$HOME/Projects/My counter" 18083 t
 </TabItem>
 <TabItem value="container" label="Devcontainer">
 
-Follow [Use a transaction candidate](../component-development/devcontainer.md#use-a-transaction-candidate).
-Run the remaining commands through that terminal's `dev` shortcut. Use
-container paths for the project and inputs. The build host is the selected
-SSH peer.
+[Set up the devcontainer](../component-development/devcontainer.md#use-a-transaction-candidate).
+Use its `dev` shortcut and container paths. The SSH peer builds the guest.
 
 </TabItem>
 </Tabs>
 
-Check the selected backend before proceeding. A different helper, changed
-candidate or existing workspace stops a fresh setup. If setup is interrupted,
-[check status and resume the original installation](../development/windows-developer-workflow.md#resume-candidate-setup).
-If setup finished but you lost its terminal, [recover the template and tool
-settings](../development/windows-developer-workflow.md#reopen-a-completed-candidate)
-with `--reopen` or `-Reopen`.
-The portable test host does not support these scenarios.
+Check the backend. Fresh setup refuses a changed helper, changed candidate
+or existing workspace. [Resume interrupted setup](../development/windows-developer-workflow.md#resume-candidate-setup)
+or [recover a completed session](../development/windows-developer-workflow.md#reopen-a-completed-candidate)
+with `--reopen` or `-Reopen`. Portable Windows tests lack state support.
 
 ### Prepare a private event stream
 
-Review the [fixture limits and permissions](../development/installed-transaction-rpc.md#private-aggregate-stream).
-As operator, run this once in a fresh, stopped workspace. It starts a
-loopback TLS broker, creates and inspects one stream, then stops the broker.
-The node stays stopped.
+Review [limits and permissions](../development/installed-transaction-rpc.md#private-aggregate-stream).
+As operator, run this once with the fresh node stopped. It starts a loopback
+TLS broker, creates and inspects a stream, then stops the broker.
 
 ```shell
 dev prepare-aggregate --workspace "$Workspace" --consent-test-fixtures --step configure --peer-archive "$Inputs/nats-server-v2.14.6-linux-amd64.tar.gz" --output "$Inputs/aggregate-profile.json"
 ```
 
-Check `result.language` and `result.profileSha256`. The exported file
-contains the stream identity and policy names for this guest. Credentials
-and signing material stay on the Linux host. The helper also prepares a
-separate caller with the invoke role. The application still has no grants.
+Check `result.language` and `result.profileSha256`. The export identifies the
+stream and policies. Credentials and signing keys stay on Linux. A separate
+caller gets the invoke role. The application still has no grants.
 
-If you lose the response, check the workspace before proceeding. Use
-`--step profile` with a **new output path** to export the existing profile.
-Do not run configure again or replace the stream to resolve an interruption.
+After a lost reply, check the workspace. Use `--step profile` with a
+**new output path**. Do not reconfigure or replace the stream.
 
 ## 3. Create and sign the application
 
@@ -136,8 +122,7 @@ event profile, state schema and grants with the operator's inputs.
 dev init "$Project" --bundle "$Bundle" --template "$Language/transactional-aggregate" --template-sha256 "$TransactionTemplate" --transaction-profile "$Inputs/aggregate-profile.json"
 ```
 
-Once you have reviewed the application, build the component and package.
-The toolkit uses its captured compiler and binding lock.
+After review, build with the captured compiler and binding lock.
 
 ```shell
 dev trust --workspace "$Workspace" --project "$Project"
@@ -261,11 +246,9 @@ checking the selected dispatcher identity and its current grants.
 
 ## 5. Exercise the first transaction
 
-Run the following on the fresh namespace, in order. The first query reads
-an absent key. The deliberate rejection records a terminal outcome while
-discarding both the proposed write and the event. The successful update
-checks the same absence precondition, increments the value to one and
-commits one effect ID.
+Run in order on a fresh namespace. The query finds no key. The rejection
+records an outcome and discards the write and event. The update checks
+the same absence, sets the count to one and commits one effect ID.
 
 ```shell
 dev test --workspace test-stateful --environment node --select transactional-aggregate-0
@@ -274,25 +257,22 @@ dev test --workspace test-stateful --environment node --select transactional-agg
 dev test --workspace test-stateful --environment node --select transactional-aggregate-0
 ```
 
-If the response disappears, stop the sequence. Use
-`dev recover --workspace test-stateful` with the original project and
-caller after reconnecting or restarting. Keep the original operation,
-command, attempt and receipt IDs. Recovery reads the original disposition.
-A missing local reply never authorizes a new submission.
-To inspect deferred work, use the original
-`clientKey` and then the ID in `transactionCommand.effectIds`.
+If a reply is lost, stop. Keep the original operation, command, attempt
+and receipt IDs. After reconnecting or restarting, run
+`dev recover --workspace test-stateful` with the original project and caller.
+Do not resubmit. Inspect delivery with the original `clientKey` and the ID
+in `transactionCommand.effectIds`.
 
 ```shell
 dev status --workspace test-stateful --client-key "$ClientKey"
 dev status --workspace test-stateful --client-key "$ClientKey" --effect-id "$EffectId"
 ```
 
-In the private stream exercise, check `result.aggregatePeer.acknowledged`
-and `result.aggregatePeer.stream.sequence`. Expect `true` and `1`. The
-broker shuts down after this observation. If the effect remains pending
-or you need to recheck after restart, use the original identifiers.
-This brings up the same private broker briefly and can let pending delivery
-proceed. It does not submit the command again.
+Expect `result.aggregatePeer.acknowledged` to be `true` and
+`result.aggregatePeer.stream.sequence` to be `1`. The broker then stops.
+To check pending work or inspect after restart, use the original IDs.
+This briefly restarts the same broker and lets delivery proceed without
+resubmitting the command.
 
 ```shell
 dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step observe --publication "$Publication" --client-key "$ClientKey" --effect-id "$EffectId"
