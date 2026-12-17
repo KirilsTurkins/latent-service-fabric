@@ -241,8 +241,12 @@ existing inline result/effect representation. Protected standalone startup binds
 a durable local root to the opened engine, checks the reciprocal references
 and verifies the required bytes before serving. A refused or conflicted state
 replacement keeps the old reference. Readers and other durable owners can
-still pin bytes after a successful replacement. Guest reference attachment and
-complete snapshot closure remain open. [Local payload lifecycle](blob-model.md#ownership-and-retention)
+still pin bytes after a successful replacement. The [transaction host](blob-model.md#ownership-and-retention)
+binds local attachments to the original capability session. A
+[logical snapshot](logical-recovery-snapshot.md) captures the required
+payloads and their links in the same view. [Inspect each owner](../testing/installed-transaction-recovery.md#preserve-payloads-during-recovery)
+after restore.
+
 Application result bytes can expire while receipt-only recovery and deduplication
 identity remain. Unresolved dependent work prevents unsafe GC. Unknown/expired
 identity is no abort proof. Durable time anchors retain their original clock and
@@ -260,8 +264,8 @@ application provider pool. Dropped waiters never refund live physical I/O.
 
 The [implemented response-retention and recovery-reserve profile](transaction-retention.md)
 uses the same physical store, preserves linked protective identities and records
-bounded generation-safe maintenance progress. Its focused engine evidence is
-separate from public node/Java/HTTP qualification.
+bounded generation-safe maintenance progress. Use [operator recovery](../operations/transaction-recovery.md)
+to check the installed node's state and retained work.
 
 Use the maintained [schema compatibility](application-schema-compatibility.md),
 [namespace history](namespace-history-epochs.md), [snapshot](logical-recovery-snapshot.md),

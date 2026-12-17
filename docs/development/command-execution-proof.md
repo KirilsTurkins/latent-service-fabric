@@ -79,9 +79,8 @@ Original history, current read denial, execution/Store counts, state and effect
 counts stay explicit. Neither a clock advance nor capacity/attempt refusal grants
 a new mutator or changes the original declared horizons.
 
-These cases complement the durable waiter and host/storage schedules. They do
-not alone close #387: namespace history reclamation and qualified process-loss
-replay have independent
-acceptance requirements. The owned-child schedule proves physical process loss
-and conservative boot handling; authorized replay on a qualified new boot still
-requires the production checkpoint/time recovery owner.
+A process restart can leave the host clock continuous. A reboot can break
+that continuity. The [retention rules](../architecture/transaction-retention.md)
+govern both result expiry and the protective records that must survive it.
+[Restart with retained state](../operations/transaction-recovery.md#restart-with-retained-state)
+describes the checks before serving results again.

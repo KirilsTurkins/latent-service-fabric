@@ -1,9 +1,8 @@
 # Namespace persistence and current authority
 
-Issue [#384](https://github.com/KirilsTurkins/latent-service-fabric/issues/384)
-uses the selected shared embedded engine for namespace metadata and management
-operation receipts. `NamespaceCatalog` retains bounded lifecycle metadata only;
-it owns no engine `Arc`, file, worker or provider pool. Run `inspect`, `prepare`,
+The shared embedded engine stores namespace metadata and management
+operation receipts. `NamespaceCatalog` retains bounded lifecycle metadata only.
+It owns no engine `Arc`, file, worker or provider pool. Run `inspect`, `prepare`,
 `outcome` and `page` with the borrowed `EmbeddedStore` supplied by the protected
 owner's fixed worker. `read_in` and `page_in` borrow its actual retained
 `ReadView`. They never open a database or turn an ID into permission.
@@ -145,14 +144,11 @@ and exact publication withdrawal, separate same-tenant callers, explicit shared
 and delegated scope, current result/effect permissions, page isolation, owned
 policy leases and effect-guard lifetime. Actual authority fixtures use the
 existing policy/catalog owners and the selected redb engine; they do not execute
-a guest. The node's protected-store, transaction writer, authenticated management
-RPC/CLI, audit and tenant-cleanup integrations retain their own acceptance gates
-in #383, #385–#388, #400 and #408–#409. The schedules establish these ports'
-behavior without claiming those integrations have already passed.
+a guest. To exercise current permission during delivery, see
+[installed RPCs](installed-transaction-rpc.md) and [shared HTTP](transaction-http-v1.md).
 
 The Wire history-token schedules cover authenticated legacy inspection, changed
 schema/recovery epochs with unchanged business generation, inspection of paused
 reconciliation history, cross-scope token refusal and malformed history refusal
-through actual restart. These schedules are registered for native Linux
-execution; the history-token source milestone has passed formatting and source
-validators, while native execution and strict Rust lint remain pending.
+through actual restart. Follow [older-history restore](../operations/transaction-recovery.md#stage-and-review-an-older-history-restore)
+to inspect the changed recovery epoch.

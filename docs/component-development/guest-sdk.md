@@ -24,9 +24,10 @@ and real ingress qualification remain explicit per-profile requirements.
 The explicit [transactional aggregate authoring path](transactional-authoring.md)
 adds scoped state/query and deferred intent facades for all six guest languages.
 It selects `lsf-host-abi-phase4-v1` and captures an exact `TransactionBinding`
-companion. The stateless authoring profile below remains the default. Phase 4
-signed Linux-node execution and cleanup require their own #389/#718 evidence;
-external client coverage and compiler definition receipts are separate.
+companion. Stateless authoring remains the default. Run the
+[six guest checks](../testing/guest-runtime-checks.md#verify-a-stateful-change-across-the-six-guests)
+to verify execution and cleanup on Linux. Check [external clients](../testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
+separately against the installed node.
 
 Rust transaction projects select the `latent-guest` feature `transaction`, which
 enables the exact transaction guest bindings. The maintained transactional

@@ -32,14 +32,8 @@ HTTP registrations are not scalar aliases. Every store is retained before later
 startup work can fail, closed on rollback/retirement, and included in the original
 shutdown proof. No installation or descriptor supplies an invocation grant.
 
-This is a source milestone for the same-node tenant-isolation requirement in
-#688/#691. The additive controls cover exact binding/profile selection, unchanged
-14-slot ceiling, malformed credentials, unique dispatch and original liveness
-errors, plus two real secret stores/registrations on one pool and refusal of a
-foreign sealed session before any outbound charge. Native compilation and all six new tenant controls passed in
-[run39443901256](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39443901256/job/118700610031),
-including both real protected stores, exact selection and the zero-charge foreign
-session refusal. The complete source/product bindings are retained in the
-[native evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/http-tenant-native-products-2026-10-20.json).
-Signed same-node cross-tenant Java/TypeScript programmes remain separate and
-pending. Historical single-provider receipts are not promoted.
+When testing two tenants on one connection pool, configure separate
+registrations and protected credential stores. Check both the selected
+binding and the provider profile. A session sealed for the other tenant
+must fail before the node charges an outbound request. See the
+[standalone provider configuration](../reference/standalone-providers.md).

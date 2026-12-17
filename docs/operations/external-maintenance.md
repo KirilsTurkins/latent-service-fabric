@@ -81,8 +81,9 @@ Use an independently authorized application clock; a scheduler-supplied time is
 not authority. The fixture refuses regression below its retained trusted floor
 and never deletes records. An expired application token does not authorize
 deletion of command, effect, inbox or payload identities needed to resolve
-uncertainty. Stateful cleanup consumes qualified [#397 retention](https://github.com/KirilsTurkins/latent-service-fabric/issues/397)
-and [#399 restore/reconciliation](https://github.com/KirilsTurkins/latent-service-fabric/issues/399).
+uncertainty. Follow the [retention rules](../architecture/transaction-retention.md)
+and [restore procedure](transaction-recovery.md#stage-and-review-an-older-history-restore)
+before reclaiming state.
 
 The application enforces operation scope, cursor validity, finite pages and expiry.
 LSF enforces authenticated tenants, explicit grants, bounded budgets/deadlines,
@@ -109,8 +110,8 @@ and qualify:
 - Restart/restore reconciliation, cancellation racing accepted work, deletion,
   protected command/effect references and compatible format migration.
 
-The future owner remains linked through [#719](https://github.com/KirilsTurkins/latent-service-fabric/issues/719)
-and the [roadmap](../roadmap.md). Internal outbox retry is not a public scheduler.
-Core Phase 4 does not wait for this future engine. Java transactional maintenance
-consumes #718's actual support; the stateless adapter hop and an SDK runtime
-planning ticket are insufficient evidence of durable maintenance.
+The [roadmap](../roadmap.md) and [#719](https://github.com/KirilsTurkins/latent-service-fabric/issues/719)
+track durable workflow scheduling. The dispatcher schedules delivery retries
+only. A Java job that changes state needs an authorized [transactional
+command](../component-development/transactional-authoring.md) and its original
+recovery key, even when an external scheduler starts the job.

@@ -152,9 +152,12 @@ reopens a durable local root, it binds that same blob provider to the state
 engine and checks each required reference against its owner records and file
 contents before exposing either service. A missing file, digest mismatch or
 different provider blocks startup. An ordinary root cannot satisfy this check.
-Guest transactions still pass inline values. Backup and orphan reclamation
-also need proof that every retained owner has been accounted for.
-[Startup and retention details](../architecture/blob-model.md#ownership-and-retention)
+The [guest transaction host](../../crates/latent-wasmtime/src/host/transaction.rs)
+can transfer retained local payloads through the original capability session.
+The transaction owner checks inline values and attaches verified references
+to the [same commit](../architecture/blob-model.md#ownership-and-retention).
+Before reclaiming a retired payload, [inspect every owner](../testing/installed-transaction-recovery.md#preserve-payloads-during-recovery),
+including snapshots and unresolved effects.
 
 ## Validation
 

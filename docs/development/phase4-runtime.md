@@ -103,20 +103,18 @@ results survive a later cleanup failure. A failed activation can expose a
 noncommit proof only after actual guest, native view and attempt owners retire;
 an uncertain native outcome remains recovery-required.
 
-The integrated pinned Linux campaign passed 267 library cases: State126,
-Commit49 and Node92. The original activation, cancellation, namespace, atomic
-and cleanup schedules remain required. Three new node schedules cover actual
-future minimums, changed schema/recovery histories and paused restore admission.
-The retained-response campaign additionally passed all151 Capabilities and95
-Node cases, including actual committed delivery, read-only query delivery and
-fresh authorized replay followed by policy revocation. Node/Capabilities
-all-target/all-feature Clippy completed without owned warnings. These native
-tests do not execute guest components or claim ordinary Wire/Standalone delivery.
+## Installed request paths
 
-The same protected store and dispatcher must bind the original global native
-capacity owner before the first command. Physical views, writer callbacks and
-actual response owners retain the finite prepaid reservation after a lost
-waiter and ledger finalization. Ordinary standalone/RPC composition, actual
-response-frame composition, technical-abort/replay composition, audit reservations,
-all six signed guest components and crash/restart qualification remain required
-for #388 and the wider gate.
+The store and dispatcher bind the same global native capacity owner
+before the first command. Read views, writer callbacks and response frames
+retain their reservations after a waiter disconnects or the activation
+ledger closes. Only physical retirement releases that capacity.
+
+- [Direct RPCs](installed-transaction-rpc.md) and [HTTP requests](transaction-http-v1.md)
+  share activation and commit rules. Delivery rechecks current permission.
+- [Execution proof](command-execution-proof.md) distinguishes a recorded
+  technical abort from an unknown outcome. [Original-result lookup](../operations/transaction-recovery.md#preserve-the-original-command)
+  reads the disposition without restarting the guest.
+- [Guest checks](../testing/guest-runtime-checks.md#verify-a-stateful-change-across-the-six-guests)
+  exercise the six compiler paths. [Installed checks](../testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations)
+  cover the separate guest, client and browser paths.

@@ -224,12 +224,10 @@ destruction. Read authority is checked again before publication. Destructive
 lifecycle drain cannot treat a detached response or body Drop as physical view
 retirement.
 
-The separate structural boundary tests establish preflight, authenticated
-association, original receipt identity and lossless projection. Full issue #400
-closure additionally requires actual node composition, command invocation,
-dispatcher pause/resume and authorized reconciliation, migration/backup/restore
-jobs, typed audit/metrics, and the prescribed real CLI/node recovery and reserved
-lane tests against those owning domain implementations.
+Use [operator recovery](../operations/transaction-recovery.md) to verify
+the original receipt and current permission. The [dispatcher commands](../development/dispatcher-management-contract.md)
+control new delivery attempts. [Installed tests](../testing/installed-transaction-recovery.md#find-the-focused-native-cases)
+exercise the reserved capacity that keeps recovery available under load.
 
 ## Explicit effect-management CLI calls
 

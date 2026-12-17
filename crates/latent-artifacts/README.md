@@ -100,10 +100,10 @@ refunds, and retains compact identities plus bounded original-operation receipts
 The generic `reclaim_tombstoned_publications` also handles componentless-web
 payloads with a v2 compatibility marker and compact negative identities. Web
 history/evidence remain validated and retained; no serving grant is reconstructed.
-Independent history pruning, operator CLI and real finite audit integration
-remain outstanding. Borrowed preparation
-sources are explicit `Clone` owners, no longer `Copy`; quiesce all source clones
-before maintenance. See the [retention and assessment contract](../../docs/reference/publication-retention-pins.md).
+The [operator CLI and administrative audit](../../docs/reference/publication-retention-pins.md#mandatory-administrative-audit-and-public-transport)
+use the installed catalog and live reference checks. Pruning independent
+history is separate. Borrowed preparation sources implement `Clone`.
+Quiesce all source clones before maintenance.
 
 For an exact retained tombstone operation, the trusted host may use
 `inspect_publication_reclamation` to obtain bounded, content-verified

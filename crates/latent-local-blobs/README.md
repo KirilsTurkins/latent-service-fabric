@@ -128,9 +128,12 @@ publication guard; provisional pins prevent racing reclamation.
 The [command envelope](../latent-commit/README.md) can attach verified local
 payloads through its trusted library API. Standalone startup validates required
 local payload rows against the matching configured owner and rejects unsupported
-or corrupt references. Guest reference attachment is not yet wired to that
-envelope. S3 has no constructor for these local custody types. State, snapshot,
-retention and end-to-end acceptance must be qualified at their consuming owners.
+or corrupt references. The [Linux transaction host](../latent-node/src/transaction_runtime/local_payloads.rs)
+tracks the original session's staged state, effect and result attachments.
+[Completion](../latent-node/src/transaction_runtime/completion.rs) hands them
+to the writer after session retirement. See [retained payload recovery](../../docs/testing/installed-transaction-recovery.md#preserve-payloads-during-recovery)
+for snapshot and reclamation checks. This path requires the local provider.
+S3 has no constructor for these custody types.
 
 ## Dependencies and build
 

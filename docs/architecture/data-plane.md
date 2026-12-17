@@ -131,8 +131,9 @@ A fresh query uses an independent bounded read-only view and creates no durable
 business command or outbox row. Result recovery reads the original durable
 identity under current result-read authority without invoking the guest. The
 [commit protocol](../protocol/commit-protocol.md) and
-[state/effect architecture](state-and-effects.md) define these separate paths;
-their complete native/application and packaged acceptance remains outstanding.
+[state/effect architecture](state-and-effects.md) define these separate paths.
+[Installed RPCs](../development/installed-transaction-rpc.md) show how to read
+the result and inspect delivery after a restart.
 
 The concrete [activation manager](../../crates/latent-node/src/activation_manager/mod.rs),
 [transaction runtime](../../crates/latent-node/src/transaction_runtime/mod.rs) and

@@ -266,10 +266,9 @@ cluster, cross-namespace and historical-snapshot modes remain rejected.
 
 ## Six language profiles and preparation evidence
 
-Both required profiles cover Rust, C, TypeScript, Go, Java and C#/.NET: guest
-state/query/intent operations for #389/#718, and all external transactional RPCs
-plus authenticated management inspection/writes for #401. Client generation
-cannot qualify guest lowering; guest compilation cannot qualify a client transport.
+Rust, C, TypeScript, Go, Java and C#/.NET each have two profiles.
+A guest uses state, query and intent operations in a capsule. An external
+client calls the transaction and management services on a separate node.
 [The generated requirements](../../sdk/profile/transaction-requirements-v1.json)
 enumerate all 13 guest operations and 16 external/management RPCs. Guest profile
 `latent.guest.transaction.v1` and client profile `latent.client.transaction.v1`

@@ -109,9 +109,12 @@ An accepted audit conclusion followed by a durable journal query supplies the
 readiness witness before another critical operation; the tests do not infer
 readiness from the caller having received an error.
 
-Full authenticated CLI-to-node qualification,
-manual effect reconciliation and restored-store operations remain separate
-requirements of issue #400.
+For the authenticated CLI, see [inspect unresolved effects](../operations/transaction-recovery.md#inspect-unresolved-effects-before-retiring-a-publication)
+and [choose operator actions](../operations/transaction-recovery.md#choose-operator-actions-deliberately).
+[Older-history restore](../operations/transaction-recovery.md#stage-and-review-an-older-history-restore)
+keeps dispatch paused during reconciliation.
+
+## Command and result access
 
 The standalone private transport composes application `InvokeCommand` and
 `Query` with the same installed state runtime and activation manager. A typed
@@ -119,15 +122,15 @@ selector must match the exact resolved admitted operation, namespace,
 incarnation, entity and mode. The normal backend's captured WIT signature
 canonicalizes the input before a command claim. Original expected versions and
 explicit abort retry fences are retained; opaque selectors create no grant.
-The initial direct RPC slice uses original-caller application scopes and a
-64 KiB result representation preflight within the existing native response
+Direct RPCs use original-caller application scopes and a 64 KiB result
+representation preflight within the existing native response
 reservation. Management remains on its original backend. `LookupCommand` and
 `LookupCommit` use the installed current authorization publication and the
 existing read-only result admission. They check original command, attempt and
 receipt associations and current original-source/result permission without
 preparing a component, executing a guest or submitting a business mutation.
-Effect history, cancellation and shared/delegated application RPC scopes need
-their separate integration and execution evidence before #387/#400/#401 close.
+[Inspect the commit and effect separately](../operations/transaction-recovery.md#inspect-the-commit-and-effect-separately).
+A committed command can still have an unresolved delivery.
 
 Result admission selects the existing recovery native partition. Authorized
 result metadata work uses the protected store's recovery read lane; ordinary
@@ -154,7 +157,6 @@ It requires exactly one original durable command/effect and a final count of
 one. It also checks original command and commit lookup, rejects a foreign
 caller and wrong original attempt/receipt associations, and compares retained
 source, commit, fingerprint and payload with the first result. The probe
-provisions no authority and runs no compiler. Its success receipt is produced
-only after those assertions execute; building the example or running source
-checks supplies no signed runtime qualification. Current signed execution of
-these added lookup checks remains outstanding.
+provisions no authority and runs no compiler. To exercise the installed
+clients and check the original command and commit IDs, follow
+[the external SDK recovery procedure](../testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks).

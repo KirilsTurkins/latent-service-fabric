@@ -116,17 +116,14 @@ state and dispatcher formats require their explicit installed codec callback;
 unknown formats fail readiness without resetting data. Startup validation does
 not mint execution authority or infer physical retirement from a decoded row.
 
-## Persistence and recovery acceptance
+## Check persistence and recovery
 
-[Issue #386](https://github.com/KirilsTurkins/latent-service-fabric/issues/386)
-owns this persistence library and its focused failure schedules. The engine
-fixtures in [atomic tests](../../crates/latent-commit/src/atomic/tests.rs),
+The [atomic tests](../../crates/latent-commit/src/atomic/tests.rs),
 [captured authority tests](../../crates/latent-commit/src/atomic/tests/captured.rs)
 and [original view-token tests](../../crates/latent-commit/src/atomic/tests/view_tokens.rs)
-exercise actual redb transactions and reopened records. The 24 transaction-model
-cases separately check the shared semantics.
+exercise real redb transactions and reopen the same records.
 
-| Issue acceptance | Implementation and focused evidence |
+| Invariant | Focused check |
 | --- | --- |
 | Complete host-validated command envelope | `PreparedAdmission` and `CompleteEnvelope` retain original command/fingerprint/attempt, publication/schema/formats, observations, intents, inbox, exact result policy and accounting; reopened success and captured-authority cases check their links. |
 | Authority, OCC and quota at one durable writer boundary | `EmbeddedStore::apply_fenced` checks the complete batch and consumes final acceptance before one Immediate-durability commit; OCC/revocation, captured narrowing and full-capacity rejection cases leave business families untouched. |
@@ -156,17 +153,13 @@ These are bounded backend/kernel failures, not device ENOSPC or power-loss
 qualification. Shared state tests separately inject an actual backend sync
 failure and require original-identity recovery after uncertain persistence.
 
-The 8 October 2026 PR #787 reconciliation passed all 54 commit, 143 state and
-128 effects library cases on Linux x86-64 with pinned Rust 1.97.1. Test storage
-used an ext4 Docker volume; the protected owner intentionally rejects the
-container's overlay filesystem. Ordinary Clippy, formatting and repository/CI
-contract checks are separate checks. Run the focused library selection with:
+Run the focused libraries on Linux x86-64. Use a private local ext4 directory
+for `LATENT_STATE_TEST_ROOT` when the checkout is on a container overlay.
 
 ```sh
 cargo test -p latent-commit -p latent-state -p latent-effects --lib --all-features --locked -- --test-threads=1
 ```
 
-Node activation, RPC waiter coalescing, retention sweeping, provider delivery,
-signed guest/client workflows and installed package qualification retain their
-own Phase 4 tickets. They consume this same physical owner and complete envelope;
-this persistence acceptance does not close those tickets or gate #407.
+For the path from an authenticated request to that same durable record,
+see [transaction admission](phase4-runtime.md), [delivery](command-delivery-notifications.md)
+and [recovery after a lost reply](../operations/transaction-recovery.md#preserve-the-original-command).

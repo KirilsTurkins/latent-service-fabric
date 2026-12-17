@@ -17,6 +17,20 @@ else:
     from .dev_packaged_process import Command, ProbeFailure, digest, environment, read_json, require, write_json
 
 
+def home_volume(container):
+    """Require the image's anonymous local volume, never a shared home or bind mount."""
+    mounts = container['Mounts']
+    homes = [row for row in mounts if row['Destination'] == '/home' or row['Destination'].startswith('/home/')]
+    require(len(homes) == 1, 'one-private-home-mount-required')
+    home = homes[0]
+    name = home.get('Name')
+    require(home['Destination'] == '/home' and home['Type'] == 'volume' and home.get('Driver') == 'local'
+            and home['RW'] is True and isinstance(name, str) and re.fullmatch('[a-f0-9]{64}', name)
+            and sum(row.get('Name') == name for row in mounts) == 1,
+            'private-local-home-volume-required')
+    return {'driver': home['Driver'], 'target': home['Destination'], 'name': name}
+
+
 def run(config, output):
     require(sys.platform == 'linux' and config['independentPolicyApproved'] is True
             and config['consentProvisionAndInstall'] is True, 'approved-disposable-linux-qualification-required')
@@ -94,6 +108,7 @@ def run(config, output):
                 and created['HostConfig']['NetworkMode'] == 'none', 'owned-container-identity-or-network')
         report['container'] = {'id': container, 'name': name, 'network': 'none', 'privileged': created['HostConfig']['Privileged']}
         require(report['container']['privileged'] is False, 'unprivileged-container-required')
+        report['homeVolume'] = home_volume(created)
         command(['docker', 'start', container], 20)
         deadline = time.monotonic() + report['limits']['containerSeconds']
         while True:

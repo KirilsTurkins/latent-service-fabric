@@ -12,6 +12,12 @@
         }
       },
       {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
         "env": {
           "GH_TOKEN": "${{ github.token }}",
           "LSF_APPROVED_POLICIES": "${{ inputs.policies }}",
@@ -36,7 +42,7 @@
   },
   "jobId": "support",
   "kind": "job",
-  "reviewReason": "Validate exact run and artifact metadata for the chosen platforms before staging qualification inputs.",
+  "reviewReason": "Run metadata selection with the same pinned Python as the packaged controller and isolated contract checks.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-packaged-qualification.yml"
 }

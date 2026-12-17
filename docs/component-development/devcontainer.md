@@ -138,6 +138,9 @@ controller; the container introduces no second build or node lifecycle.
 
 This is the optional container frontend for the
 [stateful walkthrough](../learn/create-a-stateful-capsule.mdx).
+[Check the SSH account's storage](../development/installed-transaction-rpc.md#check-the-linux-workspace-filesystem)
+before setup. The container's home volume holds the frontend. The remote
+node needs a separate private home on local ext4.
 Download the [Development candidate](../start/developer-setup.md#download-development-candidates)
 on Windows with `--backend devcontainer`, `--aggregate-peer` and the selected
 guest language. Keep `$SelectionSha256` from the verified downloader.

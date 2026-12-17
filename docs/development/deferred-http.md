@@ -121,13 +121,15 @@ the exact immutable profile and protected reference for a current approved scope
 Publishing that rule remains a current-policy decision. Its response ceiling must
 cover at least 22,528 bytes of bounded reply/header/container storage.
 
-## Measured native evidence
+## Test delivery and receipt lookup
 
-Pinned Rust 1.97.1 Linux ran all 56 HTTP library cases: 56 passed, zero failures,
-ignored or filtered cases. Strict all-target/all-feature HTTP Clippy, standalone
-all-feature compilation and strict standalone library Clippy passed. The shared
-effect library passed all 89 cases without ignored or filtered cases. The
-16 deferred cases use the actual protected host engine, captured intent writer,
+Run the HTTP library tests on Linux with private local ext4 storage.
+
+```sh
+cargo test -p latent-http --lib --locked -- deferred::
+```
+
+The tests use the protected engine, captured intent writer,
 state session, namespace/current effect fences, fixed dispatcher, protected
 credential store, bounded provider pools and real TCP/TLS transport.
 
@@ -155,33 +157,21 @@ positive retirement afterward. This exercises the reviewed effect invalidation
 bridge directly; the authenticated Policy/Namespace/Native management acceptance
 has its separate maintained Wire schedules.
 
-The fixture contract is version 1, with a 10-second retention and 8192-byte body
-limit. Its endpoint source Git blob is
-`ccb4b97cd853ff1a1ad865ed1e22c9939b4c94be`; the controlled proxy source blob is
-`814b5cf4d1af413764059b7acc13c26ac834c293`. These fixtures are compiled and run by
-the registered HTTP library suite; they require no external account or broker.
+The [reference endpoint](../../crates/latent-http/src/deferred/tests/endpoint.rs)
+uses a version 1 contract, ten seconds of receipt retention and an 8192-byte
+limit. It runs locally with a controlled proxy. These bounds describe the
+test endpoint only. Check the actual provider's idempotency, lookup and
+rollback guarantees before authorizing a mutation.
 
-This evidence uses trusted synthetic source identity labels. Verified guest and
-ordinary standalone transaction composition and authenticated management
-qualification remain separate integration work. The reference endpoint proves
-this closed contract under its stated administration assumptions. It does not
-certify commercial APIs, arbitrary HTTP mutations or endpoint rollback safety.
-
-The lookup-purpose follow-up passed all 59 HTTP, 145 capability, 106 effect and
-118 state library cases on pinned Rust 1.97.1 Linux, with no ignored or filtered
-cases. Strict HTTP/capabilities/effects/state all-target/all-feature Clippy passed.
-The capability running-call allocation remains within the original prepaid
-2048-byte operation metadata allowance and retains its affine call through
-actual retirement. Three new
-real-TLS schedules exercise expired and revoked execution with an exact positive
-original receipt, absent/recreated/expired status, and current lookup revocation
-while the actual TLS socket is held. The extended proxy source for this
-follow-up is Git blob
-`2f1acd68eb31a06aa27dbe4ce8589961c41cbb73`.
+The capability owner retains its running call within the original prepaid
+2048-byte operation metadata allowance through physical retirement. The TLS
+tests cover expired or revoked execution with a valid original receipt,
+absent or expired status, endpoint recreation and withdrawal of lookup
+permission while a socket is held.
 The positive schedule fills the original
 shared native ordinary slots and provider running slot while its same-owner
 recovery pin and maintenance request complete. Two real-TCP pool schedules prove
 bounded operation counts, metadata/socket retention after caller drop, and the
 explicit unavailable boundary when a live ordinary connection occupies capacity.
-These provider-purpose schedules use a controlled current authorization gate;
-the production authenticated Wire management path has its separate qualification.
+For the operator's path through authenticated management, see
+[choose operator actions](../operations/transaction-recovery.md#choose-operator-actions-deliberately).

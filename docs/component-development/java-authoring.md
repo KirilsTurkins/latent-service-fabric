@@ -5,9 +5,9 @@ follow [Java application JARs](java-dependencies.md). The source-only workflow
 below remains supported.
 
 For ordinary `HttpServer` registration with a compiler-generated web entrypoint,
-see the [selected Java server profile](java-httpserver.md). Its member boundary
-and source-bound signed ingress/lifecycle evidence are separate from the typed
-RPC examples. Broader server and packaged-toolkit acceptance remains open.
+see the [Java server profile](java-httpserver.md). Check its supported members
+and ingress lifecycle separately from typed RPCs. To exercise a Java guest
+through the installed toolkit, follow the [stateful walkthrough](../learn/create-a-stateful-capsule.mdx).
 
 For application development, use [Creating a capsule](creating-a-capsule.md).
 That shared tutorial has all six language choices and uses `dev init`, `build`,

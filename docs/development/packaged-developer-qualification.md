@@ -504,6 +504,13 @@ the explicit SSH connection uses loopback, a dedicated second Linux account,
 and a newly generated host key provisioned through the conductor. Neither its
 management RPC listener nor SSH is published on the Docker host.
 
+Docker creates a fresh local volume for `/home` in each Linux test host and
+the devcontainer's SSH peer. It copies the two private account homes from
+the image with their original owners. The direct host checks that the kernel
+reports ext4 before installing the node. The server independently checks
+its actual state directories. The writable image layer is unsuitable for
+transactional state. Provision a local ext4 volume before retrying.
+
 That lane exercises one maintained Rust project through direct Linux and SSH,
 including real build/deploy/test, lost-response recovery, retained restart,
 repeated stop/purge and source preservation. Both execute watch A/B and compiler failure.
