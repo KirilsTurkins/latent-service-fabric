@@ -30,7 +30,7 @@ serde_json.workspace = true
 sha2.workspace = true
 spdx = { version = "=0.13.8", default-features = false }
 wasmparser.workspace = true
-wit-parser = { version = "=0.263.0", default-features = false, features = ["std", "decoding"] }
+wit-parser = { version = "=0.264.0", default-features = false, features = ["std", "decoding"] }
 
 [dev-dependencies]
 tempfile.workspace = true

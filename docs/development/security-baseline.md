@@ -263,6 +263,13 @@ proof that branch protection enforces a review.
 [Dependabot configuration](../../.github/dependabot.yml) proposes weekly updates
 only to `development`, capped at three open version PRs per entry. Every entry
 explicitly names that target. The seven-day cooldown applies to version updates.
+
+The Cargo group covers `wasm-encoder`, `wasmparser` and `wit-parser`. The
+encoder accepts Rust types from the matching parser. When reviewing an update,
+check the [toolchain pins](toolchain.md), the [Rust transform](../../sdk/rust-standard-runtime/stack-transform/README.md)
+and the [native fixture lockfile](../../tools/native-fixture/Cargo.lock) together.
+The npm group keeps the renderer’s Angular peer dependencies together.
+
 GitHub security updates always target the default branch; `target-branch` cannot
 redirect them. Automatic security PRs are therefore disabled while the default
 branch is `release`. Vulnerability alerts and the security baseline's advisory
