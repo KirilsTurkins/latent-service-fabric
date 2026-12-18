@@ -562,6 +562,10 @@ def emit(result: dict) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    values = sys.argv[1:] if argv is None else argv
+    if values[:1] == ["app"]:
+        from .compact_cli import main as app_main
+        return app_main(values[1:])
     args = parser().parse_args(argv)
     try:
         if args.group == "stream-operator":

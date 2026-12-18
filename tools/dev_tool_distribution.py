@@ -250,6 +250,26 @@ def command_scenarios(directory: Path, name: str, query: dict) -> list:
     return cases
 
 
+def pool_sdk_sources(directory: Path, record: dict) -> None:
+    """Store each SDK and platform WIT file once in this authenticated product.
+
+    The per-template snapshot remains authoritative for membership and logical
+    paths. Only generated files in the unpublished staging tree are moved.
+    """
+    for row in record["files"]:
+        if not project.shared_source(row["path"]):
+            continue
+        target = project.shared_object(directory, row)
+        target.parent.mkdir(exist_ok=True, mode=0o700)
+        source = paths.filesystem_path(directory / row["path"])
+        if target.exists():
+            require(paths.digest_file(target.parent, target.name, paths.MAX_FILE)
+                    == (row["sha256"], row["size"]), "sdk-object-collision")
+            source.unlink()
+        else:
+            source.rename(target)
+
+
 def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST_ABI) -> dict:
     guest_host_abi(host_abi)
     inventory = tool_inventory.validate(decode(paths.read(payload, "guest-tools.json", tool_inventory.MAX_DOCUMENT), tool_inventory.MAX_DOCUMENT),
@@ -355,6 +375,7 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
         project.validate(descriptor)
         manifest = {"schemaVersion": "latent.dev.template.v1", "project": descriptor, "snapshot": record}
         (directory / "template.json").write_bytes(encode(manifest))
+        pool_sdk_sources(directory, record)
         result[name] = {"path": directory.relative_to(payload).as_posix(), "identity": digest(encode(manifest))}
     (payload / "templates.json").write_bytes(encode({"schemaVersion": "latent.dev.templates.v1", "templates": result}))
     return result

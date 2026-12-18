@@ -66,7 +66,7 @@ def install(root: Path, arguments: dict) -> dict:
 
 
 def sync(root: Path, arguments: dict) -> dict:
-    members(arguments, {"snapshot", "content", "project", "trustedRecipe"}, {'captureAsset'})
+    members(arguments, {"snapshot", "content", "project", "trustedRecipe"}, {'captureAsset', 'sdk'})
     descriptor = project.validate(arguments["project"])
     require(arguments["trustedRecipe"] == project.trust_identity(descriptor), "workspace-recipe-trust-required")
     record = arguments["snapshot"]
@@ -81,6 +81,9 @@ def sync(root: Path, arguments: dict) -> dict:
             content[name] = base64.b64decode(raw, validate=True)
         except ValueError:
             raise DevError("snapshot-base64-invalid") from None
+    if 'sdk' in arguments:
+        from . import shared_sources
+        reused = shared_sources.restore(root, arguments['sdk'], descriptor, record, content)
     snapshots = root / "snapshots"
     if not snapshots.exists():
         paths.new_directory(snapshots)
@@ -109,6 +112,8 @@ def sync(root: Path, arguments: dict) -> dict:
     dependencies.verify(destination, descriptor)
     resource_inputs.verify(destination, descriptor)
     synchronized = {"snapshot": record["identity"], "sourceBytes": record["bytes"], "files": len(record["files"])}
+    if 'sdk' in arguments:
+        synchronized['sharedBytes'] = reused
     if (root / "test-signing-receipt.json").exists():
         synchronized["signedTestSource"] = sha(state.load(root, "test-signing-receipt.json").get("source"))
     state.atomic(root, "project.json", {"descriptor": descriptor, "trust": arguments["trustedRecipe"],

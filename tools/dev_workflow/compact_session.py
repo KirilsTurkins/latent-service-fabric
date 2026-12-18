@@ -1,0 +1,344 @@
+"""One foreground session for a compact application on a disposable node."""
+from __future__ import annotations
+
+import base64
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import socket
+import time
+
+from . import (build_client, candidate_setup, candidate_workspace, cli, compact_project as project,
+               compact_store as store, compact_tests, foreground, paths, state, tool_install)
+from .common import DevError, MAX_DEPLOY_SECONDS, decode, digest, encode, require
+
+PROVIDER_FREE = ('c', 'rust')
+SESSION = 'session.json'
+
+
+def admission(view):
+    return 'trusted-local' if view.spec.language in PROVIDER_FREE else 'signed-fixture'
+
+
+def decisions(view, installation, *, execute, provision):
+    scope = store.approval_scope(view, installation)
+    backend = installation['backend']
+    choices = []
+    if provision:
+        choices.append(store.Decision('distribution', 'Import the verified private WSL2 distribution',
+                                      {'helper': installation['helper'], 'selection': installation['receipt']}))
+    remote = backend in ('ssh', 'devcontainer')
+    if remote:
+        choices.append(store.Decision('remote', 'Contact the configured SSH host and transfer private project inputs',
+                                      {'host': installation['sshDigest'], 'helper': installation['helper']}))
+    choices.append(store.Decision('workspace',
+        f'Install and retire disposable {backend} workspaces for this project'
+        + (' with private Linux users' if backend == 'wsl2' else ''),
+        {k: scope[k] for k in ('backend', 'helper', 'remote', 'runtime', 'toolkit')}))
+    choices.append(store.Decision('build', f'Build {view.spec.service} with the verified {view.spec.language} recipe', scope))
+    if execute:
+        policy = admission(view)
+        text = ('Create expiring signed test fixtures for reviewed builds' if policy == 'signed-fixture'
+                else 'Allow provider-free trusted-local tests')
+        choices.append(store.Decision('fixture', text + ' on a private loopback node', {**scope, 'admission': policy}))
+    return choices
+
+
+def port():
+    with socket.socket() as sock:
+        if os.name == 'nt':
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+def arguments(view, operation=None, values=None, fixture=None):
+    """Only allow ordinary request/reply calls. A transaction has a separate owner."""
+    require(view.spec.profile == 'standard', 'use an explicit transaction query or command')
+    operations = {c['function']: c for c in reversed(view.cases) if not compact_tests.automatic(c)}
+    require(operation in operations or (operation is None and len(operations) == 1),
+            'select a public operation with --operation')
+    case = operations[operation] if operation else next(iter(operations.values()))
+    require(not (values and fixture is not None), 'choose arguments or --input')
+    params, _ = compact_tests.SIGNATURES[view.spec.template]
+    if fixture is not None:
+        fixture = fixture.absolute()
+        args = decode(paths.read(fixture.parent, fixture.name, 1048576), 1048576)
+    elif values:
+        require(len(params) == len(values), 'wrong argument count, see lsf inspect')
+        args = []
+        for value, expected in zip(values, params):
+            if expected is str:
+                args.append(value)
+            elif expected is bool:
+                require(value in ('true', 'false'), 'use true or false')
+                args.append(value == 'true')
+            else:
+                require(value.isascii() and value.isdecimal() and len(value) <= 10, 'expected a WIT unsigned integer')
+                args.append(int(value))
+    else:
+        args = decode(view.files[case['input']])
+    require(type(args) is list and len(args) == len(params)
+            and all(compact_tests.check_type(x, t) for x, t in zip(args, params)), 'invalid operation arguments')
+    return {**{k: case[k] for k in ('function', 'service', 'contract', 'mediaType')},
+            'input': base64.b64encode(compact_tests.payload(args)).decode()}
+
+
+def load(home):
+    return state.load(home, SESSION) if (home / SESSION).exists() else {}
+
+
+def verify_workspace(root, item, installation):
+    """Reopen by exact reservation, WSL owner, runtime, helper and compiler."""
+    name = item['workspace']
+    require(name.startswith('test-') and item['selection'] == installation['receipt'], 'workspace selection changed')
+    ws, connection = cli._backend(root, name)
+    require(not (ws / 'purged.json').exists() and state.setup_stage(ws) == 'complete',
+            'workspace no longer available, inspect lsf status')
+    args = store.options(installation, workspace=name, port=item['port'], reopen=True)
+    config = connection.config
+    require(config['helperSha256'] == installation['helper']
+            and (config['kind'] == installation['backend'] or
+                 (config['kind'], installation['backend']) == ('ssh', 'devcontainer')), 'different backend')
+    if config['kind'] == 'ssh':
+        require(digest(encode(config)) == installation['sshDigest'], 'remote configuration has changed')
+    intent = candidate_workspace.intent(ws, config, args)
+    require(intent['claim'] == state.load(ws, state.CANDIDATE_SETUP)['claim'], 'unexpected workspace owner')
+    compiler = tool_install.selection(state.load(ws, 'tool-selection.json'))
+    installed = connection.call('status', {'candidateSetup': intent['claim']}, timeout=180)
+    require(compiler['bundle'] == installation['bundle'][7:] and installed['tools'] == compiler
+            and installed['compilerManifestSha256'] == installation['manifest']
+            and installed['releaseManifestSha256'] == installation['origin']['runtime']
+            and installed['bind'] == '127.0.0.1:' + str(item['port']), 'workspace installation changed')
+    return ws, connection
+
+
+def purge(root, workspace):
+    args = cli.parser().parse_args(['--state-root', str(root), 'dev', 'purge', '--workspace', workspace,
+                                    '--confirm-workspace', workspace])
+    cli.dispatch(args)
+
+
+class Session:
+    def __init__(self, root: Path, directory: Path, view: project.View, *, ask, progress, execute=True):
+        self.root, self.directory, self.view = root, directory, view
+        self.installation = store.lookup(root, view.spec, view.pins)
+        self.home = store.project_home(root, directory, create=True)
+        self.ask, self.progress = ask, progress
+        self.execute = execute
+        self.provision = self.installation['backend'] == 'wsl2' and not (root / 'wsl.json').exists()
+        self.decisions = decisions(view, self.installation, execute=execute, provision=self.provision)
+        self.timings = {}
+
+    def check_inputs(self):
+        require(store.project_home(self.root, self.directory) == self.home and
+                store.lookup(self.root, self.view.spec, self.view.pins) == self.installation,
+                'project location or toolkit changed during review')
+        record, _ = project.observe(self.directory, self.view.spec, self.view.pins)
+        require(record['identity'] == self.view.authored, 'source changed, review the current revision')
+
+    def check(self):
+        self.check_inputs()
+        require(all(d.granted(self.home) for d in self.decisions), 'approval expired, run lsf review')
+
+    def approve(self):
+        for d in self.decisions:
+            d.confirm(self.home, ask=self.ask, check=self.check_inputs, duration=3600 if d.scope == 'fixture' else 86400)
+        self.check()
+
+    def save(self, stage=None, **changes):
+        if stage:
+            self.data['stage'] = stage
+        self.data.update(changes)
+        state.atomic(self.home, SESSION, self.data)
+
+    @contextmanager
+    def step(self, action):
+        self.progress(action)
+        self.save(action)
+        started = time.monotonic()
+        try:
+            yield
+        finally:
+            self.timings[action] = round((time.monotonic() - started) * 1000)
+
+    def needs_fresh(self, item):
+        if not item or item['selection'] != self.installation['receipt']:
+            return True
+        if not item.get('configured'):
+            return False
+        return (item['admission'] != admission(self.view) or
+                (item['admission'] == 'signed-fixture' and (
+                    item.get('identity') != self.view.identity or time.time() + 60 >= item['expires'])))
+
+    def prepare(self):
+        active, pending = self.data.get('active'), self.data.get('pending')
+        if self.data.get('retiring'):
+            self.retire()
+        if pending and self.needs_fresh(pending):
+            require(pending.get('installed'), 'unfinished setup, run lsf recover on the original project')
+            self.save(retiring=pending, pending=None)
+            self.retire()
+            pending = None
+        if not pending and not self.needs_fresh(active):
+            item = active
+        else:
+            if not pending:
+                pending = {'workspace': store.allocate(), 'selection': self.installation['receipt'],
+                           'port': port(), 'admission': admission(self.view)}
+                self.save('reserved', pending=pending)
+            item = pending
+        name = item['workspace']
+        if not item.get('installed'):
+            with self.step('provision'):
+                existing = os.path.lexists(self.root / name)
+                complete = existing and state.setup_stage(state.workspace(self.root, name)) == 'complete'
+                args = store.options(self.installation, workspace=name, port=item['port'],
+                                     provision=self.provision, reopen=complete, resume=existing and not complete)
+                plan = candidate_setup.preflight(args)
+                require(digest(encode(plan.compiler)) == self.installation['manifest'] and
+                        (not self.installation.get('sshDigest')
+                         or self.installation['sshDigest'] == digest(encode(plan.config))),
+                        'installer or backend changed since review')
+                self.check()
+                if complete:
+                    candidate_setup.reopen(self.root, args, plan)
+                else:
+                    candidate_setup.install(self.root, args, plan)
+                item['installed'] = True
+                self.save('installed')
+        with self.step('verify'):
+            self.ws, self.connection = verify_workspace(self.root, item, self.installation)
+        self.item = item
+
+    def retire(self):
+        old = self.data.get('retiring')
+        if old:
+            require(old['workspace'] != (self.data.get('active') or {}).get('workspace'), 'cannot remove an active revision')
+            purge(self.root, old['workspace'])
+            self.save(retiring=None)
+
+    def compile(self):
+        view = self.view
+        self.check()
+        if self.item.get('identity') == view.identity and self.item.get('build') and self.item.get('configured'):
+            return self.item['build']
+        with self.step('build'), view.private(self.root) as source, state.lock(self.ws):
+            self.check()
+            state.atomic(self.ws, 'trust.json', {'project': str(source), 'recipe': view.recipe})
+            try:
+                from . import shared_sources
+                result = build_client.run(self.ws, self.connection, source, None,
+                                          shared=shared_sources.reference(self.root, view.pins))
+            finally:
+                state.atomic(self.ws, 'trust.json', {'expired': True})
+            require(result['recipe'] == view.recipe and result['source'] == project.snapshot_of(view.files)['identity'],
+                    'compiler returned a different build')
+            self.check()
+            build = {key: result[key] for key in ('attempt', 'buildKey', 'source', 'recipe', 'artifacts')}
+            if 'transfer' in result:
+                build['transfer'] = result['transfer']
+            self.item.update(identity=view.identity, build=build)
+            self.save('built')
+            return build
+
+    def activate(self):
+        if not self.item.get('configured'):
+            with self.step('prepare'), state.lock(self.ws):
+                self.check()
+                result = self.connection.call('prepare-test', {'consent': True, 'admission': self.item['admission']},
+                                              timeout=105)
+                require(result['admission'] == self.item['admission'], 'wrong admission policy')
+                if self.item['admission'] == 'signed-fixture':
+                    require(result['signing']['source'] == self.item['build']['source'], 'wrong signed source')
+                    self.item['expires'] = result['signing']['expiresAtUnixSeconds']
+                self.item['configured'] = True
+                self.save('prepared')
+        self.check()
+        with self.step('start'):
+            up = self.connection.call('up', {}, timeout=195)
+            require(up['readiness']['authenticated'] and up['readiness']['activationReady'], 'node not ready')
+        with self.step('deploy'), state.lock(self.ws):
+            self.check()
+            deploy = self.connection.call('deploy', {}, timeout=MAX_DEPLOY_SECONDS + 15)
+            require(deploy['buildKey'] == self.item['build']['buildKey']
+                    and deploy['componentDigest'] == self.item['build']['artifacts']['component'],
+                    'different deployment, inspect the operation')
+            self.item['deployment'] = {k: deploy[k] for k in ('operation', 'generation', 'publication', 'componentDigest')}
+            self.save('deployed')
+
+    def test(self, selection):
+        with self.step('test'), state.lock(self.ws):
+            self.check()
+            result = self.connection.call('test', {'environment': 'node', 'selection': selection or [],
+                'expectedProject': {'recipe': self.view.recipe, 'source': self.item['build']['source']}}, timeout=315)
+            return result
+
+    def invoke(self, payload):
+        with self.step('invoke'), state.lock(self.ws):
+            self.check()
+            answer = self.connection.call('invoke', payload, timeout=160)
+            require(answer['outcomeKnown'], 'unknown invocation result')
+            if answer['category'] not in ('success', 'declared-error'):
+                raise DevError('invocation-' + answer['category'])
+            data = answer['data']
+            require(data['resolvedRevision']['releaseDigest'] == self.item['build']['artifacts']['component'],
+                    'reply came from a different revision')
+            result = data if answer['category'] == 'success' else data['declaredError']
+            return {'category': answer['category'], 'activation': data['activationId'],
+                    'values': decode(base64.b64decode(result['payload']['data'], validate=True), 1048576)}
+
+    def promote(self):
+        self.check()
+        previous = self.data.get('active')
+        if self.data.get('pending'):
+            self.save('checked', active=self.item, pending=None, retiring=previous)
+        self.retire()
+
+    def run(self, command, *, payload=None, selection=None):
+        require(not self.execute or self.view.spec.profile == 'standard',
+                'use the stateful workflow with an explicit namespace')
+        with state.lock(self.home):
+            self.data = load(self.home)
+            require(not self.data.get('uncertain') and self.data.get('stage') not in ('deploy', 'invoke', 'test'),
+                    'inspect the previous operation with lsf recover')
+            self.approve()
+            try:
+                self.prepare()
+                result = {'service': self.view.spec.service, 'workspace': self.item['workspace'],
+                          'backend': self.installation['backend'], 'timingsMillis': self.timings}
+                with foreground.lease(self.connection) as alive:
+                    result['build'] = self.compile()
+                    if not self.execute:
+                        return result
+                    alive()
+                    with state.lock(self.ws, 'foreground.lock'):
+                        try:
+                            self.activate()
+                            alive()
+                            if command == 'test':
+                                report = self.test(selection)
+                                result.update(passed=report['passed'], tests=report['results'])
+                            elif command in ('run', 'invoke'):
+                                if self.item['admission'] == 'signed-fixture':
+                                    # The test owner publishes the required runtime policies
+                                    # and restores normal grants after denial assertions.
+                                    checks = self.test([])
+                                    if not checks['passed']:
+                                        result.update(passed=False, tests=checks['results'])
+                                        self.save('rejected', passed=False)
+                                        return result
+                                result['response'] = self.invoke(payload)
+                                result['passed'] = result['response']['category'] == 'success'
+                            if result['passed']:
+                                self.promote()
+                        finally:
+                            self.progress('stop')
+                            down = self.connection.call('down', {}, timeout=180)
+                            require(down['reaped'] and down['state'] == 'stopped', 'node shutdown unconfirmed')
+                self.save('stopped', passed=result['passed'])
+                return result
+            except (DevError, KeyboardInterrupt, OSError, KeyError, TypeError, ValueError) as error:
+                uncertain = getattr(error, 'uncertain', self.data.get('stage') in ('deploy', 'invoke', 'test'))
+                self.save('uncertain' if uncertain else 'failed', failedAt=self.data.get('stage'), uncertain=uncertain)
+                raise

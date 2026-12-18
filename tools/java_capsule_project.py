@@ -167,6 +167,9 @@ def create(directory: Path, template: str, name: str | None = None, *,
     directory = fresh(directory)
     for relative, data in sorted(files.items()):
         path = directory / relative
+        if path.drive:
+            from tools.dev_workflow.paths import filesystem_path
+            path = filesystem_path(path.absolute())
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("xb") as output: output.write(data)
     return directory
