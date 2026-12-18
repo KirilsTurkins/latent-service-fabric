@@ -30,6 +30,9 @@ func category(err error) string {
 		case 3, 9, 12:
 			return "incompatible-contract"
 		case 4, 14:
+			if failure.Transport.PlatformError != nil {
+				return "target-unavailable"
+			}
 			return "transport"
 		default:
 			return "application"

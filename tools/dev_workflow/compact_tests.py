@@ -93,6 +93,9 @@ def project_case(spec: Spec, files: dict[str, bytes], index: int, authored: dict
                 'change a transaction fixture through its operation profile')
         key = 'transactionQuery' if 'transactionQuery' in case else 'transactionCommand'
         case[key]['route'] = spec.name
+        if spec.template == 'order-draft' and spec.draft:
+            # Keep the application, entity-scoped installation and all six clients in the same scope.
+            case[key]['entity'] = spec.draft
     else:
         default = surface.methods[0].name if surface and len(surface.methods) == 1 else case['function']
         function = authored.get('operation', default)

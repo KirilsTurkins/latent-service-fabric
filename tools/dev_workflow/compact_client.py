@@ -8,7 +8,7 @@ import sys
 import tempfile
 import tomllib
 
-from . import (compact_edit, compact_project, compact_store as store, external_client as sdk,
+from . import (compact_connection, compact_edit, compact_project, compact_store as store, external_client as sdk,
                paths, process, state)
 from .common import DevError, digest, encode, identifier, members, require, sha
 
@@ -29,12 +29,13 @@ CHECK = 'bin/lsf-client-query'
 def register(sub):
     item = sub.add_parser('client', help='connect a standalone Linux application to Order Draft', allow_abbrev=False)
     item.add_argument('action', choices=('new', 'add', 'inspect', 'connect', 'disconnect', 'build', 'check',
-                                         'run', 'lookup', 'update'))
+                                         'run', 'lookup', 'update', 'remove'))
     item.add_argument('destination', type=Path, nargs='?')
     item.add_argument('--lang', choices=sdk.LANGUAGES)
     item.add_argument('--inputs', type=Path, required=True)
     item.add_argument('--selection-sha256', required=True)
     item.add_argument('--connection', default='local')
+    item.add_argument('--connection-file', type=Path, help='operator-provided TOML service selection outside the project')
     item.add_argument('--runtime-manifest', type=Path, help='independently verified release.json from the operator')
     item.add_argument('--runtime-sha256')
     item.add_argument('--endpoint', help='loopback URL, use an authenticated tunnel for a remote node')
@@ -83,9 +84,8 @@ def connection(root, args, profile):
                 and int(args.endpoint.rsplit(':', 1)[1]) <= 65535, 'use-an-authenticated-loopback-forward')
         require(args.incarnation and args.publication and args.route and args.runtime_manifest,
                 'choose-an-operator-provided-runtime-incarnation-route-and-publication')
-        require(all(re.fullmatch('[a-zA-Z0-9:_.-]{1,256}', x) for x in (args.incarnation, args.publication)),
-                'invalid-service-identity')
-        manifest = args.runtime_manifest.absolute()
+        compact_connection.validate(args)
+        manifest = paths.absolute(Path(os.path.abspath(args.runtime_manifest)))
         pin = args.runtime_sha256 or paths.digest_file(manifest.parent, manifest.name, 2097152)[0]
         record = {'runtime': sdk.runtime_profile(manifest, pin, profile), 'endpoint': args.endpoint,
                   'incarnation': args.incarnation, 'publication': args.publication,
@@ -107,7 +107,7 @@ def connection(root, args, profile):
 
 def credential(path, directory):
     require(path is not None, 'provide-the-application-credential-file')
-    file = path.absolute()
+    file = paths.absolute(Path(os.path.abspath(path)))
     require(not file.is_relative_to(directory), 'keep-credentials-outside-project')
     with paths.opened(file.parent, file.name) as descriptor:
         info = os.fstat(descriptor)
@@ -137,6 +137,12 @@ def build(work, language, application, *, offline, native_cache, project):
     env = process.environment(native_cache)
     env.update(GOTOOLCHAIN='local', GOWORK='off', GOENV='off', GOFLAGS='-mod=readonly',
                DOTNET_CLI_TELEMETRY_OPTOUT='1', DOTNET_NOLOGO='1', NUGET_AUDIT_MODE='direct')
+    if language == 'rust':
+        # The rustup shim must still find the author's installed compiler.
+        # Keep all registry data, build products and configuration private.
+        rustup = Path(os.environ.get('RUSTUP_HOME', Path.home() / '.rustup'))
+        require(rustup.is_absolute() and not rustup.resolve().is_relative_to(project), 'choose-an-independent-rustup')
+        env.update(RUSTUP_HOME=str(rustup), CARGO_HOME=str(native_cache / '.cargo'), RUSTUP_AUTO_INSTALL='0')
     if offline:
         env.update(GOPROXY='off', CARGO_NET_OFFLINE='true', npm_config_offline='true')
 
@@ -226,6 +232,7 @@ def dispatch(args, root, terminal):
     require(not root.is_relative_to(directory), 'choose-a-separate-client-application-directory')
     require(sys.platform == 'linux', 'linux-client-only')
     action = args.action
+    compact_connection.read_selection(args, directory, API)
     if args.destination is not None:
         require(action in ('new', 'add'), 'choose-a-destination-only-for-new-or-add')
     if action == 'new':
@@ -251,16 +258,21 @@ def dispatch(args, root, terminal):
             preview = action == 'add' and not args.apply
             if not preview:
                 compact_project.create(directory, files)
+                compact_connection.created(root, directory, files)
             return {'language': language, 'files': sorted(files), 'preview': preview,
                     'next': 'Repeat with --apply to add this client.' if preview else 'lsf client build'}
+        if action == 'remove':
+            return compact_connection.remove(root, directory, file, LOCK, args.apply)
         if action == 'update':
             require(old, 'missing-pinned-client-lock')
             previous = tomllib.loads(old.decode())
             require(previous['language'] == language and previous['contract'] == API
                     and previous['service'] == 'order-draft' and previous['format'] == 1, 'different-client-contract')
             if args.apply and lock != old:
+                identity = store.file_identity(directory, LOCK)
                 compact_edit.apply(directory, store.project_home(root, directory, create=True),
                                    {LOCK: (old, lock)}, action='client-update')
+                compact_connection.repin(root, directory, LOCK, identity)
             return {'preview': not args.apply, 'changes': {} if lock == old else
                     {'sdk': {'from': previous['sdk'], 'to': digest(encode(entries))}}}
         require(old == lock or old is None and action in ('inspect', 'check'), 'different-pinned-client-review-update')
