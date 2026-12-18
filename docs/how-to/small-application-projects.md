@@ -25,6 +25,7 @@ Never retry a mutation to find out what happened.
 | --- | --- |
 | Build [a multi-capsule application](application-workspaces.md) | `lsf workspace new orders` |
 | Try a [site with a local API](application-web.md) | `lsf web new status --api` |
+| [Transfer a tested package](application-delivery.md) | `lsf package --out ../delivery` |
 | Check the host without installing | `lsf doctor` |
 | Inspect the selected tools, cases and runtime imports | `lsf inspect --wit` |
 | List exact scoped decisions | `lsf review --json` |

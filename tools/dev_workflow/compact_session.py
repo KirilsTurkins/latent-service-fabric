@@ -399,6 +399,13 @@ class Session:
             return {'category': answer['category'], 'activation': data['activationId'],
                     'values': decode(base64.b64decode(result['payload']['data'], validate=True), 1048576)}
 
+    def record_checks(self, suite, passed, count):
+        self.item['tests'] = {'revision': self.view.identity, 'suite': suite, 'count': count,
+                              'selection': {'build': (self.item.get('build') or {}).get('buildKey'),
+                                            'site': self.item.get('package')},
+                              'status': 'passed' if passed else 'failed'}
+        self.save()
+
     def promote(self):
         self.check()
         previous = self.data.get('active')
@@ -438,7 +445,9 @@ class Session:
                             self.activate()
                             alive()
                             if command == 'test':
+                                self.record_checks('node', False, 0)
                                 report = self.test(selection)
+                                self.record_checks('node', report['passed'] and not selection, len(report['results']))
                                 result.update(passed=report['passed'], tests=report['results'], environment='node')
                             elif command in ('run', 'invoke'):
                                 if self.item['admission'] == 'signed-fixture':

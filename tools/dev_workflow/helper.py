@@ -329,6 +329,9 @@ def operate(request, root, prepare_state_roots, transaction_status):
         require(operation == "purge" or not state.helper_purged(root), "workspace-purged-create-new-workspace")
         require(operation == "purge" or not state.purge_pending(root),
                 "workspace-purge-pending-confirm-original-workspace")
+        if operation == 'handoff':
+            from . import helper_handoff
+            return helper_handoff.serve(root, arguments)
         if operation == 'web':
             from . import web_host
             return web_host.serve(root, arguments)

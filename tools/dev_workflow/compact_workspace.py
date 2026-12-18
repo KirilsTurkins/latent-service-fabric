@@ -120,12 +120,12 @@ def dispatch(args, root, directory, terminal):
     require(selected.manifest == raw, 'workspace changed, repeat the selection')
     if action in ('list', 'plan'):
         return selected.describe(names, details=action == 'plan')
-    require(command in ('build', 'test', 'run', 'watch', 'invoke', 'restore', 'inspect', 'review', 'validate', 'lock'),
+    require(command in ('build', 'test', 'run', 'watch', 'invoke', 'restore', 'inspect', 'review', 'validate', 'lock', 'package'),
             'this operation needs a standalone project, edit the member in lsf.toml')
     require(not getattr(args, 'libraries', None) and not getattr(args, 'registry', None),
             'library transfers require a standalone project')
     watch = command == 'watch' or getattr(args, 'watch', False)
-    if watch or command in ('run', 'invoke') or getattr(args, 'export', None):
+    if watch or command in ('run', 'invoke', 'package') or getattr(args, 'export', None):
         require(len(names) == 1, 'select one application entry, its local dependencies are included')
     if watch:
         return WorkspaceWatch(selected, names[0], terminal, args).run()

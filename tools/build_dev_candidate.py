@@ -17,6 +17,9 @@ from tools.prepare_dev_packaged_probe import TRUSTED_ROOT_SHA, VERIFIERS
 
 MODULES = (
     "tools/dev_candidate", "tools/lsf_launcher", "tools/lsf_inventory", "tools/lsf_transfer", "tools/lsf_native", "tools/dev_workflow/candidate_inputs", "tools/dev_workflow/candidate_review",
+    "tools/lsf_delivery", "tools/dev_workflow/handoff_files", "tools/dev_workflow/delivery_policy",
+    "tools/dev_workflow/delivery_operator", "tools/dev_workflow/client", "tools/dev_workflow/effects",
+    "tools/dev_workflow/journal", "tools/dev_workflow/operation_observation", "tools/dev_workflow/transaction_binding",
     "tools/dev_workflow/library_wire", "tools/dev_workflow/workspace_selector", "tools/dev_workflow/candidate_release", "tools/dev_workflow/candidate_runs", "tools/build_process",
     "tools/build_process_signals", "tools/build_process_linux", "tools/build_process_windows",
     "tools/dev_workflow/__init__", "tools/dev_workflow/common", "tools/dev_workflow/process",

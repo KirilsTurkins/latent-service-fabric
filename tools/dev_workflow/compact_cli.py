@@ -31,6 +31,8 @@ def parser():
     compact_workspace.register(sub, LANGUAGES)
     from . import compact_web
     compact_web.register(sub)
+    from . import compact_ci
+    compact_ci.register(sub)
     from . import compact_api, compact_client, compact_editor
     from . import compact_access, compact_library, compact_state
     compact_access.register(sub)
@@ -90,6 +92,11 @@ def parser():
             item.add_argument('--wit', action='store_true')
             item.add_argument('--export', type=Path, help='write expanded inputs outside the project')
             item.add_argument('--include-private', action='store_true', help='include private library bytes in the export')
+    pack = sub.add_parser('package', help='transfer a previously observed build without rebuilding or signing')
+    pack.add_argument('--out', type=Path, required=True)
+    pack.add_argument('--frozen', action='store_true')
+    pack.add_argument('--offline', action='store_true')
+    pack.add_argument('--unchecked', action='store_true', help='export a build without passing tests for inspection only')
     for name, description in (('build', 'build a frozen project'), ('run', 'run a sample on a private node'),
                               ('watch', 'rebuild on save, Ctrl+C to stop'),
                               ('test', 'run application and runtime tests'), ('invoke', 'call with typed arguments')):
@@ -372,6 +379,14 @@ def application(args, terminal, root, directory, view, installation, command, *,
                 choices.append(compact_native.decision(view, installation))
             result['decisions'] = [dict(d.request(home), approved=d.granted(home)) for d in choices]
         return result
+    if command == 'ci':
+        from . import compact_ci
+        return compact_ci.dispatch(args, terminal, root, directory, view, installation)
+    if command == 'package':
+        from . import compact_package
+        owner = controller_class(root, directory, view, ask=terminal.ask, progress=terminal.progress, execute=False)
+        return compact_package.dispatch(args, root, directory, view, installation, terminal,
+                                        boundary=boundary, check=owner.check_inputs)
     if command == 'state' or view.spec.template == 'counter':
         from . import compact_state
         return compact_state.dispatch(args, root, directory, view, installation, terminal, command)
@@ -396,6 +411,9 @@ def application(args, terminal, root, directory, view, installation, command, *,
 
 
 def human(result):
+    if result.get('transfer') and 'fileCount' in result:
+        print('Unsigned transfer', result['transfer'], result['fileCount'], 'files', result['bytes'], 'bytes')
+        print('Checks', result['checks']['status'])
     if 'site' in result and 'routes' in result:
         from . import compact_web
         compact_web.show(result)

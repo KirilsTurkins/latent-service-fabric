@@ -175,6 +175,28 @@ pub(super) fn sign_application(tenant: &str, output: &Path, paths: &[OsString]) 
     )
 }
 
+/// Two immutable builds of one service under a single disposable policy.
+/// Keep package identities unchanged and put the second detached proof in its own directory.
+pub(super) fn sign_update(output: &Path, before: &Path, after: &Path) -> Result<()> {
+    let a = inputs::load(before)?;
+    let b = inputs::load(after)?;
+    if a.service != b.service
+        || a.world != b.world
+        || a.bundle.layout().config().name != b.bundle.layout().config().name
+        || a.observation.component_digest == b.observation.component_digest
+    {
+        return Err("expected two distinct builds of the same example service".into());
+    }
+    sign_checked_scoped(
+        output,
+        vec![a, b],
+        false,
+        None,
+        FixtureTenants::Update,
+        None,
+    )
+}
+
 pub(super) fn sign_shared_server(output: &Path, input: &Path) -> Result<()> {
     let build = inputs::load_shared_server(input)?;
     sign_checked_scoped(
@@ -224,6 +246,7 @@ pub(super) fn sign_client_and_recovery(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FixtureTenants<'a> {
     Examples,
+    Update,
     Application(&'a str),
     SharedServer,
     NeutralResources,
@@ -233,7 +256,7 @@ enum FixtureTenants<'a> {
 impl FixtureTenants<'_> {
     fn verifies_foreign(self, ordinal: usize) -> bool {
         match self {
-            Self::Examples | Self::Application(_) => false,
+            Self::Examples | Self::Update | Self::Application(_) => false,
             Self::SharedServer | Self::NeutralResources => true,
             Self::ClientAndRecovery => ordinal == 1,
         }
@@ -396,7 +419,7 @@ fn sign_generation(
         policy::create_for_builders(tenant, now, &publisher_public, &assignments, generation)?;
     if !matches!(
         tenants,
-        FixtureTenants::Examples | FixtureTenants::Application(_)
+        FixtureTenants::Examples | FixtureTenants::Update | FixtureTenants::Application(_)
     ) {
         let mut value: serde_json::Value = serde_json::from_slice(&policy_document)?;
         value["tenants"]
@@ -461,8 +484,16 @@ fn sign_generation(
             .map_err(|error| error.message)?;
         }
         let name = &build.bundle.layout().config().name;
-        let destination = if tenants == FixtureTenants::ClientAndRecovery && ordinal == 1 {
-            let directory_path = output.join("foreign");
+        let destination = if matches!(
+            tenants,
+            FixtureTenants::ClientAndRecovery | FixtureTenants::Update
+        ) && ordinal == 1
+        {
+            let directory_path = output.join(if tenants == FixtureTenants::Update {
+                "update"
+            } else {
+                "foreign"
+            });
             directory(&directory_path)?;
             directory_path.join(name)
         } else {
@@ -489,6 +520,9 @@ fn sign_generation(
             "packageDigest": digest.to_string(), "componentDigest": build.observation.component_digest,
             "sourceSnapshotDigest": build.observation.source.snapshot_digest,
             "observationDigest": artifact_blob_digest(&serde_json::to_vec(&build.observation)?).to_string()});
+        if tenants == FixtureTenants::Update && ordinal == 1 {
+            release["directory"] = json!(format!("update/{name}"));
+        }
         if separate_builders {
             release["builderId"] = json!(builder_id);
             release["builderKeyFingerprint"] = json!(builder.key_fingerprint().as_str());

@@ -157,7 +157,7 @@ def dispatch(args, root, directory, terminal):
     action = args.action if args.command == 'web' else args.command
     if action in ('status', 'stop', 'logs', 'clean'):
         return compact_cli.status(args, root, directory, terminal)
-    require(action in ('plan', 'review', 'inspect', 'restore', 'build', 'test', 'run', 'serve', 'refresh', 'recover'),
+    require(action in ('plan', 'review', 'inspect', 'restore', 'build', 'test', 'run', 'serve', 'refresh', 'recover', 'package'),
             'use lsf web plan or lsf web serve for a website')
     require(not any(getattr(args, name, None) for name in (
         'native', 'list', 'values', 'watch', 'operation', 'input', 'names', 'build_only', 'raw', 'libraries', 'registry')),
@@ -180,6 +180,10 @@ def dispatch(args, root, directory, terminal):
                 'decisions': [dict(d.request(home), approved=d.granted(home)) for d in options],
                 'next': 'lsf web refresh --apply' if action == 'refresh' else 'lsf web serve'}
     owner = web_session.Owner(root, directory, app, port, terminal, execute=action != 'build')
+    if action == 'package':
+        from . import compact_package
+        return compact_package.dispatch(args, root, directory, app.view, installation, terminal,
+                                        check=owner.check_inputs)
     if action == 'refresh':
         return refresh(home, owner, terminal)
     if action in ('run', 'serve'):
@@ -194,6 +198,7 @@ def dispatch(args, root, directory, terminal):
         if live is None:
             return {**owner.result(), 'stage': 'built', 'next': 'lsf web serve'}
         try:
+            owner.record_checks('web-ingress', owner.report['ready'], 3 if app.api_id else 2)
             return {**owner.result(), 'stage': 'tested', 'passed': owner.report['ready'], 'next': 'lsf web serve'}
         finally:
             live.close()

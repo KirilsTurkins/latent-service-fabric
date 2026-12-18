@@ -38,6 +38,8 @@ def prepare(root: Path, descriptor: dict, tool_root: Path, *, slot=None, generat
     target = slot / "test-signing"
     intent = {"source": receipt["source"], "attempt": receipt["attempt"],
               "component": receipt["artifacts"]["component"], "toolInventory": inventory, "signer": pin["sha256"]}
+    if receipt.get('package', {}).get('sbomInventoryDigest'):
+        intent['expectedPackage'] = receipt['package']['packageDigest']
     if descriptor["tenant"] != "examples":
         intent["tenant"] = identifier(descriptor["tenant"])
     phase4 = descriptor["hostAbi"] == TRANSACTION_HOST_ABI
@@ -66,6 +68,8 @@ def prepare(root: Path, descriptor: dict, tool_root: Path, *, slot=None, generat
         additional.append(str(child_source / child_descriptor["build"]["outputRoot"]))
         intent["dependencies"] = [{"source": child_receipt["source"], "attempt": child_receipt["attempt"],
                                    "component": child_receipt["artifacts"]["component"]}]
+        if child_receipt.get('package', {}).get('sbomInventoryDigest'):
+            intent['dependencies'][0]['expectedPackage'] = child_receipt['package']['packageDigest']
     if (slot / "test-signing-intent.json").exists():
         require(state.load(slot, "test-signing-intent.json") == intent, "test-signing-input-changed-use-new-workspace")
     else:
@@ -98,6 +102,8 @@ def _observe(target: Path, intent: dict) -> dict:
     for item in expected:
         matching = [entry for entry in record["releases"] if entry["componentDigest"] == item["component"]]
         require(len(matching) == 1, "test-signing-component-mismatch")
+        if 'expectedPackage' in item:
+            require(item['expectedPackage'] == matching[0]['packageDigest'], 'different-package-signed')
         identifier(matching[0]["name"])
         ordered.append(matching[0])
     require(len({item["name"] for item in ordered}) == len(ordered), "test-signing-distinct-names-required")

@@ -206,6 +206,8 @@ class Counter(session.Session):
                         self.up()
                     alive()
                     result.update(self.execute_request(request))
+                    if getattr(self, 'checking', False):
+                        self.record_checks('counter-read', True, 1)
                     result.update(stage='retained', grants=item['grants'], passed=True)
                 except (DevError, KeyboardInterrupt, OSError) as exc:
                     self.save('interrupted', uncertain=bool(item.get('original')) or getattr(exc, 'uncertain', False))
@@ -243,6 +245,7 @@ def dispatch(args, root, directory, view, installation, terminal, command):
                     'next': 'repeat with --apply to submit this named command once'}
         request.update(consent=True)
     driver = Counter(root, directory, view, execute=action != 'build', ask=terminal.ask, progress=terminal.progress)
+    driver.checking = action == 'test'
     return driver.serve(request)
 
 

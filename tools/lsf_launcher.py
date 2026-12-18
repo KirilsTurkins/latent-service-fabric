@@ -18,7 +18,7 @@ import zipfile
 HERE = Path(__file__).absolute().parent
 STARTER = HERE / 'get-lsf-candidate.pyz'
 READ_ONLY = ('review', 'inspect', 'status', 'logs', 'doctor', 'validate', 'stop', 'clean', 'recover', 'version')
-PROJECT_ACTIONS = ('run', 'build', 'test', 'invoke', 'restore', 'editor', 'watch', 'api', 'library', 'state', 'access', 'web')
+PROJECT_ACTIONS = ('run', 'build', 'test', 'invoke', 'restore', 'editor', 'watch', 'api', 'library', 'state', 'access', 'web', 'package', 'ci')
 LANGUAGES = ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')
 TRANSACTIONS = ('transactional-aggregate', 'order-draft', 'counter')
 
@@ -253,7 +253,7 @@ def run(argv, meta, *, register_only=None, plans=None):
             'supported-windows-or-linux-x86-64-required')
     if not argv or argv[0] in ('help', '--help', '-h'):
         print('lsf new hello --lang java\ncd hello\nlsf run\n\n'
-              'Projects    init  inspect  review  build  run  test  invoke  clean  migrate  workspace  web\n'
+              'Projects    init  inspect  review  build  run  test  invoke  clean  migrate  workspace  web  package  ci  delivery\n'
               'Tools       version  doctor  restore  update  rollback  offline  cache  client  server\n'
               'Options     --json  --offline  --no-prompt  --project PATH')
         return 0
@@ -268,6 +268,9 @@ def run(argv, meta, *, register_only=None, plans=None):
     prefix = argument(argv, '--state-root', consume=True)
     root = paths.absolute(Path(prefix).absolute() if prefix else default / ('lsf-' + meta['sourceCommit'][:16]))
     from tools import lsf_inventory
+    if argv[0] == 'delivery':
+        from tools import lsf_delivery
+        return lsf_delivery.run(argv[1:], root, report)
     if argv[0] == 'cache':
         return lsf_inventory.cache(argv[1:], root, report) or 0
     if argv[0] == 'server':
@@ -416,7 +419,7 @@ def run(argv, meta, *, register_only=None, plans=None):
             return 0
         return invoke(binary, root, [*argv, '--inputs', str(folder / 'inputs'), '--selection-sha256',
                                     receipt['selectionSha256']])
-    if '--offline' in argv and argv[0] not in ('run', 'invoke', 'test', 'build', 'watch', 'restore', 'library', 'state'):
+    if '--offline' in argv and argv[0] not in ('run', 'invoke', 'test', 'build', 'watch', 'restore', 'library', 'state', 'web', 'ci', 'package'):
         argv.remove('--offline')
     link = 'current-' + language + '-' + profile + '.json'
     if not (root / link).exists() or incoming or argv[0] == 'restore':
