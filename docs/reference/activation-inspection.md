@@ -1,14 +1,27 @@
 # Authorized activation inspection
 
-Use `latent activation roots --service examples/java-http-adapter --from-unix-millis 1790000000000` to discover actual accepted ingress roots in the authenticated tenant. Follow each returned `activationId` with `latent activation tree ID` to inspect its real children. This uses the same authorized RPC and journal index; it does not add an HTTP response header or trust an application-supplied ID. The optional inclusive receive time is an observation filter, not a completeness guarantee.
+Use the [tenant administrator CLI configuration](operator-cli.md#credentials-and-limits)
+to discover actual accepted ingress roots. Set `$OperatorConfig` to its path
+and replace the service name if you use a different installation.
+
+```powershell
+latent --config "$OperatorConfig" --output json activation roots --service examples/java-http-adapter --page-size 32
+```
+
+Use the returned `activationId` to inspect the actual children. The CLI
+queries the authorized journal index. An HTTP response header or an
+application-supplied ID cannot establish that lineage. The optional
+`--from-unix-millis` filter is inclusive. It cannot restore evicted rows.
 
 Root discovery examines at most 256 retained index entries per request, with the same 32-node default, 128-node ceiling and 64 KiB projection bound. An empty page may have `nextPageToken` when the finite scan encountered roots for other services or children; follow that cursor explicitly. The cursor binds tenant, service, receive-time presence/value and a serial horizon. New roots remain outside an existing cursor's horizon. Discovery returns only roots, their accepted `targetService` and exact decimal `receivedAtUnixMillis`; unavailable or evicted history remains unknown.
 
-Use the configured tenant administrator credential and the supported CLI:
+Set `$ActivationId` to a root or child ID. Run the first command. Only
+run the second if the response contains a `nextPageToken`. Set `$PageToken`
+to that opaque value and preserve the original selector.
 
 ```powershell
-latent activation tree ROOT_OR_CHILD_ID --page-size 32 --output json
-latent activation tree ROOT_OR_CHILD_ID --page-size 32 --page-token OPAQUE_TOKEN --output json
+latent --config "$OperatorConfig" --output json activation tree "$ActivationId" --page-size 32
+latent --config "$OperatorConfig" --output json activation tree "$ActivationId" --page-size 32 --page-token "$PageToken"
 ```
 
 `NodeService.InspectActivationTree` is a read-only management RPC. A tenant

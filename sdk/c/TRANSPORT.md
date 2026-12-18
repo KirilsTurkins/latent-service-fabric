@@ -52,8 +52,9 @@ non-NULL client/callback pointers. Strings are length-delimited; embedded NUL in
 ordinary protobuf strings/maps is preserved and is not a terminator. Every
 well-formed API call invokes exactly one completion, with response **or** failure,
 including connection/allocation failure. Absent flags govern presence, never
-pointer values or zero-length heuristics. The common C ABI remains in alpha:
-rebuild consumers and producers together when its public layouts change.
+pointer values or zero-length heuristics. The common C ABI can change during
+the prerelease cycle. Rebuild consumers and producers together when its public
+layouts change.
 No compatibility alias is provided for the removed invocation-only interface.
 
 All operations on one owner must run on a single externally serialized caller

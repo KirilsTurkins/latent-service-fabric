@@ -39,7 +39,7 @@ kthread metadata; exact initial history excludes a previously validated
 prepare. Terminal state never resets and future prepare cannot win its CAS.
 
 All existing common qualification, admission, uncertainty, observer/tap,
-application-history, exact128-page and opening-actor-reference guards remain.
+application-history, exact 128-page and opening-actor-reference guards remain.
 The child-retired branch, page preflight, physical helper and pending/drain
 are preserved byte-for-byte. A post-Root-finish IRQ failure only poisons and
 retains the original bank, with no subsequent Root payload access. Success

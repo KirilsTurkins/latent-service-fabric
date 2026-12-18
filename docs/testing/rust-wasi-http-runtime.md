@@ -7,10 +7,11 @@ interfaces observed from ordinary, unchanged Waki and Golem clients. The
 It reuses the original authenticated component, backend and native products.
 The separate [nine-attempt limits programme](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-wasi-http-limits-2026-10-22.json)
 now supplies individual signed memory, Task and Timer differentials with matched
-fresh reuse. These finite results do not close #689 or #743.
+fresh reuse. See [the client selection](../component-development/rust-authoring.md#selected-ordinary-wasi-http-clients)
+for the required asynchronous exports and authority.
 
 The upstream files are complete originals from
-[`wasip2 1.0.4+wasi-0.2.12`](https://crates.io/crates/wasip2/1.0.4+wasi-0.2.12).
+[`wasip2 1.0.4+wasi-0.2.12`](https://docs.rs/crate/wasip2/1.0.4+wasi-0.2.12/source/).
 `sdk/wasi-http-runtime/upstream-source.json` records the exact archive checksum,
 original file hashes, manifests and both licenses. The complete original I/O
 WIT is preserved under `upstream/wit/deps/io.wit`; the active owned copy changes

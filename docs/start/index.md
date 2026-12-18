@@ -24,6 +24,9 @@ No LSF source checkout or host language compiler is needed for this path.
 
 | What you want to do | Start here |
 | --- | --- |
+| Save changes and schedule notifications in one transaction | [Create a stateful capsule](../learn/create-a-stateful-capsule.mdx) in any of the six guest languages |
+| Submit edits and look up their results from another process | [Call a stateful capsule](../learn/call-a-stateful-capsule.mdx) using an external client |
+| Find out what happened when a browser lost a reply | [Recover an Order Draft after restart](../learn/recover-a-draft.mdx) |
 | Call a capsule from an existing application | [Client SDK guide](../learn/use-a-client.mdx) |
 | Serve an existing frontend or documentation site | [Deliver a website](../how-to/deliver-a-website.md), including Angular/PrimeNG and Docusaurus |
 | Render Angular on the server | [Angular application guide](../learn/build-and-deliver-angular.mdx) |
@@ -41,6 +44,9 @@ No LSF source checkout or host language compiler is needed for this path.
 | Publication | The node's record of a capsule you uploaded |
 | Deployment | A named choice of which published capsule should answer a service's calls |
 | Activation | One call to a capsule function |
+| Command | A request with an identity you can use to look up its original outcome, including a business rejection |
+| Fresh query | A read from a consistent view opened for this request. A later edit can make the displayed version stale |
+| Effect | Work recorded with a committed command for separate delivery, such as a notification. Delivery has its own status |
 
 You do not need to understand LSF's internal architecture to complete the first
 application. Follow the working example and open the references when you need them.

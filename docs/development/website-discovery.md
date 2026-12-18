@@ -4,9 +4,12 @@ The website offers Start, Learn, How-to, Reference, Understand and Contribute
 entry points plus a [task catalogue](../../website/src/pages/guides.tsx). The
 catalogue uses the existing `website/content/coverage.json` rows and the explicit
 integration tasks in `website/plugins/discovery.mjs`. Both resolve only published
-pages. The original 27-topic review contract is not a limit on discoverable tasks.
-Catalogue entries do not create new guide acceptance claims: a reference remains
-labelled as a reference until its owner supplies a reviewed walkthrough.
+pages. The original 27-topic review has its own acceptance records.
+The catalogue uses short task names for those rows and links operators
+directly to the counter, inbox and store recovery sections. Each section
+link must match a published heading at build time. Browser checks follow
+the operator filter to the rendered headings. Adding a task leaves its
+review status unchanged.
 
 ## Search ownership and scope
 
@@ -40,11 +43,17 @@ size before using an index.
 Queries execute in the reader's browser. Selecting a different version cancels
 the previous request and loads only the selected channel from the same origin.
 The site sends no search terms to a search service. A search URL can include
-`search/?q=publication&version=0.1.0-alpha.5`. Results are
+`search/?q=publication&version=0.1.0-beta.0`. Results are
 restricted to that selected channel and labelled with its version and profile.
 Unknown versions and empty results have explicit recovery states. The navbar
 preserves the selected documentation channel; optional local storage failure
 does not prevent a version-labelled URL from working.
+
+Stateful guides carry explicit guest and client language choices across
+links within the same documentation version. For example, choosing a Java
+guest and a Go caller keeps those selections independent through setup
+and recovery. A link to another version leaves that version's defaults or
+stored preferences intact.
 
 ## Add or revise a discoverable guide
 

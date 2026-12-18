@@ -12,13 +12,41 @@ its independently approved publisher policy and `--allow-candidate` in the
 verification and installation commands. [Verify the candidate publisher](../development/native-release-gate.md#publisher-identity-and-offline-verification)
 
 For a developer workspace, use the Windows x86-64 frontend with its owned WSL2
-workspace, or select a direct Linux or SSH backend. Follow the
-[workspace setup](../start/development-workspace.md) for your host. Keep
-the test node, compiler and templates from the same signed selection.
+workspace, or select a direct Linux or SSH backend. Use the
+[transaction workspace setup](../learn/create-a-stateful-capsule.mdx#2-prepare-a-workspace-outside-the-repository)
+with a fresh project path and workspace for each guest. Stop before preparing
+the private aggregate stream. This draft uses the operator's two destinations.
+Keep the test node, compiler and templates from the same signed selection.
 
 Configure the protected state store and checkpoint, enforced supply-chain
-policy, audit owner, and current capability policies. Use a separate test
+policy, audit owner and current capability policies. Use a separate test
 namespace. [Configure installed transactions](../development/installed-transaction-rpc.md)
+
+Keep the node's private `NodeConfig` separate from `OperatorConfig`, the path
+to an [authenticated CLI configuration](../reference/operator-cli.md#credentials-and-limits)
+for the tenant operator. Run `latentd` with the node configuration. Use
+`latent` with the operator profile for preparation and namespace management.
+Give the browser and the external clients their own caller credentials.
+
+## Select the two destinations
+
+On the stopped node, set `NodeConfig` to the protected configuration with
+the [HTTPS recipient](../development/deferred-http-installation.md) and
+[JetStream publisher](../development/deferred-jetstream.md) installed.
+Run the inspections as the node operator.
+
+```bash
+latentd inspect-configured-http-effects --config "$NodeConfig"
+latentd inspect-configured-event-effects --config "$NodeConfig"
+```
+
+For each draft, select the approved HTTP and event entries in `adapters`.
+Record their
+`profile.idempotency_profile` values as `HttpProfile` and `EventProfile`.
+The prefixes are `qualified-http-v1:` and `js-window-v1:` respectively.
+Give the author those public values. Keep tokens and inspection files on
+the protected host. The inspection identifies the configured destination.
+It grants no authority to send and does not check reachability.
 
 ## Create and admit the guest
 
@@ -38,9 +66,19 @@ schema.
 
 ```bash
 python tools/stateful_reference_project.py \
-  --language "$GuestLanguage" --draft-id alice --output "../order-draft-$GuestLanguage"
+  --language "$GuestLanguage" --draft-id alice \
+  --http-profile "$HttpProfile" --event-profile "$EventProfile" \
+  --output "../order-draft-$GuestLanguage"
+```
+
+Set `HttpProfile` and `EventProfile` to Bob's approved values before creating
+his project.
+
+```bash
 python tools/stateful_reference_project.py \
-  --language "$GuestLanguage" --draft-id bob --output "../order-draft-bob-$GuestLanguage"
+  --language "$GuestLanguage" --draft-id bob \
+  --http-profile "$HttpProfile" --event-profile "$EventProfile" \
+  --output "../order-draft-bob-$GuestLanguage"
 ```
 
 Each named draft has its own service and deployment. For example, the Go
@@ -50,25 +88,23 @@ its service identity. Use a distinct name for each guest and draft pair.
 
 Use the [guest authoring workflow](../component-development/transactional-authoring.md)
 for the selected compiler, package, signing and admission steps. Install each
-build's actual publication and signed transaction companion. For the two
-deferred notifications, set `--http-profile` and `--event-profile` to the
-qualified adapter profiles observed from the node when creating the project.
-Install the separate staging and dispatch policies for the
-[HTTPS recipient](../development/deferred-http-installation.md) and
-[JetStream publisher](../development/deferred-jetstream.md).
+build's actual publication and signed transaction companion. Compare the signed
+requirements with both provider profiles before activating the guest.
+Install the separate staging and dispatch policies for each destination.
 
 For Java, set `engine.javaGuest` to `true` in the protected node configuration
 before starting the node and preparing the backend. Apply the scoped runtime
 clock grants in the [Java authoring guide](../component-development/java-authoring.md#4-start-a-node-with-enforced-admission).
 
 Prepare each admitted backend before opening the browser. Set `Publication`
-to its admitted publication ID. Read the lifecycle generation and use the
-returned value for `GuestGeneration` in the preparation request. Repeat for
+to its admitted publication ID. Read the lifecycle generation and set
+`GuestGeneration` to that value before running the second command. Repeat for
 Bob's backend.
 
 ```bash
-latent --phase4 release lifecycle --publication "$Publication"
-latent --phase4 --rpc-timeout-ms 120000 release prepare \
+latent --config "$OperatorConfig" --phase4 --output json release lifecycle \
+  --publication "$Publication"
+latent --config "$OperatorConfig" --phase4 --rpc-timeout-ms 120000 release prepare \
   --publication "$Publication" --lifecycle-generation "$GuestGeneration" \
   --maximum-wait-ms 120000
 ```
@@ -81,6 +117,31 @@ to derive the shared ingress routes from the signed companion and actual
 publication, revision and generation. The
 [transaction HTTP binding](../development/transaction-http-v1.md) defines the
 command, query and original-result routes and their separate permissions.
+
+## Give the client its route
+
+Read the signed `transaction-binding.json` from the admitted package. Check
+its `capsule`, `deployment` and `namespace` against the active selection.
+The editor and recovery examples send the deployment as `ROUTE` and add
+`examples/` to it for the service. They use `order-drafts-alice` separately
+as the namespace. Select the row for the installed **guest**. A client
+in another language uses the same row.
+
+| Default Alice guest | Service | `ROUTE` |
+| --- | --- | --- |
+| Rust | `examples/order-draft-rust-alice` | `order-draft-rust-alice` |
+| C | `examples/order-draft-c-alice` | `order-draft-c-alice` |
+| TypeScript | `examples/order-draft-typescript-alice` | `order-draft-typescript-alice` |
+| Go | `examples/order-draft-go-alice` | `order-draft-go-alice` |
+| Java | `examples/order-draft-java-alice` | `order-draft-java-alice` |
+| C# | `examples/order-draft-dotnet-alice` | `order-draft-dotnet-alice` |
+
+For a custom project name use the actual selection. A mismatch between
+`capsule` and `examples/$ROUTE` means these clients would address a
+different service. Stop and review the deployment before sending an edit.
+Give the [client operator](../learn/call-a-stateful-capsule.mdx#prepare-a-fresh-draft)
+the management endpoint, route, original namespace incarnation and current
+authorized publication. Provision Alice's credential separately.
 
 ## Install the signed Angular frontend
 
@@ -129,12 +190,14 @@ origin and path. The provider credentials stay in their protected files.
 
 Pass the frontend's current publication, revision and deployment generation
 to `--renderer-selection` in the reference deployment helper and apply the
-emitted GET and HEAD triggers. Prepare the approved publication on the
-running node before opening the page. Read its lifecycle generation with
-`latent web get`.
+emitted GET and HEAD triggers. Before opening the page, use the first
+command to read the renderer's lifecycle generation. Set `FrontendGeneration`
+to that value and prepare the approved publication in the running node.
 
 ```bash
-latent --phase4 --rpc-timeout-ms 120000 web prepare \
+latent --config "$OperatorConfig" --phase4 --output json web get \
+  --publication "$FrontendPublication"
+latent --config "$OperatorConfig" --phase4 --rpc-timeout-ms 120000 web prepare \
   --publication "$FrontendPublication" --lifecycle-generation "$FrontendGeneration" \
   --maximum-wait-ms 120000
 ```
@@ -152,20 +215,31 @@ and `NamespaceConfig` to the bounded schema and quota configuration for
 the limits granted to the installed tenant.
 
 ```bash
-latent --phase4 state create \
+latent --config "$OperatorConfig" --phase4 --output json state create \
   --namespace order-drafts-alice --incarnation 1 \
   --authorization-publication "$Publication" --operation-id "$CreateOperationId" \
   --expected-generation 0 --configuration "$NamespaceConfig"
 ```
 
-Repeat with the installed Bob publication, its configuration for
-`order-drafts-bob` and a fresh operation ID. If a create response is lost,
-recover that same operation via
-`latent --phase4 state operation` with the same namespace, incarnation,
-publication and operation ID. After successful creation, stop the node cleanly
-and restart it with the same installed configuration. Readiness captures the
-actual namespace and current deployment. Inspect it with
-`latent --phase4 state inspect` and the same namespace selector.
+If the create response is lost, look up the original operation. Keep the
+same publication, namespace, incarnation and operation ID.
+
+```bash
+latent --config "$OperatorConfig" --phase4 --output json state operation \
+  --namespace order-drafts-alice --incarnation 1 \
+  --authorization-publication "$Publication" --operation-id "$CreateOperationId"
+```
+
+Repeat the creation with the installed Bob publication, its configuration
+for `order-drafts-bob` and a fresh operation ID. After successful creation,
+stop the node cleanly and restart it with the same installed configuration.
+Readiness captures the actual namespace and current deployment. For each
+backend, set `Namespace` and `Publication` to its own pair and inspect it.
+
+```bash
+latent --config "$OperatorConfig" --phase4 --output json state inspect \
+  --namespace "$Namespace" --incarnation 1 --authorization-publication "$Publication"
+```
 
 Open the installed draft application with Alice's authorized credential.
 Change the units and choose **Save draft**. The command keeps the screen's
@@ -181,6 +255,28 @@ command has an empty effect list. Recover that command again after another
 authorized edit changes the draft. The result route returns the original
 rejection.
 
+### Observe two edits to one entity
+
+Alice's draft uses entity `alice` in namespace `order-drafts-alice`. With
+two tabs showing the same draft, change the units to different values and
+save both. Keep each command ID. Look up both replies and reload the draft.
+At most one of the two edits can commit against the original version.
+The node serializes local execution for that entity and still checks the
+expected version. Arrival order at the browser cannot tell you which edit won.
+
+A busy entity has a bounded queue. New requests and observers waiting on
+duplicates both count towards the limits. On backpressure, stop submitting
+edits, let the queue drain and check the original command before deciding
+what to do next. Closing a tab cannot free a running guest or its cleanup
+work. Independent keys can make progress within the shared limits.
+
+For a reproducible pressure test from a source checkout, run
+`cargo test -p latent-state --lib --locked entity_lanes`. Check [lane
+ownership](../development/entity-lanes.md#check-lane-ownership) for queue
+limits, independent keys and cancellation. The [dormant entity
+exercise](../../benchmarks/state-throughput/README.md#dormant-namespaces-and-entities)
+shows why stored drafts need no resident guest or per-entity worker. The
+lane table empties after physical cleanup and the drafts survive a reopen.
 ## Recover the original result
 
 If the command response is lost, choose **Recover original command** before

@@ -87,17 +87,13 @@ The full recorded native source identity was recomputed from the exact Git
 source: 3,293 files and 25,783,702 bytes. All eight named material rows and both
 component/source/observation/package identities match the artifact. The later
 strict reader independently accepted exactly one named libtest case with
-47 filtered cases against the authenticated frozen registry. Current
-development adds an unrelated Go synchronization test, so a future fresh
-selection has 48 filtered cases; the historical result retains its original
-registry. The final composition preserves all exercised TypeScript and native
-production inputs; only the independent Go test files differ in the native
-source scope. Historical compiler ancestry remains 02f/2cd, and the CLOCK
-engine envelope remains unchanged. No historical receipt is rebound to the
-composition. Synthetic reader controls remain separate from signed evidence.
+47 filtered cases against the authenticated frozen registry. For a fresh
+selection, compare the discovered cases with the registry at the same revision.
+An unrelated test addition can change the filtered count.
 
-An accepted callback error has a distinct source/reference mode, but the
-native case does not use a generic trap to infer that callback's origin.
-Cross-tenant state, late-wake races, exhaustion, fairness, callback drain and
-the remaining shutdown/accounting matrix still require separate actual
-evidence. Both issues remain open.
+An accepted callback error has a distinct source and reference mode. A generic
+trap cannot identify the callback that raised it. Check late wakes, exhaustion,
+fairness and callback drain against the
+[TypeScript runtime](../component-development/runtime-capabilities.md#typescript)
+using the [signed runtime jobs](../../.github/workflows/typescript-guest.yml).
+The historical cancellation case covers only its original sources and limits.

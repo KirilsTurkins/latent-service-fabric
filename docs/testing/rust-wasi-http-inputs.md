@@ -1,6 +1,11 @@
 # Ordinary Rust WASI HTTP compiler inputs
 
-The maintained Rust builder does not yet install a default WASI HTTP backend. This input control compiles an unseen developer-owned crate calling unchanged independent `waki 0.5.1` and `golem-wasi-http 0.2.0` through ordinary `Client::new().get(...).send()` and status/body APIs. Its coordinates vary; no SDK catalogue registration, library patch, injected transport or application executor is used.
+Use the [Rust HTTP authoring guide](../component-development/rust-authoring.md#selected-ordinary-wasi-http-clients)
+to build a client with the supported adapter. The compiler-only test below
+isolates the imports that the [runtime](rust-wasi-http-runtime.md) must
+supply. It compiles an outside crate using unchanged `waki 0.5.1` and
+`golem-wasi-http 0.2.0` through ordinary request, status and body APIs.
+The crate coordinates vary. The test injects no transport or executor.
 
 [The owning job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39511722541/job/118934118602) completed the compiler observation at source `a3454f48be8b3908ebf7dbbcc7dba883b4ab7ec7`. Both clients compiled in 47.874283 seconds. Normal componentization, validation and contract extraction succeeded. The original normal builder then **failed compatibility** because all six WASI imports were undeclared. That `BUILD-FAILED.json` is retained; no compatible build, package, signing, admission or HTTP execution is claimed.
 

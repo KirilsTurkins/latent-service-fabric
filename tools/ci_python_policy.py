@@ -143,6 +143,10 @@ def controls(source: str) -> Counter[str]:
 def require_no_new_controls(before: str, after: str) -> None:
     if controls(after) - controls(before):
         raise ValueError('new-python-test-suppression-requires-review')
+    require_class_continuity(before, after)
+
+
+def require_class_continuity(before: str, after: str) -> None:
     def test_classes(source):
         tree = ast.parse(source)
         parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
@@ -627,6 +631,12 @@ def event_baseline(event_name, event, head):
     return value
 
 
+def reviewed_import(baseline: str) -> str | None:
+    """The last pre-policy release needs the reviewed development sources for its first import."""
+    if baseline == '0ad80497604b2815487e4e5c870aa8fa1f1a0a61':
+        return 'a1377b7e46139d70d00bd78dab039b16a7d0581f'  # tested development candidate in #2464
+    return None
+
 def verify_source_tree(repo, baseline_revision, *, qualified=False):
     """Check changed discoverable test modules before importing any of them."""
     import re
@@ -643,9 +653,24 @@ def verify_source_tree(repo, baseline_revision, *, qualified=False):
     modules = [('tools.tests.' + name) if qualified else name for name in names]
     before, current = source_pairs(repo, baseline, modules)
     guard_imported_skip_predicates(repo, baseline, current)
+    imported = reviewed_import(baseline)
+    if imported:
+        reviewed, observed = source_pairs(repo, imported, modules)
+        if observed != current:
+            raise ValueError('python-source-changed-during-comparison')
+        guard_imported_skip_predicates(repo, imported, current)
     for name in modules:
-        if before[name].replace('\r\n', '\n') != current[name].replace('\r\n', '\n'):
-            require_no_new_controls(before[name], current[name])
+        actual = current[name].replace('\r\n', '\n')
+        original = before[name].replace('\r\n', '\n')
+        if original == actual:
+            continue
+        if imported and reviewed[name].replace('\r\n', '\n') == actual:
+            # Only unchanged reviewed modules can bring their own platform predicates.
+            # Preserve discovery against the release, even for an exact copy.
+            require_class_continuity(original, actual)
+            before[name] = reviewed[name]
+        else:
+            require_no_new_controls(original, actual)
     return before, current
 
 

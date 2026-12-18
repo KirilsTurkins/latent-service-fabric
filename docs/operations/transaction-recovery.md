@@ -14,6 +14,21 @@ Check the [installed recovery guide](../testing/installed-transaction-recovery.m
 for native action inputs, original source identities, destination custody
 and the tested guest and client combinations.
 
+## Select credentials for each action
+
+Set these shell variables to paths to [private CLI configurations](../reference/operator-cli.md#credentials-and-limits).
+Use a separate profile for each authority. Keep tokens out of command lines.
+
+| Variable | Use |
+| --- | --- |
+| `OperatorConfig` | Read or manage the selected namespace. Planning and applying an effect action each require the corresponding current permission. |
+| `InvokeConfig` | The application caller for commands, queries and original results. Keep the same subject and recovery scope. Effect reads also need `inspect-effect`. |
+| `DispatcherConfig` | The node operator authorized to inspect or control the dispatcher. This control affects the whole node. |
+| `NodeConfig` | The node's protected service configuration for offline `latentd` commands. Never pass it to an application client. |
+
+The `latent` examples request JSON. Read fields under `data` on
+a successful call. Preserve decimal strings and padded base64 tokens exactly.
+
 ## Restart with retained state
 
 In a toolkit workspace, `dev down` stops the supervisor and leaves its private
@@ -87,13 +102,16 @@ deciding what to do next.
 
 ## Run a command once
 
+For the precompiled example shipped with the native server, use the
+[native counter instructions](../installation.md#check-a-native-counter-after-installation).
+The following commands target the six-language aggregate and its event binding.
 Install the signed aggregate's `query` and `update` operations with their
 configured routes. Create the namespace with the authorized operator and the
 signed schema, then restart the node so it binds the installed operations to
 that namespace.
 
 ```bash
-latent --config "$OperatorConfig" --phase4 state create \
+latent --config "$OperatorConfig" --output json --phase4 state create \
   --namespace "$Namespace" --incarnation "$Incarnation" \
   --authorization-publication "$Publication" --operation-id "$CreateOperation" \
   --expected-generation 0 --configuration "$NamespaceConfig"
@@ -154,10 +172,10 @@ from the same workspace after recovery. For any authorized application,
 inspect the namespace and original key with the configured node CLI.
 
 ```bash
-latent --phase4 state inspect \
+latent --config "$OperatorConfig" --output json --phase4 state inspect \
   --namespace "$Namespace" --incarnation "$Incarnation" \
   --authorization-publication "$Publication"
-latent --phase4 transaction lookup \
+latent --config "$InvokeConfig" --output json --phase4 transaction lookup \
   --namespace "$Namespace" --incarnation "$Incarnation" \
   --authorization-publication "$Publication" \
   --operation "$Operation" --client-key "$ClientKey"
@@ -229,6 +247,16 @@ the node's original disposition. The broker progress confirms settlement
 separately. If the broker redelivers that sequence, the authorized input route
 can recover the same disposition and settle it without another business edit.
 
+To observe a redelivery, use an isolated test stream with one committed,
+unsettled edit. Record its sequence and effect IDs. Resume the original
+consumer on a fresh node with access to that retained history. After one
+redelivery, shut down cleanly and compare the local trigger report with a
+second broker inspection. Expect `executions` to be 1, `backendStarts` to
+be 0 and `recoveredTerminalDeliveries` to be 1. Check that the effect IDs
+are unchanged. If `acknowledgement` is still `uncertain`, keep the original
+identity and inspect again. These counters restart with the node. The
+[ordinary stateless trigger](../runtime/nats-triggers.md#transactional-inbox-status)
+can run its guest again on redelivery.
 For a retained attempt, compare `selectedDelivery.retention` (or
 `latestDeliveryRetention` for the latest broker delivery) before and after a
 restart. The fields are unsigned decimal strings. `attemptGeneration` and
@@ -290,11 +318,11 @@ before resuming delivery.
 When an actual commit receipt or effect ID was returned, read it explicitly:
 
 ```bash
-latent --phase4 transaction commit \
+latent --config "$InvokeConfig" --output json --phase4 transaction commit \
   --namespace "$Namespace" --incarnation "$Incarnation" \
   --authorization-publication "$Publication" \
   --operation "$Operation" --client-key "$ClientKey" --receipt-id "$ReceiptId"
-latent --phase4 transaction effect \
+latent --config "$InvokeConfig" --output json --phase4 transaction effect \
   --namespace "$Namespace" --incarnation "$Incarnation" \
   --authorization-publication "$Publication" \
   --operation "$Operation" --client-key "$ClientKey" --effect-id "$EffectId"
@@ -311,15 +339,15 @@ To see how an effect reached its current disposition, request one history page
 with the same command and effect selectors:
 
 ```bash
-latent --phase4 transaction effect-history \
+latent --config "$InvokeConfig" --output json --phase4 transaction effect-history \
   --namespace "$Namespace" --incarnation "$Incarnation" \
   --authorization-publication "$Publication" \
   --operation "$Operation" --client-key "$ClientKey" --effect-id "$EffectId" \
   --limit 16
 ```
 
-For another page, supply the returned `nextCursor` as `--cursor` with the same
-selectors. Only an absent cursor means the scan is complete. Each request checks
+For another page, pass `data.page.nextCursor.data` as `--cursor` with the same
+selectors. Stop when `data.page.exhausted` is true and the cursor is null. Each request checks
 current authority, including when history contains an earlier uncertain attempt
 followed by a broker acknowledgement. [Management paging](../protocol/state-management.md#command-commit-and-effect-inspection)
 
@@ -362,23 +390,27 @@ plan for any disposition change.
 ## Choose operator actions deliberately
 
 To stop new dispatch while investigating an outage, use the authorized
-node-scoped dispatcher control. Take `OwnerEpoch` and `Revision` from the
-current inspection and retain the original values with `PauseOperationId`.
+node-scoped dispatcher control. Run the first command, then take `OwnerEpoch`
+and `Revision` from `data.dispatcher.generation.ownerEpoch` and
+`data.dispatcher.generation.revision`. Retain the original values with your
+unique `PauseOperationId` before submitting the pause.
 
 ```bash
-latent --phase4 dispatcher inspect --scope node
-latent --phase4 dispatcher pause --scope node --operation-id "$PauseOperationId" \
+latent --config "$DispatcherConfig" --output json --phase4 dispatcher inspect --scope node
+latent --config "$DispatcherConfig" --output json --phase4 dispatcher pause \
+  --scope node --operation-id "$PauseOperationId" \
   --expected-owner-epoch "$OwnerEpoch" --expected-revision "$Revision"
-latent --phase4 dispatcher inspect --scope node
+latent --config "$DispatcherConfig" --output json --phase4 dispatcher inspect --scope node
 ```
 
-Use the response's `published` status and the current `paused` observation to
-confirm the pause. The snapshot exposes claims, active jobs and physical owners
-independently. Use those fields to inspect draining work. If the pause response
+Use `data.published` from the pause response and `data.dispatcher.paused`
+from the next inspection to confirm the pause. The snapshot exposes claims,
+active jobs and physical owners independently. Use those fields to inspect draining work. If the pause response
 is lost, recover it using the original generation and operation ID.
 
 ```bash
-latent --phase4 dispatcher operation --scope node --original-action pause \
+latent --config "$DispatcherConfig" --output json --phase4 dispatcher operation \
+  --scope node --original-action pause \
   --operation-id "$PauseOperationId" \
   --expected-owner-epoch "$OwnerEpoch" --expected-revision "$Revision"
 ```
@@ -387,7 +419,8 @@ Resume after reviewing current authority and outstanding work. Use a new
 operation ID and the owner epoch and revision from a fresh inspection.
 
 ```bash
-latent --phase4 dispatcher resume --scope node --operation-id "$ResumeOperationId" \
+latent --config "$DispatcherConfig" --output json --phase4 dispatcher resume \
+  --scope node --operation-id "$ResumeOperationId" \
   --expected-owner-epoch "$ResumeOwnerEpoch" --expected-revision "$ResumeRevision"
 ```
 
@@ -396,24 +429,27 @@ Restored histories require their own reconciliation and resume workflow.
 
 Use the operator's current authority and the effect's original command selector
 to plan a terminal disposition. Set `RecordVersion` to the exact
-`effect.recordVersion.data` from `transaction effect` and `PolicyDigest` to
-`namespace.namespacePolicyDigest` from `state inspect`.
+`data.effect.recordVersion.data` from `transaction effect` and `PolicyDigest` to
+`data.namespace.namespacePolicyDigest` from `state inspect`.
 
 ```bash
-latent --phase4 state plan-effect --namespace "$Namespace" --incarnation "$Incarnation" \
+latent --config "$OperatorConfig" --output json --phase4 state plan-effect \
+  --namespace "$Namespace" --incarnation "$Incarnation" \
   --authorization-publication "$Publication" --operation "$OriginalOperation" \
   --entity "$Entity" --client-key "$OriginalKey" --effect-id "$EffectId" \
   --operation-id "$ActionId" --action terminate --expected-version "$RecordVersion" \
   --expected-policy-digest "$PolicyDigest" --reason "$Reason"
 ```
 
-Set `Plan` to the returned `plan.encodedPlan.data` and submit it once. If the
+Set `Plan` to the returned `data.plan.encodedPlan.data` and submit it once. If the
 response is lost, read the receipt with the same plan.
 
 ```bash
-latent --phase4 state apply-effect --namespace "$Namespace" --incarnation "$Incarnation" \
+latent --config "$OperatorConfig" --output json --phase4 state apply-effect \
+  --namespace "$Namespace" --incarnation "$Incarnation" \
   --authorization-publication "$Publication" --plan "$Plan"
-latent --phase4 state effect-operation --namespace "$Namespace" --incarnation "$Incarnation" \
+latent --config "$OperatorConfig" --output json --phase4 state effect-operation \
+  --namespace "$Namespace" --incarnation "$Incarnation" \
   --authorization-publication "$Publication" --plan "$Plan"
 ```
 

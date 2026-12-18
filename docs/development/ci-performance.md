@@ -4,25 +4,20 @@ The target is a complete required pipeline below ten minutes with warm dependenc
 caches. Queue delay and cold builds are recorded separately; a short timeout or
 an incomplete test run does not establish that target.
 
-The audit of successful full run
-[36818485654](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36818485654)
-on 1 October 2026 found these job durations, excluding queue delay:
+Measure elapsed time from workflow creation through the end of `CI result`.
+Use the timestamps for individual jobs to identify what held up that result.
+Parallel jobs overlap. Keep the separately triggered SDK, security and
+publication workflows out of a comparison of the main CI workflow.
 
-| Job | Before optimization |
-| --- | --- |
-| Rust 1.97.1 | 37m 12s |
-| Repository contracts | 24m 41s |
-| Documentation website | 27m |
-| SDK surfaces | 5m 8s |
-| MSRV | 2m 23s |
-| Catalog | 2m 44s |
-| OCI registry | 1m 45s |
+| Source | Elapsed CI time | Longest job | Website |
+| --- | --- | --- | --- |
+| [Beta preparation PR at `d83ad8539584`](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/50094659663) | 19m 12s | Rust tests, 16m 17s | 11m 53s |
+| [Development merge at `f87e92303dc9`](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/50126623394) | 19m 50s | Python contracts, 15m 50s | 9m 21s |
 
-The renderer lane receipt attributes 149 seconds to SSR, 331 seconds to generic
-Angular cells and 169 seconds to actual Angular runtime execution. Optimizing
-the third-party host compiler addresses that work without omitting any fixture
-or changing guest fuel, memory, deadlines, admission or cancellation policy.
-Removing debug sections also reduces links and repeated executable hashing.
+Both runs passed all 24 jobs on the same source tree. They show how the
+longest job can change between runs. Neither establishes the warm-cache
+target. Before attributing a change to caching, check the selected profile
+and compare cache hits, queue delays and job timestamps.
 
 [Shared dependency caching](ci-caching.md) reduces repeated compilation and
 per-PR storage churn. Cargo still checks current sources, feature selections,
@@ -31,8 +26,10 @@ and qualification receipts remain fresh outputs of the current run.
 
 Website builds use Docusaurus 3.10.2's stable Faster implementation. Both base
 paths, every maintained version, the isolated two-version fixture and all five
-browser suites remain required. All five suites run concurrently with separate
-servers, browser processes and evidence directories. Source-path validation still checks
+browser suites remain required. The [website workflow](../../.github/workflows/docs-site.yml)
+runs discovery and build checks together, then version, theme and example
+checks together. They use separate servers and browser processes.
+Source-path validation still checks
 every component for symlinks, final containment, size and case; Linux's exact-case
 lookup avoids repeatedly enumerating entire directories for each document/link.
 Windows retains explicit casing checks. Plugin factories share the current
@@ -77,17 +74,3 @@ Rust workspace checks, independent production features, Clippy, doctests,
 compatibility negatives, provider integrations and physical resource probes
 retain their command vectors and profile selection. The two protected result aggregators and
 the existing manual scale/resource options retain their required behavior.
-
-The first optimization's warm PR run
-[36912666227](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36912666227)
-completed the Rust job in 29m 58s and the website job in 7m 39s: reductions of
-19.4% and 71.7% against the job baseline above. Its contracts job failed, so it
-does not establish a successful total-pipeline speedup. The required matrices
-address the remaining serial critical path; their complete warm duration still
-needs a successful remote measurement.
-
-After merging, measure a development cache seed and a subsequent full PR run.
-Use Actions job/step timestamps and renderer receipts to compare the same
-selected profile. Report total time from workflow creation to its final required
-result separately from execution time. Older queued runs continue to use their
-old workflow revision until their branches incorporate this development change.

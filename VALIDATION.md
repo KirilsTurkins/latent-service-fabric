@@ -122,9 +122,12 @@ checks must exercise admission before allocation, first poll, queue publication
 or dispatch. Accounting only the eventual payload misses the future, factory,
 callback and scheduler backing that already exists.
 
-In particular, Phase 4's native/application/packaged gates and the ADR-0062
-[restore identity variance](adr/0062-host-own-serializable-transactions-and-durable-outcomes.md#implementation-status-and-restore-identity)
-remain explicit. Build/discovery or a small engine fixture cannot close them.
+For [transactional recovery](docs/testing/installed-transaction-recovery.md),
+check the original command and effect identities and the
+[recovery epoch](adr/0065-preserve-business-identity-across-restore.md)
+across an older-history restore. Confirm that old minimum views and edit tokens
+fail, current authorization still applies and pending work stays paused for
+reconciliation. Check installed workflows separately on each supported host.
 
 ## Package and delivery validation
 
@@ -213,8 +216,9 @@ make validate WORKSPACE_ROOT=target/make/my-review-run
 
 [The Makefile](Makefile) requires clean tracked source and a fresh owned output
 root. It runs source/docs/CI contracts, shared Rust build/lint/helper checks,
-contract and client SDK validation, then explicit workspace/AOT preparation,
-exact discovery and checked workspace, doctest and signing execution. Use the
+contract and client SDK validation, then explicit preparation of the stream
+component, Cargo inventory and AOT inputs. It compares actual workspace,
+doctest and signing results against discovery at the same commit. Use the
 [Make command guide](docs/development/make-commands.md) for individual targets
 and retained logs. This is not every Actions matrix, website/browser, packaged
 or native-release programme.

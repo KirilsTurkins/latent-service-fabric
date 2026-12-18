@@ -35,7 +35,13 @@ an `Error`), missing replies, duplicate closes, and teardown on either side of
 the host mutation. It also covers nested and out-of-order acknowledgements,
 capacity refusal before dispatch, and try-with-resources preserving the primary
 exception while retaining an uncertain wait lease. JVM latches arrange the
-out-of-order host returns; they do not represent native parallel guest fibers.
+out-of-order host returns. The guest runs fibers cooperatively.
+
+The two-worker cached pool control reserves both handoffs before shutdown,
+then holds both callbacks open. It releases one worker at a time so that
+the private JVM host ledger sees the same sequence of updates as a single
+guest store. The first return must leave one worker and one result live.
+Both callbacks must run exactly once and retire without a worker exception.
 
 A definite acknowledgement may finish cleanup after teardown has fenced the
 Store, but cannot make that Store healthy again. A healthy typed refusal leaves

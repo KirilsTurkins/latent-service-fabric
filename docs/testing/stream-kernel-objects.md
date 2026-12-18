@@ -256,9 +256,8 @@ fixed-slot limits.
 
 ## Compiled copied-TCP packet object extension
 
-The separate `feat/stream-kernel-packet-prefix-20261021` branch adds a closed
-`--packet` object-only selection. It preserves all nine prior modes, their
-commands, symbol floors and configuration checks. The additional mode selects
+The `--packet` selection compiles objects without booting a kernel. The other
+nine modes keep their commands, symbol floors and configuration checks. It selects
 27 actual translation units and requires 99 defined function symbols: all 87
 prior symbols, eight private packet functions and four original TCP functions.
 The original `-Werror`, `-j2`, 900-second total and 300-second command deadlines,
@@ -278,15 +277,11 @@ heap escape with exit 2; the corrected reference exits 0. Earlier reference setu
 and copied-local-socket fixture failures remain retained. These are mechanism
 controls, not execution of Linux, TCP exchange, real RCU or device DMA.
 
-The first [packet object run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39600172288)
-failed because private copy definitions preceded the retained static
-`skb_zerocopy_clone` dependency. Its bounded compiler output and 30-member
-artifact remain retained. The correction authenticates that complete unchanged
-helper and moves only the private copy include after it; all implementation
-bodies and the other 82 derived outputs remain exact. A declaration-order
-regression and all twelve prior packet source controls pass.
+Include the private copy definitions after the retained static
+`skb_zerocopy_clone` helper. A declaration-order regression checks this
+dependency alongside the packet source controls.
 
-The corrected [owning campaign](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39601912368)
+The [object compilation](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39601912368)
 passed on source `7029895fec970a0b16ce43c448ca741430f581e1`. The
 [compact observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-packet-objects-compiled-2026-10-21.json)
 binds all 97 ZIP members, 189 exact Git materials, 27 x86 ELF objects and 99

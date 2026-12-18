@@ -2,21 +2,21 @@
 
 The broker response head can retain an optional raw HTTP/1 reason phrase.
 `None` means unavailable; `Some([])` means an actual empty phrase. The retained
-I/O buffer reserves its complete capacity, at most512 bytes, until the head is
+I/O buffer reserves its complete capacity, at most 512 bytes, until the head is
 dropped. Existing result, metadata, host-memory and operation ownership apply.
 Controls and DEL reject, with HTTP horizontal tab permitted.
 
-The streaming adapter has an explicit capture selector, currently false on
-the existing provider. It captures the pinned Hyper1.12.0 parser's original
-reason bytes. Hyper preserves every noncanonical phrase in its extension;
-extension absence for HTTP/1 means the parser observed the canonical phrase.
-Other protocol versions remain unavailable. The old typed HTTP response and
-provider selection stay unchanged. The additive phase-timing provider must
-select capture explicitly and expose these bytes through its new response.
+Enable [phase timing](../testing/http-phase-timing.md) to expose the observed
+reason through `latent:http/phase-timing@0.4.0`. The finite HTTP/1 observer
+reads the status line before the parser can discard non-ASCII bytes. It keeps
+the final response's reason across fragmented reads and clears the connection
+slot before reuse. An informational response cannot supply the final reason.
+The legacy streaming interface has no reason field. Other protocol versions
+do not acquire a synthetic HTTP/1 phrase.
 
-Four registered native tests cover actual HTTP/1 parsing of canonical,
-custom, empty, non-ASCII and oversized phrases, unavailable HTTP/2 metadata,
-complete prepaid capacity retained beyond session close, and refusal cleanup.
-They use real accepted broker calls and the original outbound charge. This
-source checkpoint has formatting and catalogue checks; native execution and
-the new provider's end-to-end qualification remain pending.
+For [TypeScript Fetch](../component-development/typescript-fetch-profiles.md),
+test a custom Latin-1 reason, an empty reason and the unavailable case.
+The [transport tests](../../crates/latent-http/src/tests/responses.rs)
+also cover oversized data and the capacity retained by an admitted result
+after its session closes. Test the original owner through result release
+and verify clean refusal paths before reusing the connection.

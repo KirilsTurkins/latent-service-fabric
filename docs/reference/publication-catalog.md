@@ -109,7 +109,7 @@ reprovisioning. Unavailable measurements are not zero usage.
 
 ## Supported storage and fresh state
 
-Current alpha builds accept the publication catalog and lifecycle format 2.
+The beta node accepts the publication catalog and lifecycle format 2.
 The obsolete format-1 reader, offline migrator, retained migration associations
 and `latentd migrate-catalog` command have been removed. Obsolete roots and
 interrupted migration fences are rejected before temporary cleanup, publication

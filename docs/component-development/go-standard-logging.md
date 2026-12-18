@@ -42,23 +42,15 @@ Logging during an application initializer uses the same admitted component's
 authority. No initializer output, mutable state or request identity is frozen in
 a shared build snapshot. Strict transaction rules remain enforced by the host.
 
-The additive programme in [the owning Go workflow](../../.github/workflows/go-guest.yml)
-captures an outside local module, explicitly reviews its lock, removes its
-original source, and builds from the isolated captured graph. It reuses that
-run's unchanged five native tools and four companion builds. The exact-source
-normal qualification must already pass its complete node programme. The logging
-sidecampaign keeps word-count dormant, replays greeting/shipping and the original
-recovery/HTTP cases, and uses fourteen exact-service provider bindings within the
-unchanged sixteen-binding node ceiling. Full word-count execution remains in the
-mandatory normal qualification. It requires a
-missing-log-grant denial before guest execution, ordinary initializer/stdout/
-stderr/default-logger results, encoding/size/budget errors, a terminal trap and
-a successful fresh invocation, with original owner-idle and shutdown fences.
-Native reference results supplement this signed gate. Source tests and a native
-reference alone do not establish component qualification.
+The [Go workflow](../../.github/workflows/go-guest.yml) captures a local
+module, reviews its lock, removes the original source and builds offline.
+Run the normal 27 calls, including word count, before checking logging.
+The logging check reuses the native tools and four companion builds. It
+keeps word count dormant and uses 14 service-specific provider bindings
+within the node's limit of 16.
 
-The [source-bound retained-native campaign](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39294094026/job/118201998691)
-passed the separate normal27 and logging35 programmes (24 retained plus11 new).
-Artifact12206648764 retains the fresh offline component and known/reaped outcomes.
-The component source and historical native source are separately bound; this is
-the original finite observation, not a current-head native compilation claim.
+Of the 35 calls in this check, 24 repeat greeting, shipping, recovery and
+HTTP behavior. The other 11 check denial before guest entry when the log
+grant is missing, initializer output, standard streams, the default logger,
+encoding, size and budget errors, a trap and a fresh invocation. Check idle
+owners and clean shutdown before accepting the signed results.

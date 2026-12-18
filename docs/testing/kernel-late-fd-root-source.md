@@ -68,9 +68,8 @@ Git materials matched, and all 13 owned commands completed with zero exit and
 clean descendants. Five reviewed derived files changed and 320 retained their
 previous qualified identities.
 
-The [already-retired Root receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-constructor-root-physical-return-2026-10-23.json)
-and [child-only receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-constructor-vm-child-retirement-2026-10-23.json)
-retain their original scopes and failure histories. This finite late-close
-result advances issue #738 partially; native integration, whole allocation and
-bootstrap bounds, application/device-used or general cancellation reclamation,
-and production enablement remain open.
+This check covers late close in a controlled constructor. It leaves out
+general cancellation, device use and whole-kernel allocation costs.
+Use the [socket lifetime checks](../../research/standard-outbound/linux-6.12-lineage/kunit/README.md)
+for the controlled Linux image and the [operator guide](../runtime/outbound-stream-operator.md)
+for the opt-in development provider. The default installation keeps it disabled.

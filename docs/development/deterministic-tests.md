@@ -23,12 +23,12 @@ This is a bounded migration, not a replacement of all timing or containment test
 | `latent-core/src/deadline_wait_observer.rs` | Affine counters around the actual manager-owned deadline wait | Retain this production-boundary observer; manual timer registrations are a different measurement and never substitute for it. |
 | `latent-wasmtime/tests/containment_backend/rendezvous.rs` | Mixed-memory guest arrivals plus explicit unfinished-task verification, timeout/failure cleanup | Retain native containment: its current-liveness requirement informs the shared pause contract. No real Wasmtime or physical-resource test is replaced with a mock or virtual-time result. |
 
-The provisional local measurement IDs are `admission.policy-deadline` and
-`scheduler.fixed-pool-races`. Issues #426 (stage timing) and #427 (suite inventory)
-were still open without a landed shared contract at this baseline. The measurement
-script retains exact package, selector, names, source revision and counts so those
-owners can adopt these selections. It is not a new CI classifier or general
-Actions comparison engine. No additional phase dependency is introduced.
+The [local measurement script](../../tools/measure_deterministic_tests.py)
+uses `admission.policy-deadline` and `scheduler.fixed-pool-races`. Compare
+the exact package, selector, test names, source revision and counts before
+interpreting the timings. Use [the test selector](../../tools/test.py) and
+its suite inventory for CI coverage. The local timing labels do not change
+which tests a pull request runs.
 
 ## Clock domains
 

@@ -74,7 +74,7 @@
       },
       {
         "name": "Install the locked compiler and generator",
-        "run": "set -euo pipefail\ncargo install --git https://github.com/bytecodealliance/componentize-go --rev 3498fa6b61333ed8dcceee139b3c6940d9fe6975 --locked componentize-go\ntest \"$(wasm-tools --version | cut -d ' ' -f 1,2)\" = 'wasm-tools 1.256.0'\nmkdir -p \"$RUNNER_TEMP/go-guest-tools\"\ncurl --fail --location --max-time 180 --output \"$RUNNER_TEMP/go-guest-tools/go.tar.gz\" https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz\necho \"174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $RUNNER_TEMP/go-guest-tools/go.tar.gz\" | sha256sum --check --strict\ntar -xzf \"$RUNNER_TEMP/go-guest-tools/go.tar.gz\" -C \"$RUNNER_TEMP/go-guest-tools\"\npython3 tools/go_guest/runtime.py --prepare-compiler \"$RUNNER_TEMP/go-guest-tools/go\" --output \"$RUNNER_TEMP/go-guest-tools/go-async\"\necho \"$RUNNER_TEMP/go-guest-tools/go-async/bin\" >> \"$GITHUB_PATH\"\n"
+        "run": "set -euo pipefail\ncargo install --git https://github.com/bytecodealliance/componentize-go --rev 3498fa6b61333ed8dcceee139b3c6940d9fe6975 --locked componentize-go\ntest \"$(wasm-tools --version | cut -d ' ' -f 1,2)\" = 'wasm-tools 1.256.0'\nmkdir -p \"$RUNNER_TEMP/go-guest-tools\"\ncurl --fail --location --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors --retry-max-time 240 --max-time 180 --output \"$RUNNER_TEMP/go-guest-tools/go.tar.gz\" https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz\necho \"174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $RUNNER_TEMP/go-guest-tools/go.tar.gz\" | sha256sum --check --strict\ntar -xzf \"$RUNNER_TEMP/go-guest-tools/go.tar.gz\" -C \"$RUNNER_TEMP/go-guest-tools\"\npython3 tools/go_guest/runtime.py --prepare-compiler \"$RUNNER_TEMP/go-guest-tools/go\" --output \"$RUNNER_TEMP/go-guest-tools/go-async\"\necho \"$RUNNER_TEMP/go-guest-tools/go-async/bin\" >> \"$GITHUB_PATH\"\n"
       },
       {
         "name": "Retain pinned reproduction tools",
@@ -286,7 +286,7 @@
   },
   "jobId": "upstream-probe",
   "kind": "job",
-  "reviewReason": "Install the same guest build prerequisites from Ubuntu 24.04 signed sources. Fail on index errors and exclude unrelated runner package feeds.",
+  "reviewReason": "Retry interrupted HTTPS downloads of the pinned Go compiler after a truncated HTTP/2 transfer on development. Keep the exact archive digest, strict verification before extraction and the 60-minute job limit.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-guest.yml"
 }

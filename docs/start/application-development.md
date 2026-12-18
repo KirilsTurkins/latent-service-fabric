@@ -25,6 +25,22 @@ It explains `init`, `build`, `up`, `deploy`, `test`, `invoke`, `logs`, `recover`
 `down` and the other development commands. The separate [Operator CLI](../reference/operator-cli.md)
 is for administering nodes and deployments directly.
 
+## Choose a stateful example
+
+The beta examples use different contracts. Pick one before preparing the
+namespace or installing an external client.
+
+| Your goal | What to use | What a successful command does |
+| --- | --- | --- |
+| Check a fresh native server | [Bundled counter](../installation.md#check-a-native-counter-after-installation) with the operator CLI | Adds a delta and returns a count. No broker is needed. |
+| Build a guest from source | [Transactional aggregate](../learn/create-a-stateful-capsule.mdx) in a new transaction workspace | Changes the count and stages an event for a private JetStream stream. |
+| Edit from a browser or separate process | [Order Draft](../operations/run-stateful-order-draft.md) with the [client editor](../learn/call-a-stateful-capsule.mdx) or [Angular frontend](../learn/recover-a-draft.mdx) | Updates the draft and summary together and stages two notifications, one for HTTPS and one for JetStream. |
+
+Keep the server and workspace counter exercises on separate installations.
+They use the same example namespace but take different inputs. The draft
+editor expects the installed `edit` and `query` operations for Alice.
+Changing the client language leaves the deployed guest and its route unchanged.
+
 ## Choose a language
 
 The capsule tutorial has one shared workflow and selectable code examples for

@@ -14,12 +14,16 @@ entry points remain available directly for portable metadata/documentation work.
 | `make validate-source` | Repository/foundation, docs/SVG/command links, CI command contracts and action pins; no Rust build or executable test discovery. |
 | `make check-rust` | Shared CI formatting, locked workspace and independent production/binding checks, both Clippy policies, deterministic helper/race/example checks. |
 | `make check-msrv` | The declared MSRV already installed; no automatic compiler installation. |
-| `make repository-tests` | Complete Python suite with its declared Linux/process/tool prerequisites. |
+| `make repository-tests` | Discover and run the complete Python suite with its Linux prerequisites. Check test suppression against `HEAD` or `LSF_PYTHON_POLICY_BASE`. |
 | `make contracts` | All maintained contract lanes, including their explicit fixture preparation and Python suite. |
 | `make contracts-bindings` | One named contract lane; also available for `python`, `runtime`, `standalone`, `sdk-provider` and `measurements`. |
 | `make sdks` | Six external-client SDK validators; guest authoring and live-node acceptance are separate. |
 | `make website-check` | Prepared website source and TypeScript checks. |
-| `make website-validate` | Prepared website unit checks, both production mounts and built-site/browser checks. |
+| `make website-validate` | Prepared website checks, unit tests, both production builds and all five browser suites. |
+
+`make repository-tests` uses the [same Python runner](local-tests.md) as the contracts job. It writes the discovery and execution result to
+`target/ci/python-local.json`. Set `LSF_PYTHON_POLICY_BASE` to an available
+full commit ID to compare test controls with a different revision.
 
 `make help` lists the individual targets. `make fmt` explicitly modifies Rust
 formatting. `make toolchain-check` checks the full pinned SDK toolchain without
@@ -64,28 +68,42 @@ before compilation. While editing, use focused checks appropriate to the owner;
 the [AOT input contract](aot-test-inputs.md) still requires a clean tracked source
 identity and Linux x86_64. Make never commits, stashes or resets source for you.
 
-The aggregate runs source checks, Rust checks, all contracts and client SDKs,
-then the shared workspace producer, authenticated AOT preparation and complete
-test execution. Preparation follows the other fixture writers. Workspace/custom
-harness execution, compile-fail doctests and signing compatibility each retain
-their original recipes and result checks. A successful Cargo producer or a
-discovery receipt is not a test pass.
+After source, Rust, contract and client checks, the aggregate prepares and
+tests the workspace. Install the [pinned wasm-tools](toolchain.md#selected-versions)
+before preparation. The native stream tests need a WebAssembly component
+compiled from the [committed fixture](../../crates/latent-wasmtime/src/host/native-stream-outers.wat).
 
-The same steps can be selected explicitly:
+To run just the workspace steps, keep the same output root throughout.
 
 ```bash
 make workspace-prepare WORKSPACE_ROOT=target/make/my-review-run
 make aot-prepare WORKSPACE_ROOT=target/make/my-review-run
-make workspace-discover WORKSPACE_ROOT=target/make/my-review-run
 make test WORKSPACE_ROOT=target/make/my-review-run
 ```
 
-`make test` requires prepared inputs and never builds them implicitly. It obtains
-validated AOT selectors from the existing owner while leaving Cargo's runtime
-environment to Cargo. Fresh discovery and the three execution logs live below
-`WORKSPACE_ROOT/test-results/`. Existing logs are never overwritten; retain the
-failure and choose a fresh root for another run. Existing AOT inputs are validated
-for reuse, never silently replaced after source or byte changes.
+1. `workspace-prepare` checks the compiler version and committed fixture bytes.
+   It writes the component and its digests under `WORKSPACE_ROOT/stream/`
+   and produces the Cargo inventory in `workspace.jsonl`.
+2. `aot-prepare` prepares or verifies the ahead-of-time test inputs. If an
+   input changed, use a fresh root. Keep the failed run for diagnosis.
+3. `test` verifies the component and AOT inputs without rebuilding them.
+   It passes the verified path in `LSF_TEST_STREAM_OUTERS_COMPONENT` and
+   preserves Cargo's runtime environment. Discovery and execution use the
+   same Git revision. The command stops if the source changes, a test fails
+   or observed cases differ from discovery.
+
+Use `make workspace-discover WORKSPACE_ROOT=target/make/my-review-run` to
+inspect a prepared inventory independently. The normal test run performs its
+own discovery. Look under `WORKSPACE_ROOT/test-results/` for the results.
+
+| File | How to use it |
+| --- | --- |
+| `discovery.json` | Check the selected source and discovered test harnesses. |
+| `workspace-tests.log` and `workspace-execution.json` | Compare actual test results and failed or missing cases with discovery. |
+| `doctests-list.log` and `doctests.log` | Compare the doctest listing with the executed examples, including compile-fail cases. |
+| `signing-compatibility-list.log` and `signing-compatibility.log` | Check that the selected signing controls all ran. |
+
+Existing test reports are never overwritten. Choose another root to repeat a run.
 
 Make recipes sharing these roots run serially even under `make -j`. This does
 not serialize separate Make processes or change bounded concurrency inside a
@@ -94,9 +112,7 @@ There is no automatic cleanup target that deletes source, caches or evidence.
 
 This aggregate is not the complete CI matrix or native/application/packaged
 acceptance. Website checks, security workflows and explicitly selected scale,
-profiling, resource and release campaigns retain their own gates. It replaces
-the obsolete `phase1-foundation` entry point; frozen release guides keep their
-original commands and source.
+profiling, resource and release campaigns retain their own gates.
 
 ## Website preparation and execution
 
@@ -106,13 +122,25 @@ make website-browser-install
 make website-validate
 ```
 
-Preparation explicitly acquires the reviewed npm bundle and installs locked
-dependencies with lifecycle scripts disabled. Only that bootstrap uses
-`BOOTSTRAP_NPM` (default `npm`); validation calls the repository-prepared npm
-entry point and verifies it first. Browser installation is also explicit.
-Ordinary website checks never install missing dependencies or browsers.
+Preparation runs `website-test-toolchain`, acquires the reviewed npm bundle
+and installs locked dependencies with lifecycle scripts disabled. Only the
+bootstrap uses `BOOTSTRAP_NPM` (default `npm`). Validation verifies and runs
+the prepared npm. Install the browser explicitly.
 
-`website-build` and `website-build-root` select the two production mounts;
-`website-test-build` checks existing outputs without building them.
+Use a clean checkout for full validation. `website-validate` checks source
+and types, runs unit tests and builds both the project and root mounts.
+It then runs the following browser suites serially. To repeat one, keep
+both builds and the browser installed.
+
+| Target | Checks |
+| --- | --- |
+| `make website-test-build` | Production pages, links and browser journeys |
+| `make website-test-discovery` | Search, navigation and task paths |
+| `make website-test-versions` | Released snapshots and isolated version switching |
+| `make website-test-theme` | Desktop and mobile presentation, theme and accessibility |
+| `make website-test-examples` | Language selectors, source-backed examples and setup commands |
+
+Use `make website-coverage` for the guide acceptance checklist without a browser.
+
 [Website development](website.md) owns pinned inputs, clean-source build guards,
 browser journeys and the separate human guide review.

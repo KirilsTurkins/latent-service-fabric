@@ -19,6 +19,8 @@ if args[:2] == ['tools/ci_cargo.py', 'run']:
     stage = 'cargo.' + args[2]
 elif args[0] == 'tools/aot_test_inputs.py':
     stage = 'aot.' + args[1]
+elif args[0] == 'tools/prepare_workspace_stream.py':
+    stage = 'stream.' + args[1]
 elif args[0] == 'tools/ci_suite_discovery.py':
     stage = 'discovery.' + ('inventory' if '--inventory' in args else args[args.index('--recipe')+1] if '--recipe' in args else 'custom')
 elif args[0] == 'contract-script':
@@ -28,11 +30,12 @@ else:
 def record(event):
     with open(os.environ['MAKE_TEST_LOG'], 'a') as output:
         output.write(json.dumps({'event': event, 'stage': stage, 'args': args,
-            'selectors': {key: os.environ.get(key) for key in ('LSF_AOT_TEST_INPUTS', 'LSF_AOT_TEST_INPUTS_SHA256', 'LSF_AOT_TEST_EXECUTION_ONLY', 'LSF_AOT_REQUIRE_LINUX', 'CARGO_MANIFEST_DIR', 'LD_LIBRARY_PATH')},
+            'selectors': {key: os.environ.get(key) for key in ('LSF_AOT_TEST_INPUTS', 'LSF_AOT_TEST_INPUTS_SHA256', 'LSF_AOT_TEST_EXECUTION_ONLY', 'LSF_AOT_REQUIRE_LINUX', 'CARGO_MANIFEST_DIR', 'LD_LIBRARY_PATH', 'GITHUB_SHA', 'LSF_TEST_STREAM_OUTERS_COMPONENT')},
             'time': time.monotonic_ns()}) + '\n')
 record('start')
 time.sleep(0.003)
-if os.environ.get('MAKE_TEST_FAIL') == stage:
+failure = os.environ.get('MAKE_TEST_FAIL')
+if failure == stage or (stage.endswith('/npm-cli.js') and failure == args[-1]):
     print('controlled failure: ' + stage, file=sys.stderr)
     record('end')
     raise SystemExit(9)
@@ -43,6 +46,11 @@ if stage == 'aot.environment':
     print('LSF_AOT_TEST_INPUTS_SHA256=' + 'a'*64)
     print('LSF_AOT_TEST_EXECUTION_ONLY=1')
     print('LSF_AOT_REQUIRE_LINUX=1')
+elif stage == 'stream.check':
+    print(pathlib.Path(args[args.index('--directory')+1]).absolute() / 'native-stream-outers.wasm')
+elif stage == 'discovery.custom':
+    path = pathlib.Path(args[args.index('--execution-receipt')+1])
+    path.write_text('{"qualification":false}')
 elif stage == 'cargo.prepare':
     path = pathlib.Path(args[args.index('--inventory')+1])
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -157,33 +165,67 @@ class MakefileTests(unittest.TestCase):
 
     def test_aot_preparation_validates_existing_inputs_without_rebuilding(self):
         self.assert_success(self.run_make('workspace-prepare', 'aot-prepare'))
-        self.assertEqual([call['stage'] for call in self.calls()], ['cargo.prepare', 'aot.prepare'])
+        self.assertEqual([call['stage'] for call in self.calls()], ['stream.prepare', 'cargo.prepare', 'aot.prepare'])
         self.assert_success(self.run_make('aot-prepare'))
         self.assertEqual(self.calls()[-1]['stage'], 'aot.validate')
 
     def test_workspace_execution_preserves_all_recipes_checks_and_cargo_environment(self):
         self.assert_success(self.run_make('test'))
         self.assertEqual([call['stage'] for call in self.calls()], [
-            'aot.environment', 'discovery.inventory', 'cargo.workspace-tests', 'discovery.custom',
-            'cargo.doctests', 'discovery.explicit-doctests', 'cargo.signing-compatibility', 'discovery.signing-compatibility'])
+            'aot.environment', 'stream.check', 'discovery.inventory', 'cargo.workspace-tests', 'discovery.custom',
+            'cargo.doctests-list', 'cargo.doctests', 'discovery.explicit-doctests',
+            'cargo.signing-compatibility-list', 'cargo.signing-compatibility', 'discovery.signing-compatibility'])
+        calls = {call['stage']: call for call in self.calls()}
+        reports = 'target/make/test-results/'
+        for stage, name in [('custom', 'workspace-tests'), ('explicit-doctests', 'doctests'),
+                            ('signing-compatibility', 'signing-compatibility')]:
+            args = calls['discovery.' + stage]['args']
+            self.assertEqual(args[args.index('--discovery-receipt')+1], reports + 'discovery.json')
+            self.assertEqual(args[args.index('--execution-log')+1], reports + name + '.log')
+            if stage != 'custom':
+                self.assertEqual(args[args.index('--discovery-log')+1], reports + name + '-list.log')
+            else:
+                self.assertEqual(args[args.index('--execution-receipt')+1], reports + 'workspace-execution.json')
         for call in self.calls()[2:]:
+            self.assertEqual(call['selectors']['GITHUB_SHA'], 'a' * 40)
+            self.assertEqual(call['selectors']['LSF_TEST_STREAM_OUTERS_COMPONENT'],
+                             str(self.root / 'target/make/stream/native-stream-outers.wasm'))
             self.assertEqual(call['selectors']['LSF_AOT_TEST_INPUTS'], '/owned/input with spaces; untouched')
             self.assertEqual(call['selectors']['LSF_AOT_TEST_EXECUTION_ONLY'], '1')
             self.assertEqual(call['selectors']['CARGO_MANIFEST_DIR'], 'original-cargo-directory')
             self.assertEqual(call['selectors']['LD_LIBRARY_PATH'], 'original-library-path')
         self.assertEqual({path.name for path in (self.root / 'target/make/test-results').iterdir()},
-            {'discovery.json', 'workspace-tests.log', 'doctests.log', 'signing-compatibility.log'})
+            {'discovery.json', 'workspace-execution.json', 'workspace-tests.log', 'doctests-list.log',
+             'doctests.log', 'signing-compatibility-list.log', 'signing-compatibility.log'})
 
     def test_failed_preparation_discovery_or_test_cannot_be_hidden_by_tee(self):
-        for stage in ('aot.environment', 'discovery.inventory', 'cargo.workspace-tests',
-                      'discovery.custom', 'cargo.doctests', 'discovery.explicit-doctests',
-                      'cargo.signing-compatibility', 'discovery.signing-compatibility'):
+        for stage in ('aot.environment', 'stream.check', 'discovery.inventory', 'cargo.workspace-tests',
+                      'discovery.custom', 'cargo.doctests-list', 'cargo.doctests', 'discovery.explicit-doctests',
+                      'cargo.signing-compatibility-list', 'cargo.signing-compatibility', 'discovery.signing-compatibility'):
             with self.subTest(stage=stage):
                 root = 'target/' + stage
                 before = len(self.calls())
                 result = self.run_make('test', 'WORKSPACE_ROOT=' + root, fail=stage)
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertEqual(self.calls()[before:][-1]['stage'], stage)
+                observed = [call['stage'] for call in self.calls()[before:]]
+                if stage == 'cargo.workspace-tests':
+                    # Retain discovery diagnostics even if the workspace runner failed.
+                    self.assertEqual(observed[-2:], [stage, 'discovery.custom'])
+                else:
+                    self.assertEqual(observed[-1], stage)
+
+    def test_stream_prepare_failure_stops_before_cargo_and_preserves_owned_path(self):
+        result = self.run_make('workspace-prepare', "WORKSPACE_ROOT=target/one's tests", fail='stream.prepare')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual([call['args'] for call in self.calls()], [
+            ['tools/prepare_workspace_stream.py', 'prepare', '--directory', "target/one's tests/stream"]])
+
+    def test_repository_tests_use_the_shared_python_runner(self):
+        self.environment['LSF_PYTHON_POLICY_BASE'] = 'b' * 40
+        self.assert_success(self.run_make('repository-tests'))
+        self.assertEqual([call['args'] for call in self.calls()], [
+            ['tools/test.py', 'python', '--base', 'b' * 40, '--receipt', 'target/ci/python-local.json',
+             '--output', 'summary']])
 
     def test_existing_execution_logs_are_not_overwritten(self):
         self.assert_success(self.run_make('test'))
@@ -218,12 +260,17 @@ class MakefileTests(unittest.TestCase):
         self.assertLess(stages.index('aot.prepare'), stages.index('cargo.workspace-tests'))
         self.assertEqual({stage for stage in stages if stage.startswith('cargo.')}, {
             'cargo.format', 'cargo.workspace-check', 'cargo.bindings', 'cargo.production', 'cargo.clippy',
-            'cargo.deterministic', 'cargo.prepare', 'cargo.workspace-tests', 'cargo.doctests', 'cargo.signing-compatibility'})
+            'cargo.deterministic', 'cargo.prepare', 'cargo.workspace-tests', 'cargo.doctests-list',
+            'cargo.doctests', 'cargo.signing-compatibility-list', 'cargo.signing-compatibility'})
 
     def test_named_contract_lane_is_exact_and_phony_checks_cannot_be_skipped_by_files(self):
         (self.root / 'docs').write_text('not an up-to-date validation receipt')
         self.assert_success(self.run_make('docs', 'contracts-bindings'))
         self.assertEqual([call['stage'] for call in self.calls()], ['tools/validate_docs.py', 'contracts.bindings'])
+
+    def test_browser_suite_failure_stops_the_aggregate(self):
+        self.assertNotEqual(self.run_make('website-validate', fail='test:versions').returncode, 0)
+        self.assertEqual(self.calls()[-1]['args'][-2:], ['run', 'test:versions'])
 
     def test_website_validation_uses_prepared_npm_without_installing(self):
         self.assert_success(self.run_make('website-validate'))
@@ -231,7 +278,9 @@ class MakefileTests(unittest.TestCase):
         self.assertEqual(calls[0]['args'], ['website/scripts/check-package-manager.mjs'])
         self.assertEqual([call['args'] for call in calls[1:]], [
             ['website/toolchain/node_modules/npm/bin/npm-cli.js', '--prefix', 'website', *args]
-            for args in (['run', 'check'], ['test'], ['run', 'build'], ['run', 'build:root'], ['run', 'test:build'])])
+            for args in (['run', 'check'], ['test'], ['run', 'build'], ['run', 'build:root'],
+                         ['run', 'test:build'], ['run', 'test:discovery'], ['run', 'test:versions'],
+                         ['run', 'test:theme'], ['run', 'test:examples'])])
         self.assertNotIn('bootstrap-npm', [call['stage'] for call in calls])
 
 

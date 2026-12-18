@@ -15,13 +15,15 @@ python3 tools/c_capsule.py generator-request ./my-c \
   --inputs /absolute/path/generator-inputs --destination src/generated
 ```
 
-Review the exact request's source, SDK, tool, arguments, input digests and
-limits. Then approve that request digest explicitly:
+Review the source, SDK, tool, arguments, input digests and limits in the
+request. Set `ReviewedRequestDigest` to the full `requestDigest` returned by
+`generator-request`, including its `sha256:` prefix. Only approve the request
+after comparing it with the file you reviewed.
 
 ```bash
 python3 tools/c_capsule.py generate ./my-c \
   --candidate ./my-c/target/generator-request.json \
-  --expect sha256:<reviewed-request-digest>
+  --expect "$ReviewedRequestDigest"
 ```
 
 The stage uses the existing Linux namespace executor. Network access and

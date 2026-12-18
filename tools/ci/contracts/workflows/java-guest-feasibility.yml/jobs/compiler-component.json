@@ -330,11 +330,11 @@
         }
       }
     ],
-    "timeout-minutes": 75
+    "timeout-minutes": 90
   },
   "jobId": "compiler-component",
   "kind": "job",
-  "reviewReason": "Retry interrupted downloads of the pinned Gradle archive with bounded time and attempts. Keep digest verification before extraction.",
+  "reviewReason": "Reserve 90 minutes for the complete signed Java compiler and HTTP exercises on slower hosted runners. Keep the commands, step limits and diagnostic paths unchanged.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/java-guest-feasibility.yml"
 }

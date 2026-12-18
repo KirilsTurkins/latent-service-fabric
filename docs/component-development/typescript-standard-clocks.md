@@ -32,8 +32,8 @@ their original source/input receipt are not rewritten by this compiler guard.
 
 The finite component campaign passed at source
 `e63b31cb0670ef97b614c65c8dbd7f9672b879d8` in
-[run39346830485/job118381347093](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39346830485/job/118381347093). Its default-false
-`qualify-standard-clocks` manual selection has a separate 20-minute job. It
+[the signed clock checks](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39346830485/job/118381347093).
+The optional `qualify-standard-clocks` selection runs a separate job. It
 authenticates the original clock-engine core/receipt and all 31 SDK inputs, plus
 the historical native five and three unchanged companion packages. It builds
 only a new clock greeting and an unselected word-count probe with the maintained
@@ -74,22 +74,12 @@ products are acquired. Original native compiled source remains historical; a
 newly vendored workspace is not relabelled as their producer. This path neither
 rebuilds native hosts nor changes public error disclosure, signing or admission.
 
-It does not qualify timers, durable schedules, unsupported filesystem/scratch,
-cross-tenant/concurrent lifecycle behavior or the whole six-language facility
-matrix. See the separate [entropy boundary](typescript-standard-entropy.md).
+Install the bounded activation runtime alongside the clocks. The native
+engine also needs the same eight-operation runtime support grant as Fetch
+for its asynchronous cancellation builtin. Without that owner, admission
+fails before a missing-clock case reaches the guest. Keep that grant fixed
+while testing the three clock denials.
 
-The first signed clock attempt at source `cfc0e4805bc96b8756d4855d4729cb3d33c447ac`
-compiled both fresh components and passed both snapshot-refusal controls, then
-was rejected as `corrupt-artifact` before guest execution. The fixture had
-installed clocks but omitted the existing activation-runtime owner required by
-the native engine. Its unchanged async cancellation builtin is rejected when
-that owner/profile is absent. The corrected campaign installs the same bounded
-owner and eight-operation explicit runtime-support grant used by the maintained
-Fetch programme before testing the three missing-clock cases. No global engine
-feature or limit was relaxed. The corrected run passed all 47 signed outcomes.
-The [compact source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-standard-clocks-signed-2026-10-20.json)
-retains exact results, component/recipe identities, two snapshot refusals and
-explicit historical native/engine ancestry. Its original native normal receipt
-has 30 outcomes and remains unchanged; this separate campaign repeats the
-original 27 plus its 20 clock outcomes. These finite results do not qualify
-scratch storage, concurrent/cross-tenant lifecycle or the full issue.
+These calls test clock access only. See the [entropy boundary](typescript-standard-entropy.md)
+for `Math.random()` and the [runtime semantics](../testing/typescript-runtime-semantics.md)
+for timers.

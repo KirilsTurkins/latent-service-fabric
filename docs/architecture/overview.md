@@ -153,10 +153,11 @@ The node does not run a process or open a port for each deployed capsule.
 The [protected state/effect runtime](state-and-effects.md) commits staged state,
 intents and original outcomes atomically under its selected namespace and current
 authority. Commands, fresh queries, result recovery and effect dispatch have
-separate owners; a completed HTTP call or event publication is not a universal
-exactly-once transaction. Its collective, application and packaged gates remain
-open. Cluster placement and durable workflows remain planned. Stronger isolation through separate
-guest execution processes is also not part of the current cell model.
+separate owners. A successful provider call alone cannot ensure exactly-once
+delivery. Try the [stateful browser application](../learn/recover-a-draft.mdx)
+or use the [packaged developer workflow](../start/developer-setup.md).
+Cluster placement, durable application workflows and separate guest execution
+processes are outside the current cell model.
 
 For configuration, use the [node reference](../reference/standalone-node.md).
 For a design rationale, use the [architecture decisions](../../adr/README.md).

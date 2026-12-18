@@ -155,6 +155,10 @@ source "$WorkspaceScript" rust test-my-greeting "$HOME/Projects/My greeting" 180
 
 After **Workspace ready**, [create a capsule](../component-development/creating-a-capsule.md)
 or continue the [counter](../learn/create-a-stateful-capsule.mdx).
+For a standard project, you can [set up your editor](../development/editor-task-integration.md)
+on the Linux build host. The [Rust](../component-development/rust-authoring.md#run-the-tutorial-unit-tests-offline)
+and [Go](../component-development/go-authoring.md#test-the-greeting-before-building)
+starters also include tests you can run before building the component.
 If interrupted, [resume setup or reopen a completed workspace](../development/windows-developer-workflow.md#resume-candidate-setup).
 
 If `dev up` exits, check `dev status --workspace NAME`. Inspect

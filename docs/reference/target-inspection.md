@@ -7,10 +7,14 @@ caller, caller-supplied operator header, or publication from another tenant does
 not grant access. The route resolver, publication catalog and HTTP binding owner
 remain the authoritative selectors.
 
-```text
-latent route target --service examples/java-http-adapter \
+Set `OperatorConfig` to the [tenant administrator CLI configuration](operator-cli.md#credentials-and-limits)
+and `Publication` to the installed adapter's full publication ID.
+
+```bash
+latent --config "$OperatorConfig" --output json route target \
+  --service examples/java-http-adapter \
   --contract latent:web/application@0.1.0 --function handle \
-  --publication publication:sha256:<64-lowercase-hex> --include-preparation
+  --publication "$Publication" --include-preparation
 ```
 
 An ordinary typed child can use the same query with its actual service, contract

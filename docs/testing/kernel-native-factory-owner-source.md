@@ -69,13 +69,12 @@ bounds and production enablement still require separate qualification.
 ## Actual isolated constructor and child retirement
 
 The [verified VM observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-constructor-vm-child-retirement-2026-10-23.json)
-records [run39997758059](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39997758059/job/120565620433)
+records [run 39997758059](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39997758059/job/120565620433)
 at exact source `000860214497535901b1aee49ea8f58e4823be2d`. All 33 source
 controls passed. The full maintained kernel linked in 710.509 seconds and the
 actual isolated VM probe passed in 3.288 seconds. Its sole archive passed all
 33 CRCs, the artifact digest and 277 committed Git material identities; the four
-reviewed changed derived files also matched exactly. Earlier failed attempts
-remain failures in the receipt.
+reviewed changed derived files also matched exactly.
 
 Actual READY retained the required published worker lifecycle 3. Protected
 refusals and CLOSE then reached Task-returned lifecycle 8 and final phase 5,
@@ -106,7 +105,7 @@ Opened/generation state and permanent observer seals remain sticky; no reopen,
 static bootstrap refund, new authority or native release certificate is added.
 
 The separate [physical return observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-constructor-root-physical-return-2026-10-23.json)
-records actual [run40023871153/job120655010480](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40023871153/job/120655010480)
+records actual [run 40023871153, job 120655010480](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40023871153/job/120655010480)
 at source `eef89f053e7729c314235471a5ec984b0541a474`. All 43 mandatory controls
 passed. The full kernel linked in 728.028 seconds; the VM passed in 3.242 seconds.
 After the unchanged child-retired snapshot still held two live Root/backing

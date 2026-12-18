@@ -88,7 +88,7 @@ def original_compiler_parent(test, parent, *, historical_security=True):
     parent = copy.deepcopy(parent)
     # Keep the old workflow fingerprints while requiring the reviewed current
     # finite timeout exactly; no command or other deadline is normalized.
-    test.assertEqual(parent['timeout-minutes'], 75)
+    test.assertEqual(parent['timeout-minutes'], 90)
     parent['timeout-minutes'] = 55
     test.assertEqual(parent.pop('permissions'), {'contents': 'read', 'actions': 'read'})
     steps = parent['steps']

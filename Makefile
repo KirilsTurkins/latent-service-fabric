@@ -13,6 +13,7 @@ FORMAT ?= human
 WORKSPACE_ROOT ?= target/make
 WORKSPACE_INVENTORY = $(WORKSPACE_ROOT)/workspace.jsonl
 AOT_INPUTS = $(WORKSPACE_ROOT)/aot
+STREAM_INPUTS = $(WORKSPACE_ROOT)/stream
 TEST_REPORTS = $(WORKSPACE_ROOT)/test-results
 WEBSITE_NPM = $(NODE) website/toolchain/node_modules/npm/bin/npm-cli.js --prefix website
 
@@ -30,7 +31,9 @@ selection = --suite $(call quote,$(SUITE)) $(if $(strip $(CASE)),--case $(call q
  contracts-standalone contracts-sdk-provider contracts-measurements sdks \
  echo-capsule echo-capsule-reproducibility validate-preflight validate \
  website-prepare website-toolchain-check website-check website-test \
- website-build website-build-root website-test-build website-browser-install website-validate
+ website-build website-build-root website-test-build website-test-discovery \
+ website-test-versions website-test-theme website-test-examples website-test-toolchain \
+ website-coverage website-browser-install website-validate
 
 ##@ Start here
 help: ## Show commands; no build, installation or test execution.
@@ -119,8 +122,9 @@ test-reproduce: ## Replay REPORT with its owned INVENTORY; no changed-checkout o
 	@$(PYTHON) tools/test.py reproduce $(call quote,$(REPORT)) --inventory $(call quote,$(INVENTORY)) --output $(call quote,$(FORMAT))
 
 ##@ Complete prepared workspace tests (Linux x86_64)
-workspace-prepare: ## Explicitly build workspace binaries/harnesses and a fresh Cargo inventory.
+workspace-prepare: ## Prepare the fixed native stream component, workspace binaries and harness inventory.
 	$(call require,WORKSPACE_ROOT)
+	$(PYTHON) tools/prepare_workspace_stream.py prepare --directory $(call quote,$(STREAM_INPUTS))
 	$(PYTHON) tools/ci_cargo.py run prepare --inventory $(call quote,$(WORKSPACE_INVENTORY))
 
 aot-prepare: ## Prepare AOT inputs, or validate existing immutable inputs; never overwrite them.
@@ -143,19 +147,30 @@ test: ## Execute prepared workspace/custom harnesses, doctests and signing check
 	  case "$$key" in LSF_AOT_*) export "$$key=$$value" ;; esac; \
 	done <<< "$$selectors"; \
 	mkdir -p $(call quote,$(WORKSPACE_ROOT)); \
-	mkdir $(call quote,$(TEST_REPORTS)); \
+	reports=$(call quote,$(TEST_REPORTS)); \
+	mkdir "$$reports"; \
 	source_commit="$$(git rev-parse --verify HEAD)"; \
-	GITHUB_SHA="$$source_commit" $(PYTHON) tools/ci_suite_discovery.py --inventory $(call quote,$(WORKSPACE_INVENTORY)) --receipt $(call quote,$(TEST_REPORTS)/discovery.json); \
-	$(PYTHON) tools/ci_cargo.py run workspace-tests 2>&1 | tee $(call quote,$(TEST_REPORTS)/workspace-tests.log); \
-	$(PYTHON) tools/ci_suite_discovery.py --execution-log $(call quote,$(TEST_REPORTS)/workspace-tests.log); \
-	$(PYTHON) tools/ci_cargo.py run doctests 2>&1 | tee $(call quote,$(TEST_REPORTS)/doctests.log); \
-	$(PYTHON) tools/ci_suite_discovery.py --recipe explicit-doctests --execution-log $(call quote,$(TEST_REPORTS)/doctests.log); \
-	$(PYTHON) tools/ci_cargo.py run signing-compatibility 2>&1 | tee $(call quote,$(TEST_REPORTS)/signing-compatibility.log); \
-	$(PYTHON) tools/ci_suite_discovery.py --recipe signing-compatibility --execution-log $(call quote,$(TEST_REPORTS)/signing-compatibility.log)
+	export GITHUB_SHA="$$source_commit"; \
+	component="$$($(PYTHON) tools/prepare_workspace_stream.py check --directory $(call quote,$(STREAM_INPUTS)))"; \
+	export LSF_TEST_STREAM_OUTERS_COMPONENT="$$component"; \
+	$(PYTHON) tools/ci_suite_discovery.py --inventory $(call quote,$(WORKSPACE_INVENTORY)) --receipt "$$reports/discovery.json"; \
+	workspace_status=0; \
+	$(PYTHON) tools/ci_cargo.py run workspace-tests 2>&1 | tee "$$reports/workspace-tests.log" || workspace_status=$$?; \
+	$(PYTHON) tools/ci_suite_discovery.py --execution-log "$$reports/workspace-tests.log" \
+	  --discovery-receipt "$$reports/discovery.json" --execution-receipt "$$reports/workspace-execution.json"; \
+	if (( workspace_status != 0 )); then exit "$$workspace_status"; fi; \
+	$(PYTHON) tools/ci_cargo.py run doctests-list 2>&1 | tee "$$reports/doctests-list.log"; \
+	$(PYTHON) tools/ci_cargo.py run doctests 2>&1 | tee "$$reports/doctests.log"; \
+	$(PYTHON) tools/ci_suite_discovery.py --recipe explicit-doctests --discovery-log "$$reports/doctests-list.log" \
+	  --execution-log "$$reports/doctests.log" --discovery-receipt "$$reports/discovery.json"; \
+	$(PYTHON) tools/ci_cargo.py run signing-compatibility-list 2>&1 | tee "$$reports/signing-compatibility-list.log"; \
+	$(PYTHON) tools/ci_cargo.py run signing-compatibility 2>&1 | tee "$$reports/signing-compatibility.log"; \
+	$(PYTHON) tools/ci_suite_discovery.py --recipe signing-compatibility --discovery-log "$$reports/signing-compatibility-list.log" \
+	  --execution-log "$$reports/signing-compatibility.log" --discovery-receipt "$$reports/discovery.json"
 
 ##@ Contracts, clients and fixtures (explicit preparation may build/install inputs)
-repository-tests: ## Run the complete Python suite with its declared Linux prerequisites.
-	$(PYTHON) -m unittest discover -s tools/tests
+repository-tests: ## Run the full Python suite with discovery and suppression checks.
+	$(PYTHON) tools/test.py python --base "$${LSF_PYTHON_POLICY_BASE:-HEAD}" --receipt target/ci/python-local.json --output summary
 
 contracts: ## Run all maintained contract lanes; owns shared generated fixtures.
 	bash tools/validate_contracts.sh all
@@ -181,7 +196,10 @@ validate-preflight:
 validate: validate-preflight validate-source check-rust contracts sdks workspace-prepare aot-prepare test ## Run the broad clean-checkout Linux aggregate; excludes website and release campaigns.
 
 ##@ Website (prepared repository npm; no implicit installs in validation)
-website-prepare: ## Explicitly prepare pinned npm and install locked website dependencies.
+website-test-toolchain: ## Check the website bootstrap before acquiring packages.
+	$(PYTHON) -m unittest discover -s website/toolchain/tests -v
+
+website-prepare: website-test-toolchain ## Explicitly prepare pinned npm and install locked website dependencies.
 	$(PYTHON) website/toolchain/prepare.py
 	$(BOOTSTRAP_NPM) ci --prefix website/toolchain --ignore-scripts --no-audit --no-fund
 	$(NODE) website/scripts/check-package-manager.mjs
@@ -202,10 +220,14 @@ website-build: website-toolchain-check ## Build the project-mount production sit
 website-build-root: website-toolchain-check ## Build the root-mount production site.
 	PATH="$(CURDIR)/website/toolchain/node_modules/.bin:$$PATH" $(WEBSITE_NPM) run build:root
 
-website-test-build: website-toolchain-check ## Check both built sites and browser journeys; no implicit build/browser install.
-	PATH="$(CURDIR)/website/toolchain/node_modules/.bin:$$PATH" $(WEBSITE_NPM) run test:build
+website-coverage: website-toolchain-check ## Check guide coverage and acceptance criteria.
+	PATH="$(CURDIR)/website/toolchain/node_modules/.bin:$$PATH" $(WEBSITE_NPM) run coverage:acceptance
+
+website-test-build website-test-discovery website-test-versions website-test-theme website-test-examples: website-toolchain-check ## Run the named website browser suite after building both mounts.
+	PATH="$(CURDIR)/website/toolchain/node_modules/.bin:$$PATH" $(WEBSITE_NPM) run test:$(@:website-test-%=%)
 
 website-browser-install: website-toolchain-check ## Explicitly install the pinned browser used by website checks.
 	PATH="$(CURDIR)/website/toolchain/node_modules/.bin:$$PATH" $(WEBSITE_NPM) run browser:install
 
-website-validate: website-check website-test website-build website-build-root website-test-build ## Run website source/unit/both-mount/build/browser validation after preparation.
+WEBSITE_BROWSER_TESTS := website-test-build website-test-discovery website-test-versions website-test-theme website-test-examples
+website-validate: website-check website-test website-build website-build-root $(WEBSITE_BROWSER_TESTS) ## Run website checks, unit tests, both builds and all five browser suites.

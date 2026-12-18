@@ -230,10 +230,9 @@ used `rust-standard-owned-thread-v1` for three signed deployments. The outside
 dependency starts and joins a child, waits for a sibling using the standard
 spin hint and uses a default thread pool and a resettable delay. The timer
 service shares the original 32 MiB, 100 million fuel units and five seconds.
-The [first attempt](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49046224397)
-trapped under the pool-only limits. Set `executors` to 3 and `nativeOwners`
-to 12 for this combined workload. The other five runtime limits in the example above
-stay unchanged. The SDK selects the timer variant from the captured registry
+A worker pool with a timer service needs capacity for both. Set `executors`
+to 3 and `nativeOwners` to 12 for this combined workload. The other five
+runtime limits stay unchanged. The SDK selects the timer variant from the captured registry
 artifact. Removing the outside dependency leaves the pool-only workload.
 
 | Rust build | Component bytes | First client µs | Warm client µs | Warm guest peak bytes | Warm node RSS bytes |
@@ -277,9 +276,7 @@ The installer checks the payload against the SDK sources, the runtime WIT
 and the splicer digest bound into the engine receipt. A synchronous project
 keeps its existing compiler selection. For the asynchronous dependency
 workload, pass `--promises` to `tools/run_typescript_dependency_watch_ci.py`.
-The [first signed attempt](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49028676893)
-trapped with the generic eight-task, eight-native-owner fixture. The packaged
-run now records the existing [TypeScript scheduling limits](../testing/typescript-runtime-semantics.md)
+Use the [TypeScript scheduling limits](../testing/typescript-runtime-semantics.md)
 of 16 tasks, two executors, 16 queued entries, eight waits, eight timers,
 eight results and 64 native owners. The project fuel and memory limits stay fixed.
 It selects `spidermonkey-activation-promises-clocks-imports-v1`, changes

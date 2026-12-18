@@ -8,8 +8,10 @@ invocations, followed by clean reaped node shutdown; 21 actual object/generator
 controls also passed. Compilation ran as UID 1000 with Docker external networking
 disabled and the unchanged compiler namespace boundary. The offline rebuild
 retained source/SDK identity but produced different component bytes; this is an
-offline rebuild result, without a reproducible-binary claim. Installed frontend
-lifecycle, C threading/default sockets and cross-tenant qualification remain open.
+offline rebuild result, without a reproducible-binary claim. For the installed
+workflow see [C dependency watch](../component-development/c-dependencies.md#signed-dependency-watch-qualification).
+[Pthreads and sockets](../component-development/c-standard-facilities.md)
+have their own runtime and grant requirements.
 
 `tools/qualify_c_library_ingestion.py` separates explicit source acquisition from
 offline component qualification. It reuses the ordinary C builder, captured
@@ -56,10 +58,9 @@ Raw private signing material and temporary credentials are not public evidence.
 The result distinguishes source and static executions, component identities,
 offline byte equality, physical node/provider cleanup and native input sources.
 
-This selection does not qualify installed frontend dependency watch/update/remove,
-C pthread scheduling or default socket clients. Those remain separate acceptance
-requirements. The complete existing C authoring and generated-library CI owners
-remain required; this helper does not replace them or their direct SDK controls.
+Run the C authoring and generated-library CI checks alongside this helper.
+The ingestion test does not exercise dependency watch, update, removal,
+pthread scheduling or socket clients.
 
 The separate installed C dependency-watch candidate retains each original
 build/trust/signature boundary and three normal workspace shutdowns. Its
@@ -67,6 +68,5 @@ qualifier records a shutdown attempt before dispatch; a confirmed or uncertain
 attempt permanently fences a second `down` for that workspace, including failure
 cleanup. Cleanup can retire its bounded observer process without claiming the
 node was reaped. Callback controls preserve the original failure or confirmed
-receipt and prove one dispatch per workspace. Signed watch execution remains
-pending; the [earlier initial-build failure](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-dependency-watch-build-failed-2026-10-16.json)
-retains its original unconfirmed cause and zero deployment count.
+receipt and prove one dispatch per workspace. Check the selected build's
+deployment and shutdown observations separately from the source controls.

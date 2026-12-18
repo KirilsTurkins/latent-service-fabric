@@ -137,7 +137,9 @@ and effect still needs a current grant. For an installed example see
 
 ## Submit a command and read a fresh view
 
-Use the same authenticated CLI configuration as namespace inspection. Select
+Set `InvokeConfig` to the [private CLI configuration](../reference/operator-cli.md#credentials-and-limits)
+for the application principal authorized to run the operation and read its
+result. The namespace operator's credentials stay with the operator. Select
 the installed namespace, exact service, contract, function and any configured
 route. Supply canonical WIT JSON values in the input file and the approved
 Phase 4 ceilings in a budget JSON file. The read budget must leave
@@ -148,13 +150,13 @@ also covers state and intent staging. Both retain their original request,
 response and activation owners through physical retirement.
 
 ```bash
-latent --phase4 --output json transaction invoke \
+latent --config "$InvokeConfig" --phase4 --output json transaction invoke \
   --namespace "$Namespace" --incarnation "$Incarnation" \
   --service "$Service" --contract "$Contract" --function "$CommandOperation" \
   --route "$CommandRoute" --client-key "$OriginalClientKey" \
   --input command-input.json --budget command-budget.json
 
-latent --phase4 --output json transaction query \
+latent --config "$InvokeConfig" --phase4 --output json transaction query \
   --namespace "$Namespace" --incarnation "$Incarnation" \
   --service "$Service" --contract "$Contract" --function "$QueryOperation" \
   --route "$QueryRoute" --input query-input.json --budget query-budget.json \

@@ -116,7 +116,9 @@ Every example takes the same eight positional arguments in order.
 3. `PUBLICATION` is the current Alice publication authorized for result reads.
 4. `COMMITTED_KEY` and `REJECTED_KEY` identify the two original `edit` commands.
 5. `COMMAND_ID` and `ATTEMPT_ID` identify the committed attempt.
-6. `ROUTE` is the installed Alice service name without the `examples/` prefix.
+6. `ROUTE` is the [installed Alice service name](../operations/run-stateful-order-draft.md#give-the-client-its-route)
+   without the `examples/` prefix. For instance, the default Rust deployment uses
+   `order-draft-rust-alice` for every client language.
 
 Supply Alice's current token followed by Bob's token on private standard
 input, each one to 256 printable non-space ASCII bytes followed by LF for the shared

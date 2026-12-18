@@ -1,91 +1,23 @@
-# Authenticated native Root-return observation programme
+# Observe native root return in a controlled Linux VM
 
-The [owning run40144839812](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40144839812)
-passed at exact source `15167d63a3aef6d211ffc83c9591890d4d2486b2`. The
+Use this check to distinguish a closed file descriptor from a confirmed
+kernel return. The [native run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40144839812)
+at `15167d63a3aef6d211ffc83c9591890d4d2486b2` exercised 19 Rust cases
+and 12 compiled C cases before booting a fresh kernel. The
 [public receipt](../testing/evidence/kernel-native-root-return-observation-2026-10-25.json)
-binds its retained archive, raw observations, products and original limits.
-All nineteen registered/unignored Rust controls, twelve compiled C controls and
-twenty-six commands passed before/through one fresh kernel and one validated VM.
-All6471 source-before/after rows and296 kernel materials match that source
-(6694 unique Git blobs). The historical294-material subset remains unchanged.
+identifies its sources, products and limits.
 
-The actual native caller reached READY with one factory and one observation FD,
-closed the original File, and received typed `KernelRootReturned` from its
-protected fixed48-byte observer. Both FDs were absent afterward. Genuine kernel
-physical-return/outside-collector rows were also mandatory independent evidence.
-Holding the close receipt kept cleanupJobs2; explicit drop/worker completion
-returned that count to1. The original connection1, failedCleanup1 and metadata
-1,125,184B remained quarantined, including the original1MiB backing and4096-byte
-observation reservation. These counters do not measure complete native/VFS/LSM
-allocation costs. Normal installation remains Unsupported; native quota refund,
-production enablement and whole-issue acceptance remain unqualified.
+The native caller reaches READY with one factory descriptor and one
+observation descriptor. Closing the original file must produce
+`KernelRootReturned` through the protected 48-byte observer. Check that
+both descriptors disappear and that the kernel independently reports
+physical return and completion of the outside collector.
 
-## Retained failed attempts
-
-The first owning run at `eff7adf1d1ef` passed
-all nineteen Rust controls, the static native example build and twelve compiled
-C controls. It failed before kernel configuration/link or VM execution because
-the historical 294-material comparison included two newly captured C sources.
-All historical entries were unchanged; the current set has 296 entries. The
-reviewed correction binds and retains those two additional entries separately
-while preserving the exact historical digest and final full-set recheck.
-The second run at `de408ae48f28` passed that corrected 294+2 boundary and the
-nineteen Rust/native-build/twelve C prerequisites again. It stopped before
-Kconfig, linking or VM because Kbuild's CC argument concatenated a Path rather
-than its string spelling. The one-line conversion preserves the exact selected
-lexical tool path and flags. Both failed attempts remain failed observations.
-The third run at `01e065225400` resolved the real kernel configuration, then
-refused the historical data-fixture compiler probe. The normal native compiler
-is pinned to Rust1.97.1, while that old kernel programme used a Rust1.99 probe.
-The actual configuration differs only in three unselected Rust compiler probes:
-version109701 versus109900, LLVM220106 versus230101, and an absent suspicious
-runtime-symbol-definitions probe. The new producer pins the complete actual
-configuration and projects only these three fields into DATA-ONLY historical
-source-fixture bytes. Actual Kbuild config and all active options/hooks remain
-unchanged; CONFIG_RUST stays unselected. All other config bytes must match the
-audited configuration exactly, and every actual/projection identity is retained.
-The fourth run at `8e473e5e1d05` passed the nineteen Rust and twelve compiled C
-controls, linked the fresh kernel and launched one VM. Its raw serial reported
-`LSFRETURN1 result=FAIL stage=native-constructor` after the baseline snapshot.
-The genuine pending-handoff, physical-return and outside-collector rows followed
-during failure cleanup, but no typed native Root-return result was observed.
-All 26 command exits were zero; the strict serial oracle correctly refused the
-failed child. This failed attempt records one attempted and zero validated boots.
-The next published source added only bounded failure diagnostics (fixed stage,
-numeric errno or closed error code/kind) and a ready-rejection snapshot. It preserved
-every original error, permission/actor check, success predicate and limit; the
-constructor cause was unknown at that point.
-The fifth run at `a6931393c093` again linked and booted the same kernel bytes.
-Its new diagnostic was `stage=mint errno=0 kind=PermissionDenied`: the private
-wrapper rejected metadata before issuing the observation ioctl, after genuine
-READY initialization. Exact selected Linux source/configuration explains the
-missing fixture premise: rootfs selects tmpfs, defaults to mode01777, and this
-CPIO contains no root entry. The supervisor had not protected that root before
-the strict wrapper checked it. The subsequently qualified fix sets mode0755 on `/` in PID1,
-checks the actual resulting directory type/root uid/mode before any child or
-factory access, and retains all wrapper, device, `/dev`, actor and LSM checks.
-The first existing pure C control additionally refuses writable/sticky root,
-wrong uid and non-directory metadata; all twelve original parser assertions
-remain. Both failed boots stay failed observations; their cleanup markers are
-not relabelled as successful authenticated native Root-return results.
-The historical image has no observation ioctl and is never relabelled as this
-image. Normal installation remains Unsupported; native backing stays quarantined.
-
-The explicit `kernel_return_observation_vm` example invokes only
-`install_kernel_return_observation_for_qualification`. It observes the actual
-original factory FD and independently owned observation FD after READY. Its
-close receipt must contain `KernelRootReturned`, obtained by the private exact
-48-byte observation reader after the original File closes. UART does not supply
-this typed result. It then requires both FDs absent, the held receipt's cleanup
-charge, explicit receipt drop and actual worker-tail completion. The original
-connection, failed cleanup and at least 1 MiB backing plus the 4 KiB observation
-metadata remain charged. There is no native quota release.
-
-The host requires that strict native protocol and the genuine kernel post-free
-marker independently. Cross-CPU printk ring reads do not fence UART delivery;
-the native/PID1 sequence and ordered kernel sequence are checked separately.
-Missing, duplicated, reordered or unknown evidence fails. No successful sleep,
-descriptor disappearance or PID1 close return substitutes for the typed result.
+In this fixture, holding the close receipt kept two cleanup jobs live.
+Dropping it and waiting for worker completion left one. The connection,
+failed cleanup and 1,125,184 bytes of metadata remained quarantined.
+That result does not permit a quota refund. For the separate controlled
+TCP and TLS profile, see [stream operations](../runtime/outbound-stream-operator.md).
 
 ## One fresh producer
 

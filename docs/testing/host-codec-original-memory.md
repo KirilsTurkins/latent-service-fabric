@@ -248,23 +248,11 @@ an allocator/RSS ceiling.
 
 ## Owned concurrent outer and sync-result backing
 
-[The v16 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/canonical-outer-sync-result-native-2026-10-26.json)
-keeps two source-bound results separate. The first attempt at `405c2e4`
-([run 40305108367](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40305108367))
-passed six new private controls and three actual host controls, then **failed**
-the callback-error physical-peak oracle. Its final source-after checks were not
-reached. Those nine raw passes remain historical; the failed run is preserved.
-
-The separate completion at `8f7498b7a7c101a4ec992b5482ea1dd9b43bc067`
-([run 40309368682](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40309368682))
-passed only the four remaining actual cases: corrected callback error, ordinary
-None embedding, Accessor spawn and typed result-refusal/fresh Store. It used one
-locked root host target, ten zero-exit commands and four exact no-skip outcomes.
-The two artifacts retain 41 and 23 members respectively. The initial source
-snapshots each bind 8,933 rows; only the completion reached before/after source
-equality. All 274 vendor rows and the source-reader/production/component pins
-are identical across attempts. This is thirteen distinct passed control IDs
-across two sources, **not** a newly executed thirteen-control programme.
+Check callback failures as well as successful returns. The
+[focused host cases](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40309368682)
+cover the physical peak on callback error, ordinary `None` embedding,
+`Accessor` spawn and a fresh Store after a typed result refusal. The
+peak must include all backing still live at that point.
 
 Both outer Future Boxes are admitted through the original NativeMemory before
 polling. The sync-lowered result has its own affine guard in CalleeFinished,
@@ -292,22 +280,12 @@ allocator/RSS/cost ownership open; it does not close #736 or #745.
 
 ## Finite stream outer source qualification
 
-Source `fe9a04fd8e94894ecdd15c45d9e6c5d6ca547fd5` (PR1504, tree `ca48a751...`)
-passed [the one focused programme](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40339377974):
-six exact controls, no failed/ignored cases, seventeen zero-exit commands and
-thirty-four raw channels. The [durable source-bound receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/canonical-stream-outers-native-2026-10-26.json)
-anchors the 1,423,943-byte artifact, all38 safe CRC/SHA members, and8,961
-before/after source bindings. One fixed wasm-tools1.254 parse produced the
-788-byte canonical component only in owning RunnerTemp. Captured source was
-identical BEFORE and AFTER execution. Separately, the declared Git-to-checkout
-launcher CRLF conversion explains its Git blob versus checkout identity; it
-was not a change during the run.
-
-The four private canonical controls use a bounded NativeMemory COUNTER owner,
-64MiB payload ceiling,1B installed fuel and120-second ceiling. They are not
-original ActivationBudget or signed-node evidence. The two public HostReady
-controls use the ORIGINAL1MiB/1B-fuel/5-second ActivationBudget. The owning
-job/process/list/cleanup bounds and2compile jobs stayed unchanged.
+The [six stream checks](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40339377974)
+use two different limits. Four private checks exercise a bounded native
+memory counter with a 64 MiB payload ceiling, one billion fuel units and a
+120-second limit. The two public `HostReady` checks use an activation
+budget of 1 MiB, one billion fuel units and five seconds. Compare a refusal
+only with other calls under the same budget.
 
 | Actual route | Local queue/Task/outer owners | Observed global requests | Refusal boundary |
 | --- | --- | --- | --- |
@@ -330,82 +308,28 @@ wake/drop, with no new admission or credit against the live foreign Store.
 The pending-byte assertion is a lower bound for the measured scopes, not a
 complete allocator census. None retains its original physical helper/loop order.
 
-**This focused success does not clear Security.** PR head `fe9a04fd` was
-evaluated through synthetic merge `384b3b6f` (parents `f8e78744`, `fe9a04fd`),
-whose tree is the SAME `ca48a751...` tree as the qualified native head. That
-merge failed [RustSec](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40339385076/job/121629777721)
-on ten findings in the standalone vendor lock's old zstd-safe/zstd-sys closure.
-Dependency/cache backport, strict source authentication and audit repair are
-separate pending work. This receipt is not retagged to later dependencies or
-used as proof that a repaired cache/source closure executed these cases.
-
 Inner producer/consume/accept boxes, consumer Arc/pinned consumer, buffers,
 tables, collections, transitive backing and full CPU/memory accounting remain
 open. Exact outer Layout payloads are not allocator RSS quotas. This unsigned
 native slice neither closes #736 nor claims a full vendor/runtime suite; no
 prior v15/v16 or language programme was replayed.
 
-## Scope retained outside this slice
+## Check consumer backing
 
-Initial linear-memory success/failure notifications, direct Core HostFunc construction, shared
-preparation closures, concurrent tasks, hostcall backing and
-request-context transitive allocations still need their remaining ownership
-work. Serialized controller/transport frames and legacy Phase0 framing retain
-their existing boundaries.
+Keep the producer and consumer unpolled while checking refusals at the
+queue, task, outer future, pinned consumer and shared consumer cell.
+The [consumer controls](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40372424379/job/121746381721)
+cover those five positions and two public `HostReady` cases.
 
-### Standalone cache dependency repair
+After a refusal, a fresh operation with the same budget must return 42.
+The ready and pending-complete paths deliver the same payload. For a
+producer error, consumer error or pending Store drop, check cleanup without
+assuming delivery. Exercise the real late wake after a pending Store drop.
+Every path must preserve the other Store and release its own charges.
 
-The separate cache-repair cohort at `757ae2285fdc1e0c3aef5d23a6b136b28fec2b86` passed its [five-command programme](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40356260339): locked parent checking with the existing compiler/cache features, cache-lib test building, target-library lookup, exact listing and the upstream `tests::test_write_read_cache` roundtrip. The one executed test passed with zero ignored; 21 other tests were filtered and unexecuted. Both Cargo streams identified the fixed zstd 0.14.3 / zstd-safe 8.2.0 / zstd-sys 2.1.2+zstd.1.5.7 graph and the local complete cache source. All 8,975 before/after source bindings matched, including the declared IntelliJ CRLF checkout conversion.
-
-The [separate machine receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/wasmtime-cache-security-repair-2026-10-26.json) preserves the original six stream-control passes at `fe9a04fd8e94894ecdd15c45d9e6c5d6ca547fd5`, the ten Security findings and seven stale source-reader assertions. The six controls were not replayed or retagged to the new dependency cohort. RustSec, source/workflow and secret scanning jobs passed for the repaired head; SDK advisories and fail-closed canaries failed. This receipt records those job outcomes without inferring their cause or claiming a whole Security pass.
-
-This cache test uses no ActivationBudget and establishes no guest quota, RSS or complete-cost claim. Inner factories, consumer allocation, stream buffers, collections and transitive memory/CPU accounting remain open.
-
-The SDK-advisory and canary failures were traced to the new Cargo inventory entry lacking the existing isolated-package marker and empty workspace declaration. The follow-up adds `[workspace]`, the exact whole-manifest inventory digest and the matching source-provenance bindings; it leaves the generic scanner policy, all cache/Wasmtime Rust and all three locks unchanged. Both locked offline workspace resolutions and the 15 affected pure Security controls passed. The five-command result remains bound to its original `757ae...` source; no cache or runtime programme was replayed for this manifest-only repair. A fresh hosted Security result is still pending.
-
-Main CI run 40358355805 (job 121702592768) recorded 8,461 tests with two failures and 17 errors: 15 workspace-inventory errors and four missing-cache format/placeholder fixture failures. The follow-up adds one mandatory adjacent cache copy in each of the two existing fixtures; six affected pure controls passed in 65.687 seconds with no failures or ignored cases. These results do not claim a fresh whole-CI or hosted Security pass.
-
-### Selected consumer backing: dated native qualification
-
-The [2026-10-26 consumer-cell receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/canonical-consumer-cell-native-2026-10-26.json)
-records tested source `e4ce721088d51a718c837c9586afd187379df36f`, tree
-`4cb809a8a11ec70fd1ec9bccddf3645868438372`, owning run40372424379/job121746381721.
-All seven exact controls passed with zero ignored: five private finite ownership
-controls and two public HostReady cases. The18 supervised commands exited0,
-with36 raw channels and39 authenticated artifact members. All8,976 captured
-source bindings were unchanged before/after;8,975 matched Git directly and the
-remaining tools/intellij.cmd row used the declared Git-LF→checkout-CRLF conversion.
-That checkout conversion was separate from the unchanged execution inputs.
-
-The public controls use the original1MiB/1B fuel/5-second ActivationBudget.
-Five actual refusal positions—local1..5/global6..10—kept producer/consumer polls0,
-covering queue, Task, outer, pinned C and shared C cell admission. Five cleanup
-modes preserved the foreign Store and ended at zero: ready and pending-complete
-verified payload42; producer-error, consumer-error and pending-Store-drop do not
-claim payload delivery. The refusal case verifies same-budget fresh42; pending
-Store-drop uses the real release/late-wake path. Private controls use
-ownership counters without an ActivationBudget, guest execution or a generic
-memory-ceiling/allocator-free observation claim.
-
-Both locked Cargo library targets were observed with the authenticated275-file
-Wasmtime source and mandatory14-file isolated cache backport/fixed dependency
-graph. Original45m/2400/900/60/30 bounds,5-second cleanup and2 compile jobs stayed
-unchanged. No WAT assembly, old four canonical cases, six-control programme,
-cache roundtrip or language campaign was selected for replay.
-
-Merge8d9c6b176ebc99c296d32490517138e7cef5258a/tree3dee326e7c44418472fdc127c07f262f7e5bb5d3
-also included bot PR1509: only the two equal-size renderer Playwright package
-JSON inputs differ from the tested tree; all other8,974 bindings and native
-Rust/Cargo/locks/cache/owner/workflow inputs remain exact. The selected archive
-size stayed85,975,040B. This is a dated receipt, without retagging execution to
-the merged revision or later producer source.
-
-The qualified scope is the selected consumer pinned-value/shared-cell backing.
-Producer state, inner factory/future/closure Boxes, buffers and transitive heaps,
-tables/collections, allocator RSS and whole CPU/memory/retirement coverage remain
-open. This unsigned native result does not close #736 or qualify a signed guest.
-
-The related PR CI run `40372479026` passed all 24 jobs including its aggregate; selected Security checks in `40372478831` passed, with the SDK advisory scope skipped. Those PR checks scanned merge `c09eb1ace82fee3e7b2dccbc42238cfb1bea4737`, whose tree is exactly the native-executed `4cb809a8...` tree; the native execution revision remains `e4ce7210...`. The prior baseline standalone rustup bootstrap conflict occurred before tests; the current feature standalone job passed.
+These counters cover the selected backing. Measure buffers, collections,
+inner closures, serialized frames and process RSS separately. An isolated
+Cargo cache check has no activation budget and cannot measure guest quotas.
 
 ## Producer shared-cell and closed Future adapter result, 2026-10-26
 
