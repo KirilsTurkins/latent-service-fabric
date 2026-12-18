@@ -101,17 +101,40 @@ class Spec:
     state_schema: str | None = None
     tests: str = CASES
     draft: str | None = None
+    resources: tuple = ()
+    access: tuple = ()
 
     @classmethod
     def load(cls, raw: bytes) -> Spec:
         doc = parse(raw, MANIFEST)
-        fields(doc, ('name', 'language'), ('format', 'template', 'tenant', 'version', 'source', 'api', 'limits', 'package', 'methods', 'state', 'tests', 'draft'))
+        try:
+            return cls.resolve(doc)
+        except DevError as exc:
+            # Show only a key and source position, never a line containing a
+            # private value accidentally pasted into the authoring file.
+            candidates = re.findall(r'(?m)^([ \t]*)([a-zA-Z][a-zA-Z0-9_-]*)\s*=', raw.decode())
+            keys = [key for _, key in candidates if re.search(r'\b' + re.escape(key) + r'\b', exc.code)]
+            if keys:
+                field = keys[-1]
+                for number, line in enumerate(raw.decode().splitlines(), 1):
+                    if re.match(r'\s*' + re.escape(field) + r'\s*=', line):
+                        note = exc.code.removeprefix('lsf.toml: ')
+                        raise DevError(f'{MANIFEST}:{number}:{line.index(field) + 1}: {note}') from None
+            if exc.code.startswith(MANIFEST):
+                raise
+            raise DevError(f'{MANIFEST}: {exc.code}') from None
+
+    @classmethod
+    def resolve(cls, doc):
+        fields(doc, ('name', 'language'), ('format', 'template', 'tenant', 'version', 'source', 'api', 'limits', 'package', 'methods', 'state', 'tests', 'draft',
+                                                    'access', 'resource'))
         require(type(doc.get('format', 1)) is int and doc.get('format', 1) == 1,
                 'lsf.toml: unsupported project version, check the installed LSF version')
         language = doc['language']
         require(isinstance(language, str) and language in project.LANGUAGES, 'lsf.toml: unknown guest language')
         template = doc.get('template', 'greeting')
-        require(template in (*STANDARD, *TRANSACTIONS) or (language == 'dotnet' and template == 'task-delay'),
+        require(isinstance(template, str) and (template in (*STANDARD, *TRANSACTIONS) or
+                language == 'dotnet' and template == 'task-delay'),
                 'lsf.toml: template unavailable for this language')
         version = doc.get('version', '1.0.0')
         require(isinstance(version, str) and re.fullmatch(r'(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}', version),
@@ -156,8 +179,11 @@ class Spec:
                 state_schema = paths.relative(config['schema'])
                 require(state_schema.endswith('.toml') and state_schema != MANIFEST and not paths.excluded(state_schema)
                         and not state_schema.startswith(source + '/'), 'choose a separate state schema file')
+        from . import compact_requirements as requirements
+        resources, access = requirements.parse(doc, source=source, tests=tests, template=template)
         return cls(label(doc['name']), language, template, tenant,
-                   version, source, api, tuple(sorted(limits.items())), package, tuple(methods), state_schema, tests, draft)
+                   version, source, api, tuple(sorted(limits.items())), package, tuple(methods), state_schema, tests, draft,
+                   resources, access)
 
     @property
     def service(self) -> str:
@@ -177,7 +203,7 @@ class Spec:
 
     def render(self) -> bytes:
         default = Spec(self.name, self.language)
-        data = {k: v for k, v in vars(self).items() if k not in ('limits', 'state_schema')
+        data = {k: v for k, v in vars(self).items() if k not in ('limits', 'state_schema', 'access', 'resources')
                 and (k in ('name', 'language') or v != getattr(default, k))}
         lines = [f'{k} = {quoted(v)}' for k, v in data.items()]
         if self.template == 'counter':
@@ -186,6 +212,8 @@ class Spec:
                 lines += ['schema = ' + quoted(self.state_schema)]
         if self.limits:
             lines += ['', '[limits]', *(f'{k} = {v}' for k, v in self.limits)]
+        from .compact_requirements import render
+        lines += render(self)
         raw = ('\n'.join(lines) + '\n').encode()
         require(Spec.load(raw) == self, 'project cannot be represented without loss')
         return raw

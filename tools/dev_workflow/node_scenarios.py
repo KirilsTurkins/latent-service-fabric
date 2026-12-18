@@ -133,8 +133,9 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
         execution = case["execution"]
         return (installed is not None and not execution.get("cancelBeforeStart", False)
                 and set(execution["grants"]) <= {entry["capability"] for entry in installed.values()})
+    effective = {}
     def invoke(case, raw):
-        nonlocal deployed, revision, current_grants
+        nonlocal deployed, revision, current_grants, effective
         require(case["service"] == descriptor["service"], "scenario-service-outside-test-project")
         if phase4:
             deployed, revision, current_grants = node_tests.target(root, descriptor, build_receipt, cli, phase4=True)
@@ -158,6 +159,11 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
                     deployment_recoveries.append({"case": case["id"], **recovery})
                 current_grants = selected
         deployed, revision, current_grants = node_tests.target(root, descriptor, build_receipt, cli)
+        if execution is not None:
+            require(selected == current_grants, "test-effective-policy-selection-changed")
+            effective = {grant["capability"]: {"policy": grant["policy"], "effect":
+                "deny" if grant["capability"] in execution.get("deniedCapabilities", []) else "allow"}
+                for grant in current_grants}
         path = root / "test-input.json"
         if path.exists():
             paths.read(root, path.name, 1048576)
@@ -304,6 +310,9 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
         report["invocationClientMicros"] = invocation_micros
     if measure:
         report["runtimeMeasurements"] = measurements
+    if installed is not None:
+        report["identity"]["access"] = {"publication": deployed["publication"], "grants": effective,
+            "providers": {row["capability"]: row["profile"] for row in installed.values()}}
     report["identity"]["deployment"] = deployed
     report["identity"]["expectedRevision"] = revision
     state.atomic(root, "test-report.json", report)

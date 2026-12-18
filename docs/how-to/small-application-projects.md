@@ -94,3 +94,7 @@ when the language SDK alone no longer covers the application.
 [Run a local counter](application-state.md) for a durable update, a rejected
 update and recovery. Each workflow keeps downloaded files, generated
 contracts and local authority outside the checkout.
+
+[Add a file or request access](application-access.md) to use immutable
+assets, test a loopback HTTP request, scope a disposable secret and
+compare required access with the grants actually used by the node.

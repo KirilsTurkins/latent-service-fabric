@@ -87,6 +87,9 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
         if "events" in fixtures:
             require(root is not None, "event-fixture-workspace-required")
             selected["events"] = event_fixture.PROVIDER
+        if "log" in fixtures:
+            from .compact_requirements import LOG
+            selected["log"] = LOG
         if "secrets" in fixtures:
             require(root is not None, "secret-fixture-workspace-required")
             selected["secrets"] = secret_fixture.PROVIDER

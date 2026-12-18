@@ -104,6 +104,7 @@ def observe(root: Path, spec: Spec, pins: Pins) -> tuple[dict, dict[str, bytes]]
         inputs.append(spec.api)
     if spec.state_schema:
         inputs.append(spec.state_schema)
+    inputs.extend(sorted({entry.source for entry in spec.resources}))
     if pins.dependencies and os.path.lexists(root / 'libraries'):
         inputs.append('libraries')
     inputs.extend(name for name in compact_languages.NATIVE.get(spec.language, ()) if os.path.lexists(root / name))
@@ -160,6 +161,9 @@ class View:
     surface: compact_methods.Surface | None = None
     locations: dict = field(default_factory=dict)
     libraries: object = None
+    access: object = None
+    origins: dict = field(default_factory=dict)
+    entries: tuple = ()
 
     @property
     def recipe(self) -> str:
@@ -207,6 +211,9 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
     owner.update(name=spec.name, version=spec.version, tenant=spec.tenant, service=spec.service)
     owner['limits'].update(spec.limits)
     surface = compact_methods.apply(spec, files, authored, owner)
+    from . import compact_requirements as requirements
+    requirements.resources(spec, authored, files, descriptor)
+    requirements.world(spec, files, owner)
     files['app/capsule-project.json'] = encode(owner)
     inputs = authored
     if template.pins.dependencies:
@@ -220,6 +227,8 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
         compact_counter.project(spec, files, inputs, descriptor, owner)
     else:
         compact_languages.project_sources(spec, files, inputs, surface)
+    if spec.access:
+        requirements.adapters(spec, files)
     if template.libraries:
         template.libraries.bind(authored, files, descriptor)
     if spec.profile == 'transaction':
@@ -234,8 +243,23 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
             files['app/order-draft-source.json'] = encode(marker)
     cases = compact_tests.expand(spec, files, authored[spec.tests], surface, authored)
     inputs = {k: v for k, v in authored.items() if k != '.gitattributes'}
+    from .compact_model import parse
+    authored_keys = parse(authored[MANIFEST], MANIFEST)
+    defaults = ('source', 'template', 'tenant', 'version', 'tests', 'api')
+    origins = {k: MANIFEST if k in authored_keys else 'locked preset' for k in defaults}
+    if spec.methods:
+        origins['api'] = MANIFEST + ' methods'
+    if 'tenant' not in authored_keys and spec.package:
+        origins['tenant'] = 'application package'
+    origins.update({'language': MANIFEST, 'service': 'application identity',
+                    'recipe': LOCK, 'backend': 'private installation'})
+    default_limits = decode(template.files['app/capsule-project.json'])['limits']
+    for k in owner['limits']:
+        origins['limits.' + k] = (MANIFEST if k in authored_keys.get('limits', {}) else
+            'access profile' if spec.access and owner['limits'][k] != default_limits.get(k) else 'locked preset')
     return View(spec, template.pins, project.validate(descriptor), files, cases, snapshot_of(inputs)['identity'], surface,
-                compact_tests.locations(authored[spec.tests]), template.libraries)
+                compact_tests.locations(authored[spec.tests]), template.libraries, origins=origins,
+                entries=tuple(sorted(k for k in authored if k.startswith(spec.source + '/'))))
 
 
 def resolve(root: Path, state: Path) -> View:
@@ -244,6 +268,9 @@ def resolve(root: Path, state: Path) -> View:
     record, authored = observe(root, spec, pins)
     result = expand(spec, kit, authored)
     require(record['identity'] == result.authored, 'source changed during selection')
+    if spec.access:
+        from . import compact_access
+        result = compact_access.selected(root, state, result)
     if spec.template in ('transactional-aggregate', 'order-draft'):
         from . import compact_effects
         return compact_effects.selected(root, state, result)

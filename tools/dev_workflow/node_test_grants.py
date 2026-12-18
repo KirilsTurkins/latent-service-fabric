@@ -13,7 +13,8 @@ def selection(root, descriptor, publication, execution, installed, client, journ
     require(len(operators) == 1, "test-requires-exact-scoped-operator")
     from tools.guest_runtime_profiles import RUNTIME
     from . import blob_fixture, event_fixture, http_fixture, local_service_fixture, metric_fixture, random_fixture, secret_fixture
-    profiles = {**RUNTIME, "http": http_fixture.PROVIDER, "blob": blob_fixture.PROVIDER,
+    from .compact_requirements import LOG
+    profiles = {**RUNTIME, "log": LOG, "http": http_fixture.PROVIDER, "blob": blob_fixture.PROVIDER,
                 "secrets": secret_fixture.PROVIDER, "metrics": metric_fixture.PROVIDER,
                 "localService": local_service_fixture.PROVIDER, "events": event_fixture.PROVIDER}
     if "activationRuntime" in installed:
@@ -48,6 +49,11 @@ def selection(root, descriptor, publication, execution, installed, client, journ
                         "outputBytes": 32768, "wallTimeMillis": 5000}}]}
         if name == "random" and selected_random is not None:
             policy["rules"][0]["ceiling"] = random_fixture.ceiling(selected_random)
+        if kind == "log":
+            from .compact_requirements import levels
+            selected = levels(state.load(root, "test-profile.json")["fixtures"]["log"])
+            policy["rules"][0].update(resources={"kind": "log", "levels": selected},
+                ceiling={"operations": 64, "inputBytes": 16384, "outputBytes": 0, "wallTimeMillis": 5000})
         if kind == "http":
             fixture = state.load(root, "test-profile.json")["fixtures"]["http"]
             http_fixture.credential(root, fixture)

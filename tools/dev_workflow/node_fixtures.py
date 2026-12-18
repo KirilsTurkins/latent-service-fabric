@@ -11,8 +11,11 @@ from .common import decode, digest, encode, members, require
 
 def validate(value: dict) -> dict:
     members(value, set(), {"clock", "http", "blob", "secrets", "metrics", "localService", "events",
-                           "random", "activationRuntime", "runtimeClocks", "nativeThreadProfile"})
+                           "random", "activationRuntime", "runtimeClocks", "nativeThreadProfile", "log"})
     require(value and len(encode(value)) <= 256 * 1024, "node-fixture-byte-limit")
+    if "log" in value:
+        from .compact_requirements import levels
+        levels(value["log"])
     if "runtimeClocks" in value:
         from . import activation_fixture
         require("clock" not in value, "runtime-clock-conflicts-with-fixed-clock")

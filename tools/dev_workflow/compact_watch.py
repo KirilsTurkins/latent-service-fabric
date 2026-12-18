@@ -106,6 +106,9 @@ class Watch:
     def advance(self, observed):
         view = project.resolve(self.directory, self.root)
         require(view.authored == observed, 'guest-build-superseded')
+        if self.live and self.live.owner.view.access and self.live.owner.view.access != view.access:
+            self.close()
+            self.publish('stopped', next='review the changed access before restarting')
         build_only = view.spec.profile != 'standard' or self.args.build_only
         owner = session.Session(self.root, self.directory, view,
             ask=self.terminal.ask if self.initial else lambda _: False,
@@ -188,6 +191,9 @@ class Watch:
                             require(health.get('state') == 'ready', 'watch-node-no-longer-serving')
                             next_health = time.monotonic() + 10
                         expires = self.live.owner.item.get('expires', float('inf'))
+                        if self.live.owner.view.access and not all(
+                                d.granted(self.home) for d in self.live.owner.decisions if d.scope == 'access'):
+                            expires = 0
                         if time.time() >= expires:
                             self.close()
                             self.publish('expired', next='review the signed fixture')

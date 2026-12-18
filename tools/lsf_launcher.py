@@ -18,7 +18,7 @@ import zipfile
 HERE = Path(__file__).absolute().parent
 STARTER = HERE / 'get-lsf-candidate.pyz'
 READ_ONLY = ('review', 'inspect', 'status', 'logs', 'doctor', 'validate', 'stop', 'clean', 'recover', 'version')
-PROJECT_ACTIONS = ('run', 'build', 'test', 'invoke', 'restore', 'editor', 'watch', 'api', 'library', 'state')
+PROJECT_ACTIONS = ('run', 'build', 'test', 'invoke', 'restore', 'editor', 'watch', 'api', 'library', 'state', 'access')
 LANGUAGES = ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')
 TRANSACTIONS = ('transactional-aggregate', 'order-draft', 'counter')
 

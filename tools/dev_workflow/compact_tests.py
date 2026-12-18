@@ -104,7 +104,7 @@ def project_case(spec: Spec, files: dict[str, bytes], index: int, authored: dict
         else:
             require(function == case['function'], 'unknown operation, see lsf inspect')
             params, result = SIGNATURES[spec.template]
-        args = [fixture(a, sources) for a in args]
+        args = [fixture(a, sources, spec) for a in args]
         require(len(params) == len(args) and all(check_type(v, t) for v, t in zip(args, params)),
                 'arguments must match ' + case['function'] + '(' + ', '.join(t.__name__ for t in params) + ')')
         require(len(authored.keys() & {'returns', 'error'}) == 1 and 'outcome' not in authored,
@@ -120,9 +120,13 @@ def project_case(spec: Spec, files: dict[str, bytes], index: int, authored: dict
     return case
 
 
-def fixture(value, sources):
+def fixture(value, sources, spec=None):
     if not isinstance(value, dict):
         return value
+    if spec and set(value) == {'http'}:
+        require(any(need.name == 'http' and need.value()['destination'] == value['http']
+                    for need in spec.access), 'choose a declared HTTP test destination')
+        return 'lsf+fixture://' + value['http']
     fields(value, ('file',), name='fixture')
     name = paths.relative(value['file'])
     require(name.startswith('tests/data/') and sources and name in sources and len(sources[name]) <= 1048576,

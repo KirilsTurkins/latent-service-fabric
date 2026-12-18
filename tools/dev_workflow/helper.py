@@ -463,6 +463,14 @@ def test(root: Path, arguments: dict) -> dict:
             # The broker starts before node_scenarios.run checks the build.
             build.accepted(root, saved)
         arguments = {key: value for key, value in arguments.items() if key != "expectedProject"}
+        if "imports" in arguments:
+            members(arguments, {"imports"})
+            require(arguments["imports"] is True, "explicit-import-inspection-required")
+            source, receipt = build.accepted(root, saved)
+            raw = paths.read(source, saved["descriptor"]["artifacts"]["capsule"])
+            require(digest(raw) == receipt["artifacts"]["capsule"], "different-capsule-manifest")
+            return {"imports": sorted(row["contract"] for row in decode(raw)["imports"]),
+                    "component": receipt["artifacts"]["component"]}
         if "counter" in arguments:
             from .counter_transactions import perform
             members(arguments, {"counter"})

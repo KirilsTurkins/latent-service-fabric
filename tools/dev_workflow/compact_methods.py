@@ -147,7 +147,10 @@ def from_wit(raw: bytes, preset: bytes) -> Surface:
     require(''.join(match[3].split()) in ('worldservice{exportapi;}', 'worldservice' + ''.join(suffix.split())),
             'unsupported world, expected service exporting api with the locked runtime imports')
     methods = []
-    items = match[2].strip().split(';')
+    interface = match[2]
+    if 'async func' in preset.decode():
+        interface = re.sub(r'async\s+func', 'func', interface)
+    items = interface.strip().split(';')
     require(not items[-1], 'each function needs a trailing semicolon')
     for item in items[:-1]:
         fn = re.fullmatch(rf'\s*({NAME})\s*:\s*func\s*\(([^()]*)\)\s*->\s*result\s*<\s*({NAME})\s*,\s*string\s*>\s*', item)

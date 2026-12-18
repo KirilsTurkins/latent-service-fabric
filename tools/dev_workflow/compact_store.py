@@ -177,7 +177,8 @@ def approval_scope(view: View, installation: dict) -> dict:
             'template': view.pins.preset, 'dependencies': view.pins.dependencies,
             'backend': installation['backend'], 'helper': installation['helper'],
             'remote': installation.get('sshDigest'), 'runtime': view.pins.runtime,
-            'limits': owner['limits'], 'permissions': owner.get('capabilities', []),
+            'limits': owner['limits'], 'permissions': (view.access.request(view) if getattr(view, 'access', None)
+                            else owner.get('capabilities', [])),
             'profile': view.spec.profile, 'language': view.spec.language}
 
 

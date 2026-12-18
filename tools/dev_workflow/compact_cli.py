@@ -27,8 +27,8 @@ def parser():
                          help='one exact decision from lsf review --json')
     sub = command.add_subparsers(dest='command', required=True)
     from . import compact_api, compact_client, compact_editor
-    from . import compact_library
-    from . import compact_state
+    from . import compact_access, compact_library, compact_state
+    compact_access.register(sub)
     compact_state.register(sub)
     compact_library.register(sub)
     compact_editor.register(sub)
@@ -156,8 +156,10 @@ def describe(view, installation):
             'source': view.spec.source, 'testFile': view.spec.tests, 'profile': view.spec.profile,
             'template': view.spec.template, 'contract': owner['world'], 'limits': owner['limits'],
             'backend': installation['backend'], 'admission': session.admission(view),
-            'requests': owner.get('capabilities', []), 'grants': None, 'execution': None,
+            'requests': view.access.request(view)['requirements'] if view.access else [],
+            'resources': [vars(entry) for entry in view.spec.resources], 'grants': None, 'execution': None,
             'runtimeImports': re.findall(r'(?m)^\s*import\s+([^;]+);', view.files['app/wit/world.wit'].decode()),
+            'origins': view.origins, 'entry': view.entries[0] if len(view.entries) == 1 else view.spec.source, 'artifacts': view.descriptor['artifacts'],
             'pins': vars(view.pins), 'recipe': view.recipe, 'inputs': view.authored, 'identity': view.identity,
             'operations': sorted({case['function'] for case in view.cases}),
             'cases': [{'name': c['id'], 'origin': 'runtime' if compact_tests.automatic(c) else view.spec.tests}
@@ -311,6 +313,9 @@ def dispatch(args, terminal):
                                 registry=args.registry, offline=args.offline)
     view = project.resolve(directory, root)
     from . import compact_api
+    if command == 'access':
+        from . import compact_access
+        return compact_access.dispatch(args, root, directory, view, installation)
     if command == 'api':
         return compact_api.dispatch(args, terminal, view, installation, directory, root)
     if command == 'editor':
@@ -322,6 +327,9 @@ def dispatch(args, terminal):
         require(installation['backend'] in ('linux', 'wsl2'), 'offline mode refuses remote backends')
     if command in ('review', 'inspect', 'validate', 'restore', 'lock') or getattr(args, 'list', False):
         result = describe(view, installation)
+        if view.access:
+            from . import compact_access
+            result['access'] = compact_access.observe(view, store.project_home(root, directory), installation)['access']
         if view.libraries:
             result['libraries'] = view.libraries.summary()
         if view.surface:
@@ -358,6 +366,7 @@ def dispatch(args, terminal):
                                  execute=command not in ('build', 'native'))
     controller.raw = getattr(args, 'raw', False)
     if controller.raw:
+        require(not view.access, 'fixture values stay private, omit --raw')
         require(args.json and command == 'test' and installation.get('frontendManifest'),
                 'use lsf test --raw --json with the installed command')
     if command == 'native':
@@ -394,6 +403,26 @@ def human(result):
         print('Protected local storage', result['storage']['description'])
     if result.get('grants'):
         print('Requested grants', ', '.join(result['grants']))
+    for problem in result.get('incompatibilities', []):
+        print('Source incompatible', problem)
+    if result.get('origins'):
+        for field in ('source', 'template', 'tenant', 'version', 'tests', 'api', 'recipe', 'backend'):
+            print('  ', field, 'from', result['origins'][field])
+    if result.get('limits'):
+        print('Limits', ', '.join(k + '=' + str(v) for k, v in result['limits'].items() if v))
+    for row in result.get('resources', ()):
+        print('  ', row['path'], row['media'], 'from', row['source'])
+    for row in result.get('access', ()):
+        print('  ', row['name'], 'optional' if row['optional'] else 'required', row['scope'], row['status'],
+              'import', row['imported'] if row['imported'] is not None else 'unobserved',
+              'provider', row['provider'] or 'unobserved')
+    if 'bindings' in result:
+        for name in sorted(set(result['previous']) | set(result['bindings'])):
+            print('  ', name, result['previous'].get(name, 'unset'), '->', result['bindings'].get(name, 'revoked'))
+        print('Retire', result['retire'])
+    if 'operatorRequest' in result:
+        for row in result['operatorRequest']['requirements']:
+            print('  ', row['contract'], row['operation'], row['scope'], row['profile'])
     if 'libraries' in result:
         lib = result['libraries']
         print('Library inputs', lib['origin'], lib['bytes'], 'bytes in', lib['objects'], 'objects')
@@ -452,8 +481,6 @@ def human(result):
         for value in result['response']['values']:
             answer = value['ok'] if 'ok' in value else 'Application error: ' + str(value['err'])
             print(str(answer) if str(answer).isprintable() else ascii(answer))
-    if result.get('request'):
-        print('Needs approval', result['request']['description'])
     if result.get('next'):
         print('Next  ' + result['next'])
 
@@ -494,6 +521,8 @@ def main(argv=None):
         elif hasattr(exc, 'request'):
             next_step = ('Review the build tool request and approve this command again for the same source'
                          if exc.request['scope'] == 'build-tools' else 'lsf review --json')
+        elif 'access' in code or 'capabilit' in code:
+            next_step = 'lsf access plan'
         elif 'libraries missing' in code:
             next_step = 'lsf library restore --from PACK'
         elif 'library inputs changed' in code:

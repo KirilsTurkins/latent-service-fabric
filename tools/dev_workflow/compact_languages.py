@@ -94,7 +94,8 @@ def typescript(code: str, template: str, *, public: bool, package=None, depth=1)
     """Only rewrite module specifiers in import declarations, never handler text."""
     package = package or 'examples-' + template
     modules = {'@lsf/contract': f'../generated/interfaces/{package}-api.js'}
-    for part in ('runtime/text', 'capabilities/state', 'capabilities/result', 'capabilities/intents'):
+    for part in ('runtime/text', 'capabilities/state', 'capabilities/result', 'capabilities/intents',
+                 'capabilities/http', 'capabilities/secrets', 'capabilities/service'):
         modules['@lsf/' + part.split('/')[-1]] = '../vendor/lsf/sdk/typescript-guest/' + part + '.js'
     if public:
         modules = {v: k for k, v in modules.items()}
@@ -288,7 +289,8 @@ def project_sources(spec: Spec, files: dict[str, bytes], authored: dict[str, byt
             if '#include "lsf/handler.h"' in code:
                 code = compact_bindings.c(compact_methods.from_wit(preset, preset), code)
             else:
-                require('bool exports_examples_greeting_api_greet(' in code, 'src/main.c: include lsf/handler.h')
+                require('bool exports_examples_greeting_api_greet(' in code or
+                        'exports_examples_greeting_api_greet_callback(' in code, 'src/main.c: include lsf/handler.h')
         elif lang == 'c' and kind in STANDARD:
             operation = 'quote' if kind == 'shipping' else 'count'
             code = f'#define {operation} exports_examples_{kind.replace("-", "_")}_api_{operation}\n' + code
