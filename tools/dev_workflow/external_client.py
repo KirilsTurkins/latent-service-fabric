@@ -137,7 +137,7 @@ def select(cache, selected, index_sha256, language):
     return entries, profile
 
 
-def install_download(root: Path, args, *, observe=None) -> dict:
+def install_download(root: Path, args, *, observe=None, consume=None) -> dict:
     """Authenticate just the selected clients. Leave the download and persistent cache untouched."""
     from . import candidate_inputs as inputs
 
@@ -146,9 +146,10 @@ def install_download(root: Path, args, *, observe=None) -> dict:
             "client-inputs-require-selection-instead-of-index")
     directory = paths.absolute(args.inputs.absolute())
     paths.private_root(directory)
-    destination = paths.absolute(args.destination.absolute())
-    require(not destination.is_relative_to(directory) and not directory.is_relative_to(destination),
-            "external-client-destination-outside-inputs")
+    if consume is None:
+        destination = paths.absolute(args.destination.absolute())
+        require(not destination.is_relative_to(directory) and not directory.is_relative_to(destination),
+                "external-client-destination-outside-inputs")
     receipt = inputs.read_receipt(directory, args.selection_sha256)
     require(isinstance(receipt.get("bundles"), dict) and "clients" in receipt["bundles"],
             "download-with-clients-required")
@@ -185,6 +186,8 @@ def install_download(root: Path, args, *, observe=None) -> dict:
         require(selected["archive"]["sha256"] == expected, "selected-bundle-changed")
         cache = work / "clients"
         bundle.extract(source, selected, cache)
+        if consume is not None:
+            return consume(cache, selected)
         return install(root, cache, selected, args, observe=observe, verified_index=index_entry(selected)["sha256"])
 
 

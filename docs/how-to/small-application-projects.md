@@ -1,5 +1,6 @@
 # Small application projects
 
+[Install the LSF command](install-lsf.md) to use the compact workflow.
 On the development branch, `latent-dev app` exposes the same project commands
 as `lsf`. Contributors can also run `python tools/lsf.py`. These commands
 need a verified installation with the matching language and profile.

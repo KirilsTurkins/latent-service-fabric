@@ -26,6 +26,8 @@ def parser():
     command.add_argument('--approve', action='append', default=[], metavar='SCOPE=IDENTITY',
                          help='one exact decision from lsf review --json')
     sub = command.add_subparsers(dest='command', required=True)
+    from . import compact_client
+    compact_client.register(sub)
     for name in ('new', 'init'):
         new = sub.add_parser(name, help='create a small project' if name == 'new' else 'preview adding LSF here')
         new.add_argument('name', nargs=None if name == 'new' else '?')
@@ -214,6 +216,9 @@ def dispatch(args, terminal):
     root = (args.state_root or cli.default_root()).absolute()
     if command in ('init', 'migrate') and args.state_root:
         require(not root.is_relative_to(args.project.absolute()), 'choose a private store outside the project')
+    if command == 'client':
+        from . import compact_client
+        return compact_client.dispatch(args, cli._root(root), terminal)
     if command == 'version':
         return selections(root)
     if command == 'doctor':
@@ -270,7 +275,7 @@ def human(result):
         if 'request' in result:
             print('  ' + result['request']['description'])
     for k in ('service', 'language', 'source', 'profile', 'backend', 'admission', 'contract', 'stage',
-              'system', 'architecture', 'frontendPython', 'helperPython', 'remote', 'lastFailure'):
+              'system', 'architecture', 'frontendPython', 'helperPython', 'remote', 'lastFailure', 'outcome', 'commandId', 'attemptId'):
         if result.get(k):
             print(k[0].upper() + k[1:], str(result[k]))
     if 'previousFiles' in result:
@@ -335,7 +340,9 @@ def main(argv=None):
         status = 5 if exc.uncertain else 4 if hasattr(exc, 'request') else 2
         code = exc.code
         next_step = 'lsf recover' if exc.uncertain else 'lsf inspect'
-        if hasattr(exc, 'request'):
+        if args.command == 'client':
+            next_step = 'lsf client lookup --key KEY --credential PATH' if exc.uncertain else 'lsf client inspect'
+        elif hasattr(exc, 'request'):
             next_step = 'lsf review --json'
         elif 'toolkit' in code or 'selection absent' in code or 'tools missing' in code:
             next_step = 'lsf restore'

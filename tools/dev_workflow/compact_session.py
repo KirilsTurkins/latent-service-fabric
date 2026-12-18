@@ -300,6 +300,8 @@ class Session:
                 'use the stateful workflow with an explicit namespace')
         with state.lock(self.home):
             self.data = load(self.home)
+            state.atomic(self.home, 'pin.json', {k: self.installation[k] for k in (
+                'language', 'profile', 'bundle', 'version', 'backend')})
             require(not self.data.get('uncertain') and self.data.get('stage') not in ('deploy', 'invoke', 'test'),
                     'inspect the previous operation with lsf recover')
             self.approve()

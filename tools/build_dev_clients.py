@@ -90,6 +90,22 @@ def go(out):
     require(any((out / "internal/rpc").rglob("*.pb.go")), "missing-generated-go-rpc")
 
 
+def client_query(payload):
+    """Build the read-only connectivity check with the same locked client as applications."""
+    sdk = SDK / "go"
+    def go(*args):
+        return subprocess.check_output(["go", *args], cwd=sdk, timeout=180, text=True,
+            env=dict(os.environ, GOENV="off", GOWORK="off", CGO_ENABLED="0", GOTOOLCHAIN="local")).strip()
+    require(go("env", "GOOS") == "linux" and go("env", "GOARCH") == "amd64", "client-check-target")
+    (payload / "bin").mkdir()
+    go("build", "-mod=readonly", "-buildvcs=false", "-trimpath", "-o",
+       str((payload / "bin/lsf-client-query").absolute()), "./cmd/lsf-client-query")
+    module = json.loads(go("list", "-mod=readonly", "-m", "-json", "google.golang.org/protobuf"))
+    include(payload, Path(go("env", "GOROOT")), "LICENSE", "licenses/go.txt")
+    include(payload, Path(module["Dir"]), "LICENSE", "licenses/protobuf-go.txt")
+    put(payload, "query-dependencies.json", encode({"go": go("env", "GOVERSION"), "protobuf": module["Version"]}))
+
+
 def typescript(out):
     sdk = SDK / "typescript-client"
     for file in ("package.json", "package-lock.json", "examples/order-draft-recovery.mjs", "examples/order-draft-edit.mjs"):
@@ -171,6 +187,9 @@ def sbom(payload, commit, project, epoch):
                       "relationshipType": "DEPENDS_ON" if owner else "DESCRIBES", "relatedSpdxElement": identifier})
     for language in protocol.LANGUAGES:
         add("client-" + language, project["version"], declared=project["license"])
+    if (payload / "query-dependencies.json").exists():
+        for name, release in json.loads((payload / "query-dependencies.json").read_bytes()).items():
+            add("query-" + name, release, "go", "BSD-3-Clause")
     for name in ("nghttp2", "nanopb"):
         lock = json.loads((payload / "clients/c/dependencies.lock.json").read_bytes())[name]
         add(name, lock["version"], "c")
@@ -208,6 +227,7 @@ def assemble(output, c_build, dotnet_build, commit, epoch):
     dotnet(clients / "dotnet", dotnet_build)
     java(clients / "java")
     go(clients / "go")
+    client_query(payload)
     rust(clients / "rust")
     typescript(clients / "typescript")
     put(payload, "sbom.spdx.json", encode(sbom(payload, commit, project, epoch)))
@@ -217,7 +237,7 @@ def assemble(output, c_build, dotnet_build, commit, epoch):
                                               for lang in protocol.LANGUAGES}}
     put(payload, protocol.INDEX, encode(index))
     candidate = distribution.assemble(payload, output / "candidate", commit=commit, version=version,
-        target="linux-x86_64", epoch=epoch, executables=set(), archive_name="latent-external-clients.zip",
+        target="linux-x86_64", epoch=epoch, executables={"bin/lsf-client-query"}, archive_name="latent-external-clients.zip",
         host_abi=TRANSACTION_HOST_ABI)
     for language in protocol.LANGUAGES:
         protocol.select(payload, candidate, digest(encode(index)), language)

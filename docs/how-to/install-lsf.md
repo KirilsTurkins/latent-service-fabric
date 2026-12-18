@@ -1,0 +1,150 @@
+# Install the LSF command
+
+This page describes the compact launcher on development. Use the
+[versioned setup instructions](../start/developer-setup.md) for releases
+that predate the wheel. The launcher and the guest SDK are separate
+downloads.
+
+## Pick the host and role
+
+| Goal | Use | Requirements beyond the launcher |
+| --- | --- | --- |
+| Run a capsule locally on Windows x86-64 | `lsf new hello --lang c` followed by `lsf run` inside `hello` | WSL2 available for a managed Linux distribution |
+| Run directly on Linux x86-64 | The same commands | An ordinary account, supported kernel, private storage and the Linux helper interpreter at `/usr/local/bin/python3.13` |
+| Use a provisioned Linux host | `lsf restore --backend ssh --ssh-backend PATH` | [Pinned SSH connection](developer-commands.md#configure-an-ssh-backend) and provisioned helper. Keep selecting the same backend. |
+| Use a development container | Select the prepared Linux frontend in the [workspace guide](../start/development-workspace.md) | Explicit container provisioning and SSH host identity |
+| Call an installed service from Linux | `lsf client new orders --lang go` | An operator profile, an application credential and the native tools for the chosen SDK |
+| Try a standalone Linux server | `lsf server evaluate` | A released native archive and a free loopback port |
+| Run a persistent service | Review `lsf server plan --system` first | Linux with systemd, a separate administrator installation and operator-owned admission policy |
+
+## Install once
+
+Use an independently installed Python 3.13 with pip, a user-owned virtual
+environment on PATH and GitHub CLI 2.96 or later. Check your GitHub login
+before downloading. Use `Get-Command lsf -All` in PowerShell or `type -a lsf`
+in Bash to spot a conflicting command. Choose a new environment if another
+product owns that name.
+
+Select a protected release tag in the official repository. Review
+`packaging/dev/lsf-requirements.txt` at that tag. In a terminal using that
+environment, replace `TAG` with the reviewed tag in this one install action.
+
+```sh
+python -I -m pip install --no-deps -r https://raw.githubusercontent.com/KirilsTurkins/latent-service-fabric/TAG/packaging/dev/lsf-requirements.txt
+```
+
+The trust anchor for this action is the protected repository and its TLS
+origin, independent of the release asset host. The reviewed file selects
+one exact binary wheel, disables indexes and uses
+[pip hash checking](https://pip.pypa.io/en/stable/topics/secure-installs/).
+An organization can distribute that file separately under its own trust
+policy. A mirror must supply the same bytes. Never accept a replacement
+checksum from the mirror.
+
+Open a fresh terminal in the same environment. Run `lsf version` and
+`lsf doctor`. If the shell still finds another command, use the absolute
+Python executable from this environment with
+`-I -m latent_service_fabric version`. No shell profile edits are needed.
+Use a separate environment for each release to keep older work usable.
+Installing another reviewed requirements file in the same environment
+replaces the launcher. `python -I -m pip uninstall latent-service-fabric`
+removes the command. It leaves local projects, state and servers alone.
+
+## Prepare only what you use
+
+Run `lsf restore --lang c --plan` to see the selected packages without a
+download. In a checkout, omit `--lang` and use the committed lock.
+`lsf new` and `lsf restore` ask before contacting GitHub. The installed
+launcher checks the release tag commit, release workflow attestation,
+selected development commit, original workflow runs, per-role manifests,
+sizes, hashes, executable inventory and host targets. The installed command
+carries its own verification roots. A development candidate needs a
+separately approved candidate launcher and exact run identities. It cannot
+install a released server.
+
+Retry a failed download to reuse verified complete files. Run
+`lsf cache list` to see local shared storage and project pins. Review
+`lsf cache prune` first. `lsf cache prune --apply` discards interrupted
+transfers only. No routine operation replaces a project lock. If the
+publisher withdraws a version, stop using it and install a newly reviewed
+one. Offline mode cannot learn of new revocations.
+
+For a disconnected machine of the same host class, install the same
+verified wheel. From the donor checkout run `lsf offline pack --output PATH`
+with a new destination outside the checkout. Transfer that folder and the
+tracked checkout separately. From the new checkout run these commands.
+
+```sh
+lsf offline inspect --from PATH
+lsf offline verify --from PATH
+lsf restore --from PATH --offline
+lsf run --offline
+```
+
+Inspection checks shape. Verification authenticates all selected files
+against the recipient's trust roots. Restoration makes a private copy.
+No copied registry login, node account, connection profile or execution
+permission is accepted. For the Linux client distribution, use
+`--backend client` on both sides. A native package manager may still need
+its own approved offline dependencies.
+
+## Connect a standalone application
+
+Choose `rust`, `c`, `typescript` (Node), `go`, `java` or `dotnet`. The sample
+uses Order Draft and its query, create and lookup operations. Windows users
+need a separate Linux environment for these clients. The application owns
+the example and `lsf-client.lock`. Native SDK sources, libraries, build
+metadata and compiler output stay outside the checkout. Preview
+`lsf client add` in an existing repository, then repeat with `--apply` to
+add a separate `lsf-client` directory. Keep an existing native build intact.
+
+```sh
+lsf client new orders --lang go
+cd orders
+lsf client inspect
+lsf client build
+```
+
+Ask the service operator for its verified native release manifest, current
+namespace incarnation, publication, route and a restricted application
+credential. Use an authenticated tunnel for a remote service. This profile
+accepts only loopback HTTP. A local manifest check establishes compatibility
+with the selected runtime, not the identity of a remote tunnel. In Bash,
+set the non-secret shell variables below from the operator's instructions.
+
+```sh
+lsf client connect --endpoint "$ENDPOINT" --runtime-manifest "$MANIFEST" --incarnation "$INCARNATION" --route "$ROUTE" --publication "$PUBLICATION" --apply
+lsf client check --credential "$TOKEN_FILE"
+```
+
+Use a private token file outside the repository. The check makes one
+read-only query. It reports transport, authorization, compatibility, target
+and application failures separately. A missing draft can produce an
+application error. On a disposable empty namespace, a deliberate creation
+uses `lsf client run --key example-one --units 3 --credential "$TOKEN_FILE"`.
+After a lost reply run
+`lsf client lookup --key example-one --credential "$TOKEN_FILE"` in a new
+process. Do not send a second edit. Use `lsf client check` again with the
+credential for a fresh view. `lsf client disconnect --apply` removes the
+local connection and keeps original command identities available for
+recovery. See [transaction clients](../development/transaction-clients.md)
+for additional operations.
+
+## Try a native server
+
+`lsf server plan` is read only. `lsf server evaluate` verifies the native
+archive, installs into the user's private evaluation directory, starts a
+foreground node, checks authenticated readiness, publishes a local example,
+invokes it and stops. Repeat to use retained data. `lsf server serve`
+starts the installed example until Ctrl+C. Check `lsf server status`,
+then review `lsf server remove`. Add `--apply` to uninstall and keep the
+data. Purge additionally needs `--confirm-installation` with the retained
+installation identity. Never remove another user's installation.
+
+For a persistent installation, use a separately trusted administrative
+environment. Review `lsf server plan --system --trust-policy PATH`, the
+backup plan and `lsf server install --system --trust-policy PATH` before
+authorizing `--apply`. Starting and enabling the service are separate
+choices. Follow the [native installer reference](../../packaging/linux/INSTALL.md)
+for transition prechecks, recovery, storage, policy and the lower-level
+commands. The launcher never runs sudo or changes a firewall.

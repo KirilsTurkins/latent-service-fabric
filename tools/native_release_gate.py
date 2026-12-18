@@ -282,6 +282,11 @@ def approved_toolkit(root: Path, version: str, checksum: str) -> dict:
             "approved-toolkit-selection-digest-required")
     selection = document(raw, 262144)
     reviewed_toolkit(selection, version, review_read(root / "LICENSE", 65536), review_read(root / "NOTICE", 65536))
+    from tools.dev_workflow.candidate_release import has_launcher
+    if has_launcher(version):
+        from tools.lsf_wheel import requirements
+        require(review_read(root / "packaging/dev/lsf-requirements.txt", 4096) == requirements(selection),
+                "reviewed-launcher-requirements-changed")
     return selection
 
 
