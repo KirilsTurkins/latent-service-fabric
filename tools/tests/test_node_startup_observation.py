@@ -81,6 +81,25 @@ class NodeStartupObservation(unittest.TestCase):
         self.assertEqual(process.startup_diagnostic(b'latentd: startup: unavailable\n'),
                          'startup-unavailable')
 
+    def test_container_clock_refusal_requires_the_matching_stage_report_and_terminal_line(self):
+        from tools.container_runtime.qualification_probes import rejected_corrupt_clock
+
+        failure = {'owner': 'platform', 'reason': 'corrupt-artifact'}
+        row = {'stage': 'supplyChainCatalog', 'failure': failure}
+        value = {**report(), 'terminalFailure': failure, 'observations': [row]}
+        terminal = b'latentd: startup: corrupt-artifact\n'
+        valid = encoded(value) + terminal
+        self.assertTrue(rejected_corrupt_clock(valid))
+        for raw in (terminal, encoded(value), terminal + encoded(value), valid + terminal,
+                    encoded(value) + b'latentd: startup: unavailable\n', b'other\n' + valid,
+                    encoded({**value, 'truncated': True}) + terminal,
+                    encoded({**value, 'terminalFailure': report()['terminalFailure']}) + terminal,
+                    encoded({**value, 'observations': [row, row]}) + terminal,
+                    encoded({**value, 'observations': [{**row, 'stage': 'auditCatalog'}]}) + terminal,
+                    encoded({**value, 'observations': [{**row, 'failure': report()['terminalFailure']}]}) + terminal):
+            with self.subTest(raw=raw):
+                self.assertFalse(rejected_corrupt_clock(raw))
+
     def test_unknown_private_extra_and_wrong_numeric_or_owner_fields_fail_closed(self):
         values = []
         for key, value in [('private', 'private-fixture-secret'), ('startupSucceeded', 0),
