@@ -9,7 +9,7 @@ import sys
 import tempfile
 import zipfile
 
-from tools.dev_workflow import bundle, candidate_inputs as inputs, candidate_release as release, candidate_review, paths
+from tools.dev_workflow import bundle, candidate_inputs as inputs, candidate_release as release, candidate_review, library_wire, paths
 from tools.dev_workflow.common import decode, digest, encode, members, require, sha
 from tools.native_runtime import verify
 
@@ -37,12 +37,14 @@ def allowed(selection):
     return result
 
 
-def inspect(directory: Path, selection: dict) -> dict:
+def inspect(directory: Path, selection: dict, lock=None) -> dict:
     with paths.directory(directory):
         index = decode(paths.read(directory, INDEX, 65536))
         members(index, {'schemaVersion', 'selection', 'releaseCommit', 'files'})
         require(index['schemaVersion'] == FORMAT and index['selection'] == selection, 'different-transfer-selection')
         limits = allowed(selection)
+        if lock and lock.get('dependencies'):
+            limits[library_wire.TRANSFER] = library_wire.MAX_BYTES
         files = members(index['files'], set(limits))
         for name, item in files.items():
             members(item, {'sha256', 'size'})
@@ -85,7 +87,7 @@ def copy(source, destination, name, maximum, expected=None, *, source_name=None)
     return actual
 
 
-def export(folder, destination, selection, starter, metadata):
+def export(folder, destination, selection, starter, metadata, lock=None, *, include_private=False):
     source = folder / 'inputs'
     receipt = decode(paths.read(folder, 'verified.json', 16384))
     require(digest(paths.read(source, 'candidate.json', 16384)) == receipt['selectionSha256'], 'changed-installation')
@@ -104,8 +106,13 @@ def export(folder, destination, selection, starter, metadata):
             else:
                 item = copy(source, staging, name, limit)
             result['files'][name] = item
+        if lock and lock.get('dependencies'):
+            require(include_private or lock.get('library_origin') == 'public', 'private-libraries-require-include-private')
+            result['files'][library_wire.TRANSFER] = copy(folder.parent, staging, library_wire.TRANSFER,
+                library_wire.MAX_BYTES, source_name=library_wire.filename(lock['dependencies']))
+            library_wire.verify(staging / library_wire.TRANSFER, lock)
         paths.write_new(staging / INDEX, encode(result))
-        require(inspect(staging, selection) == result, 'offline-transfer-incomplete')
+        require(inspect(staging, selection, lock) == result, 'offline-transfer-incomplete')
         paths.publish_directory(staging, destination, 'destination-already-exists')
     return {'files': len(result['files']), 'bytes': sum(v['size'] for v in result['files'].values()),
             'channel': metadata['mode'], 'selection': receipt['selectionSha256']}
@@ -136,9 +143,14 @@ def verify_release(root, commit, receipt, verifier, meta, starter):
     return {'releaseCommit': commit, 'developerSelectionSha256': digest(raw)}
 
 
-def restore(source, directory, selection, verifier, starter, meta):
+def restore(source, directory, selection, verifier, starter, meta, lock=None):
     """Reconstruct authority from the installed wheel and independent verifier."""
-    index = inspect(source, selection)
+    index = inspect(source, selection, lock)
+    if lock and lock.get('dependencies'):
+        with tempfile.TemporaryDirectory(dir=directory, prefix='library-') as scratch:
+            copy(source, Path(scratch), library_wire.TRANSFER, library_wire.MAX_BYTES,
+                 index['files'][library_wire.TRANSFER])
+            library_wire.verify(Path(scratch) / library_wire.TRANSFER, lock)
     root = directory / 'inputs'
     paths.new_directory(root)
     for name, limit in allowed(selection).items():

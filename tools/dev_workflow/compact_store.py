@@ -138,7 +138,7 @@ def lookup(store: Path, spec: Spec, pins: Pins | None = None) -> dict:
         require(record['bundle'] == pins.bundle and record['manifest'] == pins.manifest and
                 record['origin'] == {'release': pins.release, 'selection': pins.selection, 'runtime': pins.runtime}
                 and record['source'] == pins.source and record['version'] == pins.version
-                and record['templates'][spec.template] == pins.preset, 'lock differs from the verified installation')
+                and record['templates'][spec.preset] == pins.preset, 'lock differs from the verified installation')
     return record
 
 
@@ -148,10 +148,12 @@ def select(store: Path, spec: Spec, pins: Pins | None = None):
     require(slot.is_dir(), 'installed toolkit missing, restore the selected version')
     inventory = bundle.cached(slot)
     require(digest(encode(inventory)) == record['manifest'], 'toolkit index changed, repair the installation')
-    kit = Template.load(slot, inventory, spec, dependencies=pins.dependencies if pins else '', **record['origin'])
-    require(kit.pins.preset == record['templates'][spec.template] and (pins is None or kit.pins == pins),
+    kit = Template.load(slot, inventory, spec, dependencies=pins.dependencies if pins else '',
+                        library_bytes=pins.library_bytes if pins else '',
+                        library_origin=pins.library_origin if pins else '', **record['origin'])
+    require(kit.pins.preset == record['templates'][spec.preset] and (pins is None or kit.pins == pins),
             'project lock differs from the verified toolkit')
-    return kit
+    return kit.with_libraries(store, spec)
 
 
 def frontend_tool(installation, name):

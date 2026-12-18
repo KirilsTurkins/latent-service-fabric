@@ -62,7 +62,8 @@ def cancel_and_confirm(connection, selected: str) -> None:
 
 
 def run(workspace: Path, connection, source: Path, tool_root: str | None, *, editor_diagnostics: bool = False,
-        selected: tuple[str, str] | None = None, executable_approval=None, expected_snapshot=None, build_only=False, shared=None, unchanged=None) -> dict:
+        selected: tuple[str, str] | None = None, executable_approval=None, expected_snapshot=None, build_only=False,
+        shared=None, unchanged=None, observe_identity=None) -> dict:
     # A long-running editor task needs a completed diagnostic batch even when
     # compilation fails. These markers do not authorize or retry any operation.
     if editor_diagnostics:
@@ -70,14 +71,16 @@ def run(workspace: Path, connection, source: Path, tool_root: str | None, *, edi
     try:
         return _run(workspace, connection, source, tool_root, editor_diagnostics=editor_diagnostics,
                     expected_snapshot=expected_snapshot, build_only=build_only, shared=shared,
-                    selected=selected, executable_approval=executable_approval, unchanged=unchanged)
+                    selected=selected, executable_approval=executable_approval, unchanged=unchanged,
+                    observe_identity=observe_identity)
     finally:
         if editor_diagnostics:
             print(diagnostics.BUILD_END, file=sys.stderr, flush=True)
 
 
 def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, editor_diagnostics: bool,
-         selected: tuple[str, str] | None, executable_approval=None, expected_snapshot=None, build_only=False, shared=None, unchanged=None) -> dict:
+         selected: tuple[str, str] | None, executable_approval=None, expected_snapshot=None, build_only=False,
+        shared=None, unchanged=None, observe_identity=None) -> dict:
     require(source is not None, "explicit-project-required")
     source = source.absolute()
     descriptor, raw_identity = project.load(source)
@@ -92,6 +95,8 @@ def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, ed
         tool_root = selected_root(workspace, descriptor)
     record, content = snapshot.observe_project(source, descriptor, raw_identity, expected_snapshot)
     expected = identity, record["identity"]
+    if observe_identity is not None:
+        observe_identity(*expected)
     require(selected is None or selected == expected, "guest-build-superseded")
     arguments = {"snapshot": record, "project": descriptor, "trustedRecipe": identity,
                  "content": {name: base64.b64encode(raw).decode() for name, raw in content.items()

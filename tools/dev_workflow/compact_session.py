@@ -43,6 +43,9 @@ def decisions(view, installation, *, execute, provision):
         text = ('Create expiring signed test fixtures for reviewed builds' if policy == 'signed-fixture'
                 else 'Allow provider-free trusted-local tests')
         choices.append(store.Decision('fixture', text + ' on a private loopback node', {**scope, 'admission': policy}))
+    if execute and view.spec.template == 'counter':
+        from .compact_state import storage
+        choices.append(storage(view, installation))
     return choices
 
 
@@ -172,6 +175,10 @@ class Session:
             self.timings[action] = round((time.monotonic() - started) * 1000)
 
     def needs_fresh(self, item):
+        if item and item.get('persistent'):
+            require(self.view.spec.template == 'counter' and item['selection'] == self.installation['receipt'],
+                    'retained state requires its original toolkit, migrate before changing its identity')
+            return False
         if not item or item['selection'] != self.installation['receipt']:
             return True
         if not item.get('configured'):
@@ -234,6 +241,48 @@ class Session:
             compact_revisions.remove(self.root, old)
             self.save(retiring=None)
 
+    def run_compiler(self, source, shared):
+        # The captured object domain and the private descriptor are part of
+        # the snapshot. Hashing just the generated source files omits both.
+        expected = None
+
+        def remember(recipe, identity):
+            nonlocal expected
+            require(recipe == self.view.recipe and expected in (None, identity),
+                    'private build inputs changed during review')
+            expected = identity
+
+        def invoke(approval=None):
+            result = build_client.run(self.ws, self.connection, source, None, shared=shared,
+                unchanged=self.unchanged, observe_identity=remember, executable_approval=approval)
+            require(expected and result['recipe'] == self.view.recipe and result['source'] == expected
+                    and result.get('executableApproval') == approval, 'compiler returned a different build')
+            return result
+
+        try:
+            return invoke()
+        except DevError as exc:
+            tools = self.view.descriptor.get('dependencyInputs', {}).get('executableInputs')
+            if not (tools and expected and not exc.uncertain and
+                    exc.code == 'guest-build-failed-last-deployment-retained'):
+                raise
+            try:
+                refused = self.connection.call('executable-approval-request', {}, timeout=180)
+            except DevError:
+                raise exc from None
+        require(refused['executionApproved'] is False and refused['source'] == expected
+                and refused['trustedRecipe'] == self.view.recipe, 'build tool request no longer matches')
+        request = refused['request']
+        from tools.build_snapshot import canonical
+        require(request['identity'] == digest(canonical(request['specification'])), 'invalid build tool request')
+        prompt = store.Decision('build-tools', 'Run these dependency tools in the isolated compiler for this '
+            'revision only ' + ', '.join(tools), {'source': expected, 'recipe': self.view.recipe,
+            'backend': self.installation['backend'], 'remote': self.installation.get('sshDigest'),
+            'graph': self.view.pins.dependencies, 'request': request['identity'], 'tools': tools})
+        prompt.confirm(self.home, ask=self.ask, check=self.check, duration=3600)
+        self.check()
+        return invoke(request['identity'])
+
     def compile(self):
         view = self.view
         self.check()
@@ -244,16 +293,12 @@ class Session:
             state.atomic(self.ws, 'trust.json', {'project': str(source), 'recipe': view.recipe})
             try:
                 from . import shared_sources
-                result = build_client.run(self.ws, self.connection, source, None,
-                                          shared=shared_sources.reference(self.root, view.pins),
-                                          unchanged=self.unchanged)
+                result = self.run_compiler(source, shared_sources.reference(self.root, view.pins))
             except DevError as exc:
                 exc.diagnostics = project.author_diagnostics(view, self.directory, exc.diagnostics)
                 raise
             finally:
                 state.atomic(self.ws, 'trust.json', {'expired': True})
-            require(result['recipe'] == view.recipe and result['source'] == project.snapshot_of(view.files)['identity'],
-                    'compiler returned a different build')
             self.check()
             build = {key: result[key] for key in ('attempt', 'buildKey', 'source', 'recipe', 'artifacts')}
             if 'transfer' in result:

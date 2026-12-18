@@ -13,7 +13,7 @@ ENTRY = {'java': JAVA, 'go': 'src/main.go', 'typescript': 'src/main.ts',
 EXTENSIONS = {'rust': ('.rs',), 'c': ('.h', '.c'), 'java': ('.java',),
               'dotnet': ('.cs',), 'go': ('.go',), 'typescript': ('.ts', '.js', '.mts', '.mjs')}
 NATIVE = {'rust': ('Cargo.toml', 'Cargo.lock'), 'go': ('go.mod', 'go.sum'),
-          'dotnet': ('Capsule.csproj',), 'typescript': ('package.json', 'package-lock.json')}
+          'dotnet': ('Capsule.csproj', 'packages.lock.json'), 'typescript': ('package.json', 'package-lock.json')}
 
 # The author owns the logic. The SDK owns the C ABI, UTF-8 input lifetime and
 # exact result buffer. A view can be borrowed only until reply() returns.
@@ -131,7 +131,7 @@ def native_files(spec: Spec, files: dict[str, bytes]):
     if spec.language == 'go':
         module = files['app/go.mod'].decode().splitlines()
         module[0] = f'module {spec.name}'
-        if spec.template == 'greeting':
+        if spec.template in ('greeting', 'counter'):
             return {'go.mod': ('\n'.join(module[:3]) + '\n').encode()}
         return {'go.mod': ('\n'.join(module) + '\n').encode(), 'go.sum': files['app/go.sum']}
     return {}

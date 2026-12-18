@@ -83,6 +83,14 @@ Use `lsf status` for the active and pending revisions. `lsf watch --json`
 emits a line for each state change. It cannot grant a new permission.
 After an approval expires, review the current scope before restarting.
 If a deployment result is unknown, use `lsf recover` before editing or
-cleaning up. Watch uses build-only mode for stateful projects to avoid
-changing a namespace or replaying a command. You can also use
-`lsf watch --build-only` for a stateless project.
+cleaning up. Run `lsf watch --build-only` to skip deployment. Transaction projects
+use explicit runs so that an edit cannot reset a namespace or submit a
+second command.
+
+## Add a library or keep local state
+
+[Select a library and restore it from a fresh clone](application-libraries.md)
+when the language SDK alone no longer covers the application.
+[Run a local counter](application-state.md) for a durable update, a rejected
+update and recovery. Each workflow keeps downloaded files, generated
+contracts and local authority outside the checkout.

@@ -35,7 +35,7 @@ def settle(root, operation: dict, result: dict) -> None:
     state.atomic(root, "test-policy-receipts.json", records)
 
 
-def apply(root, client, journal, policy_id: str, kind: str, document: dict) -> str:
+def apply(root, client, journal, policy_id: str, kind: str, document: dict, *, prior_publication=None) -> str:
     from . import state
     require(root.name.startswith("test-") and kind in {"policy", "provider-binding"}, "test-policy-scope")
     selected = copy.deepcopy(document)
@@ -45,20 +45,29 @@ def apply(root, client, journal, policy_id: str, kind: str, document: dict) -> s
     observed = client.call("policy", "--kind", kind, "get", "--id", policy_id)
     require(observed.get("outcomeKnown") is True and observed.get("category") in {"success", "not-found"},
             "test-policy-observation-unavailable")
+    generation = "0"
     if key in records:
         existing = observed["data"].get("policy")
-        require(observed["category"] == "success" and _same_policy(existing, records[key], selected),
-                "test-policy-changed-no-overwrite")
-        return policy_id
-    require(observed["category"] == "not-found", "test-policy-not-owned-no-overwrite")
+        if observed["category"] == "success" and _same_policy(existing, records[key], selected):
+            return policy_id
+        require(kind == 'policy' and prior_publication and observed['category'] == 'success'
+                and records[key]['revoked'] is False, 'test-policy-changed-no-overwrite')
+        previous = copy.deepcopy(selected)
+        for rule in previous['rules']:
+            require(len(rule['publications']) == 1, 'single-target-policy-required')
+            rule['publications'] = [prior_publication]
+        require(_same_policy(existing, records[key], previous), 'test-policy-changed-no-overwrite')
+        generation = records[key]['generation']
+    else:
+        require(observed["category"] == "not-found", "test-policy-not-owned-no-overwrite")
     # The private file is a review copy, not the source of an RPC payload.
     # Stage the same frozen intent in the journal and the child's private stdin.
     payload = encode(selected)
     state.atomic(root, "selected-test-policy.json", selected)
     result = journal.execute("policy", {"policyId": policy_id, "recordKind": kind,
-        "document": selected, "expectedGeneration": "0"}, lambda operation:
+        "document": selected, "expectedGeneration": generation}, lambda operation:
         client.call("policy", "--kind", kind, "apply", "--id", policy_id, "--file", "-",
-                    "--operation-id", operation, "--expected-generation", "0", stdin=payload))
+                    "--operation-id", operation, "--expected-generation", generation, stdin=payload))
     from .client import successful
     successful(result)
     return policy_id

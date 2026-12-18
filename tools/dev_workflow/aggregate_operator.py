@@ -65,8 +65,11 @@ def approve(root, directory, request, client, journal):
     require(checksum == request["reviewSha256"], "aggregate-plan-changed-review-again")
     # Recover a pending grant before converging on the same inspected plan. The
     # policy owner checks the stored receipt against the live generation.
+    prior = {}
+    if directory == root / 'counter' and (directory / 'previous.json').exists():
+        prior['prior_publication'] = state.load(directory, 'previous.json')['publication']
     for row in plan["grants"]:
-        policy_operations.apply(root, client, journal, row["id"], row["kind"], row["document"])
+        policy_operations.apply(root, client, journal, row["id"], row["kind"], row["document"], **prior)
     result = {"publication": request["publication"], "reviewSha256": checksum,
               "scopeSha256": digest(encode(state.load(directory, "scope.json"))),
               "granted": [row["id"] for row in plan["grants"]]}
@@ -83,7 +86,9 @@ def prepared(root, layout, current, node, directory, profile, selection, request
                 "original-aggregate-namespace-required")
         return observe(root, client, journal, directory, node, request)
     saved = state.load(root, "project.json")["descriptor"]
-    require(saved["language"] == selection["language"] and saved["service"] == operator.SERVICE
+    counter = profile["schemaVersion"] == operator.transaction_profile.COUNTER_PROFILE
+    service = operator.TENANT + "/" + saved["name"] if counter else operator.SERVICE
+    require(saved["language"] == selection["language"] and saved["service"] == service
             and saved["transactionProfile"] == profile, "installed-aggregate-profile-required")
     stage = transaction_doctor.inspect(root, layout, current)["transactionReview"]["stage"]
     require(stage == ("recorded-scope-matched" if step == "create" else "operations-disabled"),

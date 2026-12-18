@@ -22,9 +22,10 @@ def requirements(descriptor, source: Path, receipt):
     require(digest(raw) == receipt["artifacts"]["transactionBinding"], "transaction-companion-digest-mismatch")
     selection = descriptor["transactionProfile"]
     draft = selection["schemaVersion"] == transaction_profile.DRAFT_PROFILE
+    counter = selection["schemaVersion"] == transaction_profile.COUNTER_PROFILE
     return {
         "language": descriptor["language"],
-        "template": "order-draft" if draft else "transactional-aggregate",
+        "template": "counter" if counter else "order-draft" if draft else "transactional-aggregate",
         "templateDigest": sha(receipt["template"]["sha256"]),
         "componentDigest": sha(receipt["artifacts"]["component"]),
         "companionDigest": digest(raw),
@@ -32,7 +33,7 @@ def requirements(descriptor, source: Path, receipt):
         "stateSchema": companion["stateSchema"],
         "operations": [{"function": item["operation"], "mode": item["mode"]} for item in companion["operations"]],
         "requiredImports": [{"capability": grant["capability"], "operations": grant["operations"]} for grant in grants],
-        "requiredDispatch": ["jetstream", "http"] if draft else ["jetstream"],
+        "requiredDispatch": [] if counter else ["jetstream", "http"] if draft else ["jetstream"],
     }
 
 
@@ -70,13 +71,15 @@ def stage(root, layout, current, node, saved, source, receipt):
     require(isinstance(operations, list), "configured-transaction-operations-required")
     operator = Client(current / "bin/latent", layout.client, root, phase4=True)
     transaction_profile.application_client(root, operator)
-    if not (root / "test-signing-receipt.json").exists():
+    from .node_test_signing import location
+    signer = location(root, node)
+    if not (signer / "test-signing-receipt.json").exists():
         require(not operations and not (root / "last-deployment.json").exists(),
                 "transaction-existing-workspace-review-required")
         return "prepare-signer"
     from .node_test_signing import selected
-    selected(root, receipt)
-    require(node["supplyChain"] == {"mode": "enforced", "policyFile": str(root / "test-signing/policy.json")},
+    selected(signer, receipt)
+    require(node["supplyChain"] == {"mode": "enforced", "policyFile": str(signer / "test-signing/policy.json")},
             "signed-test-profile-changed")
     if not operations:
         return "operations-disabled"

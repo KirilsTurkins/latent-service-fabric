@@ -51,12 +51,17 @@ def replace(directory, name, previous, raw):
                 local.unlink(missing_ok=True)
 
 
-def apply(directory: Path, home: Path, changes: dict[str, tuple[bytes | None, bytes]], *, action: str):
+def apply(directory: Path, home: Path, changes: dict[str, tuple[bytes | None, bytes]], *, action: str,
+          reviewed: dict | None = None):
     """Finish an interrupted identical edit, never silently change its selection."""
     if not changes:
         return
     intent = {name: {'before': digest(old) if old is not None else None, 'after': digest(new)}
               for name, (old, new) in changes.items()}
+    if reviewed is not None:
+        for name, entry in intent.items():
+            require(entry['before'] in (reviewed.get(name), entry['after']), 'project changed since review')
+            entry['before'] = reviewed.get(name)
     with state.lock(home):
         record = state.load(home, JOURNAL) if (home / JOURNAL).exists() else {}
         if record.get('pending'):
@@ -64,7 +69,8 @@ def apply(directory: Path, home: Path, changes: dict[str, tuple[bytes | None, by
                     'unfinished project edit, repeat the previous command after reviewing lsf status')
         for name, (old, raw) in changes.items():
             current = inspect_path(directory, name)
-            require(current == old or (record.get('pending') and current == raw), f'{name}: changed since review')
+            observed = digest(current) if current is not None else None
+            require(observed == intent[name]['before'] or (record.get('pending') and current == raw), f'{name}: changed since review')
         record = {'action': action, 'pending': True, 'files': intent}
         state.atomic(home, JOURNAL, record)
         for name, (old, raw) in changes.items():
