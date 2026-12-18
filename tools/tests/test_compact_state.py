@@ -29,6 +29,9 @@ class State(unittest.TestCase):
                 spec = model.Spec('clicks', language, 'counter')
                 kit = selected(slot, inventory, spec)
                 checkout = kit.scaffold(spec)
+                from tools.dev_workflow import shared_sources
+                with patch.object(shared_sources.bundle, 'cached', return_value=inventory):
+                    self.assertEqual(shared_sources.reference(self.home, kit.pins)['template'], 'transactional-aggregate')
                 view = project.expand(spec, kit, checkout)
                 metrics = compact_budget.measure(checkout, node_cases=len(view.cases))
                 self.assertLessEqual(metrics['files'], 7)

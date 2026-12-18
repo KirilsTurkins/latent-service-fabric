@@ -14,7 +14,8 @@ def reference(store: Path, pins):
     prefix = f'templates/{pins.language}/_sdk/'
     if not any(row['path'].startswith(prefix) for row in index['files']):
         return None  # The beta.0 helper requires a full transfer.
-    return {'template': pins.template, 'preset': pins.preset, 'manifest': pins.manifest, 'bundle': pins.bundle}
+    template = 'transactional-aggregate' if pins.template == 'counter' else pins.template
+    return {'template': template, 'preset': pins.preset, 'manifest': pins.manifest, 'bundle': pins.bundle}
 
 
 def restore(root: Path, reference, descriptor: dict, record: dict, content: dict) -> int:
@@ -36,6 +37,14 @@ def restore(root: Path, reference, descriptor: dict, record: dict, content: dict
     snapshot.validate(data['snapshot'])
     needed = {row['path']: row for row in record['files'] if project.shared_source(row['path'])}
     original = {row['path']: row for row in data['snapshot']['files'] if project.shared_source(row['path'])}
+    # Additional application imports use an authenticated package at its
+    # standard dependency path. Never accept arbitrary aliases or hashes.
+    for name in needed.keys() - original.keys():
+        require(name.startswith('app/wit/deps/') and name.endswith('/package.wit') and name.count('/') == 4,
+                'SDK-reference-membership-changed')
+        source = 'app/vendor/lsf/wit/platform/' + name.removeprefix('app/wit/deps/')
+        require(source in original, 'SDK-reference-package-absent')
+        original[name] = {**original[source], 'path': name}
     require(needed and needed == original, 'SDK-reference-membership-changed')
     total = 0
     for name, row in needed.items():

@@ -121,6 +121,15 @@ class Projects(unittest.TestCase):
                 shared_sources.restore(self.root, {**reference, 'template': 'shipping'}, view.descriptor, record, data)
             self.assertGreater(shared_sources.restore(self.root, reference, view.descriptor, record, data), 0)
             self.assertEqual(data, view.files)
+            imported = model.Spec.load(spec.render() + b'[access]\nsecrets = ["dev-reading"]\n')
+            extra = project.expand(imported, kit, kit.scaffold(imported))
+            omitted = {n: b for n, b in extra.files.items() if not legacy.shared_source(n)}
+            shared_sources.restore(self.root, reference, extra.descriptor, project.snapshot_of(extra.files), omitted)
+            self.assertEqual(omitted, extra.files)
+            tampered = {**extra.files, 'app/wit/deps/secrets/package.wit': b'other'}
+            with self.assertRaisesRegex(DevError, 'membership'):
+                shared_sources.restore(self.root, reference, extra.descriptor, project.snapshot_of(tampered),
+                                       {n: b for n, b in extra.files.items() if not legacy.shared_source(n)})
             with self.assertRaisesRegex(DevError, 'overlap'):
                 shared_sources.restore(self.root, reference, view.descriptor, record, data)
         first = next((slot / 'templates/c/_sdk').iterdir())
