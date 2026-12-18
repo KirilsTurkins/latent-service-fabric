@@ -1676,7 +1676,7 @@ version = "0.1.0-beta.0"
 dependencies = [
  "sha2 0.11.3",
  "wasm-encoder 0.263.0",
- "wasmparser 0.263.0",
+ "wasmparser 0.264.0",
 ]
 
 [[package]]
@@ -1964,7 +1964,7 @@ dependencies = [
  "sha2 0.11.3",
  "tokio",
  "tonic",
- "wasmparser 0.263.0",
+ "wasmparser 0.264.0",
 ]
 
 [[package]]
@@ -1992,7 +1992,7 @@ dependencies = [
  "spdx",
  "tempfile",
  "wasm-encoder 0.263.0",
- "wasmparser 0.263.0",
+ "wasmparser 0.264.0",
  "wit-parser 0.263.0",
 ]
 
@@ -2295,7 +2295,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "wasm-encoder 0.263.0",
- "wasmparser 0.263.0",
+ "wasmparser 0.264.0",
  "wit-parser 0.263.0",
 ]
 
@@ -2433,7 +2433,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "wasm-encoder 0.263.0",
- "wasmparser 0.263.0",
+ "wasmparser 0.264.0",
  "wasmtime",
  "wit-parser 0.263.0",
  "zeroize",
@@ -2549,7 +2549,7 @@ dependencies = [
  "tonic",
  "tower",
  "wasm-encoder 0.263.0",
- "wasmparser 0.263.0",
+ "wasmparser 0.264.0",
  "zeroize",
 ]
 
@@ -4252,6 +4252,17 @@ name = "wasmparser"
 version = "0.263.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4f5fa0a054ae153606df820eb0a84213e28cda41bbe04ba2628e71b6ba100fcb"
+dependencies = [
+ "bitflags",
+ "indexmap",
+ "semver",
+]
+
+[[package]]
+name = "wasmparser"
+version = "0.264.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fef67d509e777f18cd3854c71b8ed194dec928860e306f620077d9b7c9b32224"
 dependencies = [
  "bitflags",
  "hashbrown 0.17.2",
