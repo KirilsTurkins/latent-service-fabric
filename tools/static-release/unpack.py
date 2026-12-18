@@ -10,16 +10,16 @@ import tarfile
 
 def unpack(root: Path):
     sums = {line.split()[1]: line.split()[0] for line in (root / 'SHA256SUMS').read_text().splitlines()}
-    source = 'f6d8f32177208b60a68f14070f549f927052dd48'
-    archive_digest = '873e597e5b3f4694e2204bf58b05d1be41a624927f02ef25be5ab5899f071725'
+    source = 'dbf87d65216ff4a3718fef11d8f2034b8cfec86c'
+    archive_digest = 'd3c2a4efeab5d3195bc88f02d7781c7e34c3f3d6d1a3795bb3565d6e4694b691'
     manifest = root / 'release.json'
     assert manifest.stat().st_size <= 1024 * 1024
     raw = manifest.read_bytes()
     assert hashlib.sha256(raw).hexdigest() == sums['release.json']
     release = json.loads(raw)
-    assert release['sourceCommit'] == source and release['version'] == '0.1.0-alpha.5'
-    archive = root / 'lsf-0.1.0-alpha.5-x86_64-unknown-linux-gnu.tar.gz'
-    assert archive.stat().st_size == release['archive']['size'] == 30519375
+    assert release['sourceCommit'] == source and release['version'] == '0.1.0-beta.0'
+    archive = root / 'lsf-0.1.0-beta.0-x86_64-unknown-linux-gnu.tar.gz'
+    assert archive.stat().st_size == release['archive']['size'] == 42603138
     with archive.open('rb') as stream:
         assert hashlib.file_digest(stream, 'sha256').hexdigest() == sums[archive.name] == archive_digest
     destination = root / 'extracted'

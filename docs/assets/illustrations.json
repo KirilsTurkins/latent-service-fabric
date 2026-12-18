@@ -53,46 +53,6 @@
   },
   "snapshots": [
     {
-      "path": "website/versioned_assets/version-0.1.0-alpha.3/docs/assets/phase0-gate-decision.svg",
-      "classification": "immutable-snapshot",
-      "sha256": "f0eaee952678ac1be2bcba3199715e2b59ece24dee54f802236b99134b7a6df7",
-      "sourceRevision": "44891f4158a663de5c08b177431686ec70c0bdf3",
-      "generator": "website/scripts/snapshot.mjs",
-      "reason": "Exact released alpha.3 historical illustration; preserved by the immutable version manifest, never recolored in place."
-    },
-    {
-      "path": "website/versioned_assets/version-0.1.0-alpha.3/docs/assets/phase0-resource-lifecycle.svg",
-      "classification": "immutable-snapshot",
-      "sha256": "6ff9c70c2809fd064faca2677b04985029f36b77985a799494d6302baf52c6dd",
-      "sourceRevision": "44891f4158a663de5c08b177431686ec70c0bdf3",
-      "generator": "website/scripts/snapshot.mjs",
-      "reason": "Exact released alpha.3 historical illustration; preserved by the immutable version manifest, never recolored in place."
-    },
-    {
-      "path": "website/versioned_assets/version-0.1.0-alpha.3/docs/assets/phase0-scope-boundary.svg",
-      "classification": "immutable-snapshot",
-      "sha256": "76e4450734b65b91fe4da487043c5cdca43654df53d8ca4f06ca880e0c9b3c6e",
-      "sourceRevision": "44891f4158a663de5c08b177431686ec70c0bdf3",
-      "generator": "website/scripts/snapshot.mjs",
-      "reason": "Exact released alpha.3 historical illustration; preserved by the immutable version manifest, never recolored in place."
-    },
-    {
-      "path": "website/versioned_assets/version-0.1.0-alpha.3/docs/assets/phase1-delivery-boundary.svg",
-      "classification": "immutable-snapshot",
-      "sha256": "9fbfc43a52a5c2fcee967c543627f1b999a805e578698703f58c33ef75aab1b3",
-      "sourceRevision": "44891f4158a663de5c08b177431686ec70c0bdf3",
-      "generator": "website/scripts/snapshot.mjs",
-      "reason": "Exact released alpha.3 historical illustration; preserved by the immutable version manifest, never recolored in place."
-    },
-    {
-      "path": "website/versioned_assets/version-0.1.0-alpha.3/docs/assets/phase2-delivery-boundary.svg",
-      "classification": "immutable-snapshot",
-      "sha256": "48d13eeb8997ca87d334417db5928a68c317ff0974a601a499482e359cbfeb12",
-      "sourceRevision": "44891f4158a663de5c08b177431686ec70c0bdf3",
-      "generator": "website/scripts/snapshot.mjs",
-      "reason": "Exact released alpha.3 historical illustration; preserved by the immutable version manifest, never recolored in place."
-    },
-    {
       "path": "website/versioned_assets/version-0.1.0-alpha.4/docs/assets/phase0-gate-decision.svg",
       "classification": "immutable-snapshot",
       "sha256": "f0eaee952678ac1be2bcba3199715e2b59ece24dee54f802236b99134b7a6df7",
@@ -203,6 +163,46 @@
       "sourceRevision": "86f5a248d17015afdc393b31bf04443c2c7ff1f0",
       "generator": "website/scripts/snapshot.mjs",
       "reason": "Exact alpha.5 documentation snapshot; current diagrams and dated evidence retain their recorded bytes."
+    },
+    {
+      "path": "website/versioned_assets/version-0.1.0-beta.0/docs/assets/package-delivery.svg",
+      "classification": "immutable-snapshot",
+      "sha256": "df23d0580794fe162dd25516130dab39a55d9a98e10b80e56acfc01acc7b7b33",
+      "sourceRevision": "dbf87d65216ff4a3718fef11d8f2034b8cfec86c",
+      "generator": "website/scripts/snapshot.mjs",
+      "reason": "Illustration from the 0.1.0-beta.0 guide at its exact documentation source."
+    },
+    {
+      "path": "website/versioned_assets/version-0.1.0-beta.0/docs/assets/activation-lifecycle.svg",
+      "classification": "immutable-snapshot",
+      "sha256": "099e5870016b32adca761cc27a9adee96d7646d220fe85ad0e8ed064e607b802",
+      "sourceRevision": "dbf87d65216ff4a3718fef11d8f2034b8cfec86c",
+      "generator": "website/scripts/snapshot.mjs",
+      "reason": "Illustration from the 0.1.0-beta.0 guide at its exact documentation source."
+    },
+    {
+      "path": "website/versioned_assets/version-0.1.0-beta.0/docs/assets/standalone-architecture.svg",
+      "classification": "immutable-snapshot",
+      "sha256": "97ad875e1f0be317b8761ecf85b7507cd05e5729f25f7867a4a05a8d01889be5",
+      "sourceRevision": "dbf87d65216ff4a3718fef11d8f2034b8cfec86c",
+      "generator": "website/scripts/snapshot.mjs",
+      "reason": "Illustration from the 0.1.0-beta.0 guide at its exact documentation source."
+    },
+    {
+      "path": "website/versioned_assets/version-0.1.0-beta.0/docs/assets/activation-memory-ownership.svg",
+      "classification": "immutable-snapshot",
+      "sha256": "58410e1a58510d4775b0c368b9b982f64344723f91a23d0a4d80d1561bd9f086",
+      "sourceRevision": "dbf87d65216ff4a3718fef11d8f2034b8cfec86c",
+      "generator": "website/scripts/snapshot.mjs",
+      "reason": "Illustration from the 0.1.0-beta.0 guide at its exact documentation source."
+    },
+    {
+      "path": "website/versioned_assets/version-0.1.0-beta.0/docs/assets/transaction-command-recovery.svg",
+      "classification": "immutable-snapshot",
+      "sha256": "d9a9f6e3aacc757aec96d47d0bdf7bb5f6ea43a9a49e2bf07059bfdc60b7e80e",
+      "sourceRevision": "dbf87d65216ff4a3718fef11d8f2034b8cfec86c",
+      "generator": "website/scripts/snapshot.mjs",
+      "reason": "Illustration from the 0.1.0-beta.0 guide at its exact documentation source."
     }
   ],
   "maintained": [
