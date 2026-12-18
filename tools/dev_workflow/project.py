@@ -123,8 +123,12 @@ def template_source(template_root: Path, row: dict) -> bytes:
     # logical identities in each signed snapshot and one copy in the pool.
     if shared_source(name) and not paths.filesystem_path(template_root / name).exists():
         shared = shared_object(template_root, row)
-        return paths.read(shared.parent, shared.name, row["size"])
-    return paths.read(template_root, name, row["size"])
+        template_root, name = shared.parent, shared.name
+    # Keep the legacy snapshot error category when a file grows. Check
+    # length before retaining a whole template's worth of untrusted data.
+    raw = paths.read(template_root, name, paths.MAX_FILE)
+    require(len(raw) == row["size"], "snapshot-bytes-mismatch")
+    return raw
 
 
 def template_inputs(template_root: Path, manifest: dict, expected: str) -> tuple[dict, dict, dict[str, bytes]]:
