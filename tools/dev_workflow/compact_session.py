@@ -62,7 +62,8 @@ def arguments(view, operation=None, values=None, fixture=None):
             'select a public operation with --operation')
     case = operations[operation] if operation else next(iter(operations.values()))
     require(not (values and fixture is not None), 'choose arguments or --input')
-    params, _ = compact_tests.SIGNATURES[view.spec.template]
+    params, _ = (view.surface.operation(case['function']).types if view.surface else
+                 compact_tests.SIGNATURES[view.spec.template])
     if fixture is not None:
         fixture = fixture.absolute()
         args = decode(paths.read(fixture.parent, fixture.name, 1048576), 1048576)
@@ -126,6 +127,9 @@ class Session:
     def __init__(self, root: Path, directory: Path, view: project.View, *, ask, progress, execute=True):
         self.root, self.directory, self.view = root, directory, view
         self.installation = store.lookup(root, view.spec, view.pins)
+        if view.surface:
+            from . import compact_api
+            compact_api.validate(view, self.installation)
         self.home = store.project_home(root, directory, create=True)
         self.ask, self.progress = ask, progress
         self.execute = execute
@@ -290,9 +294,12 @@ class Session:
     def test(self, selection):
         with self.step('test'), state.lock(self.ws):
             self.check()
-            result = self.connection.call('test', {'environment': 'node', 'selection': selection or [],
-                'expectedProject': {'recipe': self.view.recipe, 'source': self.item['build']['source']}}, timeout=315)
-            return result
+            arguments = {'environment': 'node', 'selection': selection or [],
+                         'expectedProject': {'recipe': self.view.recipe, 'source': self.item['build']['source']}}
+            if self.view.spec.profile == 'standard' and self.installation.get('frontendManifest'):
+                arguments['compareValues'] = 'raw' if getattr(self, 'raw', False) else 'errors'
+            result = self.connection.call('test', arguments, timeout=315)
+            return compact_tests.explain(self.view, result)
 
     def invoke(self, payload):
         with self.step('invoke'), state.lock(self.ws):
@@ -331,6 +338,14 @@ class Session:
                           'backend': self.installation['backend'], 'timingsMillis': self.timings}
                 with foreground.lease(self.connection) as alive:
                     result['build'] = self.compile()
+                    if command == 'native':
+                        from . import compact_native
+                        with self.step('native'), state.lock(self.ws):
+                            self.check()
+                            payload = compact_native.request(self.view, result['build'])
+                            result.update(self.connection.call('test', payload, timeout=300))
+                            self.save('tested-native', passed=result['passed'])
+                            return result
                     if not self.execute:
                         return result
                     alive()
@@ -340,7 +355,7 @@ class Session:
                             alive()
                             if command == 'test':
                                 report = self.test(selection)
-                                result.update(passed=report['passed'], tests=report['results'])
+                                result.update(passed=report['passed'], tests=report['results'], environment='node')
                             elif command in ('run', 'invoke'):
                                 if self.item['admission'] == 'signed-fixture':
                                     # The test owner publishes the required runtime policies

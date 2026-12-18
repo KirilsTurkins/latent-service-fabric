@@ -96,11 +96,13 @@ class Spec:
     source: str = 'src'
     api: str | None = None
     limits: tuple[tuple[str, int], ...] = ()
+    package: str | None = None
+    methods: tuple[str, ...] = ()
 
     @classmethod
     def load(cls, raw: bytes) -> Spec:
         doc = parse(raw, MANIFEST)
-        fields(doc, ('name', 'language'), ('format', 'template', 'tenant', 'version', 'source', 'api', 'limits'))
+        fields(doc, ('name', 'language'), ('format', 'template', 'tenant', 'version', 'source', 'api', 'limits', 'package', 'methods'))
         require(type(doc.get('format', 1)) is int and doc.get('format', 1) == 1,
                 'lsf.toml: unsupported project version, check the installed LSF version')
         language = doc['language']
@@ -120,13 +122,21 @@ class Spec:
             paths.relative(api)
             require(api.endswith('.wit') and not paths.excluded(api) and not api.startswith(source + '/'),
                     'lsf.toml: choose a separate application WIT file')
+        methods, package = doc.get('methods', []), doc.get('package')
+        if 'methods' in doc or 'package' in doc:
+            from .compact_methods import declared
+            require(api is None and template == 'greeting' and isinstance(methods, list),
+                    'lsf.toml: choose methods with package, or an author-owned api')
+            declared(package, methods)
         limits = doc.get('limits', {})
         fields(limits, (), LIMITS, name='lsf.toml [limits]')
         for key, value in limits.items():
             require(type(value) is int and 0 <= value < 2**64 and (value or key not in LIMITS[:3]),
                     f'lsf.toml: invalid {key} budget')
-        return cls(label(doc['name']), language, template, label(doc.get('tenant', 'examples'), 'tenant'),
-                   version, source, api, tuple(sorted(limits.items())))
+        tenant = label(doc.get('tenant', package.split(':')[0] if package else 'examples'), 'tenant')
+        require(not package or package.startswith(tenant + ':'), 'lsf.toml: package namespace must match tenant')
+        return cls(label(doc['name']), language, template, tenant,
+                   version, source, api, tuple(sorted(limits.items())), package, tuple(methods))
 
     @property
     def service(self) -> str:

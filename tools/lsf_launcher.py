@@ -18,7 +18,7 @@ import zipfile
 HERE = Path(__file__).absolute().parent
 STARTER = HERE / 'get-lsf-candidate.pyz'
 READ_ONLY = ('review', 'inspect', 'status', 'logs', 'doctor', 'validate', 'stop', 'clean', 'recover', 'version')
-PROJECT_ACTIONS = ('run', 'build', 'test', 'invoke', 'restore', 'editor', 'watch')
+PROJECT_ACTIONS = ('run', 'build', 'test', 'invoke', 'restore', 'editor', 'watch', 'api')
 LANGUAGES = ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')
 TRANSACTIONS = ('transactional-aggregate', 'order-draft', 'counter')
 
@@ -375,7 +375,8 @@ def run(argv, meta):
     if not (root / link).exists() or incoming or argv[0] == 'restore':
         require(argv[0] not in READ_ONLY, 'run-lsf-restore-to-complete-installation')
         verifier = independent_verifier(project)
-        setup = ['restore', '--inputs', str(folder / 'inputs'), '--receipt', str(folder / 'verified.json')]
+        setup = ['restore', '--inputs', str(folder / 'inputs'), '--receipt', str(folder / 'verified.json'),
+                 '--frontend-manifest', active['manifest']]
         if os.name == 'nt':
             setup += ['--verifier', str(verifier)]
         if active.get('ssh'):

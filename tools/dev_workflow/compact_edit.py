@@ -75,18 +75,23 @@ def apply(directory: Path, home: Path, changes: dict[str, tuple[bytes | None, by
         state.atomic(home, JOURNAL, {**record, 'pending': False})
 
 
-def adoption(store_root: Path, directory: Path, kit: project.Template, spec: model.Spec, *, commit: bool):
+def adoption(store_root: Path, directory: Path, kit: project.Template, spec: model.Spec, *, commit: bool, adopt=False):
     """Add missing files in place only after preview. Leave native files untouched."""
     desired = kit.scaffold(spec)
     home = store.project_home(store_root, directory, create=commit)
     journal = state.load(home, JOURNAL) if (home / JOURNAL).exists() else {}
     names = {paths.alias(p.name) for p in directory.iterdir()}
+    require(len(names) == len(list(directory.iterdir())), 'case or normalization collision in this directory')
     require(not names.intersection(model.LEGACY), 'beta descriptor detected, use lsf migrate')
     require(not names.intersection(('pom.xml', 'build.gradle', 'build.gradle.kts', 'cmakelists.txt',
                                     'makefile', 'directory.build.targets', 'directory.build.props')),
             'existing build system, add a separate member with lsf new')
     native = project.compact_languages.NATIVE.get(spec.language, ())
     existing = [name for name in native if inspect_path(directory, name) is not None]
+    require(not any(paths.alias(p) in names for allowed in project.compact_languages.NATIVE.values()
+                    for p in allowed if p not in native), 'another package is present, add a separate member')
+    require(not any(n.endswith(('.csproj', '.fsproj', '.sln', '.slnx')) and n != 'capsule.csproj' for n in names),
+            'existing solution, add a separate capsule directory')
     require(all(name in desired and inspect_path(directory, name) == desired[name] for name in existing),
             'custom native files, preserve them by creating a separate capsule with lsf new')
     if '.gitattributes' in names:
@@ -101,6 +106,24 @@ def adoption(store_root: Path, directory: Path, kit: project.Template, spec: mod
                                 for n in desired), 'ignore rule may hide application files, use a separate directory')
     for name in existing:
         desired.pop(name)
+    adoption = None
+    if adopt and model.MANIFEST not in names and not journal.get('pending'):
+        from . import snapshot
+        require(os.path.lexists(directory / spec.source), 'no existing handler, omit --adopt to create one')
+        selected = [spec.source]
+        if inspect_path(directory, model.CASES) is not None:
+            selected.append(model.CASES)
+        if os.path.lexists(directory / 'tests/data'):
+            selected.append('tests/data')
+        record, original = snapshot.observe(directory, selected, editor_noise=True)
+        for name in list(desired):
+            if name.startswith(spec.source + '/') or name in original:
+                del desired[name]
+        require(any(name.startswith(spec.source + '/') for name in original), 'no application sources to adopt')
+        proposed = {**desired, **original, **{n: paths.read(directory, n) for n in existing}}
+        project.expand(spec, kit, proposed)
+        adoption = (record, selected)
+        existing.extend(sorted(original))
     if journal.get('action') == 'init' and journal.get('pending'):
         full = kit.scaffold(spec)
         desired = {name: full[name] for name in journal['files']}
@@ -111,13 +134,16 @@ def adoption(store_root: Path, directory: Path, kit: project.Template, spec: mod
     else:
         for name in desired:
             require(inspect_path(directory, name) is None, f'{name}: already exists, create a separate member')
-        if os.path.lexists(directory / spec.source):
+        if not adopt and os.path.lexists(directory / spec.source):
             with paths.directory(directory / spec.source):
                 require(not any((directory / spec.source).iterdir()),
                         'existing sources, choose --source for a dedicated capsule directory')
     changes = {name: (None, raw) for name, raw in desired.items() if name != model.MANIFEST}
     changes[model.MANIFEST] = (None, desired[model.MANIFEST])
     if commit:
+        if adoption:
+            require(snapshot.observe(directory, adoption[1], editor_noise=True)[0] == adoption[0],
+                    'handler changed during adoption, preview again')
         apply(directory, home, changes, action='init')
     return {'files': sorted(desired), 'preserved': sorted(existing), 'service': spec.service,
             'preview': not commit, 'next': 'lsf run' if commit else 'repeat with --apply to add these files'}

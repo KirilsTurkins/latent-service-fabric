@@ -125,6 +125,32 @@ pub(super) fn sign_demo(output: &Path, paths: &[OsString]) -> Result<()> {
     sign(output, paths, false, inputs::load)
 }
 
+/// A fresh disposable fixture in exactly one application namespace. All
+/// builds must already have this scope before generating either signing key.
+pub(super) fn sign_application(tenant: &str, output: &Path, paths: &[OsString]) -> Result<()> {
+    if tenant.len() > 48
+        || !tenant.starts_with(|c: char| c.is_ascii_lowercase())
+        || tenant.split('-').any(|part| {
+            part.is_empty()
+                || !part
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        })
+        || !(1..=16).contains(&paths.len())
+    {
+        return Err("expected one application tenant and bounded completed builds".into());
+    }
+    let builds = load_unique(paths, |path| inputs::load_tenant(path, Some(tenant)))?;
+    sign_checked_scoped(
+        output,
+        builds,
+        false,
+        None,
+        FixtureTenants::Application(tenant),
+        None,
+    )
+}
+
 pub(super) fn sign_shared_server(output: &Path, input: &Path) -> Result<()> {
     let build = inputs::load_shared_server(input)?;
     sign_checked_scoped(
@@ -172,17 +198,18 @@ pub(super) fn sign_client_and_recovery(
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum FixtureTenants {
+enum FixtureTenants<'a> {
     Examples,
+    Application(&'a str),
     SharedServer,
     NeutralResources,
     ClientAndRecovery,
 }
 
-impl FixtureTenants {
+impl FixtureTenants<'_> {
     fn verifies_foreign(self, ordinal: usize) -> bool {
         match self {
-            Self::Examples => false,
+            Self::Examples | Self::Application(_) => false,
             Self::SharedServer | Self::NeutralResources => true,
             Self::ClientAndRecovery => ordinal == 1,
         }
@@ -208,7 +235,7 @@ fn sign(
 
 fn load_unique(
     paths: &[OsString],
-    load: fn(&Path) -> Result<inputs::Build>,
+    load: impl Fn(&Path) -> Result<inputs::Build>,
 ) -> Result<Vec<inputs::Build>> {
     let mut builds = Vec::new();
     let mut names = BTreeSet::new();
@@ -243,7 +270,7 @@ fn sign_checked_scoped(
     builds: Vec<inputs::Build>,
     separate_builders: bool,
     compiler_source: Option<&str>,
-    tenants: FixtureTenants,
+    tenants: FixtureTenants<'_>,
     web: Option<reference::WebBuild>,
 ) -> Result<()> {
     if !output.is_absolute() || output.exists() || builds.is_empty() || builds.len() > 16 {
@@ -298,9 +325,16 @@ fn sign_checked_scoped(
             &frontend.observation.source,
         ));
     }
+    let tenant = match tenants {
+        FixtureTenants::Application(name) => name,
+        _ => TENANT,
+    };
     let (mut policy, mut policy_document) =
-        policy::create_for_builders(now, &publisher_public, &assignments)?;
-    if tenants != FixtureTenants::Examples {
+        policy::create_for_builders(tenant, now, &publisher_public, &assignments)?;
+    if !matches!(
+        tenants,
+        FixtureTenants::Examples | FixtureTenants::Application(_)
+    ) {
         let mut value: serde_json::Value = serde_json::from_slice(&policy_document)?;
         value["tenants"]
             .as_array_mut()
@@ -344,7 +378,7 @@ fn sign_checked_scoped(
         verify_package_once(
             &policy,
             PackageVerificationRequest {
-                tenant: &TenantId(TENANT.into()),
+                tenant: &TenantId(tenant.into()),
                 package: &build.bundle,
                 evidence: &evidence,
                 unix_seconds: now,
@@ -402,7 +436,7 @@ fn sign_checked_scoped(
         .map(|build| build.sign(output, &publisher, &builders[0].2, &policy, validity))
         .transpose()?;
     // Written last; failed/partial signing attempts have no success marker.
-    let mut record = json!({"schemaVersion":"latent.capsule.demo.v1", "tenant":TENANT,
+    let mut record = json!({"schemaVersion":"latent.capsule.demo.v1", "tenant":tenant,
         "trust":"isolated-short-lived-demo-only", "expiresAtUnixSeconds": validity.expires_at,
         "policyDigest": artifact_blob_digest(&policy_document).to_string(), "releases": releases});
     if let Some(frontend) = frontend {

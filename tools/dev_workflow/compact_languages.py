@@ -76,17 +76,6 @@ static inline void lsf_join(lsf_reply *reply, const char *a, lsf_text text, cons
 }
 '''
 
-C_GLUE = '''
-bool exports_examples_greeting_api_greet(probe_string_t *name, probe_string_t *value,
-                                         probe_string_t *error) {
-    lsf_reply reply = {false, false, value, error};
-    greet(*name, &reply);
-    probe_string_free(name);
-    lsf_require(reply.done);
-    return reply.ok;
-}
-'''
-
 CS_PROJECT = b'''<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -101,13 +90,16 @@ def source(raw: bytes) -> str:
     return re.sub(r'(?m)^// lsf-example-(?:begin|end): [^\n]*\n?', '', raw.decode()).strip() + '\n'
 
 
-def typescript(code: str, template: str, *, public: bool) -> str:
+def typescript(code: str, template: str, *, public: bool, package=None, depth=1) -> str:
     """Only rewrite module specifiers in import declarations, never handler text."""
-    modules = {'@lsf/contract': f'../generated/interfaces/examples-{template}-api.js'}
+    package = package or 'examples-' + template
+    modules = {'@lsf/contract': f'../generated/interfaces/{package}-api.js'}
     for part in ('runtime/text', 'capabilities/state', 'capabilities/result', 'capabilities/intents'):
         modules['@lsf/' + part.split('/')[-1]] = '../vendor/lsf/sdk/typescript-guest/' + part + '.js'
     if public:
         modules = {v: k for k, v in modules.items()}
+    elif depth > 1:
+        modules = {key: '../' * (depth - 1) + value for key, value in modules.items()}
 
     def replace(match):
         spec = match[2]
@@ -177,6 +169,26 @@ def starter(spec: Spec, files: dict[str, bytes]) -> dict[str, bytes]:
             **{spec.source + '/' + name.removeprefix('src/'): raw for name, raw in sources.items()}}
 
 
+def java_target(method, sources, result, parameters):
+    candidates = []
+    for path, raw in sources.items():
+        text = raw.decode()
+        signatures = re.findall(r'\bpublic\s+Result\s*<\s*([\w.]+)\s*,\s*String\s*>\s+' + method + r'\s*\(([^()]*)\)', text)
+        if not signatures:
+            continue
+        def types(signature):
+            return [re.sub(r'^\s*final\s+', '', p).strip().split()[0] for p in signature.split(',') if p.strip()]
+        require(len(signatures) == 1 and signatures[0][0] == result and types(signatures[0][1]) == types(parameters),
+                f'{path}: expected public Result<{result}, String> {method}({parameters})')
+        name = re.search(r'(?m)^\s*public\s+(?:final\s+)?class\s+([A-Za-z_]\w*)\b', text)
+        package = re.search(r'(?m)^\s*package\s+([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)\s*;', text)
+        require(name and package and path.endswith('/' + name[1] + '.java'), 'invalid Java package or handler class')
+        require(not package[1].startswith(('dev.latent.', 'java.')), 'reserved Java SDK package')
+        candidates.append(package[1] + '.' + name[1])
+    require(len(candidates) == 1, f'expected one public Java handler for {method}')
+    return candidates[0]
+
+
 def java_bridge(kind, sources):
     """The compiler continues to see its authenticated dev.latent.app entry."""
     signatures = {
@@ -185,24 +197,14 @@ def java_bridge(kind, sources):
         'shipping': ('Long', 'quote', 'Long items, Boolean express', 'items, express'),
     }
     result, method, parameters, args = signatures[kind]
-    candidates = []
-    for path, raw in sources.items():
-        text = raw.decode()
-        if not re.search(r'\bpublic\s+Result\s*<[^>]+>\s+' + method + r'\s*\(', text):
-            continue
-        name = re.search(r'(?m)^\s*public\s+(?:final\s+)?class\s+([A-Za-z_]\w*)\b', text)
-        package = re.search(r'(?m)^\s*package\s+([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)\s*;', text)
-        require(name and package and path.endswith('/' + name[1] + '.java'), 'invalid Java package or handler class')
-        require(not package[1].startswith(('dev.latent.', 'java.')), 'reserved Java SDK package')
-        candidates.append(package[1] + '.' + name[1])
-    require(len(candidates) == 1, f'expected one public Java handler for {method}')
+    target = java_target(method, sources, result, parameters)
     return f'''package dev.latent.app;
 import dev.latent.generated.Bindings;
 import dev.latent.guest.Result;
 
 public final class Capsule implements Bindings.Exports {{
     public Result<{result}, String> {method}({parameters}) {{
-        return new {candidates[0]}().{method}({args});
+        return new {target}().{method}({args});
     }}
 }}
 '''.encode()
@@ -223,19 +225,53 @@ def native_view(spec: Spec, files: dict, authored: dict) -> None:
         files[name] = text.replace(old, f'name = "{spec.name}"\nversion = "{spec.version}"').encode()
 
 
-def project_sources(spec: Spec, files: dict[str, bytes], authored: dict[str, bytes]) -> None:
+def project_sources(spec: Spec, files: dict[str, bytes], authored: dict[str, bytes], surface=None) -> None:
     lang, kind = spec.language, spec.template
     native_view(spec, files, authored)
     sources = {'src/' + k.removeprefix(spec.source + '/'): v for k, v in authored.items()
                if k.startswith(spec.source + '/')}
     require(sources and all(path.endswith(EXTENSIONS[lang]) for path in sources),
             f'{spec.source}: unexpected source type, declare resources separately')
+    if lang == 'c':
+        for name in sources:
+            require(not name.casefold().startswith('src/lsf/') and name.split('/')[-1].casefold() not in
+                    ('probe.h', 'probe_aliases.h', 'string.h', 'stdint.h', 'stdbool.h', 'stdlib.h'),
+                    f'{name}: reserved compiler or SDK header')
+    if lang == 'java':
+        classes = set()
+        for path, raw in sources.items():
+            package = re.search(r'(?m)^\s*package\s+([\w.]+)\s*;', raw.decode())
+            require(package, f'{path}: provide an application package')
+            if kind in STANDARD:
+                require(not package[1].startswith(('dev.latent.', 'java.')), f'{path}: reserved Java SDK package')
+            key = package[1] + '.' + path.split('/')[-1][:-5]
+            require(key not in classes, f'{path}: duplicate Java class {key}')
+            classes.add(key)
     entry = ENTRY[lang]
     base = files['app/' + entry]
     for path in list(files):
         if path.startswith('app/src/'):
             del files[path]
-    if lang == 'java' and kind in STANDARD:
+    if lang == 'typescript':
+        for path, raw in list(sources.items()):
+            require('/node_modules/' not in path and '/@lsf/' not in path, f'{path}: reserved SDK module')
+            if path != entry:
+                sources[path] = typescript(raw.decode(), kind, public=False,
+                    package=surface.path.replace(':', '-') if surface else None, depth=path.count('/')).encode()
+    if lang == 'dotnet' and spec.profile == 'standard':
+        from . import compact_bindings, compact_methods
+        package = surface.path if surface else 'examples:' + kind
+        if surface:
+            methods = surface.methods
+        else:
+            signatures = {'greeting': 'greet(name: string) -> string', 'word-count': 'count(text: string) -> u32',
+                          'shipping': 'quote(items: u32, express: bool) -> u32', 'task-delay': 'run(mode: string) -> string'}
+            methods = (compact_methods.Method.parse(signatures[kind]),)
+        compact_bindings.dotnet_entry(sources, package, methods)
+    elif surface:
+        from . import compact_bindings
+        compact_bindings.project(spec, sources, surface)
+    elif lang == 'java' and kind in STANDARD:
         require(entry not in sources, 'application shadows the generated Java bridge')
         sources[entry] = java_bridge(kind, sources)
     elif lang == 'go' and kind == 'greeting':
@@ -247,18 +283,16 @@ def project_sources(spec: Spec, files: dict[str, bytes], authored: dict[str, byt
         if lang == 'rust' and kind in STANDARD:
             code += '\n' + rust_parts(base)[1]
         elif lang == 'c' and kind == 'greeting':
-            require(code.count('#include "lsf/handler.h"') == 1, 'src/main.c: include lsf/handler.h')
-            code = code.replace('#include "lsf/handler.h"', C_HEADER + '\n#line 2 "src/main.c"\n') + C_GLUE
+            from . import compact_bindings, compact_methods
+            preset = files['app/wit/world.wit']
+            if '#include "lsf/handler.h"' in code:
+                code = compact_bindings.c(compact_methods.from_wit(preset, preset), code)
+            else:
+                require('bool exports_examples_greeting_api_greet(' in code, 'src/main.c: include lsf/handler.h')
         elif lang == 'c' and kind in STANDARD:
             operation = 'quote' if kind == 'shipping' else 'count'
             code = f'#define {operation} exports_examples_{kind.replace("-", "_")}_api_{operation}\n' + code
         elif lang == 'typescript':
             code = typescript(code, kind, public=False)
-        elif lang == 'dotnet' and spec.profile == 'standard':
-            namespace = re.search(r'namespace ServiceWorld\.wit\.Exports\.[^;]+;', base.decode())
-            require(namespace and 'namespace App;' in code and 'public class Handler' in code,
-                    'src/Main.cs: expected App.Handler')
-            code = (code.replace('namespace App;', namespace[0], 1)
-                    .replace('public class Handler', 'public class ApiExportsImpl : IApiExports', 1))
         sources[entry] = code.encode()
     files.update({'app/' + path: raw for path, raw in sources.items()})

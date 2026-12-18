@@ -21,8 +21,12 @@ def prepare(root: Path, descriptor: dict, tool_root: Path) -> dict:
     target = root / "test-signing"
     intent = {"source": receipt["source"], "attempt": receipt["attempt"],
               "component": receipt["artifacts"]["component"], "toolInventory": inventory, "signer": pin["sha256"]}
+    if descriptor["tenant"] != "examples":
+        intent["tenant"] = identifier(descriptor["tenant"])
     phase4 = descriptor["hostAbi"] == TRANSACTION_HOST_ABI
-    sign_command = "demo-sign-transaction" if phase4 else "demo-sign"
+    sign_command = ["demo-sign-transaction" if phase4 else "demo-sign"]
+    if not phase4 and "tenant" in intent:
+        sign_command = ["demo-sign-application", intent["tenant"]]
     if phase4:
         intent["hostAbi"] = TRANSACTION_HOST_ABI
     additional = []
@@ -40,7 +44,7 @@ def prepare(root: Path, descriptor: dict, tool_root: Path) -> dict:
         require(not target.exists(), "test-signing-output-already-exists")
         state.atomic(root, "test-signing-intent.json", intent)
         with paths.opened(tool_root, pin["path"]):
-            result = process.run([str(tool_root / pin["path"]), sign_command, str(target),
+            result = process.run([str(tool_root / pin["path"]), *sign_command, str(target),
                                   str(source / descriptor["build"]["outputRoot"]), *additional], root,
                                  timeout=60, maximum=1048576)
         require(result.returncode == 0, "test-signing-failed-private-output-retained")
@@ -55,7 +59,7 @@ def prepare(root: Path, descriptor: dict, tool_root: Path) -> dict:
 
 def _observe(target: Path, intent: dict) -> dict:
     record = decode(paths.read(target, "release-set.json"))
-    require(record.get("schemaVersion") == "latent.capsule.demo.v1" and record.get("tenant") == "examples"
+    require(record.get("schemaVersion") == "latent.capsule.demo.v1" and record.get("tenant") == intent.get("tenant", "examples")
             and record.get("trust") == "isolated-short-lived-demo-only"
             and isinstance(record.get("releases"), list) and len(record["releases"]) == 1 + len(intent.get("dependencies", [])),
             "test-signing-result-scope")

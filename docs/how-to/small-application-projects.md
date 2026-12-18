@@ -51,6 +51,23 @@ missing approval and 5 an uncertain operation. An interruption returns 130.
 Read the [project contract](../../rfcs/0010-small-application-projects.md)
 for ownership and compatibility details.
 
+## Existing code and editor support
+
+Use `lsf init hello --lang java --adopt` to preview using an existing
+handler and compatible tests. Select a dedicated source root with
+`--source`. Existing package conflicts need a separate capsule directory.
+See [application interfaces and editors](application-interfaces.md) for a
+blank service, multiple methods, custom WIT and ordinary Rust and Go tests.
+
+For beta.0, keep the original snapshot and source together. The migration
+reader checks the signed template's exact identity, then compares each
+actual input. Review the toolkit and package changes before running the
+new application. To reuse a clean checkout, preview `lsf migrate --in-place`
+and repeat with `--apply`. The command retains the original inputs in a
+private backup on the same filesystem and leaves Git metadata alone.
+Rerun the same command after interruption. Preview `lsf migrate --undo`
+to reverse a completed conversion. The undo refuses later edits.
+
 ## Save and run
 
 Use `lsf watch` or `lsf run --watch Mira` for the foreground edit loop.

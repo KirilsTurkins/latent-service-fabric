@@ -157,6 +157,13 @@ def publish_directory(source: Path, destination: Path, conflict: str) -> None:
     import errno
 
     private_root(source)
+    rename_new(source, destination, conflict)
+
+
+def rename_new(source: Path, destination: Path, conflict: str) -> None:
+    """Rename one reviewed entry while holding both parent directories."""
+    relative(source.name)
+    relative(destination.name)
     with directory(source.parent) as src, directory(destination.parent) as dst:
         if os.name == "nt":
             import time

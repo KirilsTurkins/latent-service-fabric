@@ -254,6 +254,9 @@ def automatic(files, language):
             'unresolved-receiver-binding' if ambiguous_selector else
             'incomplete-captured-declarations' if unavailable else 'unique-captured-candidate')
         query['id'] = digest(encode(query))[7:]
+    # Distinct declarations may yield the same bounded source query. Keep
+    # their ambiguous declaration state, and issue that exact query once.
+    selected = list({row['id']: row for row in selected}.values())
     return {'schemaVersion': 'lsf.guest.automatic-compiler-queries.v1', 'language': language,
         'sourceDigest': digest(inventory(files)), 'queries': selected, 'functionsInspected': functions,
         'omittedQueries': candidates - len(selected), 'unmappedSourceUnits': unavailable,

@@ -77,7 +77,7 @@ def options(record: dict, *, workspace='test-plan', port=30480, resume=False, re
 
 
 def register(store: Path, directory: Path, receipt: dict, *, verifier: Path | None, ssh: Path | None = None,
-             activate=True) -> dict:
+             activate=True, frontend_manifest=None) -> dict:
     """Only called by the authenticated installer or explicit candidate import.
 
     An application's lock is never the source of a publisher policy, trusted
@@ -100,6 +100,9 @@ def register(store: Path, directory: Path, receipt: dict, *, verifier: Path | No
     require(all(receipt.get(k) == v for k, v in plan.receipt.items()), 'installer receipt changed')
     if ssh:
         record['sshDigest'] = digest(encode(plan.config))
+    if frontend_manifest:
+        role = 'windows' if os.name == 'nt' else 'linux'
+        record.update(frontendManifest=sha(frontend_manifest), frontendArchive=sha(receipt['bundles'][role]))
     origin = {'release': receipt.get('releaseCommit', ''), 'selection': receipt.get('developerSelectionSha256', ''),
               'runtime': plan.receipt['releaseManifestSha256']}
     with state.lock(store, 'catalog.lock'):
@@ -149,6 +152,21 @@ def select(store: Path, spec: Spec, pins: Pins | None = None):
     require(kit.pins.preset == record['templates'][spec.template] and (pins is None or kit.pins == pins),
             'project lock differs from the verified toolkit')
     return kit
+
+
+def frontend_tool(installation, name):
+    """The launcher pins this inventory independently of the capsule and its lock."""
+    directory = Path(installation['directory']) / 'frontend'
+    inventory = bundle.cached(directory)
+    executable = 'bin/' + name + ('.exe' if os.name == 'nt' else '')
+    require(digest(encode(inventory)) == installation.get('frontendManifest')
+            and inventory['archive']['sha256'] == installation.get('frontendArchive')
+            and inventory['sourceCommit'] == installation['source']
+            and any(row['path'] == executable and row['executable'] for row in inventory['files']),
+            'verified frontend required, run lsf restore')
+    bundle.executable_tree(directory, inventory)
+    bundle.verify_cache(directory, inventory)
+    return directory / executable
 
 
 def approval_scope(view: View, installation: dict) -> dict:
