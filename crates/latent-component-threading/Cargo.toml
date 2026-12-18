@@ -21,8 +21,8 @@ rust-thread-worker-u64-catalogue = []
 [dependencies]
 # Preserve the source profile's parser/encoder and digest versions. Workspace
 # runtime parser and SHA-2 pins remain independent.
-wasm-encoder = { version = "=0.263.0", features = ["wasmparser"] }
-wasmparser = "=0.263.0"
+wasm-encoder = { version = "=0.264.0", features = ["wasmparser"] }
+wasmparser = "=0.264.0"
 sha2 = "=0.11.3"
 
 [build-dependencies]

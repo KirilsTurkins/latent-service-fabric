@@ -6,6 +6,8 @@ import tempfile
 import tomllib
 import unittest
 
+import yaml
+
 from tools import rust_standard_tls_profile as profile
 from tools.dev_workflow.common import DevError
 
@@ -143,9 +145,26 @@ class StandardTlsSource(unittest.TestCase):
         self.assertNotIn('std/src/sys/thread/unsupported.rs', selected)
         self.assertNotIn('std/src/sys/sync/mutex/no_threads.rs', selected)
 
+    def test_transform_parser_and_encoder_move_together_across_cargo_workspaces(self):
+        manifest = tomllib.loads((ROOT / 'Cargo.toml').read_text())['workspace']['dependencies']
+        pins = tomllib.loads((ROOT / 'tools/toolchain.toml').read_text())['rust']['dependencies']
+        version = pins['wasmparser']
+        pair = {'wasmparser', 'wasm-encoder'}
+        for name in pair:
+            self.assertEqual(pins[name], version)
+            self.assertEqual(manifest[name], '=' + version)
+        for directory in ('tools/native-fixture', 'sdk/rust-standard-runtime/stack-transform'):
+            packages = tomllib.loads((ROOT / directory / 'Cargo.lock').read_text())['package']
+            locked = [(p['name'], p['version']) for p in packages if p['name'] in pair]
+            self.assertCountEqual(locked, [(name, version) for name in pair])
+
+        updates = yaml.safe_load((ROOT / '.github/dependabot.yml').read_text())['updates']
+        cargo, = [item for item in updates if item['package-ecosystem'] == 'cargo' and item['directory'] == '/']
+        self.assertCountEqual(cargo['groups']['wasm-tools']['patterns'], pair | {'wit-parser'})
+
     def test_root_and_child_source_abi_binds_exact_owned_prefix_without_enabling_threads(self):
         abi = json.loads(self.recipe()['sdk/rust-standard-runtime/thread-abi.json'])
-        self.assertEqual(abi['coreTransform'], {'wasmEncoder': '0.263.0', 'wasmParser': '0.263.0'})
+        self.assertEqual(abi['coreTransform'], {'wasmEncoder': '0.264.0', 'wasmParser': '0.264.0'})
         manifest = tomllib.loads((ROOT / 'crates/latent-component-threading/Cargo.toml').read_text())
         deps = manifest['dependencies']
         self.assertEqual(deps['wasm-encoder']['version'], '=' + abi['coreTransform']['wasmEncoder'])

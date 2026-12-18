@@ -3,8 +3,8 @@
   "target": "wasm32-unknown-unknown",
   "compiler": "1.97.1",
   "coreTransform": {
-    "wasmEncoder": "0.263.0",
-    "wasmParser": "0.263.0"
+    "wasmEncoder": "0.264.0",
+    "wasmParser": "0.264.0"
   },
   "componentAssembly": {
     "tool": "wasm-tools 1.256.0",
