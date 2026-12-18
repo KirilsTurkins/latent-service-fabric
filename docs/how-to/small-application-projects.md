@@ -50,3 +50,22 @@ a local or validation error, 3 a failed assertion or declared error, 4 a
 missing approval and 5 an uncertain operation. An interruption returns 130.
 Read the [project contract](../../rfcs/0010-small-application-projects.md)
 for ownership and compatibility details.
+
+## Save and run
+
+Use `lsf watch` or `lsf run --watch Mira` for the foreground edit loop.
+Keep this terminal open. When you change the answer, update the matching
+case in `tests/cases.toml` too. A new revision has a separate node,
+signing material and operation history. The controller checks the result
+before switching and draining the previous endpoint. A failed edit leaves
+the previous working endpoint available. Check the reported address after
+a successful change since the port can change. Ctrl+C or `lsf stop` in
+the same checkout requests shutdown.
+
+Use `lsf status` for the active and pending revisions. `lsf watch --json`
+emits a line for each state change. It cannot grant a new permission.
+After an approval expires, review the current scope before restarting.
+If a deployment result is unknown, use `lsf recover` before editing or
+cleaning up. Watch uses build-only mode for stateful projects to avoid
+changing a namespace or replaying a command. You can also use
+`lsf watch --build-only` for a stateless project.

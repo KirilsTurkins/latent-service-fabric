@@ -78,7 +78,7 @@ def observe(root: Path, spec: Spec, pins: Pins) -> tuple[dict, dict[str, bytes]]
     if spec.api:
         inputs.append(spec.api)
     inputs.extend(name for name in compact_languages.NATIVE.get(spec.language, ()) if os.path.lexists(root / name))
-    record, authored = snapshot.observe(root, inputs)
+    record, authored = snapshot.observe(root, inputs, editor_noise=True)
     require(Spec.load(authored[MANIFEST]) == spec and Pins.load(authored[LOCK], spec) == pins,
             'project changed during selection, inspect again')
     require(manifest(root) == (spec, pins), 'project changed while reading files')
@@ -189,3 +189,22 @@ def resolve(root: Path, state: Path) -> View:
     result = expand(spec, kit, authored)
     require(record['identity'] == result.authored, 'source changed during selection')
     return result
+
+
+def author_diagnostics(view, directory, values):
+    """Report only application paths, never the transient SDK or build directory."""
+    from . import diagnostics
+    translated = []
+    for value in values:
+        row = {k: v for k, v in value.items() if k != 'hostPath'}
+        path = row['path'].removeprefix('app/')
+        if not path.startswith('src/'):
+            continue
+        target = view.spec.source + '/' + path.removeprefix('src/')
+        if not (directory / target).is_file():
+            continue
+        if view.spec.language == 'c' and view.spec.template in ('word-count', 'shipping') and path == 'src/main.c':
+            row['line'] = max(1, row['line'] - 1)
+        if row['line'] <= 1 + paths.read(directory, target).count(b'\n'):
+            translated.append({**row, 'path': target})
+    return diagnostics.validate(translated)

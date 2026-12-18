@@ -67,11 +67,16 @@ def parser():
             item.add_argument('--wit', action='store_true')
             item.add_argument('--export', type=Path, help='write expanded inputs outside the project')
     for name, description in (('build', 'build a frozen project'), ('run', 'run a sample on a private node'),
+                              ('watch', 'rebuild on save, Ctrl+C to stop'),
                               ('test', 'run application and runtime tests'), ('invoke', 'call with typed arguments')):
         item = sub.add_parser(name, help=description)
         item.add_argument('--frozen', action='store_true', help='require checked-in pins (the default)')
         item.add_argument('--offline', action='store_true', help='use local verified inputs only')
-        if name in ('run', 'invoke'):
+        if name == 'run':
+            item.add_argument('--watch', action='store_true')
+        if name in ('watch', 'run'):
+            item.add_argument('--build-only', action='store_true')
+        if name in ('run', 'invoke', 'watch'):
             item.add_argument('--operation')
             item.add_argument('--input', type=Path)
             item.add_argument('values', nargs='*')
@@ -171,7 +176,12 @@ def status(args, root, directory, terminal):
         if item:
             result[role] = {k: item[k] for k in ('workspace', 'port', 'admission', 'identity', 'deployment', 'expires')
                             if k in item}
+    from . import compact_watch
+    if args.command == 'stop' and compact_watch.request_stop(home):
+        return {'stage': 'stop requested', 'next': 'lsf status'}
     if args.command in ('status', 'logs'):
+        if (home / compact_watch.WATCH).exists():
+            result['watch'] = state.load(home, compact_watch.WATCH)
         return {**result, 'lastFailure': current.get('failedAt'), 'next': 'lsf recover' if result['uncertain'] else 'lsf run'}
     clean = args.command == 'clean'
     with state.lock(home):
@@ -187,11 +197,11 @@ def status(args, root, directory, terminal):
             name = item['workspace']
             require(name.startswith('test-'), 'cannot touch a retained workspace')
             if clean:
-                session.purge(root, name)
+                session.compact_revisions.remove(root, item, reap_host=True)
                 current[role] = None
                 state.atomic(home, session.SESSION, current)
             elif item.get('installed'):
-                _, connection = cli._backend(root, name)
+                _, connection = session.compact_revisions.open_workspace(root, item)
                 if args.command == 'recover':
                     # The helper looks up the original journal identity. It never
                     # replays a request whose outcome is unknown.
@@ -236,6 +246,11 @@ def dispatch(args, terminal):
         return scaffold(args, root)
     directory = model.discover(args.project)
     require(not root.is_relative_to(directory), 'choose a private store outside the project')
+    if command == 'watch' or getattr(args, 'watch', False):
+        from .compact_watch import Watch
+        return Watch(root, directory, terminal, args).run()
+    if getattr(args, 'build_only', False):
+        command = 'build'
     if command in ('status', 'stop', 'logs', 'clean', 'recover'):
         return status(args, root, directory, terminal)
     if command in ('lock', 'update', 'rollback') and not getattr(args, 'check', False):
@@ -278,6 +293,10 @@ def human(result):
               'system', 'architecture', 'frontendPython', 'helperPython', 'remote', 'lastFailure', 'outcome', 'commandId', 'attemptId'):
         if result.get(k):
             print(k[0].upper() + k[1:], str(result[k]))
+    if 'watch' in result:
+        print('Watch', result['watch']['stage'], result['watch'].get('endpoint', ''))
+    for diagnostic in result.get('diagnostics', ()):
+        print(f"{diagnostic['path']}:{diagnostic['line']}:{diagnostic['column']} {diagnostic['message']}")
     if 'previousFiles' in result:
         print(result['previousFiles'], 'files ->', len(result['files']), 'and', result['previousBytes'],
               'bytes ->', result['bytes'], 'bytes')
@@ -351,6 +370,8 @@ def main(argv=None):
         result = {'code': code, 'uncertain': exc.uncertain, 'next': next_step}
         if hasattr(exc, 'request'):
             result['request'] = exc.request
+        if exc.diagnostics:
+            result['diagnostics'] = exc.diagnostics
     except KeyboardInterrupt:
         status, result = 130, {'code': 'interrupted', 'next': 'lsf recover'}
     except (OSError, KeyError, TypeError, ValueError):

@@ -238,6 +238,9 @@ def dispatch(request: dict) -> dict:
             require(arguments["requireNewWorkspace"] is True, "new-workspace-check-required")
             check_available(request["workspace"])
         return protocol.hello()
+    if "developmentRevision" in arguments:
+        from .helper_revision import route
+        return route(request, root_directory(create=False))
     if operation == "install" and "reserveWorkspace" in arguments:
         from .candidate_workspace import reserve
         return reserve(request["workspace"], arguments)
@@ -253,6 +256,11 @@ def dispatch(request: dict) -> dict:
     existing_root = prepare_state_roots or transaction_status or operation in {"preflight", "executable-approval-request", "doctor"}
     controller = root_directory(create=False) if existing_root else root_directory()
     root = state.workspace(controller, request["workspace"], create=create)
+    return operate(request, root, prepare_state_roots, transaction_status)
+
+
+def operate(request, root, prepare_state_roots, transaction_status):
+    operation, arguments = request["operation"], request["arguments"]
     if operation == "preflight":
         from .preflight_operation import packaged
         members(arguments, {"composition"})

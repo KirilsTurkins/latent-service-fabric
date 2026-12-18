@@ -8,7 +8,7 @@ from pathlib import Path
 import socket
 import time
 
-from . import (build_client, candidate_setup, candidate_workspace, cli, compact_project as project,
+from . import (build_client, candidate_setup, candidate_workspace, cli, compact_project as project, compact_revisions,
                compact_store as store, compact_tests, foreground, paths, state, tool_install)
 from .common import DevError, MAX_DEPLOY_SECONDS, decode, digest, encode, require
 
@@ -17,6 +17,8 @@ SESSION = 'session.json'
 
 
 def admission(view):
+    if view.spec.profile != 'standard':
+        return 'signed-fixture'
     return 'trusted-local' if view.spec.language in PROVIDER_FREE else 'signed-fixture'
 
 
@@ -92,7 +94,7 @@ def verify_workspace(root, item, installation):
     """Reopen by exact reservation, WSL owner, runtime, helper and compiler."""
     name = item['workspace']
     require(name.startswith('test-') and item['selection'] == installation['receipt'], 'workspace selection changed')
-    ws, connection = cli._backend(root, name)
+    ws, connection = compact_revisions.open_workspace(root, item)
     require(not (ws / 'purged.json').exists() and state.setup_stage(ws) == 'complete',
             'workspace no longer available, inspect lsf status')
     args = store.options(installation, workspace=name, port=item['port'], reopen=True)
@@ -105,7 +107,8 @@ def verify_workspace(root, item, installation):
     intent = candidate_workspace.intent(ws, config, args)
     require(intent['claim'] == state.load(ws, state.CANDIDATE_SETUP)['claim'], 'unexpected workspace owner')
     compiler = tool_install.selection(state.load(ws, 'tool-selection.json'))
-    installed = connection.call('status', {'candidateSetup': intent['claim']}, timeout=180)
+    claim = digest(encode(connection.context)) if item.get('host') else intent['claim']
+    installed = connection.call('status', {'candidateSetup': claim}, timeout=180)
     require(compiler['bundle'] == installation['bundle'][7:] and installed['tools'] == compiler
             and installed['compilerManifestSha256'] == installation['manifest']
             and installed['releaseManifestSha256'] == installation['origin']['runtime']
@@ -129,6 +132,7 @@ class Session:
         self.provision = self.installation['backend'] == 'wsl2' and not (root / 'wsl.json').exists()
         self.decisions = decisions(view, self.installation, execute=execute, provision=self.provision)
         self.timings = {}
+        self.unchanged = None
 
     def check_inputs(self):
         require(store.project_home(self.root, self.directory) == self.home and
@@ -139,6 +143,7 @@ class Session:
 
     def check(self):
         self.check_inputs()
+        require(self.unchanged is None or self.unchanged(), 'guest-build-superseded')
         require(all(d.granted(self.home) for d in self.decisions), 'approval expired, run lsf review')
 
     def approve(self):
@@ -167,9 +172,8 @@ class Session:
             return True
         if not item.get('configured'):
             return False
-        return (item['admission'] != admission(self.view) or
-                (item['admission'] == 'signed-fixture' and (
-                    item.get('identity') != self.view.identity or time.time() + 60 >= item['expires'])))
+        return (item['admission'] != admission(self.view) or item.get('identity') != self.view.identity
+                or item['admission'] == 'signed-fixture' and time.time() + 60 >= item['expires'])
 
     def prepare(self):
         active, pending = self.data.get('active'), self.data.get('pending')
@@ -186,9 +190,17 @@ class Session:
             if not pending:
                 pending = {'workspace': store.allocate(), 'selection': self.installation['receipt'],
                            'port': port(), 'admission': admission(self.view)}
+                from . import shared_sources
+                if shared_sources.reference(self.root, self.view.pins) is not None:
+                    pending['revision'] = True
                 self.save('reserved', pending=pending)
             item = pending
         name = item['workspace']
+        if item.get('revision') and not item.get('installed'):
+            with self.step('provision'):
+                compact_revisions.install(self.root, self.installation, item, provision=self.provision,
+                                          check=self.check, allocate_port=port)
+                self.save('installed')
         if not item.get('installed'):
             with self.step('provision'):
                 existing = os.path.lexists(self.root / name)
@@ -215,7 +227,7 @@ class Session:
         old = self.data.get('retiring')
         if old:
             require(old['workspace'] != (self.data.get('active') or {}).get('workspace'), 'cannot remove an active revision')
-            purge(self.root, old['workspace'])
+            compact_revisions.remove(self.root, old)
             self.save(retiring=None)
 
     def compile(self):
@@ -229,7 +241,11 @@ class Session:
             try:
                 from . import shared_sources
                 result = build_client.run(self.ws, self.connection, source, None,
-                                          shared=shared_sources.reference(self.root, view.pins))
+                                          shared=shared_sources.reference(self.root, view.pins),
+                                          unchanged=self.unchanged)
+            except DevError as exc:
+                exc.diagnostics = project.author_diagnostics(view, self.directory, exc.diagnostics)
+                raise
             finally:
                 state.atomic(self.ws, 'trust.json', {'expired': True})
             require(result['recipe'] == view.recipe and result['source'] == project.snapshot_of(view.files)['identity'],
@@ -238,6 +254,8 @@ class Session:
             build = {key: result[key] for key in ('attempt', 'buildKey', 'source', 'recipe', 'artifacts')}
             if 'transfer' in result:
                 build['transfer'] = result['transfer']
+            if result.get('diagnostics'):
+                build['diagnostics'] = project.author_diagnostics(view, self.directory, result['diagnostics'])
             self.item.update(identity=view.identity, build=build)
             self.save('built')
             return build
@@ -246,8 +264,10 @@ class Session:
         if not self.item.get('configured'):
             with self.step('prepare'), state.lock(self.ws):
                 self.check()
-                result = self.connection.call('prepare-test', {'consent': True, 'admission': self.item['admission']},
-                                              timeout=105)
+                preparation = {'consent': True, 'admission': self.item['admission']}
+                if self.view.spec.template == 'task-delay':
+                    preparation['fixtures'] = decode(self.view.files['app/task-delay-fixtures.json'])
+                result = self.connection.call('prepare-test', preparation, timeout=105)
                 require(result['admission'] == self.item['admission'], 'wrong admission policy')
                 if self.item['admission'] == 'signed-fixture':
                     require(result['signing']['source'] == self.item['build']['source'], 'wrong signed source')
