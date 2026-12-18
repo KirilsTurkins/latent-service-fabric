@@ -12,13 +12,14 @@ from tools.native_runtime.common import InstallError
 from . import bundle, installed_runtime as runtime_check, paths
 from .common import DevError, TRANSACTION_HOST_ABI, decode, digest, encode, members, require, sha
 from .transaction_binding import HOST_ABI_DIGEST
+from .transaction_protocol import PREPARATION
 
 INDEX = "external-clients.json"
 CONTRACT = "sdk/profile/transaction-client-contract.json"
 LANGUAGES = ("c", "dotnet", "go", "java", "rust", "typescript")
 PROFILE = {"profile": "latent.client.transaction.v1", "wireProfile": "lsf-transaction-v1",
            "hostAbiDigest": HOST_ABI_DIGEST,
-           "preparationProfileDigest": "sha256:d0fceebe9557033bf43538cb7cc3642d11bbcd89ffc92547a0f6473d6f386557"}
+           "preparationProfileDigest": PREPARATION}
 OPERATIONS = ("InvokeCommand", "Query", "LookupCommand", "LookupCommit", "GetEffect", "ListEffectHistory",
               "CancelCommand", "MutateNamespace", "InspectNamespace", "SelectEntity", "MutateState",
               "PlanEffectMutation", "GetStateOperationReceipt", "InspectDispatcher", "ControlDispatcher",
