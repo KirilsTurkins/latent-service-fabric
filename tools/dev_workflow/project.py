@@ -109,8 +109,29 @@ def trust_identity(project: dict) -> str:
     return digest(encode(validate(project)))
 
 
-def scaffold(template_root: Path, destination: Path, manifest: dict, expected: str, *,
-             transaction_profile: dict | None = None) -> dict:
+def shared_source(name: str) -> bool:
+    return name.startswith(("app/vendor/lsf/", "app/wit/deps/"))
+
+
+def shared_object(template_root: Path, row: dict) -> Path:
+    return template_root.parent / "_sdk" / sha(row["sha256"])[7:]
+
+
+def template_source(template_root: Path, row: dict) -> bytes:
+    name = row["path"]
+    # Beta.0 includes these sources inline. A new kit carries their original
+    # logical identities in each signed snapshot and one copy in the pool.
+    if shared_source(name) and not paths.filesystem_path(template_root / name).exists():
+        shared = shared_object(template_root, row)
+        template_root, name = shared.parent, shared.name
+    # Keep the legacy snapshot error category when a file grows. Check
+    # length before retaining a whole template's worth of untrusted data.
+    raw = paths.read(template_root, name, paths.MAX_FILE)
+    require(len(raw) == row["size"], "snapshot-bytes-mismatch")
+    return raw
+
+
+def template_inputs(template_root: Path, manifest: dict, expected: str) -> tuple[dict, dict, dict[str, bytes]]:
     """Template bytes must already belong to an authenticated tool inventory."""
     members(manifest, {"schemaVersion", "project", "snapshot"})
     require(manifest["schemaVersion"] == "latent.dev.template.v1", "template-version")
@@ -120,7 +141,14 @@ def scaffold(template_root: Path, destination: Path, manifest: dict, expected: s
     snapshot.validate(record)
     require(project["template"]["sha256"] == record["identity"], "template-source-identity-mismatch")
     require("latent.project.json" not in {item["path"] for item in record["files"]}, "template-descriptor-collision")
-    content = {item["path"]: paths.read(template_root, item["path"]) for item in record["files"]}
+    content = {item["path"]: template_source(template_root, item) for item in record["files"]}
+    snapshot.verify_contents(record, content)
+    return project, record, content
+
+
+def scaffold(template_root: Path, destination: Path, manifest: dict, expected: str, *,
+             transaction_profile: dict | None = None) -> dict:
+    project, record, content = template_inputs(template_root, manifest, expected)
     if transaction_profile is not None:
         from .transaction_profile import DRAFT_PROFILE, DRAFT_SOURCE, inputs
         require("transactionProfile" not in project and project["build"]["workingDirectory"] == "app"
@@ -130,7 +158,6 @@ def scaffold(template_root: Path, destination: Path, manifest: dict, expected: s
         # Validate all original template bytes before replacing the one reviewed
         # application marker. The signed template identity remains on the
         # descriptor. The new source snapshot includes the exact selected files.
-        snapshot.verify_contents(record, content)
         project = validate({**project, "transactionProfile": transaction_profile})
         if transaction_profile["schemaVersion"] == DRAFT_PROFILE:
             from .order_draft import select

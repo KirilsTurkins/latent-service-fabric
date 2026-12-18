@@ -1,0 +1,191 @@
+"""Resolve compact projects against a verified installation, never an ambient SDK."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from copy import deepcopy
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import tempfile
+
+from . import bundle, compact_languages, compact_tests, paths, project, snapshot, transaction_binding
+from .common import DevError, MAX_DOCUMENT, decode, digest, encode, require
+from .compact_model import CASES, LEGACY, LOCK, MANIFEST, MAX_LOCK, MAX_MANIFEST, Pins, Spec
+
+
+@dataclass(frozen=True)
+class Template:
+    pins: Pins
+    recipe: dict
+    files: dict[str, bytes]
+
+    @classmethod
+    def load(cls, slot: Path, inventory: dict, spec: Spec, **origin) -> Template:
+        """inventory comes from bundle.authenticate or the reviewed install record."""
+        language, template = spec.language, spec.template
+        root = slot / 'templates' / language / template
+        prefix = f'templates/{language}/{template}/'
+        entries = {item['path']: item for item in inventory['files']}
+        require(prefix + 'template.json' in entries, 'template missing, install matching language and profile')
+        selected = entries[prefix + 'template.json']
+        raw = paths.read(root, 'template.json', MAX_DOCUMENT)
+        require(len(raw) == selected['size'] and digest(raw) == selected['sha256'],
+                'template changed, repair the verified installation')
+        manifest = decode(raw)
+        recipe, record, files = project.template_inputs(root, manifest, selected['sha256'])
+        require(recipe['language'] == language and recipe['hostAbi'] == spec.abi
+                and recipe['template']['revision'] == inventory['sourceCommit']
+                and recipe['build']['inventory']['sha256'] == entries['guest-tools.json']['sha256']
+                and recipe['inputRoots'] == ['app', 'tests'] and recipe['build']['workingDirectory'] == 'app',
+                'template, recipe and toolkit do not match')
+        for row in record['files']:
+            item = entries.get(prefix + row['path'])
+            if item is None and project.shared_source(row['path']):
+                item = entries.get(f'templates/{language}/_sdk/' + row['sha256'][7:])
+            require(item and not item['executable'] and (item['size'], item['sha256']) == (row['size'], row['sha256']),
+                    'template input missing from verified toolkit inventory')
+        return cls(Pins.selected(spec, inventory, selected['sha256'], **origin), recipe, files)
+
+    @classmethod
+    def cached(cls, state: Path, spec: Spec, pins: Pins) -> Template:
+        slot = state / 'bundles' / pins.bundle[7:]
+        require(slot.is_dir(), f'{spec.language} {pins.version} is missing, run lsf restore')
+        inventory = bundle.cached(slot)
+        require(digest(encode(inventory)) == pins.manifest and inventory['archive']['sha256'] == pins.bundle,
+                'toolkit changed, restore the pinned selection')
+        result = cls.load(slot, inventory, spec, release=pins.release, selection=pins.selection,
+                          runtime=pins.runtime, dependencies=pins.dependencies)
+        require(result.pins == pins, 'toolkit does not match lsf.lock, review the project update')
+        return result
+
+    def scaffold(self, spec: Spec) -> dict[str, bytes]:
+        require((spec.language, spec.template, spec.abi) == (self.pins.language, self.pins.template, self.pins.abi),
+                'template does not match the requested project')
+        return {MANIFEST: spec.render(), LOCK: self.pins.render(), CASES: compact_tests.render(self.files),
+                '.gitattributes': b'* text=auto eol=lf\n*.wasm binary\n*.jar binary\n',
+                **compact_languages.starter(spec, self.files)}
+
+
+def manifest(root: Path) -> tuple[Spec, Pins]:
+    require(not any(os.path.lexists(root / item) for item in LEGACY), 'both compact and legacy projects present')
+    spec = Spec.load(paths.read(root, MANIFEST, MAX_MANIFEST))
+    require((root / LOCK).is_file(), 'lsf.lock missing, restore the committed file or explicitly select a toolkit')
+    return spec, Pins.load(paths.read(root, LOCK, MAX_LOCK), spec)
+
+
+def observe(root: Path, spec: Spec, pins: Pins) -> tuple[dict, dict[str, bytes]]:
+    inputs = [MANIFEST, LOCK, CASES, spec.source]
+    if spec.api:
+        inputs.append(spec.api)
+    inputs.extend(name for name in compact_languages.NATIVE.get(spec.language, ()) if os.path.lexists(root / name))
+    record, authored = snapshot.observe(root, inputs)
+    require(Spec.load(authored[MANIFEST]) == spec and Pins.load(authored[LOCK], spec) == pins,
+            'project changed during selection, inspect again')
+    require(manifest(root) == (spec, pins), 'project changed while reading files')
+    return record, authored
+
+
+def write_tree(root: Path, files: dict[str, bytes]) -> None:
+    seen = set()
+    for name in sorted(files):
+        key = paths.alias(paths.relative(name))
+        require(key not in seen and not paths.excluded(name), 'duplicate or reserved project file')
+        seen.add(key)
+        current = root
+        for part in name.split('/')[:-1]:
+            current /= part
+            if not current.exists():
+                paths.new_directory(current)
+        paths.write_new(root / name, files[name])
+
+
+def create(destination: Path, files: dict[str, bytes]) -> None:
+    """Expose the complete starter in one non-replacing rename."""
+    destination = paths.absolute(destination.absolute())
+    require(not os.path.lexists(destination), 'destination exists, use lsf init or choose a new directory')
+    paths.relative(destination.name)
+    with paths.directory(destination.parent), tempfile.TemporaryDirectory(
+            dir=destination.parent, prefix='.lsf-new-') as scratch:
+        staging = Path(scratch) / 'project'
+        paths.new_directory(staging)
+        write_tree(staging, files)
+        paths.publish_directory(staging, destination, 'destination created concurrently')
+
+
+def snapshot_of(files: dict) -> dict:
+    entries = [{'path': name, 'size': len(raw), 'sha256': digest(raw)} for name, raw in sorted(files.items())]
+    record = {'schemaVersion': 'latent.dev.snapshot.v1', 'files': entries, 'bytes': sum(r['size'] for r in entries)}
+    record['identity'] = digest(encode(record))
+    snapshot.validate(record)
+    return record
+
+
+@dataclass(frozen=True)
+class View:
+    spec: Spec
+    pins: Pins
+    descriptor: dict
+    files: dict[str, bytes]
+    cases: list
+    authored: str
+
+    @property
+    def recipe(self) -> str:
+        return project.trust_identity(self.descriptor)
+
+    @property
+    def identity(self) -> str:
+        return digest(encode({'source': self.authored, 'recipe': self.recipe,
+                              'toolkit': self.pins.manifest, 'inputs': snapshot_of(self.files)['identity']}))
+
+    def materialize(self, destination: Path) -> None:
+        snapshot.materialize(destination, snapshot_of(self.files), self.files)
+        paths.write_new(destination / 'latent.project.json', encode(self.descriptor))
+        require(project.load(destination)[0] == self.descriptor, 'project changed during preparation')
+
+    @contextmanager
+    def private(self, state: Path):
+        """Short-lived compiler inputs. A permanent project never contains a second SDK."""
+        paths.private_root(state)
+        with tempfile.TemporaryDirectory(dir=state, prefix='prepare-') as scratch:
+            destination = Path(scratch) / 'project'
+            self.materialize(destination)
+            yield destination
+
+
+def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
+    require(spec == Spec.load(authored[MANIFEST]) and template.pins == Pins.load(authored[LOCK], spec),
+            'project or SDK changed, review before building')
+    descriptor = deepcopy(template.recipe)
+    files = template.files.copy()
+    descriptor.update(name=spec.name, tenant=spec.tenant, service=spec.service)
+    owner = decode(files['app/capsule-project.json'])
+    owner.update(name=spec.name, version=spec.version, tenant=spec.tenant, service=spec.service)
+    owner['limits'].update(spec.limits)
+    if spec.api:
+        require(authored[spec.api] == files['app/wit/world.wit'],
+                'custom interface differs from the selected world, check lsf api diff')
+    files['app/capsule-project.json'] = encode(owner)
+    compact_languages.project_sources(spec, files, authored)
+    if spec.profile == 'transaction':
+        key = 'app/transaction-binding.json'
+        binding = decode(files[key])
+        binding.update(capsule=spec.service, deployment=spec.name, binding=spec.name)
+        files[key] = encode(binding)
+        transaction_binding.validate(files[key], capsule=spec.service, deployment=spec.name, binding=spec.name)
+        if spec.template == 'order-draft':
+            marker = decode(files['app/order-draft-source.json'])
+            marker['sourceDigest'] = digest(files['app/' + marker['source']])
+            files['app/order-draft-source.json'] = encode(marker)
+    cases = compact_tests.expand(spec, files, authored[CASES])
+    inputs = {k: v for k, v in authored.items() if k != '.gitattributes'}
+    return View(spec, template.pins, project.validate(descriptor), files, cases, snapshot_of(inputs)['identity'])
+
+
+def resolve(root: Path, state: Path) -> View:
+    spec, pins = manifest(root)
+    kit = Template.cached(state, spec, pins)
+    record, authored = observe(root, spec, pins)
+    result = expand(spec, kit, authored)
+    require(record['identity'] == result.authored, 'source changed during selection')
+    return result

@@ -61,14 +61,14 @@ def cancel_and_confirm(connection, selected: str) -> None:
 
 
 def run(workspace: Path, connection, source: Path, tool_root: str | None, *, editor_diagnostics: bool = False,
-        selected: tuple[str, str] | None = None, executable_approval=None, expected_snapshot=None, build_only=False) -> dict:
+        selected: tuple[str, str] | None = None, executable_approval=None, expected_snapshot=None, build_only=False, shared=None) -> dict:
     # A long-running editor task needs a completed diagnostic batch even when
     # compilation fails. These markers do not authorize or retry any operation.
     if editor_diagnostics:
         print(diagnostics.BUILD_START, file=sys.stderr, flush=True)
     try:
         return _run(workspace, connection, source, tool_root, editor_diagnostics=editor_diagnostics,
-                    expected_snapshot=expected_snapshot, build_only=build_only,
+                    expected_snapshot=expected_snapshot, build_only=build_only, shared=shared,
                     selected=selected, executable_approval=executable_approval)
     finally:
         if editor_diagnostics:
@@ -76,7 +76,7 @@ def run(workspace: Path, connection, source: Path, tool_root: str | None, *, edi
 
 
 def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, editor_diagnostics: bool,
-         selected: tuple[str, str] | None, executable_approval=None, expected_snapshot=None, build_only=False) -> dict:
+         selected: tuple[str, str] | None, executable_approval=None, expected_snapshot=None, build_only=False, shared=None) -> dict:
     require(source is not None, "explicit-project-required")
     source = source.absolute()
     descriptor, raw_identity = project.load(source)
@@ -93,7 +93,10 @@ def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, ed
     expected = identity, record["identity"]
     require(selected is None or selected == expected, "guest-build-superseded")
     arguments = {"snapshot": record, "project": descriptor, "trustedRecipe": identity,
-                 "content": {name: base64.b64encode(raw).decode() for name, raw in content.items()}}
+                 "content": {name: base64.b64encode(raw).decode() for name, raw in content.items()
+                             if shared is None or not project.shared_source(name)}}
+    if shared is not None:
+        arguments['sdk'] = shared
     if 'capturedInputs' in record:
         from . import assets, captured_inputs
         with tempfile.TemporaryDirectory(prefix='lsf-captured-transfer-') as temporary:
@@ -128,6 +131,9 @@ def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, ed
             for line in diagnostics.editor_lines(error.diagnostics):
                 print(line, file=sys.stderr)
         raise
+    if shared is not None:
+        result['transfer'] = {'sentBytes': sum(len(content[k]) for k in arguments['content']),
+                              'sharedBytes': synchronized['sharedBytes']}
     result["diagnostics"] = diagnostics.for_host(result.get("diagnostics", []), source)
     if editor_diagnostics:
         for line in diagnostics.editor_lines(result["diagnostics"]):

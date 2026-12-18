@@ -3,6 +3,10 @@
 Use `latent-dev` on a development node. For production, see the
 [Operator CLI](../reference/operator-cli.md).
 
+For a new project with `lsf.toml`, use the [small application commands](small-application-projects.md).
+
+## Explicit workflow
+
 [Workspace setup](../start/development-workspace.md) defines `$Workspace`, `$Project`
 and `dev` in Bash or PowerShell. Try `dev --help` or `dev build --help`.
 The full command is `latent-dev --state-root PATH dev COMMAND` (`latent-dev.exe`

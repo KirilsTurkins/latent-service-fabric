@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://latent.dev/schemas/lsf-project.schema.json",
+  "title": "LSF application, format 1",
+  "description": "Editor suggestions for lsf.toml. The installed frontend also checks paths, installed profiles, byte limits and the lock.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "language",
+    "name"
+  ],
+  "properties": {
+    "format": {
+      "const": 1,
+      "default": 1
+    },
+    "name": {
+      "$ref": "#/$defs/name"
+    },
+    "tenant": {
+      "$ref": "#/$defs/name",
+      "default": "examples"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})(\\.(0|[1-9][0-9]{0,8})){2}$",
+      "default": "1.0.0"
+    },
+    "language": {
+      "enum": [
+        "rust",
+        "c",
+        "typescript",
+        "go",
+        "java",
+        "dotnet"
+      ]
+    },
+    "template": {
+      "enum": [
+        "greeting",
+        "word-count",
+        "shipping",
+        "transactional-aggregate",
+        "order-draft",
+        "task-delay"
+      ],
+      "default": "greeting"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "default": "src"
+    },
+    "api": {
+      "type": "string",
+      "pattern": "\\.wit$"
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cpuFuel": {
+          "$ref": "#/$defs/positive"
+        },
+        "memoryBytes": {
+          "$ref": "#/$defs/positive"
+        },
+        "wallTimeLimitMillis": {
+          "$ref": "#/$defs/positive"
+        },
+        "childCalls": {
+          "$ref": "#/$defs/budget"
+        },
+        "outboundRequests": {
+          "$ref": "#/$defs/budget"
+        },
+        "stateReadBytes": {
+          "$ref": "#/$defs/budget"
+        },
+        "stateWriteBytes": {
+          "$ref": "#/$defs/budget"
+        },
+        "blobReadBytes": {
+          "$ref": "#/$defs/budget"
+        },
+        "blobWriteBytes": {
+          "$ref": "#/$defs/budget"
+        },
+        "logBytes": {
+          "$ref": "#/$defs/budget"
+        },
+        "effectCount": {
+          "$ref": "#/$defs/budget"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "template": {
+            "const": "task-delay"
+          }
+        },
+        "required": [
+          "template"
+        ]
+      },
+      "then": {
+        "properties": {
+          "language": {
+            "const": "dotnet"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "maxLength": 48
+    },
+    "budget": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "positive": {
+      "$ref": "#/$defs/budget",
+      "minimum": 1
+    }
+  }
+}

@@ -43,3 +43,5 @@ covers the bounded v1 design.
 - [RFC-0004: Route and authorization freshness](0004-route-and-authorization-freshness.md), accepted by ADR-0030; Phase 3 supplies the finite-validity design and conformance handoff, while all distributed implementation remains Phase 5.
 
 - [RFC-0005: Exact Phase 3 host ABI profiles](0005-phase3-host-abi-profiles.md), accepted by ADR-0031; #202 supplies bounded recognition, generated-binding parity and prepared/AOT identity. Provider installation, activation authority and streaming remain separately owned Phase 3 work.
+
+- [RFC-0010 · Small application projects](0010-small-application-projects.md), accepted by [ADR-0066](../adr/0066-keep-generated-inputs-outside-applications.md).

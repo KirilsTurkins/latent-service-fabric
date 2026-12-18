@@ -1,0 +1,356 @@
+"""The human-facing LSF command. Legacy latent-dev keeps its result schema."""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import sys
+
+from . import (cli, compact_edit, compact_model as model, compact_project as project,
+               compact_session as session, compact_store as store, compact_tests, paths, state)
+from .common import DevError, decode, encode, require
+
+LANGUAGES = ('rust', 'c', 'typescript', 'go', 'java', 'dotnet')
+
+
+def parser():
+    command = argparse.ArgumentParser(prog='lsf', description='Build and run small LSF applications.',
+                                      allow_abbrev=False)
+    command.add_argument('--json', action='store_true', help='machine-readable results, no prompts')
+    command.add_argument('--no-prompt', action='store_true')
+    command.add_argument('--project', type=Path, default=Path.cwd(), help='directory inside the application')
+    command.add_argument('--state-root', type=Path, help='private per-user installation directory')
+    command.add_argument('--approve', action='append', default=[], metavar='SCOPE=IDENTITY',
+                         help='one exact decision from lsf review --json')
+    sub = command.add_subparsers(dest='command', required=True)
+    for name in ('new', 'init'):
+        new = sub.add_parser(name, help='create a small project' if name == 'new' else 'preview adding LSF here')
+        new.add_argument('name', nargs=None if name == 'new' else '?')
+        new.add_argument('--lang', choices=LANGUAGES)
+        new.add_argument('--template', default='greeting', choices=(*model.STANDARD, 'task-delay', *model.TRANSACTIONS))
+        new.add_argument('--source', default='src')
+        if name == 'init':
+            new.add_argument('--apply', action='store_true')
+    migration = sub.add_parser('migrate', help='preview conversion of the current beta project')
+    migration.add_argument('--to', type=Path)
+    migration.add_argument('--apply', action='store_true')
+    restore = sub.add_parser('restore', help='check the pinned toolkit or import an authenticated selection')
+    restore.add_argument('--inputs', type=Path)
+    restore.add_argument('--receipt', type=Path, help='protected receipt from the authenticated downloader')
+    restore.add_argument('--verifier', type=Path)
+    restore.add_argument('--ssh-backend', type=Path)
+    restore.add_argument('--offline', action='store_true')
+    sub.add_parser('version', help='show the current installed toolkits')
+    sub.add_parser('doctor', help='show local host requirements without installing or starting anything')
+    for name in ('lock', 'update', 'rollback'):
+        item = sub.add_parser(name, help='preview a lock change')
+        item.add_argument('--apply', action='store_true')
+        if name == 'lock':
+            item.add_argument('--check', action='store_true')
+    for name, description in (
+        ('inspect', 'display the effective project, inputs and defaults'),
+        ('validate', 'validate the project and its frozen tools'),
+        ('review', 'list requested approvals without granting them'),
+        ('status', 'read the local operation journal'),
+        ('logs', 'inspect the last operations without exposing private logs'),
+        ('recover', 'query the workspace after an interruption'),
+        ('stop', 'stop the owned node and retain data'),
+        ('clean', 'retire owned disposable workspaces'),
+    ):
+        item = sub.add_parser(name, help=description)
+        if name == 'inspect':
+            item.add_argument('--wit', action='store_true')
+            item.add_argument('--export', type=Path, help='write expanded inputs outside the project')
+    for name, description in (('build', 'build a frozen project'), ('run', 'run a sample on a private node'),
+                              ('test', 'run application and runtime tests'), ('invoke', 'call with typed arguments')):
+        item = sub.add_parser(name, help=description)
+        item.add_argument('--frozen', action='store_true', help='require checked-in pins (the default)')
+        item.add_argument('--offline', action='store_true', help='use local verified inputs only')
+        if name in ('run', 'invoke'):
+            item.add_argument('--operation')
+            item.add_argument('--input', type=Path)
+            item.add_argument('values', nargs='*')
+        if name == 'test':
+            item.add_argument('--list', action='store_true')
+            item.add_argument('names', nargs='*')
+    return command
+
+
+class Terminal:
+    def __init__(self, args):
+        self.machine = args.json
+        self.interactive = not (args.json or args.no_prompt) and sys.stdin.isatty() and sys.stderr.isatty()
+        self.approved = set(args.approve)
+        require(all(re.fullmatch('[a-z-]+=sha256:[0-9a-f]{64}', value) for value in self.approved),
+                'approval needs a scope and full decision identity from lsf review --json')
+
+    def ask(self, decision):
+        if decision['scope'] + '=' + decision['identity'] in self.approved:
+            return True
+        if not self.interactive:
+            return False
+        print(decision['description'] + '? [y/N] ', file=sys.stderr, end='', flush=True)
+        return sys.stdin.readline().strip().lower() in ('y', 'yes')
+
+    def progress(self, action):
+        if not self.machine:
+            print('  ' + action.capitalize(), file=sys.stderr, flush=True)
+
+
+def doctor(root):
+    supported = platform.machine().lower() in ('x86_64', 'amd64') and sys.platform in ('linux', 'win32')
+    return {'supported': supported, 'system': sys.platform, 'architecture': platform.machine(),
+            'frontendPython': platform.python_version(), 'helperPython': '3.13 (Linux x86_64)',
+            'backend': 'wsl2' if os.name == 'nt' else 'linux', 'freeBytes': shutil.disk_usage(
+                next(p for p in (root, *root.parents) if p.is_dir())).free,
+            'githubCli': shutil.which('gh') is not None, 'remote': 'optional, requires an explicit SSH configuration',
+            'next': 'lsf new hello --lang java' if supported else 'use a supported x86_64 Windows or Linux host'}
+
+
+def selections(root):
+    result = []
+    if root.is_dir():
+        paths.private_root(root)
+        for file in sorted(root.glob('current-*.json')):
+            link = paths.relative(state.load(root, file.name)['selection'])
+            require('/' not in link and link.startswith('kit-'), 'invalid toolkit selector')
+            record = state.load(root, link)
+            result.append({k: record[k] for k in ('language', 'source', 'version', 'profile', 'backend', 'bundle')})
+    return {'format': 1, 'toolkits': result, 'languages': list(LANGUAGES)}
+
+
+def describe(view, installation):
+    owner = decode(view.files['app/capsule-project.json'])
+    return {'service': view.spec.service, 'language': view.spec.language, 'version': view.spec.version,
+            'source': view.spec.source, 'testFile': model.CASES, 'profile': view.spec.profile,
+            'template': view.spec.template, 'contract': owner['world'], 'limits': owner['limits'],
+            'backend': installation['backend'], 'admission': session.admission(view),
+            'requests': owner.get('capabilities', []), 'grants': None, 'execution': None,
+            'runtimeImports': re.findall(r'(?m)^\s*import\s+([^;]+);', view.files['app/wit/world.wit'].decode()),
+            'pins': vars(view.pins), 'recipe': view.recipe, 'inputs': view.authored, 'identity': view.identity,
+            'operations': sorted({case['function'] for case in view.cases}),
+            'cases': [{'name': c['id'], 'origin': 'runtime' if compact_tests.automatic(c) else model.CASES}
+                      for c in view.cases], 'next': 'lsf run' if view.spec.profile == 'standard' else 'lsf build'}
+
+
+def scaffold(args, root):
+    where = args.project.absolute()
+    name = model.label(args.name or where.name)
+    if not args.lang:
+        return {'languages': list(LANGUAGES), 'next': f'lsf {args.command} {name} --lang java'}
+    spec = model.Spec(name, args.lang, args.template, source=args.source)
+    spec.render()
+    require(root.is_dir(), 'no verified toolkit installed, run lsf restore')
+    kit = store.select(root, spec)
+    files = kit.scaffold(spec)
+    project.expand(spec, kit, files)
+    if args.command == 'init':
+        return compact_edit.adoption(root, where, kit, spec, commit=args.apply)
+    project.create(where / name, files)
+    return {'service': spec.service, 'language': spec.language, 'files': sorted(files),
+            'next': 'cd ' + name + '  then  lsf ' + ('run' if spec.profile == 'standard' else 'build')}
+
+
+def status(args, root, directory, terminal):
+    home = store.project_home(root, directory)
+    current = session.load(home)
+    result = {'stage': current.get('stage', 'new'), 'uncertain': current.get('uncertain', False)}
+    if (home / compact_edit.JOURNAL).exists():
+        journal = state.load(home, compact_edit.JOURNAL)
+        if journal.get('pending'):
+            result['unfinishedEdit'] = journal
+    if not current:
+        return result
+    for role in ('active', 'pending', 'retiring'):
+        item = current.get(role)
+        if item:
+            result[role] = {k: item[k] for k in ('workspace', 'port', 'admission', 'identity', 'deployment', 'expires')
+                            if k in item}
+    if args.command in ('status', 'logs'):
+        return {**result, 'lastFailure': current.get('failedAt'), 'next': 'lsf recover' if result['uncertain'] else 'lsf run'}
+    clean = args.command == 'clean'
+    with state.lock(home):
+        require(current == session.load(home), 'workspace changed, inspect status again')
+        if clean:
+            require(not result['uncertain'], 'inspect unresolved operations before cleanup')
+            store.Decision('clean', 'Remove the listed disposable nodes, tool copies and local data', result).confirm(
+                home, ask=terminal.ask, check=lambda: require(current == session.load(home), 'state changed'), duration=1)
+        for role in ('pending', 'retiring', 'active'):
+            item = current.get(role)
+            if not item:
+                continue
+            name = item['workspace']
+            require(name.startswith('test-'), 'cannot touch a retained workspace')
+            if clean:
+                session.purge(root, name)
+                current[role] = None
+                state.atomic(home, session.SESSION, current)
+            elif item.get('installed'):
+                _, connection = cli._backend(root, name)
+                if args.command == 'recover':
+                    # The helper looks up the original journal identity. It never
+                    # replays a request whose outcome is unknown.
+                    observed = connection.call('recover', {}, timeout=180)
+                    result[role]['operation'] = {k: observed[k] for k in ('id', 'state', 'kind', 'category')
+                                                 if k in observed}
+                else:
+                    observed = connection.call('down', {}, timeout=180)
+                    result[role]['nodeState'] = observed.get('state', 'unknown')
+        if args.command == 'recover':
+            current.update(uncertain=False, stage='inspected')
+            state.atomic(home, session.SESSION, current)
+            result.update(stage='inspected', uncertain=False)
+        if clean:
+            state.atomic(home, session.SESSION, {})
+            return {'stage': 'removed', 'next': 'lsf run'}
+    return result
+
+
+def dispatch(args, terminal):
+    command = args.command
+    root = (args.state_root or cli.default_root()).absolute()
+    if command in ('init', 'migrate') and args.state_root:
+        require(not root.is_relative_to(args.project.absolute()), 'choose a private store outside the project')
+    if command == 'version':
+        return selections(root)
+    if command == 'doctor':
+        return doctor(root)
+    if command == 'restore' and (args.receipt or args.inputs):
+        require(args.receipt and args.inputs, 'supply both the trusted installer receipt and its inputs')
+        receipt = args.receipt.absolute()
+        record = decode(paths.read(receipt.parent, receipt.name, 16384))
+        return store.register(cli._root(root), args.inputs.absolute(), record,
+                              verifier=args.verifier, ssh=args.ssh_backend)
+    if command == 'migrate':
+        from . import compact_migration
+        return compact_migration.migrate(args.project, root, destination=args.to, apply=args.apply)
+    if command in ('new', 'init'):
+        return scaffold(args, root)
+    directory = model.discover(args.project)
+    require(not root.is_relative_to(directory), 'choose a private store outside the project')
+    if command in ('status', 'stop', 'logs', 'clean', 'recover'):
+        return status(args, root, directory, terminal)
+    if command in ('lock', 'update', 'rollback') and not getattr(args, 'check', False):
+        return compact_edit.update_lock(root, directory, action=command, commit=args.apply)
+    spec, pins = project.manifest(directory)
+    installation = store.lookup(root, spec, pins)
+    view = project.resolve(directory, root)
+    if getattr(args, 'offline', False):
+        require(installation['backend'] in ('linux', 'wsl2'), 'offline mode refuses remote backends')
+    if command in ('review', 'inspect', 'validate', 'restore', 'lock') or getattr(args, 'list', False):
+        result = describe(view, installation)
+        if getattr(args, 'wit', False):
+            result['wit'] = view.files['app/wit/world.wit'].decode()
+        if getattr(args, 'export', None):
+            path = args.export.absolute()
+            require(not path.is_relative_to(directory) and not path.is_relative_to(root),
+                    'choose a new export outside the project and installation')
+            project.create(path, {**view.files, 'latent.project.json': encode(view.descriptor)})
+        if command == 'review':
+            home = store.project_home(root, directory)
+            choices = session.decisions(view, installation, execute=True, provision=installation['backend'] == 'wsl2'
+                                        and not (root / 'wsl.json').exists())
+            result['decisions'] = [dict(d.request(home), approved=d.granted(home)) for d in choices]
+        return result
+    payload = session.arguments(view, args.operation, args.values, args.input) if command in ('run', 'invoke') else None
+    names = getattr(args, 'names', [])
+    require(not set(names) - {c['id'] for c in view.cases}, 'unknown test, run lsf test --list')
+    terminal.progress(f'{view.spec.service} on {installation["backend"]} ({session.admission(view)})')
+    controller = session.Session(root, directory, view, ask=terminal.ask, progress=terminal.progress,
+                                 execute=command != 'build')
+    return controller.run(command, payload=payload, selection=names)
+
+
+def human(result):
+    if 'code' in result:
+        print(result['code'].replace('-', ' ') if re.fullmatch('[a-z-]+', result['code']) else result['code'])
+        if 'request' in result:
+            print('  ' + result['request']['description'])
+    for k in ('service', 'language', 'source', 'profile', 'backend', 'admission', 'contract', 'stage',
+              'system', 'architecture', 'frontendPython', 'helperPython', 'remote', 'lastFailure'):
+        if result.get(k):
+            print(k[0].upper() + k[1:], str(result[k]))
+    if 'previousFiles' in result:
+        print(result['previousFiles'], 'files ->', len(result['files']), 'and', result['previousBytes'],
+              'bytes ->', result['bytes'], 'bytes')
+        print('Keep the original. Rebuild and review the new package identity before deployment.')
+    for k in ('files', 'languages', 'operations', 'runtimeImports'):
+        if result.get(k):
+            print(k[0].upper() + k[1:], ', '.join(result[k]))
+    for k in ('active', 'pending', 'retiring'):
+        if result.get(k):
+            item = result[k]
+            print(k.capitalize(), item['workspace'], item.get('nodeState', ''), '127.0.0.1', item['port'])
+            if item.get('operation'):
+                print('Original operation', *item['operation'].values())
+    for row in result.get('toolkits', []):
+        print(row['language'], row['profile'], row['version'], row['backend'])
+    for row in result.get('cases', []):
+        print('  ', row['name'], '(' + row['origin'] + ')')
+    for row in result.get('decisions', []):
+        print('  ', 'Approved' if row['approved'] else 'Needs approval', row['description'])
+    for key, change in result.get('changes', {}).items():
+        print('  ', key, change['from'] or 'unset', '->', change['to'] or 'unset')
+    if 'wit' in result:
+        print(result['wit'])
+    for row in result.get('tests', []):
+        print('  ', row['id'], row['status'], row.get('category', ''))
+    if 'response' in result:
+        for value in result['response']['values']:
+            answer = value['ok'] if 'ok' in value else 'Application error: ' + str(value['err'])
+            print(str(answer) if str(answer).isprintable() else ascii(answer))
+    if result.get('next'):
+        print('Next  ' + result['next'])
+
+
+def normalize(argv):
+    """Global options also work after a subcommand, before any literal --."""
+    before, after = [], []
+    items = iter(argv)
+    for value in items:
+        if value == '--':
+            after.extend([value, *items])
+            break
+        if value in ('--json', '--no-prompt'):
+            before.append(value)
+        elif value in ('--state-root', '--project', '--approve'):
+            before.extend((value, next(items, '')))
+        else:
+            after.append(value)
+    return before + after
+
+
+def main(argv=None):
+    raw = sys.argv[1:] if argv is None else argv
+    args = parser().parse_args(normalize(raw))
+    try:
+        result = dispatch(args, Terminal(args))
+        status = 0 if result.get('passed', True) else 3
+        if args.command in ('run', 'invoke', 'test', 'build'):
+            result.setdefault('next', 'lsf test' if not status else 'lsf inspect')
+    except DevError as exc:
+        status = 5 if exc.uncertain else 4 if hasattr(exc, 'request') else 2
+        code = exc.code
+        next_step = 'lsf recover' if exc.uncertain else 'lsf inspect'
+        if hasattr(exc, 'request'):
+            next_step = 'lsf review --json'
+        elif 'toolkit' in code or 'selection absent' in code or 'tools missing' in code:
+            next_step = 'lsf restore'
+        elif 'workspace' in code or 'node' in code or 'port' in code:
+            next_step = 'lsf status'
+        result = {'code': code, 'uncertain': exc.uncertain, 'next': next_step}
+        if hasattr(exc, 'request'):
+            result['request'] = exc.request
+    except KeyboardInterrupt:
+        status, result = 130, {'code': 'interrupted', 'next': 'lsf recover'}
+    except (OSError, KeyError, TypeError, ValueError):
+        status, result = 2, {'code': 'invalid-or-unavailable-input', 'next': 'lsf doctor'}
+    if args.json:
+        sys.stdout.buffer.write(encode({'schemaVersion': 'latent.app.result.v1', 'command': args.command,
+                                       'ok': status == 0, **result}))
+    else:
+        human(result)
+    return status
