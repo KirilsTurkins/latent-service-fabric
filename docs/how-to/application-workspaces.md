@@ -35,8 +35,15 @@ client from those same bytes. To change the contract, edit the WIT, review
 `lsf workspace lock`, apply with `lsf workspace lock --apply`, update both
 handlers and run the affected tests. Commit the one root lock.
 
-The local call profile supports a single TypeScript consumer to a TypeScript
-leaf provider per selected pair. It binds a local grant to the selected
+To use C for prices, run `lsf workspace new shop --provider c` in the
+parent directory. Change into `shop` and run `lsf run 2`. The two SDKs
+compile independently. The caller takes only the exact reviewed pricing build,
+checks its source, recipe, packaging tool, component and package, then signs
+and publishes both services on one disposable node. The C service does
+not need network access.
+
+The local call profile supports a TypeScript consumer with one TypeScript or
+C leaf provider per selected pair. It binds a local grant to the selected
 service, contract, function, publication and revision. It uses isolated
 activations, the caller's child-call allowance and bounded time and byte
 limits. A failed binding has no network fallback. Unsupported language
@@ -66,6 +73,7 @@ attributes and the lock. Exact byte counts vary with names and toolkit pins.
 | Example | Files | Bytes | Lock bytes |
 | --- | ---: | ---: | ---: |
 | Standalone TypeScript `checkout` | 5 | 1,339 | 691 |
+| `orders` with TypeScript and C | 8 | 2,115 | 1,147 |
 | `orders` with two TypeScript members | 8 | 1,853 | 892 |
 | Add Rust `stock` | 12 | 3,304 | 1,186 |
 | Add TypeScript `cart` | 14 | 3,943 | 1,215 |

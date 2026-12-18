@@ -337,7 +337,10 @@ class Session:
                 self.check()
                 preparation = {'consent': True, 'admission': self.item['admission']}
                 if self.view.access and self.view.access.fixtures:
-                    preparation['fixtures'] = self.view.access.fixtures
+                    preparation['fixtures'] = dict(self.view.access.fixtures)
+                    if self.item.get('provider'):
+                        child = preparation['fixtures']['localService']
+                        preparation['fixtures']['localService'] = {**child, 'providerReceipt': self.item['provider']}
                 if self.view.spec.template == 'task-delay':
                     preparation['fixtures'] = decode(self.view.files['app/task-delay-fixtures.json'])
                 result = self.connection.call('prepare-test', preparation, timeout=105)

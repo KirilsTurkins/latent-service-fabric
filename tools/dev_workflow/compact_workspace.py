@@ -20,6 +20,7 @@ def register(sub, languages):
     actions = items.add_subparsers(dest='action', required=True)
     create = actions.add_parser('new', help='create a small checkout and pricing example')
     create.add_argument('name')
+    create.add_argument('--provider', choices=('typescript', 'c'), default='typescript')
     for action in ('list', 'plan', 'lock', 'add', 'recover'):
         command = actions.add_parser(action)
         if action == 'add':
@@ -43,13 +44,18 @@ def new(args, root):
         require(not (p / model.MANIFEST).exists(), 'choose a directory outside an application')
         if (p / '.git').exists():
             break
-    return example(root, parent, args.name)
+    return example(root, parent, args.name, args.provider)
 
 
 class MemberSession(session.Session):
     def __init__(self, *args, projects, member, **kwargs):
         self.projects, self.member = projects, member
         super().__init__(*args, **kwargs)
+
+    def run_compiler(self, source, shared):
+        from . import workspace_provider
+        workspace_provider.transfer(self, source)
+        return super().run_compiler(source, shared)
 
     def check_inputs(self):
         require(store.project_home(self.root, self.directory) == self.home and

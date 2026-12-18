@@ -30,6 +30,12 @@ def choose(doc, lock, root, here, requested, *, affected, all_members, command, 
                     (command == 'workspace' or command in ('restore', 'lock') and root == here))
     names = selection(members, doc['workspace'].get('entry'), root, here, requested,
                       affected=affected, all_members=all_members)
+    names = list(names)
+    for name in tuple(names):
+        target = members[name].target
+        if target and target not in names:
+            require(target in members, 'unknown-workspace-provider')
+            names.append(target)
     result = []
     for name in names:
         member = members[name]

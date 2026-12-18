@@ -116,8 +116,8 @@ def parse(raw):
             continue
         provider = members[item.target]
         require(provider.contract and not provider.calls and not item.contract, 'choose one isolated leaf provider')
-        require(item.language == provider.language == 'typescript' and item.template == 'greeting',
-                f'{item.name} -> {provider.name}: this local call profile needs two TypeScript capsules')
+        require(item.language == 'typescript' and provider.language in ('typescript', 'c') and item.template == 'greeting',
+                f'{item.name} -> {provider.name}: use a TypeScript caller with a TypeScript or C provider')
     return settings, members
 
 

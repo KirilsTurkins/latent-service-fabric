@@ -55,9 +55,23 @@ export const api: typeof Contract = {
 """
 
 
-def example(root, parent, name):
+C_PRICE = b"""#include "lsf/handler.h"
+
+void quote(uint32_t items, lsf_reply *reply) {
+    if (items > 100) {
+        lsf_error(reply, "Please use 100 items or fewer.");
+        return;
+    }
+    lsf_u32(reply, items * 3);
+}
+"""
+
+
+def example(root, parent, name, provider='typescript'):
     name = model.label(name)
     raw = ROOT.replace(b'"billing"', model.quoted(name).encode())
+    if provider == 'c':
+        raw = raw.replace(b'language = "typescript"', b'language = "c"', 1)
     settings, members = structure.parse(raw)
     files = {model.MANIFEST: raw, '.gitattributes': b'* text=auto eol=lf\n', 'contracts/pricing.wit': API}
     interfaces = structure.contracts(parent, members, 'examples', files)
@@ -68,7 +82,10 @@ def example(root, parent, name):
         spec = specs[n]
         kit = store.select(root, spec, selected[member.preset])
         inputs = kit.scaffold(spec)
-        inputs['src/main.ts'] = PRICE if n == 'prices' else CHECKOUT
+        if member.language == 'c':
+            inputs['src/main.c'] = C_PRICE
+        else:
+            inputs['src/main.ts'] = PRICE if n == 'prices' else CHECKOUT
         inputs[spec.tests] = (b'[[case]]\nname = "two"\nargs = [2]\nreturns = 6\n' if n == 'prices' else
             b'[[case]]\nname = "basket"\nargs = ["2"]\nreturns = "Total 6"\n')
         for path, data in inputs.items():

@@ -60,6 +60,9 @@ def choose(argv, extras=None):
     where = Path(argument(argv, '--project', os.getcwd())).absolute()
     with paths.directory(where):
         if argv[:2] in (['workspace', 'new'], ['web', 'new'], ['web', 'init']):
+            if (extras is not None and argv[:2] == ['workspace', 'new']
+                    and argument(argv, '--provider') == 'c'):
+                extras.append((where, 'c', 'greeting', None))
             return where, 'typescript', 'greeting', None
         if argv[0] in ('new', 'init') or argv[0] == 'restore' and '--lang' in argv:
             language = argument(argv, '--lang')
@@ -313,14 +316,16 @@ def run(argv, meta, *, register_only=None, plans=None):
     if lock:
         require(lock['source'] == meta['sourceCommit'] and lock['version'] == meta['version']
                 and lock['language'] == language, 'install-the-version-in-lsf-lock-or-review-an-update')
-    if extras and (argv[0] == 'restore' or '--all' in argv and argv[0] in PROJECT_ACTIONS):
+    if extras and (argv[0] == 'restore' or argv[:2] == ['workspace', 'new'] or
+                   argv[0] in PROJECT_ACTIONS and argv[0] not in READ_ONLY and '--from' not in argv):
         require('--from' not in argv, 'restore-offline-transfers-one-language-at-a-time-using-member')
         require(not any(value in argv for value in ('--libraries', '--registry')), 'library-transfers-are-per-project')
         all_plans = []
         planning = argv[0] == 'restore' and '--plan' in argv
         for selected in ([*extras, (project, language, template, lock)] if planning else extras):
-            require(selected[1] in LANGUAGES and selected[3]['source'] == meta['sourceCommit']
-                    and selected[3]['version'] == meta['version'], 'incompatible-workspace-selection')
+            require(selected[1] in LANGUAGES and (not selected[3] or
+                    selected[3]['source'] == meta['sourceCommit'] and selected[3]['version'] == meta['version']),
+                    'incompatible-workspace-selection')
             status = run(original.copy(), meta, register_only=selected, plans=all_plans if planning else None)
             if status:
                 return status
@@ -431,7 +436,7 @@ def run(argv, meta, *, register_only=None, plans=None):
             setup += ['--verifier', str(verifier)]
         if active.get('ssh'):
             setup += ['--ssh-backend', active['ssh']]
-        standalone = argv[0] == 'restore' and not lock
+        standalone = argv[0] == 'restore' and not lock and not register_only
         status = invoke(binary, root, [*setup, '--json'] if machine else setup, quiet=not standalone)
         if status or standalone:
             return status

@@ -11,7 +11,10 @@ CHILD = "test-local-service"
 
 
 def validate(value: dict) -> dict:
-    members(value, {"service", "deployment", "contract", "project", "recipeSha256"}, {"timeoutMillis"})
+    members(value, {"service", "deployment", "contract", "project", "recipeSha256"}, {"timeoutMillis", "providerReceipt"})
+    if "providerReceipt" in value:
+        require(value["project"] == "provider", "distinct-provider-project-required")
+        sha(value["providerReceipt"])
     if "timeoutMillis" in value:
         require(type(value["timeoutMillis"]) is int and 1 <= value["timeoutMillis"] <= 60000,
                 "local-fixture-time-limit")
@@ -56,10 +59,14 @@ def prepare(root: Path, descriptor: dict, tools: Path, fixture: dict) -> dict:
         state.atomic(child, "project.json", saved)
     from .helper import installation
     _layout, current = installation(root)
-    from . import build_control
-    with build_control.session(child, secrets.token_hex(16)) as control:
-        receipt = build.execute(child, selected_source, child_descriptor, tools,
-                                trusted=fixture["recipeSha256"], cli=current / "bin/latent", control=control)
+    if "providerReceipt" in fixture:
+        from . import workspace_provider
+        receipt = workspace_provider.receive(child, child_source, saved, record, fixture, current / "bin/latent")
+    else:
+        from . import build_control
+        with build_control.session(child, secrets.token_hex(16)) as control:
+            receipt = build.execute(child, selected_source, child_descriptor, tools,
+                                    trusted=fixture["recipeSha256"], cli=current / "bin/latent", control=control)
     built, _ = build.accepted(child, saved)
     deployment = decode(paths.read(built, child_descriptor["artifacts"]["deployment"]))
     require(deployment["metadata"]["name"] == fixture["deployment"]

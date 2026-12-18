@@ -66,10 +66,7 @@ def prepare(root: Path, descriptor: dict, tool_root: Path, *, slot=None, generat
         child_source, child_descriptor, child_receipt = signing_input(root)
         require(child_receipt["artifacts"]["component"] != intent["component"], "distinct-local-fixture-component-required")
         additional.append(str(child_source / child_descriptor["build"]["outputRoot"]))
-        intent["dependencies"] = [{"source": child_receipt["source"], "attempt": child_receipt["attempt"],
-                                   "component": child_receipt["artifacts"]["component"]}]
-        if child_receipt.get('package', {}).get('sbomInventoryDigest'):
-            intent['dependencies'][0]['expectedPackage'] = child_receipt['package']['packageDigest']
+        intent["dependencies"] = [dependency(child_receipt)]
     if (slot / "test-signing-intent.json").exists():
         require(state.load(slot, "test-signing-intent.json") == intent, "test-signing-input-changed-use-new-workspace")
     else:
@@ -133,6 +130,13 @@ def _observe(target: Path, intent: dict) -> dict:
                if "dependencies" in intent else {})}
 
 
+def dependency(receipt):
+    row = {'source': receipt['source'], 'attempt': receipt['attempt'], 'component': receipt['artifacts']['component']}
+    if receipt.get('package', {}).get('sbomInventoryDigest'):
+        row['expectedPackage'] = receipt['package']['packageDigest']
+    return row
+
+
 def selected(root: Path, build_receipt: dict) -> dict:
     require((root / "test-signing-receipt.json").exists(), "test-signing-incomplete-use-new-workspace")
     receipt = state.load(root, "test-signing-receipt.json")
@@ -140,8 +144,7 @@ def selected(root: Path, build_receipt: dict) -> dict:
     if "dependencies" in intent:
         from .local_service_fixture import signing_input
         _source, _descriptor, child = signing_input(root)
-        require(intent["dependencies"] == [{"source": child["source"], "attempt": child["attempt"],
-                                           "component": child["artifacts"]["component"]}], "signed-test-dependency-changed")
+        require(intent["dependencies"] == [dependency(child)], "signed-test-dependency-changed")
     require(receipt["source"] == build_receipt["source"] and receipt["attempt"] == build_receipt["attempt"]
             and receipt["component"] == build_receipt["artifacts"]["component"],
             "signed-test-build-changed-use-new-workspace")

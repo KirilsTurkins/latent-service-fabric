@@ -47,14 +47,16 @@ export function """ + public + '(' + params + '): ' + result + r""" {
 
 
 def link(view, target, member):
-    require(view.spec.language == target.spec.language == 'typescript' and
-            view.pins.bundle == target.pins.bundle and view.spec.tenant == target.spec.tenant,
-            'the isolated call requires the same verified TypeScript SDK and tenant')
+    separate = target.spec.language == 'c'
+    require(view.spec.language == 'typescript' and (separate or view.pins.bundle == target.pins.bundle)
+            and view.spec.tenant == target.spec.tenant and view.pins.runtime == target.pins.runtime
+            and view.pins.source == target.pins.source, 'the isolated call requires a single toolkit release and tenant')
+    directory = 'provider' if separate else 'callee'
     require(target.surface and len(target.surface.methods) == 1, 'isolate the called operation in its own public API')
     method = target.surface.operation(member.calls.partition('.')[2])
     require(not target.spec.access and not target.libraries, 'this provider must run without additional grants')
     fixture = dict(service=target.spec.service, deployment=target.spec.name, contract=target.surface.contract,
-                   project='callee', recipeSha256=target.recipe,
+                   project=directory, recipeSha256=target.recipe,
                    timeoutMillis=min(60000, decode(view.files['app/capsule-project.json'])['limits']['wallTimeLimitMillis'],
                                      decode(target.files['app/capsule-project.json'])['limits']['wallTimeLimitMillis']))
     chosen = compact_access.apply(view, {'call': {'effect': 'allow'}}, child=fixture)
@@ -74,8 +76,8 @@ def link(view, target, member):
         bound |= bool(changes)
         files[name] = text.encode()
     require(bound, f'{member.name}: import the selected {method.name} binding from @lsf/local')
-    files.update({'callee/' + p: data for p, data in target.files.items()})
-    files['callee/latent.project.json'] = encode(target.descriptor)
-    descriptor = project.validate({**chosen.descriptor, 'inputRoots': [*chosen.descriptor['inputRoots'], 'callee']})
+    files.update({directory + '/' + p: data for p, data in target.files.items()})
+    files[directory + '/latent.project.json'] = encode(target.descriptor)
+    descriptor = project.validate({**chosen.descriptor, 'inputRoots': [*chosen.descriptor['inputRoots'], directory]})
     return replace(chosen, descriptor=descriptor, files=files,
                    origins={**chosen.origins, 'callee': member.target, 'interface': digest(target.files['app/wit/world.wit'])})

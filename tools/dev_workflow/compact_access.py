@@ -54,9 +54,11 @@ class Plan:
     def request(self, view):
         request = {**intent(view), 'bindings': self.choices, 'lifecycle': 'private revision until stopped or expired'}
         if 'localService' in self.fixtures:
+            prefix = self.fixtures['localService']['project']
             request['provider'] = {**self.fixtures['localService'],
-                'interface': digest(view.files['callee/app/wit/world.wit']),
-                'limits': decode(view.files['callee/app/capsule-project.json'])['limits']}
+                'language': decode(view.files[prefix + '/latent.project.json'])['language'],
+                'interface': digest(view.files[prefix + '/app/wit/world.wit']),
+                'limits': decode(view.files[prefix + '/app/capsule-project.json'])['limits']}
         return request
 
     def decision(self, view, installation):

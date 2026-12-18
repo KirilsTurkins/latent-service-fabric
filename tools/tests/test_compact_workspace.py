@@ -21,7 +21,7 @@ class Workspaces(unittest.TestCase):
     def setUpClass(cls):
         owner = tempfile.TemporaryDirectory()
         cls.addClassCleanup(owner.cleanup)
-        cls.kits = {l: toolkit(Path(owner.name), l)[:2] for l in ('typescript', 'rust')}
+        cls.kits = {l: toolkit(Path(owner.name), l)[:2] for l in ('typescript', 'rust', 'c')}
 
     def setUp(self):
         scope = tempfile.TemporaryDirectory()
@@ -48,6 +48,21 @@ class Workspaces(unittest.TestCase):
         args = cli.parser().parse_args(cli.normalize([*argv, '--json', '--project', str(path),
                                                       '--state-root', str(self.home)]))
         return cli.dispatch(args, cli.Terminal(args))
+
+    def test_two_compilers_share_the_same_contract_and_keep_independent_selections(self):
+        result = self.call(self.root, 'workspace', 'new', 'mixed', '--provider', 'c')
+        self.assertEqual(len(result['files']), 8)
+        self.assertLess(result['bytes'], 4096)
+        root = self.root / 'mixed'
+        trial = projects.Projects.load(root, self.home)
+        consumer = trial.view('checkout')
+        self.assertEqual(trial.view('prices').files['app/wit/world.wit'], consumer.files['provider/app/wit/world.wit'])
+        self.assertIn(b'void quote', (root / 'prices/src/main.c').read_bytes())
+        self.assertNotEqual(trial.view('prices').pins.bundle, consumer.pins.bundle)
+        self.assertEqual(consumer.access.request(consumer)['provider']['language'], 'c')
+        self.assertEqual(self.call(root, 'workspace', 'plan')['toolkits'], 2)
+        self.assertIn('provider', consumer.descriptor['inputRoots'])
+        self.assertNotIn('callee', consumer.descriptor['inputRoots'])
 
     def test_explicit_member_binding_plan_and_isolation(self):
         plan = self.call(self.app, 'workspace', 'plan')

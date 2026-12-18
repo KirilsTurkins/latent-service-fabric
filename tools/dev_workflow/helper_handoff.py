@@ -13,7 +13,9 @@ OBSERVED = ('BUILD-COMPLETE.json', 'build-observation.json', 'compiler-build-obs
 
 
 def selection(root, requested):
-    members(requested, {'build', 'site'})
+    members(requested, {'build', 'site'}, {'provider'})
+    if 'provider' in requested:
+        require(requested['provider'] is True and requested['build'] and not requested['site'], 'provider-build-required')
     require(requested['build'] or requested['site'], 'no-owned-package')
     entries = {}
     application = publication = None
@@ -37,6 +39,13 @@ def selection(root, requested):
         recipe = decode(paths.read(output, 'package-source.json'))
         names = [paths.relative(item['source']) for item in recipe['layers']]
         require(all(name.split('/')[0] not in ('logs', 'package') for name in names), 'unportable-recipe')
+        if requested.get('provider'):
+            require(saved['descriptor']['language'] == 'c' and 'executableApproval' not in receipt
+                    and 'dependencyInputs' not in saved['descriptor'], 'unsupported-provider-build')
+            for key, path in saved['descriptor']['artifacts'].items():
+                require(path.startswith('output/'), 'provider-output-boundary')
+                if key != 'packageRoot':
+                    names.append(path.removeprefix('output/'))
         add('application', output, [*names, *OBSERVED, *snapshot.inventory(output, ['package'], ())])
     if requested['site']:
         site = state.load(root, 'web-package.json')
@@ -55,7 +64,14 @@ def serve(root, arguments):
             checksum, size = paths.digest_file(directory, path, files.MAX_ONE)
             index[name] = {'sha256': checksum, 'size': size}
         files.validate(index)
-        return {'files': index, 'package': application, 'sitePackage': publication}
+        result = {'files': index, 'package': application, 'sitePackage': publication}
+        if arguments['selection'].get('provider'):
+            # No compiler logs, host paths or operator material cross this boundary.
+            receipt = state.load(root, 'last-build.json')['receipt']
+            result['receipt'] = {k: receipt[k] for k in (
+                'schemaVersion', 'buildKey', 'source', 'recipe', 'artifacts', 'attempt', 'packager', 'package',
+                'host', 'hostAbi', 'target', 'template', 'authority')}
+        return result
     request = members(arguments['part'], {'chunks'})
     todo = request['chunks']
     require(isinstance(todo, list) and 1 <= len(todo) <= 128, 'handoff-part-limit')
