@@ -68,9 +68,9 @@ def manifest(value: dict, *, target: str, version: str, commit: str) -> dict:
     if "external-clients.json" in names:
         require(value["hostAbi"] == TRANSACTION_HOST_ABI and target == "linux-x86_64"
                 and "sdk/profile/transaction-client-contract.json" in names
-                and all(not row["executable"] for row in value["files"])
+                and all(row["executable"] == (row["path"] == "bin/lsf-client-query") for row in value["files"])
                 and all(name.startswith(("clients/", "licenses/")) or name in {
-                    "external-clients.json", "sdk/profile/transaction-client-contract.json", "sbom.spdx.json"}
+                    "bin/lsf-client-query", "external-clients.json", "sdk/profile/transaction-client-contract.json", "sbom.spdx.json"}
                         for name in names), "explicit-linux-external-clients-required")
     else:
         require(value["hostAbi"] != TRANSACTION_HOST_ABI

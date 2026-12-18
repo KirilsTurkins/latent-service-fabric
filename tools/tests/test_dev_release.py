@@ -74,7 +74,9 @@ def developer(directory, product):
             files[f"templates/{product.language}/{template}/template.json"] = b"{}"
     elif product.directory == "clients":
         abi = TRANSACTION_HOST_ABI
+        executables.add("bin/lsf-client-query")
         files.update({"external-clients.json": encode({"clients": CLIENTS}),
+                      "bin/lsf-client-query": b"client query",
                       "sdk/profile/transaction-client-contract.json": b"{}"})
     elif product.directory == "wsl":
         files.update({"rootfs.tar": b"image", "rootfs-inventory.json": b"{}"})
@@ -352,6 +354,17 @@ class ToolkitRelease(unittest.TestCase):
             self.assertEqual(set(result["bundles"]), {"linux", "clients"})
             self.assertNotIn("runtimeRun", result)
             self.assertFalse(any(name.startswith("dev-native-") for name in self.fetched))
+
+    def test_only_the_packaged_query_can_execute_in_a_client_distribution(self):
+        manifest = decode((self.root / "originals/clients/developer-bundle.json").read_bytes())
+        options = dict(target=manifest["target"], version=VERSION, commit=SOURCE)
+        bundle.manifest(manifest, **options)
+        for name in ("bin/lsf-client-query", "sdk/profile/transaction-client-contract.json"):
+            changed = copy.deepcopy(manifest)
+            entry = next(row for row in changed["files"] if row["path"] == name)
+            entry["executable"] = not entry["executable"]
+            with self.subTest(name=name), self.assertRaisesRegex(DevError, "explicit-linux-external-clients"):
+                bundle.manifest(changed, **options)
 
     def test_completed_download_is_published_once_without_replacing_a_late_destination(self):
         from tools.dev_workflow import paths

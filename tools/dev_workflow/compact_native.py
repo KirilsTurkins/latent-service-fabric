@@ -27,20 +27,18 @@ def request(view, accepted):
             'approvedSource': compact_project.snapshot_of(view.files)['identity']}
 
 
-def rust(sdk, directory, cache, env):
-    from tools.dev_guest_tools import unpack_zig, linker
-    zig = unpack_zig(sdk / 'zig.tar.xz', cache / 'zig', lambda: None)
+def rust(sdk, directory, cache, env, owner):
+    zig = owner.unpack_zig(sdk / 'zig.tar.xz', cache / 'zig', lambda: None)
     rust_bin = sdk / 'rust/bin'
     env.update(CARGO_HOME=str(cache / 'cargo'), CARGO_TARGET_DIR=str(cache / 'target'), CARGO_NET_OFFLINE='true',
                RUSTC=str(rust_bin / 'rustc'), RUSTDOC=str(rust_bin / 'rustdoc'),
-               CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=str(linker(zig, cache)),
+               CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=str(owner.linker(zig, cache)),
                PATH=str(rust_bin) + os.pathsep + os.defpath)
     return [str(rust_bin / 'cargo'), 'test', '--locked', '--offline', '--lib', '--', '--test-threads=1']
 
 
-def go(sdk, directory, cache, env):
-    from tools.dev_managed_tools import unpack
-    staged = unpack(sdk, cache / 'toolkit', lambda: None, include=lambda name: name.startswith('go/'))
+def go(sdk, directory, cache, env, owner):
+    staged = owner.unpack(sdk, cache / 'toolkit', lambda: None, include=lambda name: name.startswith('go/'))
     env.update(GOENV='off', GOWORK='off', GOTOOLCHAIN='local', GOPROXY='off', GOSUMDB='off', GOFLAGS='',
                CGO_ENABLED='0', GO111MODULE='on', GOPATH=str(cache / 'gopath'), GOMODCACHE=str(cache / 'modules'),
                GOCACHE=str(cache / 'cache'), GOROOT=str(staged / 'go'), PATH=str(staged / 'go/bin') + os.pathsep + os.defpath)
@@ -91,7 +89,9 @@ def run(root: Path, saved: dict, arguments: dict):
         compact_project.write_tree(directory, files)
         env = process.environment(cache)
         env.update(TMPDIR=str(cache), TMP=str(cache), TEMP=str(cache))
-        command = (rust if language == 'rust' else go)(tools / 'sdk', directory, cache, env)
+        from .recipe_owner import loader
+        owner = loader(tools, descriptor, cache)
+        command = (rust if language == 'rust' else go)(tools / 'sdk', directory, cache, env, owner)
         result = process.run(command, directory, timeout=180, env=env, maximum=1048576)
         require(tool_inventory.check(tools, descriptor, 'linux-x86_64') == inventory,
                 'native test installation changed')

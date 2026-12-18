@@ -242,7 +242,6 @@ def helper(output: Path, resource_snapshot=None) -> str:
                 continue
             entries[path.relative_to(ROOT).as_posix()] = path.read_bytes()
     for name in ("build_process", "build_process_linux", "build_process_signals", "guest_runtime_profiles",
-                 "dev_guest_tools", "dev_managed_tools",
                  "node_startup_observation", "dev_packaged_transaction_operator", "dev_packaged_transaction_peer",
                  "native_vm_counter", "nats_deferred_support", "nats_test_support",
                  "browser_response_ownership", "guest_compatibility", "guest_compatibility_context", "guest_compatibility_outcomes", "guest_runtime_receipts",
