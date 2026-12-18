@@ -54,10 +54,18 @@ def lock(root: Path, name: str = "controller.lock", *, timeout: float = 0, creat
             paths.write_new(path, b"0")
         except FileExistsError:
             pass
-    paths.read(root, name, 1)
-    flags = os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(path, flags)
+    with paths.directory(root) as anchor:
+        if os.name == 'nt':
+            from .windows import open_file
+            descriptor = open_file(path, lock=True)
+        else:
+            descriptor = os.open(name, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=anchor)
     try:
+        info = os.fstat(descriptor)
+        paths.regular(info)
+        # The native lifecycle creates an empty flock file. Windows byte
+        # locks and controller files may have a single marker byte.
+        require(info.st_size <= 1, 'invalid-coordination-file')
         require(0 <= timeout <= 1, "controller-lock-wait-limit")
         deadline = time.monotonic() + timeout
         while True:

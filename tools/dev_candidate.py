@@ -134,7 +134,7 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
     if target is not None:
         require(not os.path.lexists(target), "new-input-directory-required")
     parent = target.parent if target is not None else paths.absolute(Path(tempfile.gettempdir()).resolve())
-    command = shutil.which("gh")
+    command = getattr(args, "verifier", None) or shutil.which("gh")
     require(command, "install-github-cli-first")
     verifier = Path(command).resolve(strict=True)
     identity, _ = paths.digest_file(verifier.parent, verifier.name, 134217728)
@@ -165,27 +165,36 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
             transfer = partial(gh, verifier)
             release = open_release(transfer, trust, release_commit, approved, starter, project, linux_pin)
             receipt["developerRun"] = str(release.index["developerRun"])
+            if getattr(args, "retain_proof", False) and not planning:
+                selected_raw = encode(release.index)
+                require(digest(selected_raw) == release.identity["developerSelectionSha256"],
+                        "noncanonical-release-selection")
+                paths.write_new(root / "developer-selection.json", selected_raw)
+                paths.write_new(root / "developer-selection.sigstore.json", release.proof)
         else:
             tools = successful_run(verifier, root, args.developer_run, approved["developer"])
             node = successful_run(verifier, root, args.runtime_run, approved["runtime"]) if native else None
             archives = candidate_runs.select(tools, products, node)
         if planning:
             return plan(receipt, products, archives, release, with_peer, linux_pin)
+        def retrieve(directory, artifact):
+            if release:
+                handler = getattr(args, "release_transfer", None)
+                if handler:
+                    handler(release, transfer, directory)
+                else:
+                    release.download(transfer, directory)
+            else:
+                download(verifier, directory, archives[artifact])
+
         if native:
             paths.write_new(root / "native-policy.json", encode(approved["runtime"]))
-            if release:
-                release.download(transfer, root / "native")
-                receipt["runtimeRun"] = str(release.index["nativeRun"])
-            else:
-                download(verifier, root / "native", archives["native"])
-                receipt["runtimeRun"] = args.runtime_run
+            retrieve(root / "native", "native")
+            receipt["runtimeRun"] = str(release.index["nativeRun"]) if release else args.runtime_run
             receipt["releaseManifestSha256"] = trust.runtime(root / "native", approved["runtime"])
         for product in products:
             directory = root / product.directory
-            if release:
-                release.download(transfer, directory)
-            else:
-                download(verifier, directory, archives[product.directory])
+            retrieve(directory, product.directory)
             selected = trust.authenticate(directory, product)
             receipt["bundles"][product.directory] = selected["archive"]["sha256"]
             if product.directory in {"linux", "windows"}:

@@ -1,0 +1,117 @@
+# Give a capsule its own API
+
+Start in a [small application](small-application-projects.md). Use one
+versioned identity for each public interface. If the tenant is `shop`, its
+own packages begin with `shop:`. Renaming a package across that boundary
+also changes the service identity and requires a fresh review.
+
+## Start without the tutorial
+
+```sh
+lsf new pricing --lang java --template blank --package shop:pricing
+cd pricing
+lsf run Mira
+lsf api add quote --arg items:u32 --arg express:bool --returns u32
+lsf api add quote --arg items:u32 --arg express:bool --returns u32 --apply
+lsf api inspect
+lsf invoke --operation quote 42 true
+lsf test quote-example
+```
+
+The first call echoes `Mira`. The added handler returns the first argument
+of the selected result type, so the example returns `42`. Replace that body
+with your calculation. If no argument matches, the starter returns a small
+constant. The preview lists every affected file. Repeat with `--apply` to
+add the method and its test. A name conflict leaves the existing method
+alone. With a terminal, `lsf api add` prompts for the signature.
+
+The same steps work with `--lang rust`, `c`, `typescript`, `go` or `dotnet`.
+For an existing greeting use `lsf api name --package shop:pricing --apply`
+to keep the greeting and change its public identity. When there is more
+than one method, select it explicitly. An argument can be a string, a
+boolean or an unsigned 32-bit integer. Each operation has a typed success
+and a string error. The advanced compiler workflow remains available for
+other shapes, providers and transaction interfaces.
+
+| Language | Edit in a new project | Success and declared error |
+| --- | --- | --- |
+| Rust | `src/lib.rs` | Return `Ok` or `Err` |
+| C | `src/main.c` | Complete the reply exactly once |
+| TypeScript | `src/main.ts` | Return the value or throw the declared string |
+| Go | `src/greeting/greeting.go` | Return a value and a Go error |
+| Java | `src/app/Handler.java` | Return `Result.ok` or `Result.err` |
+| C# | `src/Main.cs` | Return `Result<T, string>.Ok` or `Err` |
+
+C receives a borrowed UTF-8 byte view. It is valid only during the call.
+`lsf_join` copies the prefix, bounded view and suffix into one result of at
+most 65,536 bytes. `lsf_error` completes a declared error. `lsf_u32` and
+`lsf_bool` complete the respective scalar replies. Do not retain, free or
+return the borrowed pointer. The generated bridge releases the input and
+transfers the output to the component. Keep the `lsf/` include tree reserved.
+
+## Change a contract deliberately
+
+```sh
+lsf api export original.wit --apply
+lsf api export api.wit --use --apply
+lsf api diff --against original.wit --exact --json
+lsf api inspect --wit
+```
+
+Export writes only the selected application package. `--use` makes the WIT
+file authoritative. For an existing file use `lsf api use api.wit --apply`.
+The compact adapter accepts the versioned `api` interface and `service`
+world with the signatures above. The selected language supplies its own
+runtime imports. Imported host interfaces cannot be added by editing a
+method. The private projection includes the locked supporting packages.
+`lsf api inline --apply` moves the supported signatures back into `lsf.toml`
+and leaves the WIT file untouched. Review or remove that copy yourself.
+
+The compatibility command compares the current world with the supplied
+older WIT or project directory using the packaging resolver. Look at
+identity, arguments, result types, import changes and affected tests before
+upgrading consumers. An unsupported comparison cannot certify compatibility.
+`--exact --json` includes the package lock and contract metadata.
+
+## Check a change
+
+Edit `tests/cases.toml` and run `lsf test`. An example case looks like this.
+
+```toml
+[[case]]
+name = "priority"
+operation = "quote"
+args = [7, true]
+returns = 7
+```
+
+Use `error = "message"` for a declared error. Put a larger text argument
+under `tests/data/` and reference it as `args = [{ file = "tests/data/long.txt" }]`.
+Each file must be UTF-8 and at most 1 MiB. Prefer a short case name that
+you can pass to `lsf test`. The report names the source and reproduction
+command. The node observer compares the reply from that call. It never
+reissues an invocation to obtain a diff. Use `lsf test --raw --json` locally
+for typed replies up to 8 KiB. Keep sensitive payloads out of test logs.
+
+Rust and Go handlers can run ordinary unit tests with `lsf test --native`.
+This separate decision permits the exact reviewed code to run under the
+Linux workspace account outside WebAssembly. Use a disposable backend and
+review the sources first. The command uses the selected Cargo or Go tools
+and private build directories. Run `lsf test` for the separate node checks.
+
+## Work in an editor
+
+Preview `lsf editor --tasks`. Run `lsf editor --tasks --apply` to produce a
+private VS Code workspace. Open the reported path in an editor you trust.
+It includes optional process tasks using the same installed `lsf` command.
+It contains no saved approvals. Language service settings point at the
+application, private include paths, type declarations, JDK source path,
+.NET references, Cargo crate or Go module as appropriate. Editor tools are
+optional. Opening the folder cannot install tools or authorize a build.
+
+Use `lsf editor check` to detect a stale view and `lsf editor --apply` to
+refresh it. For tools that need local discovery, `--link --apply` can add a
+`.clangd` or `tsconfig.json` pointer when that file is absent. Leave the
+pointer out of Git. Existing user settings are preserved. Run
+`lsf editor clean --apply` to remove the owned files. Edited files block
+cleanup so you can keep your changes.

@@ -2,7 +2,13 @@
 
 ## Current Development selection
 
-The workspace and `tools/toolchain.toml` pin Wasmtime **48.0.11**. This patch fixes the 14 advisories reported for 48.0.10 on December 5, 2026, covering RUSTSEC-2026-0633 through RUSTSEC-2026-0643 and RUSTSEC-2026-0646 through RUSTSEC-2026-0648. The maintained runtime uses upstream task reference counts and defers consumer polling while a guest writer has a pending event. [Upstream release](https://github.com/bytecodealliance/wasmtime/releases/tag/v48.0.11)
+The workspace and `tools/toolchain.toml` pin Wasmtime **48.0.12** and Cranelift **0.135.12**.
+The [upstream patch](https://github.com/bytecodealliance/wasmtime/releases/tag/v48.0.12)
+covers [nested entry on async fibers](https://rustsec.org/advisories/RUSTSEC-2026-0691.html),
+[Winch table operations](https://rustsec.org/advisories/RUSTSEC-2026-0692.html)
+and [cross-thread GC roots](https://rustsec.org/advisories/RUSTSEC-2026-0693.html).
+LSF builds the Cranelift backend. The upstream changes also apply to the
+standalone Rust SDK locks and TLS fixtures.
 The main package is now the [maintained source cohort](../runtime/wasmtime.md#selected-continuation-and-memory-profiles)
 with selected allocation hooks; its upstream version alone is not its complete
 compatibility or security-review identity.

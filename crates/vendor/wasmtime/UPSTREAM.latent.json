@@ -1,15 +1,15 @@
 {
   "schema": "latent.pinned-wasmtime.dynamic-memory-source.v1",
-  "upstreamVersion": "48.0.11",
-  "registryArchive": "https://static.crates.io/crates/wasmtime/wasmtime-48.0.11.crate",
-  "registrySha256": "3059629769d95e301589c3211149aa64f76e5792556e0b6dad5d45c9c62cb1d8",
+  "upstreamVersion": "48.0.12",
+  "registryArchive": "https://static.crates.io/crates/wasmtime/wasmtime-48.0.12.crate",
+  "registrySha256": "b3899b4efc95957811d57dd6ea9ed6d8aec57d34d62bccefa2fd2bc9c80f4d3b",
   "license": "Apache-2.0 WITH LLVM-exception",
-  "nativeCohort": "wasmtime-48.0.11-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43-upstream-security-v44",
+  "nativeCohort": "wasmtime-48.0.12-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43-upstream-security-v44-upstream-security-v45",
   "originalFiles": [
     {
       "path": ".cargo_vcs_info.json",
       "bytes": 109,
-      "sha256": "27e5bf29b216c29cef14dfb24171e241343136298b6fab19578225570d1a4e5f"
+      "sha256": "c4239becbb46d5e3bdab1b5e53a72ab2fe147e92c2e66bcf791286d5c0a4634d"
     },
     {
       "path": "build.rs",
@@ -18,13 +18,13 @@
     },
     {
       "path": "Cargo.lock",
-      "bytes": 60518,
-      "sha256": "c9cdf228a77fcf197bb8bd4335473e62891d36aaad3c3ece17cb5bcd9263375a"
+      "bytes": 60536,
+      "sha256": "eec17dca4ec4e0685e63c5f4b36ddd0fa125fc87bea932fbfb5e09f2c524b96f"
     },
     {
       "path": "Cargo.toml",
-      "bytes": 11128,
-      "sha256": "75119e5d00cb6f34969196c474080ff4bf9c5e978cc979f8bc6cb85b044feb4b"
+      "bytes": 11129,
+      "sha256": "ec512315d682f6fc0030ea05201aa26cbdac6461f2f7d4b603686a849083fd1a"
     },
     {
       "path": "Cargo.toml.orig",
@@ -383,8 +383,8 @@
     },
     {
       "path": "src/runtime/fiber.rs",
-      "bytes": 43879,
-      "sha256": "ca6be0af71901583466ea0fc7a26a09225e28a637d5febfc627c5e128d1edca3"
+      "bytes": 44933,
+      "sha256": "228b6b312fa169d1e8d6d7c895da57f24d4cb611b2ad502845ce47a2f136d2ea"
     },
     {
       "path": "src/runtime/func/typed.rs",
@@ -393,8 +393,8 @@
     },
     {
       "path": "src/runtime/func.rs",
-      "bytes": 113535,
-      "sha256": "0f4750c9239534f4708769ccdb351f3a683ea156ad28e3fff9dd959adc697d55"
+      "bytes": 114243,
+      "sha256": "26494667b4abb45c93d7b54925dbd8e474dac6545ea8e7ca8163fe3c32f81e0d"
     },
     {
       "path": "src/runtime/gc/disabled/anyref.rs",
@@ -578,8 +578,8 @@
     },
     {
       "path": "src/runtime/store/gc.rs",
-      "bytes": 44257,
-      "sha256": "7566e9b53e2c6f1f23c15307e56f438559e3b9714d4fa83b4fc5912bdefc2ada"
+      "bytes": 45533,
+      "sha256": "ba18cae7b1cb279d23e013b7a8a35c5e5d2082d39a24602a78d692d758b26bd6"
     },
     {
       "path": "src/runtime/store/gc_disabled.rs",
@@ -1158,8 +1158,8 @@
     },
     {
       "path": "src/runtime/vm/traphandlers/backtrace.rs",
-      "bytes": 15937,
-      "sha256": "97447545845fa52f989d1e21dfb8ce784d21f389075d506469411fecc2a348bc"
+      "bytes": 18228,
+      "sha256": "7b0ecce2cedcefbefeff7438e5be52993983a0ce93b4af7b3d4adaac7f54cf3e"
     },
     {
       "path": "src/runtime/vm/traphandlers/coredump_disabled.rs",
@@ -1168,8 +1168,8 @@
     },
     {
       "path": "src/runtime/vm/traphandlers/coredump_enabled.rs",
-      "bytes": 1127,
-      "sha256": "371fe8fc56fb461c230ce9de6e2ec022fd193b5df20f809acc56f64f99cbb056"
+      "bytes": 1212,
+      "sha256": "ec7481458ed49b8446dd9811181dbefbb0028dc7875c9e23d5d29229d6b8c145"
     },
     {
       "path": "src/runtime/vm/traphandlers/signals.rs",
@@ -1178,8 +1178,8 @@
     },
     {
       "path": "src/runtime/vm/traphandlers.rs",
-      "bytes": 62481,
-      "sha256": "806e2e77b8e134025cea503077681d7384f8ceb12f66d3f62dea95dd22269a54"
+      "bytes": 63234,
+      "sha256": "d5f3983b2f4439388e835e8c399e567616bfaf7c150f7799e95956f6acc4ada6"
     },
     {
       "path": "src/runtime/vm/vmcontext/vm_host_func_context.rs",
@@ -1188,8 +1188,8 @@
     },
     {
       "path": "src/runtime/vm/vmcontext.rs",
-      "bytes": 49104,
-      "sha256": "a715651e594f85b60584e9a917efe4227a8cf97b083efa19bcc8ffededa62abd"
+      "bytes": 49154,
+      "sha256": "88af252a10b08925b51fc0fe7509a67105a2cbf4ac7dc7e06c99a1a40ce9da3a"
     },
     {
       "path": "src/runtime/vm.rs",
@@ -1309,15 +1309,15 @@
   "cacheSecurityBackport": {
     "schema": "latent.wasmtime-cache-zstd-backport.v1",
     "name": "wasmtime-internal-cache",
-    "version": "48.0.11",
+    "version": "48.0.12",
     "provider": "crates/vendor/wasmtime-cache",
-    "registryArchive": "https://static.crates.io/crates/wasmtime-internal-cache/wasmtime-internal-cache-48.0.11.crate",
-    "registrySha256": "7e9f21d120dff5e8ad4adbdeebc6c71a9a51aa3db3d0ea30a95d4e101fe1c484",
+    "registryArchive": "https://static.crates.io/crates/wasmtime-internal-cache/wasmtime-internal-cache-48.0.12.crate",
+    "registrySha256": "25099a61a98a8bcab41fb1a99ac06aba48138364831b22e71c22d0c822353ac5",
     "originalFiles": [
       {
         "path": ".cargo_vcs_info.json",
         "bytes": 106,
-        "sha256": "d817eac5711a1c362fe74328398140391f2d3509c1cd6af7622ea88086f7173f"
+        "sha256": "29f9967afd662dcdfd9eb37c4599b3f14357aa8282e6b22b441cb88355f6e496"
       },
       {
         "path": "build.rs",
@@ -1326,13 +1326,13 @@
       },
       {
         "path": "Cargo.lock",
-        "bytes": 28266,
-        "sha256": "f9b5b606b1c66872b18f67987347ce2020a58a3d3bbd52935568eae7d38c8338"
+        "bytes": 28284,
+        "sha256": "ba7f31504d3f187b4fe8fbac9e4b260b0126a0c482b291f8a236332ab8340f5c"
       },
       {
         "path": "Cargo.toml",
         "bytes": 3037,
-        "sha256": "217f5861029895003e025717715c0b15c792fe70b8c9247d7c7db389b1ea76b5"
+        "sha256": "d0d9db3610a590d540c285a7145218b315e61baa51af5d7621ada3db5e9a6aa8"
       },
       {
         "path": "Cargo.toml.orig",
@@ -1388,11 +1388,11 @@
     "postimages": {
       "Cargo.lock": {
         "bytes": 29318,
-        "sha256": "e5557e78d2005b582ace14ed176206e1e39fb56148e694662b3729b6ba274239"
+        "sha256": "5d4947567bc6b1596704e5625d4dbcaae39901c92c718343dc16b300b9c58ccd"
       },
       "Cargo.toml": {
         "bytes": 3050,
-        "sha256": "c1b33bc48aefa2d50b97f9767b779c48e76d93db53b36fec225170a90b279e0d"
+        "sha256": "29715fb3c90adbf19f721fdd1bcae7e36967266586c7c21c7fb759d5ae7571a6"
       }
     },
     "fixedRegistryPackages": {

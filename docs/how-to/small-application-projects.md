@@ -1,5 +1,6 @@
 # Small application projects
 
+[Install the LSF command](install-lsf.md) to use the compact workflow.
 On the development branch, `latent-dev app` exposes the same project commands
 as `lsf`. Contributors can also run `python tools/lsf.py`. These commands
 need a verified installation with the matching language and profile.
@@ -49,3 +50,39 @@ a local or validation error, 3 a failed assertion or declared error, 4 a
 missing approval and 5 an uncertain operation. An interruption returns 130.
 Read the [project contract](../../rfcs/0010-small-application-projects.md)
 for ownership and compatibility details.
+
+## Existing code and editor support
+
+Use `lsf init hello --lang java --adopt` to preview using an existing
+handler and compatible tests. Select a dedicated source root with
+`--source`. Existing package conflicts need a separate capsule directory.
+See [application interfaces and editors](application-interfaces.md) for a
+blank service, multiple methods, custom WIT and ordinary Rust and Go tests.
+
+For beta.0, keep the original snapshot and source together. The migration
+reader checks the signed template's exact identity, then compares each
+actual input. Review the toolkit and package changes before running the
+new application. To reuse a clean checkout, preview `lsf migrate --in-place`
+and repeat with `--apply`. The command retains the original inputs in a
+private backup on the same filesystem and leaves Git metadata alone.
+Rerun the same command after interruption. Preview `lsf migrate --undo`
+to reverse a completed conversion. The undo refuses later edits.
+
+## Save and run
+
+Use `lsf watch` or `lsf run --watch Mira` for the foreground edit loop.
+Keep this terminal open. When you change the answer, update the matching
+case in `tests/cases.toml` too. A new revision has a separate node,
+signing material and operation history. The controller checks the result
+before switching and draining the previous endpoint. A failed edit leaves
+the previous working endpoint available. Check the reported address after
+a successful change since the port can change. Ctrl+C or `lsf stop` in
+the same checkout requests shutdown.
+
+Use `lsf status` for the active and pending revisions. `lsf watch --json`
+emits a line for each state change. It cannot grant a new permission.
+After an approval expires, review the current scope before restarting.
+If a deployment result is unknown, use `lsf recover` before editing or
+cleaning up. Watch uses build-only mode for stateful projects to avoid
+changing a namespace or replaying a command. You can also use
+`lsf watch --build-only` for a stateless project.

@@ -20,7 +20,7 @@ See the [build foundation](build-foundation.md) for generated sources, checks an
 | `protoc-bin-vendored` | 3.3.0 | Pinned cross-platform `protoc`; no ambient compiler lookup |
 | `tokio-rustls` | 0.26.6 | Direct TLS adapter dependency |
 | Tracing / tracing-subscriber | 0.1.45 / 0.3.24 | Structured instrumentation baseline and compile probe |
-| Wasmtime | 48.0.11 | Maintained source package with selected value/native-allocation hooks; exact cohort participates in runtime identity |
+| Wasmtime | 48.0.12 | Maintained source package with selected value/native-allocation hooks; exact cohort participates in runtime identity |
 | redb | 5.0.1 | Protected host-state engine; the retained record-layout identifier is a separate format contract |
 | `wasmparser` | 0.264.0 | Direct component binary validation; the threading source profile uses 0.264.0 alongside its matching encoder, and WIT tooling retains separately locked parser dependencies |
 | `wasm-encoder` | 0.264.0 | Component fixtures; `waitable_set_wait(memory)` retains the zero immediate used by the pinned runtime |

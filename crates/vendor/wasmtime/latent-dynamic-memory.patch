@@ -155,7 +155,7 @@
 +source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
  dependencies = [
-@@ -1516,5 +1553,5 @@
+@@ -1511,5 +1548,5 @@
  name = "tokio"
 -version = "1.51.1"
 -source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -164,12 +164,12 @@
 +source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "a13e32eacd0222f9658be2ccbd83b718bfd9bfb0d54b5921913c184cb86124a5"
  dependencies = [
-@@ -1867,4 +1904,2 @@
- version = "48.0.11"
+@@ -1862,4 +1899,2 @@
+ version = "48.0.12"
 -source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "7e9f21d120dff5e8ad4adbdeebc6c71a9a51aa3db3d0ea30a95d4e101fe1c484"
+-checksum = "25099a61a98a8bcab41fb1a99ac06aba48138364831b22e71c22d0c822353ac5"
  dependencies = [
-@@ -2340,5 +2375,5 @@
+@@ -2341,5 +2376,5 @@
  name = "zstd"
 -version = "0.13.0"
 -source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -178,7 +178,7 @@
 +source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "db3ae9bf90af6e40197bef767eeefc46ad6397420fe873830bd85e5fbbfb3c70"
  dependencies = [
-@@ -2349,5 +2384,5 @@
+@@ -2350,5 +2385,5 @@
  name = "zstd-safe"
 -version = "7.0.0"
 -source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -187,7 +187,7 @@
 +source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "ded520f16b29e1a9b771c722221b2b0a0398c2316d9bb3c42b458a5414d7434b"
  dependencies = [
-@@ -2358,5 +2393,5 @@
+@@ -2359,5 +2394,5 @@
  name = "zstd-sys"
 -version = "2.0.9+zstd.1.5.5"
 -source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -199,7 +199,7 @@
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -375,2 +375,3 @@
- version = "=48.0.11"
+ version = "=48.0.12"
 +path = "../wasmtime-cache"
  optional = true
 --- a/src/runtime.rs
@@ -15991,7 +15991,7 @@
 +pub use dynamic_memory::DynamicValueMemory;
 +
 +/// Native source cohort for the maintained original-owner dynamic value extension.
-+pub const DYNAMIC_VALUE_MEMORY_COHORT: &str = "wasmtime-48.0.11-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43-upstream-security-v44";
++pub const DYNAMIC_VALUE_MEMORY_COHORT: &str = "wasmtime-48.0.12-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43-upstream-security-v44-upstream-security-v45";
 --- a/src/runtime/component/resource_table.rs
 +++ b/src/runtime/component/resource_table.rs
 @@ -2,2 +2,3 @@
@@ -17320,12 +17320,12 @@
 +                .expect("host function allocation or admission failed")
 +        }
      }
-@@ -2691,3 +2701,3 @@
+@@ -2702,3 +2712,3 @@
      /// this `HostFunc` was first created.
 -    pub unsafe fn to_func(self: &Arc<Self>, store: &mut StoreOpaque) -> Result<Func, OutOfMemory> {
 +    pub unsafe fn to_func(self: &Arc<Self>, store: &mut StoreOpaque) -> Result<Func> {
          self.validate_store(store);
-@@ -2751,3 +2761,3 @@
+@@ -2762,3 +2772,3 @@
      /// Same as [`HostFunc::to_func`], different ownership.
 -    unsafe fn into_func(self, store: &mut StoreOpaque) -> Result<Func, OutOfMemory> {
 +    unsafe fn into_func(self, store: &mut StoreOpaque) -> Result<Func> {
@@ -20588,7 +20588,7 @@
              size: 0,
 --- a/src/runtime/vm/traphandlers/backtrace.rs
 +++ b/src/runtime/vm/traphandlers/backtrace.rs
-@@ -62,2 +62,33 @@
+@@ -72,2 +72,33 @@
          unsafe { FrameCursor::new(self.exit_pc, self.exit_fp, self.entry_trampoline_fp) }
 +    }
 +}
@@ -20622,8 +20622,8 @@
 +        self.frames += 1;
 +        true
      }
-@@ -133,2 +164,138 @@
-         });
+@@ -146,2 +177,138 @@
+         })
 +    }
 +
 +    // Additive diagnostic walker. All existing trace/capture APIs stay intact.

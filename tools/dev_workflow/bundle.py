@@ -16,6 +16,8 @@ from .common import DevError, TRANSACTION_HOST_ABI, decode, digest, encode, gues
 
 MAX_BUNDLE = 1024 * 1024 * 1024
 MAX_ENTRIES = 4096
+# Twelve profiles, both frontends, WSL and clients, plus room for upgrades.
+MAX_CACHED_BUNDLES = 24
 MAX_MANIFEST = 2 * 1024 * 1024
 WORKFLOW = ".github/workflows/developer-tools.yml"
 TARGETS = {"windows-x86_64", "linux-x86_64", "linux-x86_64-wsl-rootfs"}
@@ -66,9 +68,9 @@ def manifest(value: dict, *, target: str, version: str, commit: str) -> dict:
     if "external-clients.json" in names:
         require(value["hostAbi"] == TRANSACTION_HOST_ABI and target == "linux-x86_64"
                 and "sdk/profile/transaction-client-contract.json" in names
-                and all(not row["executable"] for row in value["files"])
+                and all(row["executable"] == (row["path"] == "bin/lsf-client-query") for row in value["files"])
                 and all(name.startswith(("clients/", "licenses/")) or name in {
-                    "external-clients.json", "sdk/profile/transaction-client-contract.json", "sbom.spdx.json"}
+                    "bin/lsf-client-query", "external-clients.json", "sdk/profile/transaction-client-contract.json", "sbom.spdx.json"}
                         for name in names), "explicit-linux-external-clients-required")
     else:
         require(value["hostAbi"] != TRANSACTION_HOST_ABI
@@ -185,7 +187,7 @@ def cache(root: Path, source: Path, selected: dict) -> Path:
         if destination.exists():
             verify_cache(destination, selected)
         else:
-            require(sum(1 for _ in cache.iterdir()) < 8, "verified-cache-full-explicit-removal-required")
+            require(sum(1 for _ in cache.iterdir()) < MAX_CACHED_BUNDLES, "verified-cache-full-explicit-removal-required")
             publish_cache(source, selected, destination)
     return destination
 

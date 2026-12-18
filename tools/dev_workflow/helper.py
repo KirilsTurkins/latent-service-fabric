@@ -40,7 +40,9 @@ def client(root: Path, *, deadline: float | None = None, runtime_root: Path | No
     config = decode(paths.read(layout.node.parent, layout.node.name))
     budget_profile = config.get("budgetProfile", {})
     phase4 = budget_profile.get("mode") == "phase4"
-    return Client(current / "bin/latent", layout.client, root, deadline=deadline, phase4=phase4), Journal(root, config["nodeId"], "examples",
+    operators = [record["tenant"] for record in config.get("credentials", []) if record.get("role") == "operator"]
+    require(len(operators) == 1, "single-workspace-operator-required")
+    return Client(current / "bin/latent", layout.client, root, deadline=deadline, phase4=phase4), Journal(root, config["nodeId"], operators[0],
         settle=lambda operation, result: effects.settle(root, operation, result))
 
 
@@ -161,7 +163,7 @@ def deploy(root: Path, *, test_grants: list | None = None, deadline: float | Non
         signing = dependency_selected(signer, receipt) if signing_root is not None else selected(root, receipt)
         require(node["supplyChain"] == {"mode": "enforced", "policyFile": str(signer / "test-signing/policy.json")},
                 "signed-test-profile-changed")
-    require(descriptor["tenant"] == "examples", "project-tenant-does-not-match-workspace-credential")
+    require(descriptor["tenant"] == journal.tenant, "project-tenant-does-not-match-workspace-credential")
     if journal.read()["pending"] is not None:
         raise DevError("recover-original-operation-before-new-mutation", uncertain=True)
     if runtime_root is None and (root / "local-service-build.json").exists():
@@ -238,6 +240,9 @@ def dispatch(request: dict) -> dict:
             require(arguments["requireNewWorkspace"] is True, "new-workspace-check-required")
             check_available(request["workspace"])
         return protocol.hello()
+    if "developmentRevision" in arguments:
+        from .helper_revision import route
+        return route(request, root_directory(create=False))
     if operation == "install" and "reserveWorkspace" in arguments:
         from .candidate_workspace import reserve
         return reserve(request["workspace"], arguments)
@@ -253,6 +258,11 @@ def dispatch(request: dict) -> dict:
     existing_root = prepare_state_roots or transaction_status or operation in {"preflight", "executable-approval-request", "doctor"}
     controller = root_directory(create=False) if existing_root else root_directory()
     root = state.workspace(controller, request["workspace"], create=create)
+    return operate(request, root, prepare_state_roots, transaction_status)
+
+
+def operate(request, root, prepare_state_roots, transaction_status):
+    operation, arguments = request["operation"], request["arguments"]
     if operation == "preflight":
         from .preflight_operation import packaged
         members(arguments, {"composition"})
@@ -445,6 +455,12 @@ def test(root: Path, arguments: dict) -> dict:
             # The broker starts before node_scenarios.run checks the build.
             build.accepted(root, saved)
         arguments = {key: value for key, value in arguments.items() if key != "expectedProject"}
+        if arguments.get("environment") == "native":
+            from . import compact_native
+            return compact_native.run(root, saved, arguments)
+        if 'compareValues' in arguments:
+            from . import compact_tests
+            return compact_tests.observed(root, saved, arguments, run)
     if "aggregatePeer" in arguments:
         from .aggregate_operator import exercise
         return exercise(root, arguments, run)

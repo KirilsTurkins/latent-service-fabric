@@ -59,6 +59,8 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
     from tools.native_runtime.layout import Layout
     from . import service
     require(workspace == confirmation, "confirm-exact-workspace-required")
+    from .helper_revision import protect
+    protect(root)
     try:
         status = service.request(root, "status")
     except (FileNotFoundError, ConnectionRefusedError):

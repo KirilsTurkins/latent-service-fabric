@@ -21,6 +21,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }) {
         return authoring::sign_installed_java(&args);
     }
+    if (4..=19).contains(&args.len()) && args[0] == "demo-sign-application" {
+        return authoring::sign_application(
+            args[1].to_str().ok_or("application tenant must be UTF-8")?,
+            std::path::Path::new(&args[2]),
+            &args[3..],
+        );
+    }
     if args.len() == 3 && args[0] == "demo-sign-rust-transaction" {
         return authoring::sign_rust_transaction(
             std::path::Path::new(&args[1]),

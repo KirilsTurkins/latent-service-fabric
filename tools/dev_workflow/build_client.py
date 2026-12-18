@@ -20,7 +20,8 @@ def selection(source: Path, *, test_selection: list[str] | None = None) -> tuple
 
 
 class Observer:
-    def __init__(self, source: Path, expected: tuple, connection, build_id: str):
+    def __init__(self, source: Path, expected: tuple, connection, build_id: str, unchanged=None):
+        self.unchanged = unchanged
         self.source, self.expected, self.connection, self.build_id = source, expected, connection, build_id
         self.previous, self.superseded, self.cancelled = 0.0, False, False
 
@@ -29,7 +30,7 @@ class Observer:
         if now - self.previous < 0.5:
             return
         try:
-            changed = selection(self.source) != self.expected
+            changed = not self.unchanged() if self.unchanged else selection(self.source) != self.expected
         except (DevError, OSError, ValueError):
             changed = True  # An intermediate editor save is not the captured source.
         self.superseded |= changed
@@ -61,7 +62,7 @@ def cancel_and_confirm(connection, selected: str) -> None:
 
 
 def run(workspace: Path, connection, source: Path, tool_root: str | None, *, editor_diagnostics: bool = False,
-        selected: tuple[str, str] | None = None, executable_approval=None, expected_snapshot=None, build_only=False, shared=None) -> dict:
+        selected: tuple[str, str] | None = None, executable_approval=None, expected_snapshot=None, build_only=False, shared=None, unchanged=None) -> dict:
     # A long-running editor task needs a completed diagnostic batch even when
     # compilation fails. These markers do not authorize or retry any operation.
     if editor_diagnostics:
@@ -69,14 +70,14 @@ def run(workspace: Path, connection, source: Path, tool_root: str | None, *, edi
     try:
         return _run(workspace, connection, source, tool_root, editor_diagnostics=editor_diagnostics,
                     expected_snapshot=expected_snapshot, build_only=build_only, shared=shared,
-                    selected=selected, executable_approval=executable_approval)
+                    selected=selected, executable_approval=executable_approval, unchanged=unchanged)
     finally:
         if editor_diagnostics:
             print(diagnostics.BUILD_END, file=sys.stderr, flush=True)
 
 
 def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, editor_diagnostics: bool,
-         selected: tuple[str, str] | None, executable_approval=None, expected_snapshot=None, build_only=False, shared=None) -> dict:
+         selected: tuple[str, str] | None, executable_approval=None, expected_snapshot=None, build_only=False, shared=None, unchanged=None) -> dict:
     require(source is not None, "explicit-project-required")
     source = source.absolute()
     descriptor, raw_identity = project.load(source)
@@ -112,6 +113,8 @@ def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, ed
                 "signed-test-build-changed-use-new-workspace")
     build_id = secrets.token_hex(16)
     observer = Observer(source, expected, connection, build_id) if selected is not None else None
+    if unchanged:
+        observer = Observer(source, expected, connection, build_id, unchanged)
     try:
         try:
             payload = {"toolRoot": tool_root, "buildId": build_id}
@@ -124,7 +127,8 @@ def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, ed
                 cancel_and_confirm(connection, build_id)
             raise
         if observer is not None:
-            require(not observer.superseded and selection(source) == expected, "guest-build-superseded")
+            require(not observer.superseded and selection(source) == expected and (not unchanged or unchanged()),
+                    "guest-build-superseded")
     except DevError as error:
         error.diagnostics = diagnostics.for_host(error.diagnostics, source)
         if editor_diagnostics:

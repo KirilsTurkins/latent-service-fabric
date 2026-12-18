@@ -309,6 +309,7 @@ class ReleaseGateTests(unittest.TestCase):
         old["archive"]["sha256"] = identity["archiveSha256"]
         old["engine"].update(hostAbiProfile="lsf-host-abi-phase3-v4", wasmtimeVersion="47.0.4")
         new, _ = fixture(transition.FIRST_STATE_VERSION, transactional=True)
+        new["engine"]["wasmtimeVersion"] = "48.0.11"  # Published beta.0, independent of the current selection.
         new["engine"]["transactionState"]["store"]["engineVersion"] = "5.0.1"
         transition.check_engine(old, new)
         for key in ("sourceCommit", "version", "archiveSha256"):

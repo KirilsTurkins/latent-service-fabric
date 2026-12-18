@@ -105,10 +105,18 @@ def served(path, expected):
     return results[0]
 
 
-def inventory():
-    value = call('node', 'get', 'container-qualification')['data']['inventory']
-    require(value['node']['id'] == 'container-qualification' and value['health']['ready'] is True
-            and value['pressure']['loadAvailable'] is True, 'container-authenticated-readiness')
+def inventory(*, ready_by=None):
+    while True:
+        value = call('node', 'get', 'container-qualification')['data']['inventory']
+        require(value['node']['id'] == 'container-qualification', 'container-node-identity')
+        ready, pressure = value['health']['ready'], value['pressure']['loadAvailable']
+        if ready is True and pressure is True:
+            break
+        # The edge drill deliberately holds connections under pressure. Wait within
+        # its existing idle deadline for a new authenticated load sample.
+        require(ready_by is not None and time.monotonic() < ready_by,
+                f'container-authenticated-readiness ready={ready} loadAvailable={pressure}')
+        time.sleep(0.1)
     require(int(value['cacheSummary']['entries']) == 0, 'container-static-only-dormancy')
     return value
 

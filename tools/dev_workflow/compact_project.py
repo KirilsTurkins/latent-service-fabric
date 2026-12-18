@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import tempfile
 
-from . import bundle, compact_languages, compact_tests, paths, project, snapshot, transaction_binding
+from . import bundle, compact_languages, compact_methods, compact_tests, paths, project, snapshot, transaction_binding
 from .common import DevError, MAX_DOCUMENT, decode, digest, encode, require
 from .compact_model import CASES, LEGACY, LOCK, MANIFEST, MAX_LOCK, MAX_MANIFEST, Pins, Spec
 
@@ -61,9 +61,17 @@ class Template:
     def scaffold(self, spec: Spec) -> dict[str, bytes]:
         require((spec.language, spec.template, spec.abi) == (self.pins.language, self.pins.template, self.pins.abi),
                 'template does not match the requested project')
-        return {MANIFEST: spec.render(), LOCK: self.pins.render(), CASES: compact_tests.render(self.files),
+        cases = compact_tests.render(self.files)
+        if spec.methods:
+            from .compact_bindings import blank
+            surface = compact_methods.declared(spec.package, spec.methods)
+            sources = blank(spec, self.files, surface)
+            cases = b''.join(compact_tests.example(method) for method in surface.methods)
+        else:
+            sources = compact_languages.starter(spec, self.files)
+        return {MANIFEST: spec.render(), LOCK: self.pins.render(), CASES: cases,
                 '.gitattributes': b'* text=auto eol=lf\n*.wasm binary\n*.jar binary\n',
-                **compact_languages.starter(spec, self.files)}
+                **sources}
 
 
 def manifest(root: Path) -> tuple[Spec, Pins]:
@@ -75,10 +83,12 @@ def manifest(root: Path) -> tuple[Spec, Pins]:
 
 def observe(root: Path, spec: Spec, pins: Pins) -> tuple[dict, dict[str, bytes]]:
     inputs = [MANIFEST, LOCK, CASES, spec.source]
+    if os.path.lexists(root / 'tests/data'):
+        inputs.append('tests/data')
     if spec.api:
         inputs.append(spec.api)
     inputs.extend(name for name in compact_languages.NATIVE.get(spec.language, ()) if os.path.lexists(root / name))
-    record, authored = snapshot.observe(root, inputs)
+    record, authored = snapshot.observe(root, inputs, editor_noise=True)
     require(Spec.load(authored[MANIFEST]) == spec and Pins.load(authored[LOCK], spec) == pins,
             'project changed during selection, inspect again')
     require(manifest(root) == (spec, pins), 'project changed while reading files')
@@ -128,6 +138,8 @@ class View:
     files: dict[str, bytes]
     cases: list
     authored: str
+    surface: compact_methods.Surface | None = None
+    locations: dict = field(default_factory=dict)
 
     @property
     def recipe(self) -> str:
@@ -162,11 +174,9 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
     owner = decode(files['app/capsule-project.json'])
     owner.update(name=spec.name, version=spec.version, tenant=spec.tenant, service=spec.service)
     owner['limits'].update(spec.limits)
-    if spec.api:
-        require(authored[spec.api] == files['app/wit/world.wit'],
-                'custom interface differs from the selected world, check lsf api diff')
+    surface = compact_methods.apply(spec, files, authored, owner)
     files['app/capsule-project.json'] = encode(owner)
-    compact_languages.project_sources(spec, files, authored)
+    compact_languages.project_sources(spec, files, authored, surface)
     if spec.profile == 'transaction':
         key = 'app/transaction-binding.json'
         binding = decode(files[key])
@@ -177,9 +187,10 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
             marker = decode(files['app/order-draft-source.json'])
             marker['sourceDigest'] = digest(files['app/' + marker['source']])
             files['app/order-draft-source.json'] = encode(marker)
-    cases = compact_tests.expand(spec, files, authored[CASES])
+    cases = compact_tests.expand(spec, files, authored[CASES], surface, authored)
     inputs = {k: v for k, v in authored.items() if k != '.gitattributes'}
-    return View(spec, template.pins, project.validate(descriptor), files, cases, snapshot_of(inputs)['identity'])
+    return View(spec, template.pins, project.validate(descriptor), files, cases, snapshot_of(inputs)['identity'], surface,
+                compact_tests.locations(authored[CASES]))
 
 
 def resolve(root: Path, state: Path) -> View:
@@ -189,3 +200,22 @@ def resolve(root: Path, state: Path) -> View:
     result = expand(spec, kit, authored)
     require(record['identity'] == result.authored, 'source changed during selection')
     return result
+
+
+def author_diagnostics(view, directory, values):
+    """Report only application paths, never the transient SDK or build directory."""
+    from . import diagnostics
+    translated = []
+    for value in values:
+        row = {k: v for k, v in value.items() if k != 'hostPath'}
+        path = row['path'].removeprefix('app/')
+        if not path.startswith('src/'):
+            continue
+        target = view.spec.source + '/' + path.removeprefix('src/')
+        if not (directory / target).is_file():
+            continue
+        if view.spec.language == 'c' and view.spec.template in ('word-count', 'shipping') and path == 'src/main.c':
+            row['line'] = max(1, row['line'] - 1)
+        if row['line'] <= 1 + paths.read(directory, target).count(b'\n'):
+            translated.append({**row, 'path': target})
+    return diagnostics.validate(translated)

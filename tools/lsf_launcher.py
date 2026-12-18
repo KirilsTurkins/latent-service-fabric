@@ -1,0 +1,416 @@
+"""Installed user command. Only standard library modules precede verification."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+from types import SimpleNamespace
+import zipfile
+
+HERE = Path(__file__).absolute().parent
+STARTER = HERE / 'get-lsf-candidate.pyz'
+READ_ONLY = ('review', 'inspect', 'status', 'logs', 'doctor', 'validate', 'stop', 'clean', 'recover', 'version')
+PROJECT_ACTIONS = ('run', 'build', 'test', 'invoke', 'restore', 'editor', 'watch', 'api')
+LANGUAGES = ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')
+TRANSACTIONS = ('transactional-aggregate', 'order-draft', 'counter')
+
+
+def main():
+    """Re-enter the installed launcher without cwd, PYTHONPATH or site hooks."""
+    child = [sys.executable, '-I', '-S', '-B', str(Path(__file__).absolute()), *sys.argv[1:]]
+    try:
+        return subprocess.call(child)
+    except KeyboardInterrupt:
+        return 130
+
+
+def report(machine, **fields):
+    if machine:
+        print(json.dumps({'schemaVersion': 'latent.launcher.v1', **fields}, ensure_ascii=True))
+    else:
+        for name, value in fields.items():
+            if value is not None and name not in ('ok', 'request'):
+                print(name[0].upper() + name[1:], value)
+
+
+def argument(argv, flag, default=None, *, consume=False):
+    if flag not in argv:
+        return default
+    index = argv.index(flag)
+    if argv.count(flag) != 1 or len(argv) <= index + 1 or argv[index + 1].startswith('--'):
+        raise ValueError('invalid option')
+    value = argv[index + 1]
+    if consume:
+        del argv[index:index + 2]
+    return value
+
+
+def choose(argv):
+    """Read only the fields needed to identify an installed selection."""
+    from tools.dev_workflow import paths
+    from tools.dev_workflow.common import DevError, decode, require
+    where = Path(argument(argv, '--project', os.getcwd())).absolute()
+    with paths.directory(where):
+        if argv[0] in ('new', 'init') or argv[0] == 'restore' and '--lang' in argv:
+            language = argument(argv, '--lang')
+            name = argument(argv, '--template', 'greeting')
+            return where, language, name, None
+        for parent in (where, *where.parents):
+            if os.path.lexists(parent / 'latent.project.json'):
+                require(argv[0] == 'migrate', 'legacy-project-use-lsf-migrate')
+                old = decode(paths.read(parent, 'latent.project.json', 262144))
+                from tools.dev_workflow.common import TRANSACTION_HOST_ABI
+                return parent, old['language'], 'order-draft' if old['hostAbi'] == TRANSACTION_HOST_ABI else 'greeting', None
+            if os.path.lexists(parent / 'lsf.toml'):
+                doc = tomllib.loads(paths.read(parent, 'lsf.toml', 65536).decode('utf-8'))
+                lock = None
+                if (parent / 'lsf.lock').exists():
+                    lock = tomllib.loads(paths.read(parent, 'lsf.lock', 8192).decode('utf-8'))
+                elif argv[0] in PROJECT_ACTIONS:
+                    raise DevError('missing-lsf-lock-restore-the-committed-file')
+                return parent, doc['language'], doc.get('template', 'greeting'), lock
+            if os.path.lexists(parent / '.git') or os.path.lexists(parent / 'lsf.lock'):
+                break
+    raise DevError('no-lsf-project-here-use-lsf-new')
+
+
+def independent_verifier(project):
+    from tools.dev_workflow.common import require
+    name = 'gh.exe' if os.name == 'nt' else 'gh'
+    for value in os.get_exec_path():
+        directory = Path(value)
+        if not directory.is_absolute():
+            continue
+        path = directory / name
+        if path.is_file() and os.access(path, os.X_OK):
+            resolved = path.resolve(strict=True)
+            require(not resolved.is_relative_to(project) and resolved.parent != Path.cwd(),
+                    'independent-github-cli-outside-project-required')
+            return resolved
+    raise FileNotFoundError('missing verifier')
+
+
+def tag_identity(verifier, folder, tag):
+    from tools import dev_candidate
+    from tools.dev_workflow.bundle import REPOSITORY
+    from tools.dev_workflow.common import decode, require
+    def get(endpoint):
+        return decode(dev_candidate.gh(verifier, folder, 'api', 'repos/' + REPOSITORY + '/git/' + endpoint))
+    result = get('ref/tags/' + tag)
+    require(result['ref'] == 'refs/tags/' + tag, 'different-release-tag')
+    tag_object = result['object']
+    if tag_object['type'] == 'tag':
+        require(re.fullmatch('[a-f0-9]{40}', tag_object['sha']), 'invalid-tag-identity')
+        annotated = get('tags/' + tag_object['sha'])
+        require(annotated['tag'] == tag and annotated['sha'] == tag_object['sha'], 'different-annotated-tag')
+        tag_object = annotated['object']
+    require(tag_object['type'] == 'commit' and re.fullmatch('[a-f0-9]{40}', tag_object['sha']),
+            'exact-release-commit-required')
+    return tag_object['sha']
+
+
+def fetch(selected, meta, directory, verifier, downloads):
+    from tools import dev_candidate
+    from tools.dev_workflow import candidate_inputs as inputs, paths
+    from tools.dev_workflow.common import encode, require
+    with zipfile.ZipFile(STARTER) as archive:
+        roots = archive.read('trusted_root.jsonl')
+        setup = inputs.workspace_script(sys.platform, selected['backend'])
+        script = archive.read(setup) if setup else None
+    candidate = meta['mode'] == 'candidate'
+    paths.write_new(directory / 'policies.json', encode(meta['policies']))
+    parameters = SimpleNamespace(
+        policies=directory / 'policies.json', language=selected['language'], profile=selected['profile'],
+        backend=selected['backend'], include_clients=False, output=directory / 'inputs', plan=False,
+        developer_run=str(meta['developerRun']) if candidate else None,
+        runtime_run=str(meta['nativeRun']) if candidate and selected['backend'] != 'client' else None,
+        release_commit=None if candidate else tag_identity(verifier, directory, meta['version']),
+        verifier=verifier, aggregate_peer=False, retain_proof=True, release_transfer=downloads)
+    sys.argv[0] = str(STARTER)
+    receipt = dev_candidate.prepare(parameters, meta['sourceCommit'], tuple(meta['linuxVerifier']), roots, script)
+    require(str(meta['developerRun']) == receipt['developerRun']
+            and (selected['backend'] == 'client' or str(meta['nativeRun']) == receipt['runtimeRun']),
+            'different-selected-workflow')
+    return receipt
+
+
+def agree(request, argv):
+    from tools.dev_workflow.common import digest, encode
+    key = digest(encode(request))
+    machine = '--json' in argv
+    approval = 'download=' + key
+    for i, flag in enumerate(argv):
+        if flag == '--approve' and argv[i + 1:i + 2] == [approval]:
+            del argv[i:i + 2]
+            return True
+    if machine or '--no-prompt' in argv or not (sys.stdin.isatty() and sys.stderr.isatty()):
+        report(machine, ok=False, error='download-approval-required',
+               request={'scope': 'download', 'identity': key, 'inputs': request})
+        return False
+    estimate = request['bundleBytes']
+    size = f'about {estimate / 1048576:.0f} MiB' if estimate else 'the selected candidate archives'
+    print(f'Download and verify {size} from GitHub for {request["language"] or "client"} '
+          f'on {request["backend"]}? [y/N] ', file=sys.stderr, end='', flush=True)
+    return sys.stdin.readline().strip().lower() in ('y', 'yes')
+
+
+def frontend(folder, receipt, selected_manifest):
+    from tools.dev_workflow import bundle, paths
+    from tools.dev_workflow.common import digest, encode, require
+    root = folder / 'inputs/frontend'
+    role = 'windows' if os.name == 'nt' else 'linux'
+    inventory = bundle.cached(root)
+    require(digest(encode(inventory)) == selected_manifest
+            and inventory['archive']['sha256'] == receipt['bundles'][role]
+            and inventory['sourceCommit'] == receipt['sourceCommit'], 'frontend-selection-changed')
+    bundle.executable_tree(root, inventory)
+    bundle.verify_cache(root, inventory)
+    name = 'bin/latent-dev.exe' if os.name == 'nt' else 'bin/latent-dev'
+    require(any(r['path'] == name and r['executable'] for r in inventory['files']), 'missing-verified-frontend')
+    return root / name
+
+
+def invoke(binary, root, argv, *, quiet=False):
+    # No release login or shell script is required by an offline frontend.
+    environment = {k: v for k, v in os.environ.items()
+                   if k.upper() not in ('GH_TOKEN', 'GITHUB_TOKEN', 'PYTHONPATH', 'PYTHONHOME', 'LD_PRELOAD',
+                                        'LD_LIBRARY_PATH', 'NODE_OPTIONS', 'JAVA_TOOL_OPTIONS', 'MSBUILD_EXE_PATH')}
+    result = subprocess.run([str(binary), 'app', '--state-root', str(root), *argv], env=environment,
+                            stdout=subprocess.PIPE if quiet else None)
+    if quiet and result.returncode:
+        sys.stdout.buffer.write(result.stdout)
+    return result.returncode
+
+
+def install(root, key, selection, meta, verifier, ssh, *, incoming=None):
+    """Prepare a separate version, then switch the current receipt atomically."""
+    from tools.dev_workflow import bundle, paths, state
+    from tools.dev_workflow.common import digest, encode, require
+    from tools.lsf_inventory import writer
+    from tools.lsf_transfer import Downloads
+    downloads = Downloads(root)
+    with writer(root):
+        if (root / key).exists() and incoming is None:
+            return state.load(root, key)
+        with tempfile.TemporaryDirectory(prefix='.stage-', dir=root) as scratch:
+            directory = Path(scratch) / 'install'
+            paths.new_directory(directory)
+            if incoming:
+                from tools.lsf_transfer import restore
+                receipt = restore(incoming, directory, selection, verifier, STARTER, meta)
+            else:
+                receipt = fetch(selection, meta, directory, verifier, downloads)
+            manifest = digest(encode(bundle.cached(directory / 'inputs/frontend')))
+            frontend(directory, receipt, manifest)
+            target = root / ('distribution-' + digest(encode([receipt, manifest]))[7:])
+            if not target.exists():
+                paths.publish_directory(directory, target, 'another-install-won')
+            frontend(target, receipt, manifest)
+            state.atomic(target, 'verified.json', receipt)
+            active = {'manifest': manifest, 'folder': target.name, 'selection': selection}
+            if ssh:
+                active['ssh'] = str(ssh)
+            state.atomic(root, key, active)
+            downloads.finish()
+            return active
+
+
+def commit_matches(lock, receipt, profile, language):
+    from tools.dev_workflow import candidate_inputs as inputs
+    return (lock['bundle'] == receipt['bundles'][inputs.PROFILES[profile].directory(language)]
+            and lock.get('release') == receipt.get('releaseCommit')
+            and lock.get('selection') == receipt.get('developerSelectionSha256')
+            and lock['runtime'] == receipt['releaseManifestSha256'])
+
+
+def run(argv, meta):
+    from tools.dev_workflow import paths, state, candidate_inputs as inputs
+    from tools.dev_workflow.common import DevError, decode, digest, encode, require
+    machine = '--json' in argv
+    require(platform.machine().lower() in ('x86_64', 'amd64') and sys.platform in ('win32', 'linux'),
+            'supported-windows-or-linux-x86-64-required')
+    if not argv or argv[0] in ('help', '--help', '-h'):
+        print('lsf new hello --lang java\ncd hello\nlsf run\n\n'
+              'Projects    init  inspect  review  build  run  test  invoke  clean  migrate\n'
+              'Tools       version  doctor  restore  update  rollback  offline  cache  client  server\n'
+              'Options     --json  --offline  --no-prompt  --project PATH')
+        return 0
+    if argv[0] in ('version', '--version'):
+        report(machine, ok=True, version=meta['version'], channel=meta['mode'], developerSource=meta['sourceCommit'],
+               developerRun=meta['developerRun'], nativeRun=meta['nativeRun'], platform=sys.platform,
+               command=str(Path(sys.executable).absolute()) + ' -I -m latent_service_fabric')
+        return 0
+    default = (Path(os.environ['LOCALAPPDATA']) / 'LatentDev' if os.name == 'nt' else Path.home() / '.latent-dev')
+    prefix = argument(argv, '--state-root', consume=True)
+    root = paths.absolute(Path(prefix).absolute() if prefix else default / ('lsf-' + meta['sourceCommit'][:16]))
+    from tools import lsf_inventory
+    if argv[0] == 'cache':
+        return lsf_inventory.cache(argv[1:], root, report) or 0
+    if argv[0] == 'server':
+        from tools import lsf_native
+        verifier = None if 'plan' in argv else independent_verifier(Path.cwd())
+        return lsf_native.run(argv[1:], root, meta, STARTER, verifier, tag_identity, agree, report)
+    backend = argument(argv, '--backend', 'wsl2' if os.name == 'nt' else 'linux', consume=True)
+    ssh = argument(argv, '--ssh-backend', consume=True)
+    if argv[0] == 'doctor':
+        diagnosis = lsf_inventory.host(root, backend, ssh)
+        try:
+            project, language, template, lock = choose(argv)
+        except DevError as error:
+            diagnosis['project'] = error.code
+        else:
+            diagnosis['project'] = {'language': language, 'template': template, 'pinned': bool(lock),
+                                    'selected': bool(lock and lock.get('source') == meta['sourceCommit'])}
+        report(machine, ok=True, **diagnosis)
+        return 0
+    client = argv[0] == 'client' or backend == 'client'
+    if client:
+        require(argv[0] in ('client', 'offline', 'restore'), 'client-backend-has-no-guest-tools')
+        require(sys.platform == 'linux' and not ssh, 'client-only-installation-requires-linux')
+        backend, language, profile, lock = 'client', None, None, None
+        project = Path(argument(argv, '--project', os.getcwd())).absolute()
+    else:
+        project, language, template, lock = choose(argv)
+        if not language and argv[0] in ('new', 'init'):
+            report(machine, ok=True, languages=', '.join(LANGUAGES), next='lsf new hello --lang java')
+            return 0
+        require(language in LANGUAGES, 'unknown-project-language')
+        profile = 'transaction' if template in TRANSACTIONS else 'standard'
+    require(not root.is_relative_to(project) or argv[0] == 'new' or lock is None and argv[0] == 'restore',
+            'private-store-outside-project-required')
+    if lock:
+        require(lock['source'] == meta['sourceCommit'] and lock['version'] == meta['version']
+                and lock['language'] == language, 'install-the-version-in-lsf-lock-or-review-an-update')
+    products = inputs.selection(sys.platform, backend, language, False, profile=profile)
+    roles = [r.directory for r in products] + ([] if client else ['native'])
+    selection = {'version': meta['version'], 'sourceCommit': meta['sourceCommit'], 'backend': backend,
+                 'language': language, 'profile': profile, 'channel': meta['mode']}
+    key = 'installed-' + digest(encode(selection))[7:] + '.json'
+    if root.exists():
+        paths.private_root(root)
+    existing = (root / key).exists()
+    if argv[0] == 'offline' and len(argv) > 1 and argv[1] in ('inspect', 'verify'):
+        from tools.lsf_transfer import inspect, restore
+        source = Path(argument(argv, '--from')).absolute()
+        index = inspect(source, selection)
+        if argv[1] == 'verify':
+            with tempfile.TemporaryDirectory(prefix='lsf-verification-') as scratch:
+                folder = Path(scratch) / 'verified'
+                paths.new_directory(folder)
+                check = restore(source, folder, selection, independent_verifier(project), STARTER, meta)
+                if lock:
+                    require(commit_matches(lock, check, profile, language), 'different-offline-project-lock')
+        report(machine, ok=True, files=len(index['files']), bytes=sum(r['size'] for r in index['files'].values()),
+               verified=argv[1] == 'verify')
+        return 0
+    if argv[0] == 'restore' and '--plan' in argv:
+        total = sum(meta['bytesByRole'].get(k, 0) for k in roles)
+        report(machine, ok=True, roles=roles, localReceipt=existing, selectedAssetBytes=total,
+               downloadBytes=0 if existing else total, estimatedFreeBytes=total * 5 if not existing else 0,
+               verification='pending local proof and file checks', backend=backend, source=meta['sourceCommit'],
+               releaseCommit=lock.get('release') if lock else None, version=meta['version'],
+               selection=lock.get('selection') if lock else None, channel=meta['mode'], profile=profile,
+               applicationDependencies=lock.get('dependencies') if lock else None,
+               authorization='separate approval for network, private packages and execution')
+        return 0
+    incoming = argument(argv, '--from', consume=True) if argv[0] == 'restore' else None
+    if not existing or incoming:
+        require(argv[0] in ('new', 'init', 'migrate', 'client', *PROJECT_ACTIONS), 'tools-missing-use-lsf-restore')
+        require(incoming or '--offline' not in argv, 'offline-toolkit-missing-use-lsf-restore-from')
+        require((backend in ('ssh', 'devcontainer')) == bool(ssh), 'choose-explicit-ssh-backend')
+        total = sum(meta['bytesByRole'].get(k, 0) for k in roles)
+        request = dict(selection, bundleBytes=total, roles=roles, estimatedFreeBytes=total * 5,
+                       developerRun=meta['developerRun'], nativeRun=meta['nativeRun'])
+        if not incoming and not agree(request, argv):
+            return 4
+        verifier = independent_verifier(project)
+        if not prefix and not default.exists():
+            paths.new_directory(default)
+        if not root.exists():
+            paths.new_directory(root)
+        active = install(root, key, selection, meta, verifier, Path(ssh).absolute() if ssh else None,
+                         incoming=Path(incoming).absolute() if incoming else None)
+    else:
+        active = state.load(root, key)
+    require(active['selection'] == selection and re.fullmatch('distribution-[a-f0-9]{64}', active['folder']),
+            'different-installation')
+    folder = root / active['folder']
+    paths.private_root(folder)
+    receipt = state.load(folder, 'verified.json')
+    require(receipt['sourceCommit'] == meta['sourceCommit'] and receipt['version'] == meta['version']
+            and receipt['language'] == language and receipt['backend'] == backend
+            and folder.name == 'distribution-' + digest(encode([receipt, active['manifest']]))[7:],
+            'installer-receipt-changed')
+    if lock:
+        require(commit_matches(lock, receipt, profile, language), 'different-toolkit-required-by-lock')
+    if ssh:
+        require(str(Path(ssh).absolute()) == active.get('ssh'), 'review-a-new-ssh-backend-before-use')
+    binary = frontend(folder, receipt, active['manifest'])
+    if argv[0] == 'offline':
+        require(len(argv) > 1 and argv[1] == 'pack', 'choose-offline-pack-or-inspect-or-verify')
+        from tools.lsf_transfer import export
+        target = Path(argument(argv, '--output')).absolute()
+        require(not target.is_relative_to(project) and not target.is_relative_to(root),
+                'export-outside-checkout-and-installation')
+        result = export(folder, target, selection, STARTER, meta)
+        report(machine, ok=True, **result)
+        return 0
+    if client:
+        if argv[0] == 'restore':
+            report(machine, ok=True, roles=roles, bundle=receipt['bundles']['clients'], native=False)
+            return 0
+        return invoke(binary, root, [*argv, '--inputs', str(folder / 'inputs'), '--selection-sha256',
+                                    receipt['selectionSha256']])
+    if '--offline' in argv and argv[0] not in ('run', 'invoke', 'test', 'build', 'restore'):
+        argv.remove('--offline')
+    link = 'current-' + language + '-' + profile + '.json'
+    if not (root / link).exists() or incoming or argv[0] == 'restore':
+        require(argv[0] not in READ_ONLY, 'run-lsf-restore-to-complete-installation')
+        verifier = independent_verifier(project)
+        setup = ['restore', '--inputs', str(folder / 'inputs'), '--receipt', str(folder / 'verified.json'),
+                 '--frontend-manifest', active['manifest']]
+        if os.name == 'nt':
+            setup += ['--verifier', str(verifier)]
+        if active.get('ssh'):
+            setup += ['--ssh-backend', active['ssh']]
+        standalone = argv[0] == 'restore' and not lock
+        status = invoke(binary, root, [*setup, '--json'] if machine else setup, quiet=not standalone)
+        if status or standalone:
+            return status
+    if argv[0] == 'restore':
+        return invoke(binary, root, ['restore', '--project', str(project),
+                                    *[v for v in ('--json', '--offline', '--no-prompt') if v in argv]])
+    return invoke(binary, root, argv)
+
+
+def isolated(argv):
+    machine = '--json' in argv
+    try:
+        meta = json.loads((HERE / 'install.json').read_bytes())
+        if ('sha256:' + hashlib.sha256(STARTER.read_bytes()).hexdigest() != meta['starter']
+                or sys.version_info < (3, 13)):
+            raise ValueError('invalid-starter')
+        sys.path.insert(0, str(STARTER))
+        from tools.dev_workflow.common import DevError
+        from tools.native_runtime.common import InstallError
+        try:
+            return run(argv, meta)
+        except (DevError, InstallError) as error:
+            report(machine, ok=False, error=str(error), next='lsf doctor')
+    except KeyboardInterrupt:
+        return 130
+    except (OSError, KeyError, TypeError, ValueError, RecursionError, zipfile.BadZipFile):
+        report(machine, ok=False, error='unavailable-or-invalid-input', next='Check the installed command and GitHub CLI.')
+    return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(isolated(sys.argv[1:]))

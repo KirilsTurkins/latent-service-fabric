@@ -41,10 +41,22 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
     require("state" not in original, "stateless-test-will-not-replace-phase4-node-profile")
     require("developmentLocalServiceObservation" not in original, "test-profile-will-not-replace-existing-local-observation")
     require(original["securityProfile"] == "local-experimental-v1", "test-profile-requires-local-installation")
-    require(descriptor["tenant"] == "examples" and "providers" not in original,
-            "test-profile-will-not-replace-existing-providers")
+    require("providers" not in original, "test-profile-will-not-replace-existing-providers")
     selected = dict(profiles(descriptor["language"])) if descriptor["language"] in {"java", "dotnet", "go"} else {}
     value = copy.deepcopy(original)
+    if descriptor["tenant"] != "examples":
+        # Set the scope of the *one* new disposable operator. Never reuse
+        # an already deployed, persistent, multi-tenant or remote node.
+        from .common import identifier
+        credentials = value.get("credentials", [])
+        tenant = identifier(descriptor["tenant"])
+        require(root and root.name.startswith("test-") and original.get("bind", "").startswith("127.0.0.1:")
+                and not (root / "operations.json").exists() and not (root / "last-publication.json").exists()
+                and len(credentials) == 1 and credentials[0].get("role") == "operator"
+                and credentials[0].get("tenant") == "examples"
+                and credentials[0].get("subject") == "installation-operator"
+                and descriptor["service"].startswith(tenant + "/"), "new-single-tenant-test-workspace-required")
+        credentials[0]["tenant"] = tenant
     if fixtures is not None:
         from . import node_fixtures
         from tools.guest_runtime_profiles import RUNTIME
@@ -208,13 +220,30 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
             plan = {"scope": scope(descriptor), "before": digest(raw), "after": digest(encode(value)),
                     "configuration": value, "providers": selected, "profile": value["securityProfile"],
                     "admission": admission, "signing": signing, "fixtures": fixtures, "fixtureCheck": fixture_check}
+            if descriptor["tenant"] != "examples":
+                from tools.native_runtime.configuration import client_document
+                client = runtime / "config/client"
+                before = state.load(client, "client.json")
+                require(before == client_document(original), "test-client-identity-changed")
+                plan.update(clientBefore=digest(encode(before)), clientAfter=client_document(value))
             if local_service_refusal_observation:
                 plan["localServiceRefusalObservation"] = True
             # This plan contains the existing private node configuration and
             # stays in the private workspace. It is never included in a report.
             state.atomic(root, "test-profile-plan.json", plan)
+        if "clientAfter" in plan:
+            client = runtime / "config/client"
+            previous = state.load(client, "client.json")
+            require(previous == plan["clientAfter"] or digest(encode(previous)) == plan["clientBefore"],
+                    "test-client-identity-changed")
+            if previous != plan["clientAfter"]:
+                state.atomic(client, "client.json", plan["clientAfter"])
         if digest(raw) != plan["after"]:
             state.atomic(runtime / "config", "node.json", plan["configuration"])
+        if "clientBefore" in plan:
+            from tools.native_runtime.configuration import client_document
+            require(state.load(runtime / "config/client", "client.json") ==
+                    client_document(state.load(runtime / "config", "node.json")), "test-client-identity-changed")
         receipt = {"scope": plan["scope"], "configurationSha256": plan["after"],
             "providers": plan["providers"], "profile": plan["profile"],
             "admission": plan["admission"], "signing": plan["signing"],
@@ -223,7 +252,7 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
             receipt.update(fixtures=fixtures, fixtureCheck=plan["fixtureCheck"])
         state.atomic(root, "test-profile.json", receipt)
         # Recovery no longer needs another copy of the node's private tokens.
-        state.atomic(root, "test-profile-plan.json", {key: value for key, value in plan.items() if key != "configuration"})
+        state.atomic(root, "test-profile-plan.json", {key: value for key, value in plan.items() if key not in ("configuration", "clientAfter")})
         return receipt
 
 

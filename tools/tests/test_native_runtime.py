@@ -46,7 +46,7 @@ def fixture(version: str = "0.1.0-test.1", *, transactional=False) -> tuple[dict
     executable = hashlib.sha256(payloads["bin/latent-aot-compiler"]).hexdigest()
     metadata = {"schemaVersion": "latent.native-release.v1", "version": version, "sourceCommit": "a" * 40,
                 "target": verify.TARGET, "toolchain": {"rust": "1.97.1", "lockSha256": "b" * 64},
-                "engine": {"wasmtimeVersion": "48.0.11", "hostAbiProfile": "lsf-host-abi-phase3-v5",
+                "engine": {"wasmtimeVersion": "48.0.12", "hostAbiProfile": "lsf-host-abi-phase3-v5",
                            "compilerSha256": executable, "dynamicDependencies": ["libc.so.6"]},
                 "platform": dict(verify.PLATFORM),
                 "compatibility": {"installerFormat": 1, "nodeConfigFormat": 1, "migration": "none", "upgradeFrom": []},
@@ -266,10 +266,10 @@ class ManifestTests(unittest.TestCase):
         from tools import host_codec_wasmtime as codec_wasmtime
         policy = json.loads((ROOT / "packaging/linux/license-sources.json").read_bytes())
         current = [source for source in policy["sources"]
-                   if source["donor"] == {"name": "wasmtime", "version": "48.0.11", "file": "LICENSE"}]
+                   if source["donor"] == {"name": "wasmtime", "version": "48.0.12", "file": "LICENSE"}]
         self.assertEqual(len(current), 1)
         source = current[0]
-        self.assertEqual(source["sourceCommit"], "4a166e807614dfd4fd21a7deff9b53983e1b7651")
+        self.assertEqual(source["sourceCommit"], "41bebab129cd4beef397c702738ac0685c6b63d1")
         self.assertEqual(source["sha256"], "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5")
         self.assertEqual(len(source["packages"]), 14)
         locks = [tomllib.loads((ROOT / name).read_text())["package"]
@@ -277,7 +277,7 @@ class ManifestTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             (directory / ".cargo_vcs_info.json").write_bytes(encode({"git": {"sha1": source["sourceCommit"]}}))
-            donor = {"name": "wasmtime", "version": "48.0.11", "source": "registry+example",
+            donor = {"name": "wasmtime", "version": "48.0.12", "source": "registry+example",
                      "repository": source["repository"], "license": source["license"],
                      "manifest_path": str(directory / "Cargo.toml")}
             for lock in locks:
@@ -303,7 +303,7 @@ class ManifestTests(unittest.TestCase):
                                 self.assertEqual(evidence["nativeCohort"], codec_wasmtime.COHORT)
                                 self.assertEqual(evidence["donorSourceRecordSha256"], codec_wasmtime.RECORD_SHA256)
                                 self.assertEqual(evidence["donorUpstreamArchiveSha256"],
-                                    "3059629769d95e301589c3211149aa64f76e5792556e0b6dad5d45c9c62cb1d8")
+                                    "b3899b4efc95957811d57dd6ea9ed6d8aec57d34d62bccefa2fd2bc9c80f4d3b")
                             else:
                                 self.assertEqual(evidence["donorCrateSha256"], selected["wasmtime"]["checksum"])
                             for sources in ([entry for entry in policy["sources"] if entry is not source],
@@ -324,13 +324,13 @@ class ManifestTests(unittest.TestCase):
                 return shared_license(child, donors, checksums, policy)
         policy = json.loads((ROOT / "packaging/linux/license-sources.json").read_bytes())
         source = next(row for row in policy["sources"]
-                      if row["donor"] == {"name": "wasmtime", "version": "48.0.11", "file": "LICENSE"})
+                      if row["donor"] == {"name": "wasmtime", "version": "48.0.12", "file": "LICENSE"})
         lock = tomllib.loads((ROOT / "Cargo.lock").read_text())["package"]
         child_lock = next(row for row in lock if row["name"] == "wasmtime-internal-core")
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             (directory / ".cargo_vcs_info.json").write_bytes(encode({"git": {"sha1": source["sourceCommit"]}}))
-            donor = {"name": "wasmtime", "version": "48.0.11", "source": None,
+            donor = {"name": "wasmtime", "version": "48.0.12", "source": None,
                 "repository": source["repository"], "license": source["license"],
                 "manifest_path": str(ROOT / codec_wasmtime.PROVIDER / "Cargo.toml")}
             child = {**donor, "name": child_lock["name"], "version": child_lock["version"],

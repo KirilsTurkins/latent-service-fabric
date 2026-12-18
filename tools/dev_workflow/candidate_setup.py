@@ -233,6 +233,9 @@ def install(root: Path, args, plan: Plan) -> dict:
         runtime = assets.install_inputs(connection, dict(common, schemaVersion="latent.dev.install-inputs.v1",
             releaseDirectory=str(directory / "native"), publisherPolicy=str(directory / "native-policy.json"),
             profile="local-experimental-v1", port=args.port, resume=reservation["resumeNative"]))
+        if getattr(args, "revision_host", False):
+            asset_id = sha("sha256:" + runtime["releaseDirectory"].rsplit("/", 2)[-2])
+            state.atomic(workspace, "revision-assets.json", {"identity": asset_id})
         installed = connection.call("install", runtime, timeout=180)
         require(installed["releaseManifestSha256"] == receipt["releaseManifestSha256"], "installed-runtime-changed")
         compiler = tool_install.inputs(workspace, connection, dict(common, schemaVersion="latent.dev.tool-inputs.v1",

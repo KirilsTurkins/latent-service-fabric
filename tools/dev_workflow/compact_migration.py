@@ -5,7 +5,7 @@ from dataclasses import replace
 import os
 from pathlib import Path
 
-from . import (compact_languages as languages, compact_model as model, compact_project as compact,
+from . import (beta0_templates, compact_languages as languages, compact_model as model, compact_project as compact,
                compact_store, compact_tests, paths, project, snapshot)
 from .common import DevError, MAX_DOCUMENT, decode, digest, require
 
@@ -24,8 +24,12 @@ def identify(directory, store):
     spec = model.Spec(descriptor['name'], language, profile[0], descriptor['tenant'], owner['version'])
     spec.render()
     selected = compact_store.lookup(store, spec)
-    require(selected['source'] == descriptor['template']['revision'],
-            'install the original verified toolkit before migration')
+    if selected['source'] != descriptor['template']['revision']:
+        record = decode(paths.read(directory, 'snapshot.json', MAX_DOCUMENT))
+        original = beta0_templates.identify(descriptor, record)
+        require(original in profile, 'snapshot does not belong to this ABI')
+        spec = replace(spec, template=original)
+        return spec, compact_store.select(store, spec)
     matches = []
     for name in profile:
         path = store / 'bundles' / selected['bundle'][7:] / 'templates' / language / name
@@ -47,8 +51,10 @@ def ignored(language):
 def inspect(directory: Path, spec: model.Spec, kit: compact.Template):
     require(not os.path.lexists(directory / model.MANIFEST), 'compact project already present')
     legacy = project.validate(decode(paths.read(directory, DESCRIPTOR, MAX_DOCUMENT)))
-    require(legacy == dict(kit.recipe, name=spec.name, tenant=spec.tenant, service=spec.service),
-            'latent.project.json: changed recipe, resources or transaction settings need manual review')
+    historical = legacy['template']['revision'] != kit.pins.source
+    if not historical:
+        require(legacy == dict(kit.recipe, name=spec.name, tenant=spec.tenant, service=spec.service),
+                'latent.project.json: changed recipe, resources or transaction settings need manual review')
     allowed = {'.git', 'app', 'tests', DESCRIPTOR, 'snapshot.json', '.gitignore'}
     with paths.directory(directory):
         for item in directory.iterdir():
@@ -57,14 +63,20 @@ def inspect(directory: Path, spec: model.Spec, kit: compact.Template):
         require(paths.read(directory, '.gitignore', 65536) == ignored(spec.language),
                 '.gitignore: custom rules, review the existing checkout')
     record, current = snapshot.observe(directory, ['app', 'tests'])
-    if (directory / 'snapshot.json').exists():
+    prior = compact.snapshot_of(kit.files)
+    if (directory / 'snapshot.json').exists() or historical:
         original = decode(paths.read(directory, 'snapshot.json', MAX_DOCUMENT))
-        require(original == compact.snapshot_of(kit.files), 'snapshot.json: custom snapshot, keep the original project')
+        if historical:
+            require(beta0_templates.identify(legacy, original) == spec.template,
+                    'snapshot.json: wrong original template')
+            prior = original
+        else:
+            require(original == prior, 'snapshot.json: custom snapshot, keep the original project')
     owner = decode(current[OWNER])
     base = decode(kit.files[OWNER])
     require(owner.get('limits', {}).keys() == base['limits'].keys()
             and owner == dict(base, name=spec.name, tenant=spec.tenant, service=spec.service,
-                              version=spec.version, limits=owner['limits']),
+                              version=spec.version, limits=owner['limits'], world=owner['world']),
             'app/capsule-project.json: unsupported profile or interface, review the original')
     limits = tuple(sorted((k, v) for k, v in owner['limits'].items() if v != base['limits'][k]))
     spec = replace(spec, limits=limits)
@@ -73,16 +85,30 @@ def inspect(directory: Path, spec: model.Spec, kit: compact.Template):
     changed = []
     original = kit.files
     reviewed = original.copy()
-    for name in sorted(original.keys() | current.keys()):
-        if current.get(name) == original.get(name) or name == OWNER:
+    expected = {r['path']: r['sha256'] for r in prior['files']}
+    for name in sorted(expected.keys() | current.keys()):
+        same = name in current and digest(current[name]) == expected.get(name)
+        if same and historical and name.startswith(('app/src/', 'tests/')):
+            require(name in original, f'{name}: missing in the new profile, retain the previous selection')
+            reviewed[name] = current[name]
+        if same or name == OWNER:
             continue
         changed.append(name)
         require(name in current, f'{name}: missing original file')
         if name.startswith('tests/') and name in original:
             reviewed[name] = current[name]
+        elif name == 'app/wit/world.wit' and spec.template == 'greeting':
+            from .compact_methods import from_wit
+            surface = from_wit(current[name], original[name])
+            require(surface.world == owner['world'], 'app/wit/world.wit: version differs from the descriptor')
+            spec = replace(spec, api='api.wit')
+            files['api.wit'] = current[name]
+            files[model.MANIFEST] = spec.render()
         elif name.startswith('app/src/') and name in original:
-            require(spec.language != 'c' or spec.template != 'greeting',
-                    f'{name}: custom C export needs manual lifetime review')
+            if spec.language == 'c' and spec.template == 'greeting':
+                require(b'bool exports_examples_greeting_api_greet(' in current[name] and
+                        b'#include "lsf/handler.h"' not in current[name],
+                        f'{name}: ambiguous C export, keep the original')
             require(spec.language != 'go' or spec.template != 'greeting' or '/greeting/' in name,
                     f'{name}: changed Go adapter, retain the original')
             if spec.language == 'rust' and spec.template in model.STANDARD:
@@ -93,8 +119,10 @@ def inspect(directory: Path, spec: model.Spec, kit: compact.Template):
             files[name.removeprefix('app/')] = current[name]
         else:
             raise DevError(f'{name}: changed SDK, contract, dependency, notice or unrecognized file, retain the original')
-    if changed:
+    if changed or historical:
         files.update(languages.starter(spec, reviewed))
+        if spec.language == 'c' and spec.template == 'greeting' and 'app/src/main.c' in changed:
+            files['src/main.c'] = current['app/src/main.c']
         files[model.CASES] = compact_tests.render(reviewed)
     view = compact.expand(spec, kit, files)
     previous = decode(current[compact_tests.SCENARIOS])['scenarios']
@@ -117,14 +145,31 @@ def inspect(directory: Path, spec: model.Spec, kit: compact.Template):
               'sdk': kit.pins.manifest, 'inputs': record['identity'], 'files': sorted(files), 'modified': changed,
               'previousFiles': len(current) + len(extra), 'previousBytes': record['bytes'] + sum(map(len, extra)),
               'bytes': sum(map(len, files.values())), 'requiredCases': len(previous), 'contract': owner['world'],
-              'limits': owner['limits'], 'identity': view.identity, 'requiresReview': True}
+              'limits': owner['limits'], 'identity': view.identity, 'requiresReview': True,
+              'sourceRevision': legacy['template']['revision'], 'selectedRevision': kit.pins.source,
+              'toolkitChanged': historical, 'previousRecipe': project.trust_identity(legacy),
+              'recipe': view.recipe, 'unchangedChecks': ['world', 'limits', 'tests', 'transactionBinding'],
+              'trustTransferred': False, 'execution': None}
+    report['savedBytes'] = report['previousBytes'] - report['bytes']
+    report['savedFiles'] = report['previousFiles'] - len(files)
     return report, files
 
 
-def migrate(directory: Path, root: Path, *, destination: Path | None, apply: bool):
+def migrate(directory: Path, root: Path, *, destination: Path | None, apply: bool, in_place=False, undo=False):
+    from . import compact_backup
     directory = paths.absolute(directory.absolute())
+    require(not destination or not (in_place or undo), 'choose a separate destination or an in-place conversion')
+    if in_place or undo:
+        pending = compact_backup.reopen(directory, root, apply=apply, undo=undo)
+        if pending is not None:
+            return pending
     spec, kit = identify(directory, root)
     report, files = inspect(directory, spec, kit)
+    if in_place:
+        if apply:
+            require(inspect(directory, spec, kit) == (report, files), 'legacy project changed during migration')
+            return compact_backup.begin(directory, root, report, files)
+        return dict(report, preview=True, backup='private installation', next='lsf migrate --in-place --apply')
     if apply:
         target = (destination or directory.with_name(directory.name + '-compact')).absolute()
         require(not target.is_relative_to(directory) and not target.is_relative_to(root),

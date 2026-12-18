@@ -31,6 +31,26 @@ def products() -> dict[str, inputs.Product]:
     return {item.directory: item for item in rows}
 
 
+def wheel_name(version: str) -> str:
+    """Map the LSF prerelease number to the normalized Python distribution version."""
+    version = verify.version(version)
+    name = re.sub(r'-(alpha|beta|rc)\.(\d+)$',
+                  lambda m: {'alpha': 'a', 'beta': 'b', 'rc': 'rc'}[m[1]] + m[2], version)
+    require(re.fullmatch(r'\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?', name), 'unsupported-launcher-version')
+    return 'latent_service_fabric-' + name + '-py3-none-any.whl'
+
+
+def has_launcher(version: str) -> bool:
+    # Preserve the already published selection format.
+    if version.startswith('0.1.0-'):
+        return bool(re.fullmatch(r'0\.1\.0-(?:beta\.[1-9][0-9]*|rc\.[0-9]+)', version))
+    return bool(re.fullmatch(r'\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?', version))
+
+
+def asset_name(role: str, name: str):
+    return name if role == 'setup' and name.endswith('.whl') else f'dev-{role}-{name}'
+
+
 def file_limits(version: str) -> dict[str, dict[str, int]]:
     """Every release name is derived locally. Never accept a path or glob from a selection."""
     entries = {
@@ -38,6 +58,8 @@ def file_limits(version: str) -> dict[str, dict[str, int]]:
                    "lsf-install.pyz": bundle.MAX_BUNDLE, f"lsf-{verify.version(version)}-{verify.TARGET}.tar.gz": bundle.MAX_BUNDLE},
         "setup": {"attestation.json": 1048576, STARTER: MAX_STARTER},
     }
+    if has_launcher(version):
+        entries['setup'][wheel_name(version)] = 4 * 1024 * 1024
     for key, product in products().items():
         if product.language:
             name = f"latent-dev-{product.target}-{key}-tools.zip"
@@ -94,7 +116,7 @@ def check_selection(value: dict, approved: dict, project: dict, linux_pin: tuple
             members(row, {"asset", "name", "sha256", "size"})
             name = row["name"]
             require(isinstance(name, str) and name in expected and name not in seen
-                    and row["asset"] == f"dev-{role}-{name}" and type(row["size"]) is int
+                    and row["asset"] == asset_name(role, name) and type(row["size"]) is int
                     and 0 < row["size"] <= expected[name] and isinstance(row["sha256"], str)
                     and re.fullmatch("[0-9a-f]{64}", row["sha256"]), "invalid-toolkit-asset")
             seen.add(name)
@@ -115,6 +137,7 @@ class Release:
     index: dict
     catalog: dict
     identity: dict
+    proof: bytes = b""
 
     def download(self, gh, directory: Path) -> None:
         rows = self.index["bundles"][directory.name]["files"]
@@ -148,7 +171,8 @@ def open_release(gh, authority: inputs.Authority, commit: str, approved: dict,
         require(len(catalog) == len(assets), "duplicate-release-asset")
         fetch(gh, directory, tag, catalog, {SELECTION: MAX_SELECTION, SIGNATURE: 1048576})
         raw = paths.read(directory, SELECTION, MAX_SELECTION)
-        bundle.verify_inventory(raw, paths.read(directory, SIGNATURE, 1048576), policy,
+        proof = paths.read(directory, SIGNATURE, 1048576)
+        bundle.verify_inventory(raw, proof, policy,
                                 authority.roots, authority.verifier, authority.verifier_digest, subject=SELECTION)
         index = decode(raw, MAX_SELECTION)
         check_selection(index, approved, project, linux_pin)
@@ -160,4 +184,4 @@ def open_release(gh, authority: inputs.Authority, commit: str, approved: dict,
         row = next(item for item in index["bundles"]["setup"]["files"] if item["name"] == STARTER)
         require(paths.digest_file(starter.parent, starter.name, MAX_STARTER) == ("sha256:" + row["sha256"], row["size"]),
                 "different-release-starter")
-    return Release(index, catalog, {"releaseCommit": commit, "developerSelectionSha256": digest(raw)})
+    return Release(index, catalog, {"releaseCommit": commit, "developerSelectionSha256": digest(raw)}, proof)
