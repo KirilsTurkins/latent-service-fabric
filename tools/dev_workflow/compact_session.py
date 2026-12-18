@@ -383,6 +383,8 @@ class Session:
     def invoke(self, payload):
         with self.step('invoke'), state.lock(self.ws):
             self.check()
+            if self.view.access:
+                payload = {**payload, 'applicationBuild': self.item['build']['buildKey']}
             answer = self.connection.call('invoke', payload, timeout=160)
             require(answer['outcomeKnown'], 'unknown invocation result')
             if answer['category'] not in ('success', 'declared-error'):

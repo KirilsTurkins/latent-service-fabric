@@ -52,7 +52,12 @@ class Plan:
     scope: str
 
     def request(self, view):
-        return {**intent(view), 'bindings': self.choices, 'lifecycle': 'private revision until stopped or expired'}
+        request = {**intent(view), 'bindings': self.choices, 'lifecycle': 'private revision until stopped or expired'}
+        if 'localService' in self.fixtures:
+            request['provider'] = {**self.fixtures['localService'],
+                'interface': digest(view.files['callee/app/wit/world.wit']),
+                'limits': decode(view.files['callee/app/capsule-project.json'])['limits']}
+        return request
 
     def decision(self, view, installation):
         descriptions = []
@@ -64,6 +69,10 @@ class Plan:
         text = f"Review {view.spec.service} on the private {installation['backend']} node until expiry. "
         text += '. '.join(descriptions)
         text += f". Max {ceiling['logBytes']} log bytes, {ceiling['outboundRequests']} requests, {ceiling['childCalls']} calls"
+        if 'localService' in self.fixtures:
+            provider = self.request(view)['provider']
+            text += (f". Publish {provider['service']} as {provider['deployment']} with {provider['limits']['memoryBytes']} bytes,"
+                     f" 65536 bytes each way and {provider.get('timeoutMillis', 5000)} ms per call")
         return store.Decision('access', text, {**self.request(view), 'backend': installation['backend'],
             'remote': installation.get('sshDigest'), 'helper': installation['helper'], 'runtime': view.pins.runtime,
             'recipe': view.recipe, 'graph': view.pins.dependencies})

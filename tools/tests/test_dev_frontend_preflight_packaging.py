@@ -52,7 +52,7 @@ assert 'tools.rust_standard_logging_inputs' not in sys.modules
         outcome = exercise(command, self.root, {**os.environ, "PATH": str(self.root)})
         self.assertRegex(outcome["lock"], r"^sha256:[a-f0-9]{64}$")
 
-    def test_helper_preserves_all_four_canonical_resources_and_deterministic_identity(self):
+    def test_helper_preserves_canonical_resources_and_deterministic_identity(self):
         first, second = self.archive("first.pyz"), self.archive("second.pyz")
         self.assertEqual(first.read_bytes(), second.read_bytes())
         with zipfile.ZipFile(first) as archive:

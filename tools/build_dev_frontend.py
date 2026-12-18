@@ -28,6 +28,12 @@ PREFLIGHT_RESOURCES = (
     "schemas/static-site-budget.schema.json",
     "contracts/dev/composition-support-v1.json",
     "contracts/http/browser-response-ownership-v1.json",
+    "examples/static-api/site/index.html",
+    "examples/static-api/site/style.css",
+    "examples/static-api/site/status.js",
+    "examples/static-api/capsule/status.ts",
+    *("tools/static-release/" + name + ".mjs" for name in
+      ("route-set", "io", "model", "reconcile", "audit-capacity", "audit-diagnostics")),
 )
 
 
@@ -249,7 +255,7 @@ def helper(output: Path, resource_snapshot=None) -> str:
                  "guest_api_analysis", "guest_compiler_capture", "guest_compiler_edges",
                  "application_dependencies", "application_dependency_store", "application_dependency_tools",
                  "application_dependency_approval", "guest_dependency_inputs", "rust_compiler_environment",
-                 "build_snapshot", "rust_capsule_project", "guest_resources", "outbound_stream_operator", "transaction_guest_project"):
+                 "build_snapshot", "static_site", "rust_capsule_project", "guest_resources", "outbound_stream_operator", "transaction_guest_project"):
         entries[f"tools/{name}.py"] = (ROOT / f"tools/{name}.py").read_bytes()
     # The helper only inspects Rust builds. Freeze the matching producer's
     # recipe names here so an installed viewer never needs a source checkout.

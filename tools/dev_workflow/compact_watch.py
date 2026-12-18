@@ -103,17 +103,27 @@ class Watch:
                                           'serving', 'endpoint', 'revision', 'code') if k in details}})
         event(self.terminal, stage, **details)
 
-    def advance(self, observed):
+    def capture(self):
+        return capture(self.directory)
+
+    def resolve(self, observed):
         view = project.resolve(self.directory, self.root)
         require(view.authored == observed, 'guest-build-superseded')
+        return view
+
+    def controller(self, view, **kwargs):
+        return session.Session(self.root, self.directory, view, **kwargs)
+
+    def advance(self, observed):
+        view = self.resolve(observed)
         if self.live and self.live.owner.view.access and self.live.owner.view.access != view.access:
             self.close()
             self.publish('stopped', next='review the changed access before restarting')
         build_only = view.spec.profile != 'standard' or self.args.build_only
-        owner = session.Session(self.root, self.directory, view,
+        owner = self.controller(view,
             ask=self.terminal.ask if self.initial else lambda _: False,
             progress=lambda name: self.publish(name, revision=view.identity), execute=not build_only)
-        owner.unchanged = lambda: not self.stopping() and capture(self.directory) == observed
+        owner.unchanged = lambda: not self.stopping() and self.capture() == observed
         owner.data = session.load(self.home)
         for role in ('active', 'pending', 'retiring'):
             existing = owner.data.get(role) or {}
@@ -208,11 +218,11 @@ class Watch:
                         elif time.time() + 60 >= expires and renewed != expires:
                             previous, renewed = None, expires
                     try:
-                        observed = capture(self.directory)
+                        observed = self.capture()
                         failed_read = None
                         if observed != previous:
                             time.sleep(0.25)
-                            if self.stopping() or observed != capture(self.directory):
+                            if self.stopping() or observed != self.capture():
                                 continue
                             previous = observed
                             self.advance(observed)

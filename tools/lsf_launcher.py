@@ -18,7 +18,7 @@ import zipfile
 HERE = Path(__file__).absolute().parent
 STARTER = HERE / 'get-lsf-candidate.pyz'
 READ_ONLY = ('review', 'inspect', 'status', 'logs', 'doctor', 'validate', 'stop', 'clean', 'recover', 'version')
-PROJECT_ACTIONS = ('run', 'build', 'test', 'invoke', 'restore', 'editor', 'watch', 'api', 'library', 'state', 'access')
+PROJECT_ACTIONS = ('run', 'build', 'test', 'invoke', 'restore', 'editor', 'watch', 'api', 'library', 'state', 'access', 'web')
 LANGUAGES = ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')
 TRANSACTIONS = ('transactional-aggregate', 'order-draft', 'counter')
 
@@ -53,12 +53,14 @@ def argument(argv, flag, default=None, *, consume=False):
     return value
 
 
-def choose(argv):
+def choose(argv, extras=None):
     """Read only the fields needed to identify an installed selection."""
     from tools.dev_workflow import paths
     from tools.dev_workflow.common import DevError, decode, require
     where = Path(argument(argv, '--project', os.getcwd())).absolute()
     with paths.directory(where):
+        if argv[:2] in (['workspace', 'new'], ['web', 'new'], ['web', 'init']):
+            return where, 'typescript', 'greeting', None
         if argv[0] in ('new', 'init') or argv[0] == 'restore' and '--lang' in argv:
             language = argument(argv, '--lang')
             name = argument(argv, '--template', 'greeting')
@@ -71,6 +73,18 @@ def choose(argv):
                 return parent, old['language'], 'order-draft' if old['hostAbi'] == TRANSACTION_HOST_ABI else 'greeting', None
             if os.path.lexists(parent / 'lsf.toml'):
                 doc = tomllib.loads(paths.read(parent, 'lsf.toml', 65536).decode('utf-8'))
+                if 'workspace' in doc:
+                    from tools.dev_workflow import workspace_selector
+                    if argv[:2] == ['workspace', 'add']:
+                        return parent, argument(argv, '--lang'), 'greeting', None
+                    lock = (tomllib.loads(paths.read(parent, 'lsf.lock', 32768).decode())
+                            if (parent / 'lsf.lock').exists() else None)
+                    selections = workspace_selector.choose(doc, lock, parent, where, argument(argv, '--member'),
+                        affected='--affected' in argv, all_members='--all' in argv, command=argv[0],
+                        action=argv[1] if len(argv) > 1 and argv[0] == 'workspace' else None)
+                    if extras is not None:
+                        extras.extend(selections[1:])
+                    return selections[0]
                 lock = None
                 if (parent / 'lsf.lock').exists():
                     lock = tomllib.loads(paths.read(parent, 'lsf.lock', 8192).decode('utf-8'))
@@ -231,7 +245,7 @@ def commit_matches(lock, receipt, profile, language):
             and lock['runtime'] == receipt['releaseManifestSha256'])
 
 
-def run(argv, meta):
+def run(argv, meta, *, register_only=None, plans=None):
     from tools.dev_workflow import paths, state, candidate_inputs as inputs
     from tools.dev_workflow.common import DevError, decode, digest, encode, require
     machine = '--json' in argv
@@ -239,7 +253,7 @@ def run(argv, meta):
             'supported-windows-or-linux-x86-64-required')
     if not argv or argv[0] in ('help', '--help', '-h'):
         print('lsf new hello --lang java\ncd hello\nlsf run\n\n'
-              'Projects    init  inspect  review  build  run  test  invoke  clean  migrate\n'
+              'Projects    init  inspect  review  build  run  test  invoke  clean  migrate  workspace  web\n'
               'Tools       version  doctor  restore  update  rollback  offline  cache  client  server\n'
               'Options     --json  --offline  --no-prompt  --project PATH')
         return 0
@@ -249,6 +263,8 @@ def run(argv, meta):
                command=str(Path(sys.executable).absolute()) + ' -I -m latent_service_fabric')
         return 0
     default = (Path(os.environ['LOCALAPPDATA']) / 'LatentDev' if os.name == 'nt' else Path.home() / '.latent-dev')
+    original = list(argv)
+    extras = []
     prefix = argument(argv, '--state-root', consume=True)
     root = paths.absolute(Path(prefix).absolute() if prefix else default / ('lsf-' + meta['sourceCommit'][:16]))
     from tools import lsf_inventory
@@ -278,7 +294,7 @@ def run(argv, meta):
         backend, language, profile, lock = 'client', None, None, None
         project = Path(argument(argv, '--project', os.getcwd())).absolute()
     else:
-        project, language, template, lock = choose(argv)
+        project, language, template, lock = register_only or choose(argv, extras)
         if not language and argv[0] in ('new', 'init'):
             report(machine, ok=True, languages=', '.join(LANGUAGES), next='lsf new hello --lang java')
             return 0
@@ -288,11 +304,27 @@ def run(argv, meta):
                     'select-the-project-toolkit-before-changing-transaction-profile')
             template, lock = 'counter', None
         profile = 'transaction' if template in TRANSACTIONS else 'standard'
-    require(not root.is_relative_to(project) or argv[0] == 'new' or lock is None and argv[0] == 'restore',
+    require(not root.is_relative_to(project) or argv[0] == 'new' or argv[:2] in (['workspace', 'new'], ['web', 'new'])
+            or lock is None and argv[0] == 'restore',
             'private-store-outside-project-required')
     if lock:
         require(lock['source'] == meta['sourceCommit'] and lock['version'] == meta['version']
                 and lock['language'] == language, 'install-the-version-in-lsf-lock-or-review-an-update')
+    if extras and (argv[0] == 'restore' or '--all' in argv and argv[0] in PROJECT_ACTIONS):
+        require('--from' not in argv, 'restore-offline-transfers-one-language-at-a-time-using-member')
+        require(not any(value in argv for value in ('--libraries', '--registry')), 'library-transfers-are-per-project')
+        all_plans = []
+        planning = argv[0] == 'restore' and '--plan' in argv
+        for selected in ([*extras, (project, language, template, lock)] if planning else extras):
+            require(selected[1] in LANGUAGES and selected[3]['source'] == meta['sourceCommit']
+                    and selected[3]['version'] == meta['version'], 'incompatible-workspace-selection')
+            status = run(original.copy(), meta, register_only=selected, plans=all_plans if planning else None)
+            if status:
+                return status
+        if planning:
+            unique = {role for plan in all_plans if not plan['localReceipt'] for role in plan['roles']}
+            report(machine, ok=True, toolkits=all_plans, downloadBytes=sum(meta['bytesByRole'].get(k, 0) for k in unique))
+            return 0
     products = inputs.selection(sys.platform, backend, language, False, profile=profile)
     roles = [r.directory for r in products] + ([] if client else ['native'])
     selection = {'version': meta['version'], 'sourceCommit': meta['sourceCommit'], 'backend': backend,
@@ -318,7 +350,7 @@ def run(argv, meta):
         return 0
     if argv[0] == 'restore' and '--plan' in argv:
         total = sum(meta['bytesByRole'].get(k, 0) for k in roles)
-        report(machine, ok=True, roles=roles, localReceipt=existing, selectedAssetBytes=total,
+        plan = dict(language=language, roles=roles, localReceipt=existing, selectedAssetBytes=total,
                downloadBytes=0 if existing else total, estimatedFreeBytes=total * 5 if not existing else 0,
                verification='pending local proof and file checks', backend=backend, source=meta['sourceCommit'],
                releaseCommit=lock.get('release') if lock else None, version=meta['version'],
@@ -329,10 +361,15 @@ def run(argv, meta):
                libraryAvailable=bool(lock and re.fullmatch('sha256:[0-9a-f]{64}', lock.get('dependencies', ''))
                                      and (root / ('graph-' + lock['dependencies'][7:] + '.lsf')).is_file()),
                authorization='separate approval for network, private packages and execution')
+        if plans is None:
+            report(machine, ok=True, **plan)
+        else:
+            plans.append(plan)
         return 0
     incoming = argument(argv, '--from', consume=True) if argv[0] == 'restore' else None
     if not existing or incoming:
-        require(argv[0] in ('new', 'init', 'migrate', 'client', *PROJECT_ACTIONS), 'tools-missing-use-lsf-restore')
+        require(argv[0] in ('new', 'init', 'migrate', 'client', *PROJECT_ACTIONS)
+                or argv[:2] in (['workspace', 'new'], ['workspace', 'add']), 'tools-missing-use-lsf-restore')
         require(incoming or '--offline' not in argv, 'offline-toolkit-missing-use-lsf-restore-from')
         require((backend in ('ssh', 'devcontainer')) == bool(ssh), 'choose-explicit-ssh-backend')
         total = sum(meta['bytesByRole'].get(k, 0) for k in roles)
@@ -395,17 +432,19 @@ def run(argv, meta):
         status = invoke(binary, root, [*setup, '--json'] if machine else setup, quiet=not standalone)
         if status or standalone:
             return status
+    if register_only:
+        return 0
     if argv[0] == 'restore':
-        options = [v for v in ('--json', '--offline', '--no-prompt', '--frozen') if v in argv]
+        options = [v for v in ('--json', '--offline', '--no-prompt', '--frozen', '--affected', '--all') if v in argv]
         if incoming and library_lock:
             from tools.dev_workflow import library_wire
             require('--libraries' not in argv and '--registry' not in argv, 'choose-one-library-transfer')
             options.extend(['--libraries', str(Path(incoming).absolute() / library_wire.TRANSFER)])
-        for name in ('--libraries', '--registry'):
+        for name in ('--libraries', '--registry', '--member'):
             value = argument(argv, name)
             if value:
                 options.extend([name, value])
-        return invoke(binary, root, ['restore', '--project', str(project), *options])
+        return invoke(binary, root, ['restore', '--project', argument(argv, '--project', os.getcwd()), *options])
     return invoke(binary, root, argv)
 
 

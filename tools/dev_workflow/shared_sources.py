@@ -37,6 +37,10 @@ def restore(root: Path, reference, descriptor: dict, record: dict, content: dict
     snapshot.validate(data['snapshot'])
     needed = {row['path']: row for row in record['files'] if project.shared_source(row['path'])}
     original = {row['path']: row for row in data['snapshot']['files'] if project.shared_source(row['path'])}
+    if 'callee' in descriptor.get('inputRoots', ()):
+        # Workspace edges use the same template, language and SDK. The
+        # provider is a leaf with no additional platform dependencies.
+        original.update({'callee/' + name: {**row, 'path': 'callee/' + name} for name, row in original.items()})
     # Additional application imports use an authenticated package at its
     # standard dependency path. Never accept arbitrary aliases or hashes.
     for name in needed.keys() - original.keys():

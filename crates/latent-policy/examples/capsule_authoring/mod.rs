@@ -121,6 +121,30 @@ pub(super) fn sign_stateful_reference(
     )
 }
 
+/// A loopback-only demo may consist entirely of immutable static assets.
+pub(super) fn sign_static(output: &Path, web: &Path, api: Option<&Path>) -> Result<()> {
+    let web = reference::WebBuild::load_static(web)?;
+    let builds = api
+        .map(inputs::load)
+        .transpose()?
+        .into_iter()
+        .collect::<Vec<_>>();
+    if builds
+        .iter()
+        .any(|build| build.bundle.layout().config().name == web.name())
+    {
+        return Err("static site and component must have distinct package names".into());
+    }
+    sign_checked_scoped(
+        output,
+        builds,
+        false,
+        None,
+        FixtureTenants::Examples,
+        Some(web),
+    )
+}
+
 pub(super) fn sign_demo(output: &Path, paths: &[OsString]) -> Result<()> {
     sign(output, paths, false, inputs::load)
 }
@@ -308,7 +332,11 @@ fn sign_generation(
     web: Option<reference::WebBuild>,
     generation: u64,
 ) -> Result<()> {
-    if !output.is_absolute() || output.exists() || builds.is_empty() || builds.len() > 16 {
+    if !output.is_absolute()
+        || output.exists()
+        || (builds.is_empty() && web.is_none())
+        || builds.len() > 16
+    {
         return Err("choose a fresh absolute fixture output and bounded checked builds".into());
     }
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();

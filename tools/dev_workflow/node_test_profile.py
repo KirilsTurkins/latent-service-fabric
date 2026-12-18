@@ -163,9 +163,13 @@ def require_task_fixtures(root: Path, descriptor: dict, fixtures: dict | None) -
 
 def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "trusted-local",
             tool_root: Path | None = None, fixtures: dict | None = None,
-            local_service_refusal_observation: bool = False) -> dict:
+            local_service_refusal_observation: bool = False, web=None) -> dict:
     require(type(local_service_refusal_observation) is bool and (not local_service_refusal_observation
             or fixtures is not None and "localService" in fixtures), "explicit-local-service-observation-required")
+    if web is not None:
+        require(admission == 'signed-fixture' and descriptor['language'] == 'typescript'
+                and descriptor['tenant'] == 'examples' and not local_service_refusal_observation
+                and not (set(fixtures or {}) - {'http'}), 'private-web-profile-required')
     require(consent is True and root.name.startswith("test-"), "explicit-disposable-test-fixture-consent-required")
     require(admission in {"trusted-local", "signed-fixture"}, "explicit-test-admission-required")
     if descriptor.get("hostAbi") == TRANSACTION_HOST_ABI:
@@ -201,13 +205,18 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
         if admission == "signed-fixture":
             from . import node_test_signing
             require(tool_root is not None, "pinned-test-signer-tool-root-required")
-            signing = node_test_signing.prepare(root, descriptor, tool_root)
+            if web is not None and not web['api']:
+                from .web_assembly import sign_site
+                signing = sign_site(root, descriptor, tool_root, web)
+            else:
+                signing = node_test_signing.prepare(root, descriptor, tool_root, **({'web': web} if web else {}))
         raw = paths.read(runtime / "config", "node.json")
         if (root / "test-profile-plan.json").exists():
             plan = state.load(root, "test-profile-plan.json")
             require(plan["scope"] == scope(descriptor) and plan["admission"] == admission,
                     "test-profile-is-owned-by-another-project")
             require(plan.get("fixtures") == fixtures, "test-fixture-selection-changed")
+            require(plan.get("web") == web, "web-profile-selection-changed")
             require(plan.get("localServiceRefusalObservation", False) is local_service_refusal_observation,
                     "local-service-observation-selection-changed")
             require(digest(raw) == plan["after"] or "configuration" in plan and digest(raw) == plan["before"],
@@ -217,6 +226,11 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
             require(original["dataDirectory"] == str(runtime / "data"), "test-node-data-owner")
             value, selected = configuration(original, descriptor, fixtures, root=root,
                 local_service_refusal_observation=local_service_refusal_observation)
+            if web is not None:
+                from .web_assembly import ingress
+                value['httpIngress'] = ingress(web['port'])
+                value.setdefault('limits', {}).update(maximumPayloadBytes=2097152, maximumComponentBytes=33554432)
+                value.setdefault('cache', {}).update(sourceBytes=134217728, compiledImageBytes=268435456)
             if signing is not None:
                 value["supplyChain"] = {"mode": "enforced", "policyFile": str(root / "test-signing/policy.json")}
             fixture_check = node_fixtures.check_configuration(root, value) if fixtures is not None else None
@@ -229,6 +243,8 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
                 before = state.load(client, "client.json")
                 require(before == client_document(original), "test-client-identity-changed")
                 plan.update(clientBefore=digest(encode(before)), clientAfter=client_document(value))
+            if web is not None:
+                plan['web'] = web
             if local_service_refusal_observation:
                 plan["localServiceRefusalObservation"] = True
             # This plan contains the existing private node configuration and

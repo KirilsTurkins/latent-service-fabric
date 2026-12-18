@@ -11,7 +11,10 @@ CHILD = "test-local-service"
 
 
 def validate(value: dict) -> dict:
-    members(value, {"service", "deployment", "contract", "project", "recipeSha256"})
+    members(value, {"service", "deployment", "contract", "project", "recipeSha256"}, {"timeoutMillis"})
+    if "timeoutMillis" in value:
+        require(type(value["timeoutMillis"]) is int and 1 <= value["timeoutMillis"] <= 60000,
+                "local-fixture-time-limit")
     require(isinstance(value["service"], str)
             and re.fullmatch(r"[a-z][a-z0-9-]*/[a-z][a-z0-9-]*", value["service"]), "local-fixture-service")
     identifier(value["deployment"])

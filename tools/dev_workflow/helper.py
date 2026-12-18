@@ -329,6 +329,9 @@ def operate(request, root, prepare_state_roots, transaction_status):
         require(operation == "purge" or not state.helper_purged(root), "workspace-purged-create-new-workspace")
         require(operation == "purge" or not state.purge_pending(root),
                 "workspace-purge-pending-confirm-original-workspace")
+        if operation == 'web':
+            from . import web_host
+            return web_host.serve(root, arguments)
         if operation == "library":
             from .helper_library import serve
             return serve(root, arguments)
@@ -434,7 +437,7 @@ def operate(request, root, prepare_state_roots, transaction_status):
         if operation == "test":
             return test(root, arguments)
         if operation == "invoke":
-            members(arguments, {"service", "contract", "function", "input", "mediaType"})
+            members(arguments, {"service", "contract", "function", "input", "mediaType"}, {"applicationBuild"})
             require(isinstance(arguments["input"], str) and len(arguments["input"]) <= 1398104, "invoke-input-limit")
             raw = base64.b64decode(arguments["input"], validate=True)
             input_path = root / "invoke-input.json"
@@ -447,10 +450,28 @@ def operate(request, root, prepare_state_roots, transaction_status):
             # and send the same opaque bytes named in the original intent.
             target = {name: str(arguments[name]) for name in ("service", "contract", "function", "mediaType")}
             cli, journal = client(root)
-            return journal.execute("invoke", {"inputSha256": digest(raw), **target},
+            flags, intent, timeout = [], {"inputSha256": digest(raw), **target}, 30
+            if 'applicationBuild' in arguments:
+                from . import node_scenarios
+                saved = state.load(root, 'project.json')
+                source, receipt = build.accepted(root, saved)
+                descriptor = saved['descriptor']
+                require(sha(arguments['applicationBuild']) == receipt['buildKey'] and target['service'] == descriptor['service']
+                        and descriptor.get('transactionProfile') is None, 'different-application-build')
+                metadata = paths.read(source, descriptor['artifacts']['capsule'])
+                require(digest(metadata) == receipt['artifacts']['capsule'], 'application-manifest-changed')
+                limits = node_scenarios._selected_budget(decode(metadata)['execution']['limits'], 120000, None)
+                profile = state.load(root, 'runtime/config/node.json').get('budgetProfile', {}).get('mode', 'phase1')
+                require(profile in ('phase1', 'phase3'), 'stateless-application-budget-required')
+                requested = encode(limits).removesuffix(b'\n')
+                flags = ['--budget-json', requested.decode('ascii'), '--budget-profile', profile,
+                         '--rpc-timeout-ms', str(limits['wallTimeLimitMillis'] + 1000)]
+                intent.update(budgetSha256=digest(requested), budgetProfile=profile)
+                timeout = limits['wallTimeLimitMillis'] / 1000 + 5
+            return journal.execute("invoke", intent,
                 lambda activation: cli.call("invoke", "--service", target["service"], "--contract", target["contract"],
                     "--function", target["function"], "--media-type", target["mediaType"],
-                    "--input", "-", "--activation-id", activation, stdin=raw))
+                    "--input", "-", "--activation-id", activation, *flags, stdin=raw, timeout=timeout))
         require(False, "operation-not-yet-qualified")
 
 

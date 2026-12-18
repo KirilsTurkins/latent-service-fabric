@@ -23,6 +23,8 @@ Never retry a mutation to find out what happened.
 
 | Task | Command |
 | --- | --- |
+| Build [a multi-capsule application](application-workspaces.md) | `lsf workspace new orders` |
+| Try a [site with a local API](application-web.md) | `lsf web new status --api` |
 | Check the host without installing | `lsf doctor` |
 | Inspect the selected tools, cases and runtime imports | `lsf inspect --wit` |
 | List exact scoped decisions | `lsf review --json` |

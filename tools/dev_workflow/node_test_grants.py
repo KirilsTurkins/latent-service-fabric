@@ -57,6 +57,12 @@ def selection(root, descriptor, publication, execution, installed, client, journ
         if kind == "http":
             fixture = state.load(root, "test-profile.json")["fixtures"]["http"]
             http_fixture.credential(root, fixture)
+            if 'httpIngress' in node:
+                from .web_assembly import ingress
+                web = state.load(root, 'test-profile.json')['signing']['web']
+                require(web['api'] and web['routes']['fixture'] and node['httpIngress'] == ingress(web['port']),
+                        'web-fixture-principal-not-approved')
+                policy['rules'][0]['principals'].append({'kind': 'trigger', 'subject': 'site-browser'})
             policy["rules"][0].update(resources=http_fixture.resources(fixture),
                 ceiling={"operations": 8, "inputBytes": 32768, "outputBytes": 65536, "wallTimeMillis": 5000})
         if kind == "blob":
@@ -82,7 +88,8 @@ def selection(root, descriptor, publication, execution, installed, client, journ
             dependency = local_service_fixture.observe(root, client)
             policy["rules"][0].update(resources={"kind": "service", "services": [dependency["fixture"]["service"]],
                 "publications": [dependency["deployment"]["publication"]]},
-                ceiling={"operations": 8, "inputBytes": 65536, "outputBytes": 65536, "wallTimeMillis": 5000})
+                ceiling={"operations": 8, "inputBytes": 65536, "outputBytes": 65536,
+                         "wallTimeMillis": dependency["fixture"].get("timeoutMillis", 5000)})
         identity = "dev-runtime-" + digest(encode(policy))[7:39]
         policy_operations.apply(root, client, journal, identity, "policy", policy)
         grants.append({"capability": capability, "policy": identity})

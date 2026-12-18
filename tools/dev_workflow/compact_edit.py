@@ -52,7 +52,7 @@ def replace(directory, name, previous, raw):
 
 
 def apply(directory: Path, home: Path, changes: dict[str, tuple[bytes | None, bytes]], *, action: str,
-          reviewed: dict | None = None):
+          reviewed: dict | None = None, recoverable=False):
     """Finish an interrupted identical edit, never silently change its selection."""
     if not changes:
         return
@@ -72,7 +72,8 @@ def apply(directory: Path, home: Path, changes: dict[str, tuple[bytes | None, by
             observed = digest(current) if current is not None else None
             require(observed == intent[name]['before'] or (record.get('pending') and current == raw), f'{name}: changed since review')
         record = {'action': action, 'pending': True, 'files': intent}
-        state.atomic(home, JOURNAL, record)
+        pending = {**record, 'targets': {name: raw.decode() for name, (_, raw) in changes.items()}} if recoverable else record
+        state.atomic(home, JOURNAL, pending)
         for name, (old, raw) in changes.items():
             if inspect_path(directory, name) != raw:
                 replace(directory, name, old, raw)

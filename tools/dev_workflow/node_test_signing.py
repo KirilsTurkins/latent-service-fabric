@@ -21,7 +21,7 @@ def location(root, node):
     return slot
 
 
-def prepare(root: Path, descriptor: dict, tool_root: Path, *, slot=None, generation=None) -> dict:
+def prepare(root: Path, descriptor: dict, tool_root: Path, *, slot=None, generation=None, web=None) -> dict:
     require(root.name.startswith("test-"), "disposable-test-signing-only")
     saved = state.load(root, "project.json")
     require(saved["descriptor"] == descriptor, "test-signing-project-changed")
@@ -49,6 +49,12 @@ def prepare(root: Path, descriptor: dict, tool_root: Path, *, slot=None, generat
         sign_command = ['demo-sign-transaction-revision', str(generation)]
     if not phase4 and "tenant" in intent:
         sign_command = ["demo-sign-application", intent["tenant"]]
+    if web is not None:
+        require(not phase4 and slot == root and descriptor['tenant'] == 'examples'
+                and descriptor['language'] == 'typescript' and web['api'] and pin['path'] == 'sdk/bin/capsule-test-signer'
+                and not (root / 'local-service-build.json').exists(), 'invalid-web-test-signing-scope')
+        sign_command = ['demo-sign-static']
+        intent['web'] = web
     if phase4:
         intent["hostAbi"] = TRANSACTION_HOST_ABI
     additional = []
@@ -67,6 +73,7 @@ def prepare(root: Path, descriptor: dict, tool_root: Path, *, slot=None, generat
         state.atomic(slot, "test-signing-intent.json", intent)
         with paths.opened(tool_root, pin["path"]):
             result = process.run([str(tool_root / pin["path"]), *sign_command, str(target),
+                                  *([str(root / 'browser')] if web is not None else []),
                                   str(source / descriptor["build"]["outputRoot"]), *additional], root,
                                  timeout=60, maximum=1048576)
         require(result.returncode == 0, "test-signing-failed-private-output-retained")
@@ -106,7 +113,12 @@ def _observe(target: Path, intent: dict) -> dict:
     # Retain the exact exported file set. The ordinary package reader and
     # admission verifier still validate every byte and detached association.
     from . import snapshot
-    inventory, _ = snapshot.observe(target, ["policy.json", "release-set.json", *[item["name"] for item in ordered]])
+    web_roots = []
+    if 'web' in intent:
+        from .web_assembly import signed
+        web_roots = [signed(record, intent['web'])]
+    inventory, _ = snapshot.observe(target, ["policy.json", "release-set.json", *[item["name"] for item in ordered],
+                                              *web_roots])
     return {**intent, "trust": record["trust"], "expiresAtUnixSeconds": record["expiresAtUnixSeconds"],
             "policySha256": record["policyDigest"], "name": release["name"],
             "packageDigest": release["packageDigest"], "inventory": inventory["identity"],

@@ -12,7 +12,7 @@ FEATURES = frozenset({"doctor", "install", "install-tools", "up", "status", "log
                       "build", "build-status", "executable-approval-request", "cancel-build", "deploy", "recover", "invoke", "test", "prepare-test",
                       "asset-begin", "asset-chunk", "asset-finish", "capture-begin", "capture-chunk", "capture-finish", "preflight"})
 
-OPTIONAL = frozenset({"library"})
+OPTIONAL = frozenset({"library", "web"})
 
 _ERROR_CODE = re.compile(r"[a-z][a-z0-9-]{0,100}")
 
