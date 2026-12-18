@@ -2,8 +2,8 @@
   "schemaVersion": "latent.native-publisher-policy.v1",
   "repository": "KirilsTurkins/latent-service-fabric",
   "workflow": ".github/workflows/native-runtime-release.yml",
-  "sourceRef": "refs/tags/0.1.0-alpha.5",
-  "sourceCommit": "f6d8f32177208b60a68f14070f549f927052dd48",
-  "version": "0.1.0-alpha.5",
+  "sourceRef": "refs/tags/0.1.0-beta.0",
+  "sourceCommit": "dbf87d65216ff4a3718fef11d8f2034b8cfec86c",
+  "version": "0.1.0-beta.0",
   "purpose": "release"
 }

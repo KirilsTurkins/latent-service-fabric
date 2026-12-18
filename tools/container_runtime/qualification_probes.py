@@ -1,8 +1,14 @@
 """No cloud emulator: real HTTP, authenticated CLI, stopped node and full ingress pool."""
 import json
+from pathlib import Path
+import sys
 import time
 
-from qualification import ROOT
+ROOT = Path(__file__).resolve().parents[2]
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+
+from tools.node_startup_observation import observe
 
 SCRIPT = '/source/tools/container_runtime/qualification_probe_inside.py'
 
@@ -63,6 +69,17 @@ def run(drill, node, volumes, mount):
     return result
 
 
+def rejected_corrupt_clock(output):
+    """Require the beta node's startup report and matching terminal diagnostic."""
+    lines = output.splitlines()
+    if len(lines) != 2 or lines[1] != b'latentd: startup: corrupt-artifact':
+        return False
+    report = observe(lines[0]).get('report')
+    expected = {'owner': 'platform', 'reason': 'corrupt-artifact'}
+    return (report is not None and report['terminalFailure'] == expected
+            and report['observations'] == [{'stage': 'supplyChainCatalog', 'failure': expected}])
+
+
 def storage_failure(drill, volumes, mount, source, adapter):
     bad = drill.volume('unrecovered')
     seed = drill.container('unrecovered-seed', ['--user', '0:0', '--cap-add', 'CHOWN', '--cap-add', 'FOWNER', '--cap-add', 'DAC_OVERRIDE',
@@ -77,7 +94,7 @@ def storage_failure(drill, volumes, mount, source, adapter):
         '--mount', f'type=volume,source={bad},target=/var/cache/lsf,volume-subpath=cache',
         drill.args.image], network='container:' + anchor)
     output = drill.attached(broken, 'unrecovered-node.jsonl', codes=(1,))
-    if output.strip() != b'latentd: startup: corrupt-artifact':
+    if not rejected_corrupt_clock(output):
         raise RuntimeError('unrecovered-clock-state-failure-not-established')
     probe = adapter('unrecovered-probe', 'container-qualification', anchor)
     drill.docker('start', probe)
