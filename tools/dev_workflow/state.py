@@ -63,7 +63,9 @@ def lock(root: Path, name: str = "controller.lock", *, timeout: float = 0, creat
     try:
         info = os.fstat(descriptor)
         paths.regular(info)
-        require(info.st_size == 1, 'invalid-coordination-file')
+        # The native lifecycle creates an empty flock file. Windows byte
+        # locks and controller files may have a single marker byte.
+        require(info.st_size <= 1, 'invalid-coordination-file')
         require(0 <= timeout <= 1, "controller-lock-wait-limit")
         deadline = time.monotonic() + timeout
         while True:

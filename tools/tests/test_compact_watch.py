@@ -17,6 +17,15 @@ class CompactWatch(unittest.TestCase):
         self.root = Path(temp.name).resolve() / 'account'
         paths.new_directory(self.root)
 
+    def test_native_empty_lock_is_compatible_but_payload_is_not(self):
+        path = self.root / 'run.lock'
+        paths.write_new(path, b'')
+        with state.lock(self.root, 'run.lock'):
+            self.assertEqual(path.stat().st_size, 0)
+        path.write_bytes(b'wrong')
+        with self.assertRaisesRegex(DevError, 'invalid-coordination-file'), state.lock(self.root, 'run.lock'):
+            pass
+
     def test_handler_edits_cancel_only_their_own_build(self):
         spec = model.Spec('sample', 'c')
         slot, inventory, _ = toolkit(self.root)
