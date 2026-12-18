@@ -115,6 +115,13 @@ class Watch:
             progress=lambda name: self.publish(name, revision=view.identity), execute=not build_only)
         owner.unchanged = lambda: not self.stopping() and capture(self.directory) == observed
         owner.data = session.load(self.home)
+        for role in ('active', 'pending', 'retiring'):
+            existing = owner.data.get(role) or {}
+            if existing.get('persistent'):
+                from .compact_state import storage
+                require(build_only and view.spec.template == 'counter' and not existing.get('original')
+                        and existing['persistent'] == storage(view, owner.installation).inputs,
+                        'keep retained state unchanged and recover the original counter before watching')
         require(not owner.data.get('uncertain') and owner.data.get('stage') not in ('deploy', 'invoke', 'test'),
                 'inspect the previous operation with lsf recover')
         if self.args.offline:

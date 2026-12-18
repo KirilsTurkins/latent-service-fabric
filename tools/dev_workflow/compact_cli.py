@@ -292,8 +292,6 @@ def dispatch(args, terminal):
         from .compact_state import enable
         return enable(root, directory, args)
     if command == 'watch' or getattr(args, 'watch', False):
-        require(project.manifest(directory)[0].profile == 'standard',
-                'watch cannot reset durable state, review and run the transaction project explicitly')
         from .compact_watch import Watch
         return Watch(root, directory, terminal, args).run()
     if getattr(args, 'build_only', False):

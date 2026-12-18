@@ -84,8 +84,8 @@ emits a line for each state change. It cannot grant a new permission.
 After an approval expires, review the current scope before restarting.
 If a deployment result is unknown, use `lsf recover` before editing or
 cleaning up. Run `lsf watch --build-only` to skip deployment. Transaction projects
-use explicit runs so that an edit cannot reset a namespace or submit a
-second command.
+always watch in build-only mode. Use an explicit run to review the next
+publication. An edit cannot reset a namespace or submit a command.
 
 ## Add a library or keep local state
 
