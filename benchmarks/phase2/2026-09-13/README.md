@@ -2,7 +2,7 @@
 
 Collected September 13, 2026 (Europe/Berlin). These are finite functional and
 resource checks, not a performance comparison or a production availability SLO.
-The [completion review](../../../docs/phase-2-completion.md) maps the milestone
+The [completion review](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase-2-completion.md) maps the milestone
 requirements and limitations. [attempts.json](attempts.json) preserves failed,
 unavailable and superseded attempts; a later passing run does not reclassify them.
 
@@ -73,8 +73,8 @@ Run the offline resource validator without launching anything:
 python3 tools/phase2_gate_resource.py --validate benchmarks/phase2/2026-09-13/resource-receipt.json
 ```
 
-Fresh executions use the maintained [resource profile](../../../docs/testing/phase-2-resource-profile.md),
-[offline/native instructions](../../../docs/testing/phase-2-offline-validation.md)
+Fresh executions use the maintained [resource profile](../resource-profile.txt),
+[offline/native instructions](../../../docs/testing/offline-trust.md)
 and [operator walkthrough](../../../docs/development/standalone-quickstart.md).
 Generate fresh signed fixtures rather than extending old proof ages. The actual
 observed input can also be supplied to `tools/run_oci_registry_tests.py` through

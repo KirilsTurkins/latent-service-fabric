@@ -50,7 +50,8 @@ binary and public budgets independently.
 The composition has two memories sharing one aggregate 256 MiB ceiling, 32
 core instances, four tables, 131,072 elements per table, 2 MiB Wasm stack and
 4 MiB async stack. Capsule ceilings are at most 2,000,000,000 fuel and 5,000 ms.
-The selected engine remains Wasmtime 47.0.4, on-demand, Cranelift speed. The node
+The original review used Wasmtime 47.0.4, on-demand, Cranelift speed. See the
+[toolchain](../docs/development/toolchain.md) for the current engine. The node
 opt-in configures the engine shape; it does not increase operator fuel, memory,
 source, queue, cache or payload budgets. Grants may impose stricter limits.
 

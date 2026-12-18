@@ -5,7 +5,7 @@ use latent_artifacts::DirectoryArtifactRepositoryConfig;
 use latent_control_store::DirectoryDeploymentRepositoryConfig;
 use latent_core::{NodeId, PlatformError};
 use latent_node::{NodeDescriptor, StandaloneInventoryConfig};
-use latent_scheduler::LocalSchedulerConfig;
+use latent_scheduler::{CellClass, LocalSchedulerConfig};
 use latent_telemetry::{LocalSinkConfig, SharedActivationObserverConfig, TelemetryPipelineConfig};
 
 use crate::standalone::transport::{TransportConfig, TransportCredential};
@@ -15,10 +15,22 @@ use super::{
     LOAD_MAXIMUM_AGE, MIB, TRUST_CLASS,
 };
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "Keep the complete validated startup settings together"
+)]
 pub(super) fn settings(config: &NodeConfig) -> Result<NodeSettings, PlatformError> {
     super::security::validate(config)?;
+    let state = super::state::derive_optional(config)?;
+    let transactional_triggers = super::triggers::derive(config)?;
     let capacity = validation::validate(config)?;
-    let admission = policy::admission(config, &capacity)?;
+    let wasmtime = runtime::wasmtime(config, &capacity)?;
+    let admission = policy::admission(
+        config,
+        &capacity,
+        &wasmtime,
+        transactional_triggers.as_ref(),
+    )?;
     let delegation_limits = config.budget_profile.limits()?;
     let invocation = runtime::invocation(config, &capacity)?;
     let management = runtime::management(config, &invocation)?;
@@ -35,11 +47,32 @@ pub(super) fn settings(config: &NodeConfig) -> Result<NodeSettings, PlatformErro
         ..TelemetryPipelineConfig::default()
     };
     telemetry.validate().map_err(|_| invalid("telemetry"))?;
-    let wasmtime = runtime::wasmtime(config, &capacity)?;
+    let manifest_profile = if state.is_some() && wasmtime.transactional_state {
+        latent_manifest::ManifestValidationProfile::phase4(
+            config.budget_profile.profile(),
+            latent_core::PHASE4_HOST_ABI_V1,
+            &latent_manifest::phase4_host_abi_digest(),
+        )
+        .map_err(|_| invalid("state.preparationProfile"))?
+    } else {
+        latent_manifest::ManifestValidationProfile::default()
+    };
     let http = super::http::derive(config, capacity.reservations as usize)?;
     let providers = super::providers::derive(config)?;
+    let rollouts = super::rollouts::derive(config.rollouts.as_ref(), config.audit.is_some())?;
+    let capability_policies = super::capability_policies::derive(config.capability_policies)?;
+    let control_blocking = 1 + usize::from(
+        rollouts.is_some() && (capability_policies.is_some() || providers.is_some()),
+    );
+    let worker_stacks = crate::worker_stacks::NodeWorkerStacks::checked(
+        config.workers.runtime,
+        config.workers.control,
+        control_blocking,
+    )
+    .ok_or_else(|| invalid("workers.stackProfile"))?;
     let runtime_profile = std::sync::Arc::new(wasmtime.detected_runtime_profile()?);
-    let artifacts = artifact_limits(config, management.max_page_size);
+    let mut artifacts = artifact_limits(config, management.max_page_size);
+    artifacts.manifest_profile = manifest_profile;
     let isolated_aot = config
         .isolated_aot
         .as_ref()
@@ -52,34 +85,28 @@ pub(super) fn settings(config: &NodeConfig) -> Result<NodeSettings, PlatformErro
         .map(ToString::to_string)
         .collect();
     Ok(NodeSettings {
+        stream_reload_binding: config.stream_reload_binding,
         credentials_from_protected_file: config.credentials_from_protected_file,
         data_directory: config.data_directory.as_path().to_path_buf(),
         supply_chain: super::supply_chain::derive(&config.supply_chain)?,
         isolated_aot,
         audit: super::audit::derive(config.audit.as_ref())?,
-        rollouts: super::rollouts::derive(config.rollouts.as_ref(), config.audit.is_some())?,
-        capability_policies: super::capability_policies::derive(config.capability_policies)?,
+        rollouts,
+        capability_policies,
         providers,
+        state,
+        transactional_triggers,
+        manifest_profile,
         node,
         runtime_workers: config.workers.runtime,
         control_workers: config.workers.control,
+        worker_stacks,
         artifacts,
-        deployments: DirectoryDeploymentRepositoryConfig {
-            max_deployments: config.catalogs.deployments,
-            max_state_bytes: config.catalogs.deployment_state_bytes,
-            max_identifier_bytes: IDENTIFIER_BYTES,
-            max_page_size: management.max_page_size,
-            max_page_bytes: MIB,
-            ..DirectoryDeploymentRepositoryConfig::default()
-        },
+        deployments: deployment_limits(config, management.max_page_size, manifest_profile),
         admission,
         budget_profile: config.budget_profile.profile(),
         delegation_limits,
-        scheduler: LocalSchedulerConfig {
-            node: NodeId(config.node_id.clone()),
-            queue_capacity_per_class: classes.clone(),
-            starvation_after: Duration::from_millis(100),
-        },
+        scheduler: scheduler(config, &classes),
         wasmtime,
         runtime_profile,
         manager: runtime::manager(config, &capacity),
@@ -94,17 +121,50 @@ pub(super) fn settings(config: &NodeConfig) -> Result<NodeSettings, PlatformErro
             maximum_active_correlations: maximum_rpcs,
             ..SharedActivationObserverConfig::default()
         },
-        inventory: StandaloneInventoryConfig {
-            cell_classes: classes.into_keys().collect(),
-            maximum_cache_descriptors: 0,
-            maximum_load_age: LOAD_MAXIMUM_AGE,
-            ..StandaloneInventoryConfig::default()
-        },
+        inventory: inventory(classes.into_keys().collect(), config.state.is_some()),
         transport,
         http,
         shutdown_grace: Duration::from_millis(config.shutdown_grace_millis),
         load_sample_interval: Duration::from_millis(250),
     })
+}
+
+fn scheduler(config: &NodeConfig, classes: &BTreeMap<CellClass, u32>) -> LocalSchedulerConfig {
+    LocalSchedulerConfig {
+        node: NodeId(config.node_id.clone()),
+        queue_capacity_per_class: classes.clone(),
+        starvation_after: Duration::from_millis(100),
+    }
+}
+
+fn inventory(cell_classes: Vec<CellClass>, phase4: bool) -> StandaloneInventoryConfig {
+    StandaloneInventoryConfig {
+        cell_classes,
+        maximum_cache_descriptors: 0,
+        maximum_topology_entries: if phase4 {
+            super::topology::PHASE4_MAXIMUM_ENTRIES
+        } else {
+            super::topology::MAXIMUM_ENTRIES
+        },
+        maximum_load_age: LOAD_MAXIMUM_AGE,
+        ..StandaloneInventoryConfig::default()
+    }
+}
+
+fn deployment_limits(
+    config: &NodeConfig,
+    page_size: u32,
+    manifest_profile: latent_manifest::ManifestValidationProfile,
+) -> DirectoryDeploymentRepositoryConfig {
+    DirectoryDeploymentRepositoryConfig {
+        manifest_profile,
+        max_deployments: config.catalogs.deployments,
+        max_state_bytes: config.catalogs.deployment_state_bytes,
+        max_identifier_bytes: IDENTIFIER_BYTES,
+        max_page_size: page_size,
+        max_page_bytes: MIB,
+        ..DirectoryDeploymentRepositoryConfig::default()
+    }
 }
 
 fn artifact_limits(config: &NodeConfig, page_size: u32) -> DirectoryArtifactRepositoryConfig {

@@ -17,16 +17,22 @@ from tools.dev_workflow import paths
 from tools.dev_workflow.common import digest, encode, require
 
 ROOT = Path(__file__).resolve().parents[1]
+# These large, pinned compiler archives share the same deadline and
+# opening-timeout policy as Zig. A partial response is never resumed.
 SOURCES = {
-    "wasi-sdk": {"url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/"
+    "wasi-sdk": {"connectionAttempts": 3,
+        "url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/"
         "wasi-sdk-29.0-x86_64-linux.tar.gz", "version": "29.0", "maximum": 119441678,
         "sha256": "sha256:87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171"},
-    "jdk": {"url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.4.1%2B1/"
-        "OpenJDK25U-jdk_x64_linux_hotspot_25.0.4.1_1.tar.gz", "version": "25.0.4.1+1", "maximum": 141329719,
-        "sha256": "sha256:dbb698396d478e7fa2b1e50f4103324b2a99b90569ee27c33f2261f9215cf41e"},
-    "gradle": {"url": "https://services.gradle.org/distributions/gradle-9.1.0-bin.zip", "version": "9.1.0",
-        "maximum": 134528013, "sha256": "sha256:a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806"},
-    "dotnet": {"url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.100/dotnet-sdk-10.0.100-linux-x64.tar.gz",
+    "jdk": {"connectionAttempts": 3,
+        "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/"
+        "OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz", "version": "25.0.5.1+2", "maximum": 141362230,
+        "sha256": "sha256:760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0"},
+    "gradle": {"connectionAttempts": 3,
+        "url": "https://services.gradle.org/distributions/gradle-9.9.3-bin.zip", "version": "9.9.3",
+        "maximum": 134970743, "sha256": "sha256:4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"},
+    "dotnet": {"connectionAttempts": 3,
+        "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.100/dotnet-sdk-10.0.100-linux-x64.tar.gz",
         "version": "10.0.100", "maximum": 239125653,
         "sha256": "sha256:a9631cc6bfad0ef167383ac654b54254bad95a6fb4b6f4309fa78f558055e637"},
 }
@@ -35,7 +41,13 @@ SOURCES = {
 def sources(language: str) -> dict:
     require(language in {"java", "dotnet"}, "managed-distribution-language")
     names = ("wasi-sdk", "jdk", "gradle") if language == "java" else ("wasi-sdk", "dotnet")
-    return {name: SOURCES[name] for name in names}
+    result = {name: SOURCES[name] for name in names}
+    if language == 'java':
+        from tools.java_guest.compiler_profile import pin
+        selected = pin()
+        if selected is not None:
+            del result['wasi-sdk']  # Promoted compiler is an explicit prepared input, not an upstream URL.
+    return result
 
 
 def dependency_packages(language: str) -> list[dict]:
@@ -145,11 +157,34 @@ def pack(roots: dict[str, Path], sdk: Path) -> dict:
     return value
 
 
-def prepare(payload: Path, output: Path, language: str, download) -> dict:
+def retain_dotnet_support(installed: Path, retained: Path) -> None:
+    """Retain every source-bound adapter used by the isolated compiler recipe."""
+    from tools.dotnet_guest.runtime import ADAPTERS
+
+    retained.mkdir(mode=0o700)
+    for name in ("packages", "package-hash", "package-hash-source", "component-composer", "http-errors", "http-errors-source"):
+        shutil.copytree(installed / name, retained / name)
+    for name in ("runtime-inputs.json", "wasi-sdk.json", *(binary for _example, binary in ADAPTERS.values())):
+        shutil.copyfile(installed / name, retained / name)
+
+
+def prepare(payload: Path, output: Path, language: str, download, *, prepared_java_compiler: Path | None = None) -> dict:
     require(language in {"java", "dotnet"}, "managed-distribution-language")
+    selected = None
+    if language == 'java':
+        from tools.java_guest.compiler_profile import pin
+        selected = pin()
+    require(prepared_java_compiler is None or language == 'java' and selected is not None,
+            'unqualified-prepared-java-compiler')
+    require(selected is None or prepared_java_compiler is not None, 'prepared-java-compiler-required')
     stage = output / "managed-source"
     stage.mkdir(mode=0o700)
     roots = {}
+    if selected is not None:
+        from tools.java_guest.compiler_profile_distribution import extract as extract_promoted
+        selected_root = stage / 'promoted-compiler'
+        selected_root.mkdir(mode=0o700)
+        roots['wasi-sdk'], roots['java-compiler-provenance'] = extract_promoted(prepared_java_compiler, selected_root)
     for name, source in sources(language).items():
         archive = output / (name + ".archive")
         download(archive, source)
@@ -159,10 +194,11 @@ def prepare(payload: Path, output: Path, language: str, download) -> dict:
         os.environ["PATH"] = str(payload / "sdk/bin") + os.pathsep + original["PATH"]
         if language == "java":
             from tools.java_capsule_project import create
-            from tools.java_guest.compiler import Compiler
+            from tools.java_guest.compiler_acquisition import AcquisitionCompiler
             project = create(output / "managed-dependency-project", "greeting")
             os.environ.update(JAVA_HOME=str(roots["jdk"]), PATH=str(roots["jdk"] / "bin") + os.pathsep + os.environ["PATH"])
-            compiler = Compiler(output / "managed-dependencies", roots["wasi-sdk"], gradle=str(roots["gradle"] / "bin/gradle"))
+            compiler = AcquisitionCompiler(output / "managed-dependencies", roots["wasi-sdk"],
+                                           gradle=str(roots["gradle"] / "bin/gradle"))
             compiler.compile(project / "src", project / "wit", "examples:greeting/service@1.0.0", output / "managed-dependency-build")
             compiler.check_unchanged()
             roots["gradle-cache"] = compiler.directory / "gradle-home/caches/modules-2"
@@ -171,11 +207,7 @@ def prepare(payload: Path, output: Path, language: str, download) -> dict:
             os.environ["PATH"] = str(roots["dotnet"]) + os.pathsep + os.environ["PATH"]
             installed = install(output / "managed-dependencies", roots["wasi-sdk"])
             retained = stage / "tools"
-            retained.mkdir(mode=0o700)
-            for name in ("packages", "package-hash", "package-hash-source"):
-                shutil.copytree(installed / name, retained / name)
-            for name in ("runtime.wasm", "runtime-inputs.json", "wasi-sdk.json"):
-                shutil.copyfile(installed / name, retained / name)
+            retain_dotnet_support(installed, retained)
             roots["tools"] = retained
         value = pack(roots, payload / "sdk")
         # Full upstream notices, NuGet archives and Maven dependency metadata

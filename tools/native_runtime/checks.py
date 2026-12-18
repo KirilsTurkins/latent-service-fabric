@@ -8,11 +8,11 @@ from pathlib import Path
 import tempfile
 import time
 
-from .common import document, encode, execute, require
+from .common import InstallError, document, encode, execute, require
 from .configuration import EXTERNAL, client_document, load, validate_layout
 from . import files, host
 from .layout import Layout, service_identity
-from .verify import version
+from .verify import abi_profile, require_storage_profile, version
 
 
 def current(layout: Layout) -> Path:
@@ -27,11 +27,16 @@ def current(layout: Layout) -> Path:
     return result
 
 
-def preflight(layout: Layout, candidate: str | None = None) -> dict:
+def require_original_storage_profile(layout: Layout, node: dict) -> None:
+    require_storage_profile(layout.data, node)
+
+
+def preflight(layout: Layout, candidate: str | None = None, *, retained_state: bool = False) -> dict:
     identity = service_identity(layout)
     observation = host.platform_check()
     node = load(layout, identity)
     validate_layout(layout, node, node.get("securityProfile"))
+    require_original_storage_profile(layout, node)
     for path in (layout.data, layout.cache):
         host.filesystem_probe(path)
     root = layout.prefix / "releases" / version(candidate) if candidate is not None else current(layout)
@@ -40,6 +45,8 @@ def preflight(layout: Layout, candidate: str | None = None) -> dict:
     for name in ("latent", "latentd", "latent-aot-compiler"):
         host.dynamic_probe(root / "bin" / name)
     source = document(files.read(root / "release-source.json", 65536), 65536)
+    engine = source["engine"]
+    selected_abi = abi_profile(root, node, engine)
     with tempfile.TemporaryDirectory(prefix=".lsf-preflight-", dir=layout.cache) as temporary:
         config = layout.node
         if candidate is not None and node["securityProfile"] == EXTERNAL:
@@ -47,15 +54,23 @@ def preflight(layout: Layout, candidate: str | None = None) -> dict:
                                    "compilerDigest": "sha256:" + source["engine"]["compilerSha256"]}
             config = Path(temporary) / "node.json"
             files.create(config, encode(node))
-        status, output = execute([str(root / "bin" / "latentd"), "check-config", "--config", str(config)],
-                                 timeout=40, maximum=65536, cwd=str(layout.data))
-    require(status == 0, "node-check-config-failed-no-profile-fallback")
+        command = [str(root / "bin" / "latentd"), "check-config", "--config", str(config)]
+        if node.get("state") is not None:
+            command.append("--check-state-roots")
+        if retained_state:
+            require(node.get("state") is not None, "retained-state-check-requires-state-configuration")
+            command.append("--check-retained-state")
+        status, output = execute(command, timeout=70 if retained_state else 40, maximum=65536, cwd=str(layout.data))
+    if retained_state:
+        require(status == 0, "retained-transaction-state-check-failed-use-original-release-and-recovery")
+    else:
+        require(status == 0, "node-check-config-failed-no-profile-fallback")
     report = document(output, 65536)
     require(report.get("schemaVersion") == "latent.standalone.config-check.v1"
             and report.get("profile") == node["securityProfile"]
             and report.get("protectedCredentialFile") is True, "node-profile-check-incomplete")
-    require(report.get("wasmtimeVersion") == source["engine"]["wasmtimeVersion"]
-            and report.get("hostAbiProfile") == source["engine"]["hostAbiProfile"], "node-engine-identity-mismatch")
+    require(report.get("wasmtimeVersion") == engine["wasmtimeVersion"]
+            and report.get("hostAbiProfile") == selected_abi, "node-engine-identity-mismatch")
     if node["securityProfile"] == EXTERNAL:
         require(report.get("admission") == "enforced" and report.get("authenticatedNativeLoading") is True
                 and report.get("compilerSandbox") == "lsf-linux-x86_64-landlock3-seccomp-v1",
@@ -63,7 +78,7 @@ def preflight(layout: Layout, candidate: str | None = None) -> dict:
     return {"schemaVersion": "latent.native-preflight.v1", "host": observation, "profile": report}
 
 
-def readiness(layout: Layout, timeout: float = 20) -> dict:
+def readiness(layout: Layout, timeout: float = 20, *, exited=None) -> dict:
     require(isinstance(timeout, (int, float)) and 0 < timeout <= 120, "readiness-timeout-bound")
     identity = service_identity(layout)
     node = load(layout, identity)
@@ -78,14 +93,24 @@ def readiness(layout: Layout, timeout: float = 20) -> dict:
         # Fast connection refusals must not exhaust a fixed attempt count before
         # the requested startup deadline. Polls remain bounded at two per second.
         for _attempt in range(math.ceil(timeout * 2)):
+            if exited is not None:
+                require(not exited(), "owned-runtime-exited-before-readiness")
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
-            status, output = execute([
-                str(root / "bin" / "latent"), "--config", str(client), "--output", "json",
-                "--connect-timeout-ms", "500", "--rpc-timeout-ms", "1000", "node", "get", node["nodeId"],
-            ], timeout=min(2, remaining), maximum=262144, cwd=str(layout.data))
+            try:
+                status, output = execute([
+                    str(root / "bin" / "latent"), "--config", str(client), "--output", "json",
+                    "--connect-timeout-ms", "500", "--rpc-timeout-ms", "1000", "node", "get", node["nodeId"],
+                ], timeout=min(2, remaining), maximum=262144, cwd=str(layout.data))
+            except InstallError as error:
+                if type(error) is not InstallError or str(error) != "command-timeout":
+                    raise
+                # execute completed its existing cleanup without a response.
+                status, output = None, b""
             if status == 0:
+                if exited is not None:
+                    require(not exited(), "owned-runtime-exited-before-readiness")
                 result = document(output, 262144)
                 inventory = result.get("data", {}).get("inventory", {})
                 attributes = inventory.get("node", {}).get("attributes", {})

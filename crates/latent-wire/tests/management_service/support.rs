@@ -35,6 +35,7 @@ pub(super) struct Harness {
     pub inventory: Arc<Inventory>,
     pub channel: Channel,
     pub policy_control: Option<latent_policy::capability::PolicyControlHandle>,
+    pub capability_broker: Option<Arc<latent_capabilities::broker::ActivationCapabilityBroker>>,
     server: transport::Server,
     rollout_worker: Option<latent_rollout::RolloutWorker>,
     _root: TempRoot,
@@ -57,11 +58,11 @@ impl Harness {
         source: Option<Arc<dyn ArtifactRepository>>,
         audit: Option<latent_audit::AuditHandle>,
     ) -> Self {
-        Self::open(limits, source, audit, false, None, false).await
+        Self::open(limits, source, audit, false, None, false, None, false).await
     }
 
     pub async fn with_rollouts(limits: ManagementLimits, audit: latent_audit::AuditHandle) -> Self {
-        Self::open(limits, None, Some(audit), true, None, false).await
+        Self::open(limits, None, Some(audit), true, None, false, None, false).await
     }
 
     pub async fn with_canary(
@@ -69,10 +70,34 @@ impl Harness {
         audit: latent_audit::AuditHandle,
         hub: latent_telemetry::BoundedPhase2CanaryOutcomeWindow,
     ) -> Self {
-        Self::open(limits, None, Some(audit), true, Some(hub), false).await
+        Self::open(
+            limits,
+            None,
+            Some(audit),
+            true,
+            Some(hub),
+            false,
+            None,
+            false,
+        )
+        .await
     }
     pub async fn with_capabilities(limits: ManagementLimits) -> Self {
-        Self::open(limits, None, None, false, None, true).await
+        Self::open(limits, None, None, false, None, true, None, false).await
+    }
+
+    pub async fn with_preparation(
+        limits: ManagementLimits,
+        backend: Arc<dyn latent_executor::ExecutionBackend>,
+    ) -> Self {
+        Self::open(limits, None, None, false, None, false, Some(backend), false).await
+    }
+
+    pub async fn with_publication_maintenance(
+        limits: ManagementLimits,
+        audit: Option<latent_audit::AuditHandle>,
+    ) -> Self {
+        Self::open(limits, None, audit, false, None, false, None, true).await
     }
 
     async fn open(
@@ -82,6 +107,8 @@ impl Harness {
         enabled: bool,
         canary: Option<latent_telemetry::BoundedPhase2CanaryOutcomeWindow>,
         capabilities: bool,
+        preparation: Option<Arc<dyn latent_executor::ExecutionBackend>>,
+        publication_maintenance: bool,
     ) -> Self {
         let root = TempRoot::new();
         let artifacts = Arc::new(
@@ -91,13 +118,35 @@ impl Harness {
             )
             .unwrap(),
         );
-        let deployments = DirectoryDeploymentRepository::open(
-            root.0.join("deployments"),
-            artifacts.clone(),
-            DirectoryDeploymentRepositoryConfig::default(),
-        )
-        .await
-        .unwrap();
+        let deployments = if publication_maintenance {
+            DirectoryDeploymentRepository::open_with_catalog(
+                root.0.join("deployments"),
+                artifacts.clone(),
+                DirectoryDeploymentRepositoryConfig::default(),
+                artifacts.lifecycle_authority(),
+                Arc::new(
+                    latent_manifest::RuntimeCompatibilityProfile::new(
+                        "wasmtime",
+                        "48.0.7",
+                        "x86_64-unknown-linux-gnu",
+                        &["x86_64.sse2"],
+                        65536,
+                        1000,
+                    )
+                    .unwrap(),
+                ),
+            )
+            .await
+            .unwrap()
+        } else {
+            DirectoryDeploymentRepository::open(
+                root.0.join("deployments"),
+                artifacts.clone(),
+                DirectoryDeploymentRepositoryConfig::default(),
+            )
+            .await
+            .unwrap()
+        };
         let deployments = Arc::new(match canary {
             Some(hub) => deployments.with_canary(hub).unwrap(),
             None => deployments,
@@ -118,6 +167,11 @@ impl Harness {
         } else {
             (None, None)
         };
+        if publication_maintenance {
+            deployments
+                .bind_publication_reference_authority(&artifacts)
+                .unwrap();
+        }
         let inventory = Arc::new(Inventory::new());
         let services = ManagementServices {
             rollouts,
@@ -132,14 +186,35 @@ impl Harness {
         };
         let adapter = ManagementServiceAdapter::new(services, limits)
             .unwrap()
+            .with_activation_journal(
+                latent_node::LocalActivationJournal::new(
+                    latent_node::LocalActivationJournalConfig::default(),
+                    Arc::new(SystemActivationClock),
+                )
+                .unwrap(),
+            )
             .with_http_control(deployments.clone())
             .unwrap();
-        let (adapter, policy_control) = if capabilities {
-            let (adapter, policies) =
-                capabilities::configure(adapter, &root.0, &artifacts, &deployments);
-            (adapter, Some(policies))
+        let adapter = if publication_maintenance {
+            adapter.with_web_catalog(artifacts.clone()).unwrap()
         } else {
-            (adapter, None)
+            adapter
+        };
+        let adapter = if let Some(backend) = preparation {
+            adapter
+                .with_web_catalog(artifacts.clone())
+                .unwrap()
+                .with_web_preparation(backend)
+                .unwrap()
+        } else {
+            adapter
+        };
+        let (adapter, policy_control, capability_broker) = if capabilities {
+            let (adapter, policies, broker) =
+                capabilities::configure(adapter, &root.0, &artifacts, &deployments);
+            (adapter, Some(policies), Some(broker))
+        } else {
+            (adapter, None, None)
         };
         let (channel, server) = transport::Server::start(adapter).await;
         Self {
@@ -148,6 +223,7 @@ impl Harness {
             inventory,
             channel,
             policy_control,
+            capability_broker,
             server,
             rollout_worker,
             _root: root,

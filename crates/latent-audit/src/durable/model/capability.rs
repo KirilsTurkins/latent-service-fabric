@@ -12,11 +12,14 @@ pub enum AuditCapabilityResourceClass {
     Random,
     Log,
     Http,
+    Stream,
     Blob,
     Secrets,
     Events,
     Telemetry,
     Service,
+    /// Resource selection evidence only; no durable transaction/effect outcome.
+    State,
 }
 
 /// Evidence of a particular provider boundary, never universal delivery or
@@ -133,7 +136,7 @@ impl AuditCapabilityContext {
             }
             AuditProviderOutcome::HostCompleted => matches!(
                 self.resource_class,
-                R::Context | R::Clock | R::Random | R::Log | R::Telemetry
+                R::Context | R::Clock | R::Random | R::Log | R::Telemetry | R::Stream
             ),
         }
     }
@@ -163,21 +166,55 @@ impl AuditCapabilityContext {
                 return Err(invalid());
             }
         }
-        latent_core::PHASE3_HOST_ABI_CURRENT
+        // Recognition of this existing explicit V6 port is descriptive only.
+        // Keep the default ABI, installed provider and independent grant checks
+        // unchanged; no other V6 interface or native operation is admitted here.
+        let native_threads = self.capability == "latent:runtime-native/threads@0.1.0"
+            && latent_core::PHASE3_HOST_ABI_V6
+                .interface(&self.capability)
+                .is_some()
+            && self.resource_class == AuditCapabilityResourceClass::Context
+            && self.operation == "start";
+        if latent_core::PHASE3_HOST_ABI_CURRENT
             .interface(&self.capability)
-            .ok_or_else(invalid)?;
+            .is_none()
+            && !native_threads
+            && !(self.resource_class == AuditCapabilityResourceClass::State
+                && matches!(
+                    self.capability.as_str(),
+                    "latent:state/key-value@0.2.0" | "latent:intents/staging@0.1.0"
+                ))
+        {
+            return Err(invalid());
+        }
         codec::token(&self.operation, 64)?;
         let expected = match self.resource_class {
+            AuditCapabilityResourceClass::Context if native_threads => "latent:runtime-native/",
             AuditCapabilityResourceClass::Context => "latent:context/",
+            AuditCapabilityResourceClass::Clock
+                if self.capability == "latent:runtime/activation@0.1.0" =>
+            {
+                "latent:runtime/"
+            }
             AuditCapabilityResourceClass::Clock => "latent:clock/",
             AuditCapabilityResourceClass::Random => "latent:random/",
             AuditCapabilityResourceClass::Log => "latent:log/",
             AuditCapabilityResourceClass::Http => "latent:http/",
+            AuditCapabilityResourceClass::Stream => "latent:network/",
             AuditCapabilityResourceClass::Blob => "latent:blob/",
             AuditCapabilityResourceClass::Secrets => "latent:secrets/",
             AuditCapabilityResourceClass::Events => "latent:events/",
             AuditCapabilityResourceClass::Telemetry => "latent:telemetry/",
             AuditCapabilityResourceClass::Service => "latent:service/",
+            AuditCapabilityResourceClass::State => {
+                if !matches!(
+                    self.capability.as_str(),
+                    "latent:state/key-value@0.2.0" | "latent:intents/staging@0.1.0"
+                ) {
+                    return Err(invalid());
+                }
+                "latent:"
+            }
         };
         if !self.capability.starts_with(expected)
             || self

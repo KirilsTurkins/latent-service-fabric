@@ -50,12 +50,18 @@ class CapabilityPolicySchemaTests(unittest.TestCase):
             validator.validate(empty)  # Legal data; evaluator tests prove default deny.
 
     def test_policy_operation_table_matches_each_frozen_wit_interface(self):
-        matrix = json.loads((ROOT / "wit/host-abi-phase3-v4.json").read_text(encoding="utf-8"))
+        matrix = json.loads((ROOT / "wit/host-abi-phase3-v5.json").read_text(encoding="utf-8"))
+        native = json.loads((ROOT / "wit/host-abi-phase3-v6.json").read_text(encoding="utf-8"))
+        transactions = json.loads((ROOT / "wit/host-abi-phase4-v1.json").read_text(encoding="utf-8"))
+        phase = json.loads((ROOT / "wit/host-abi-phase3-v7.json").read_text(encoding="utf-8"))
+        native_threads = "latent:runtime-native/threads@0.1.0"
+        self.assertNotIn(native_threads, {entry["interface"] for entry in matrix["interfaces"]})
+        self.assertIn(native_threads, {entry["interface"] for entry in native["interfaces"]})
         rust = (ROOT / "crates/latent-policy/src/capability.rs").read_text(encoding="utf-8")
         actual = {cap: set(re.findall(r'"([a-z0-9-]+)"', operations))
                   for cap, operations in re.findall(r'"(latent:[^\"]+)"\s*=>\s*&\[(.*?)\]', rust, re.S)}
         expected = {}
-        for entry in matrix["interfaces"]:
+        for entry in matrix["interfaces"] + native["interfaces"] + transactions["interfaces"] + phase["interfaces"]:
             interface = entry["interface"].split("/")[1].split("@")[0]
             text = (ROOT / entry["source"]).read_text(encoding="utf-8")
             active = False
@@ -76,11 +82,106 @@ class CapabilityPolicySchemaTests(unittest.TestCase):
                 if depth == 0:
                     break
             self.assertTrue(operations, entry["interface"])
+            if entry["interface"] in expected:
+                self.assertEqual(operations, expected[entry["interface"]], entry["interface"])
             expected[entry["interface"]] = operations
+        # These independently enumerated host-domain labels are current policy
+        # operations, never extra guest WIT imports or guest commit authority.
+        host_operations = {"commit", "read-result", "read-delegated-result", "inspect-effect", "cancel-command",
+                           "namespace-create", "namespace-inspect", "namespace-list",
+                           "namespace-quiesce", "namespace-retire", "namespace-destroy", "namespace-recreate",
+                           "namespace-snapshot", "namespace-inspect-restore", "namespace-restore",
+                           "namespace-schema-migrate", "namespace-review-recovery", "namespace-resume",
+                           "namespace-enroll-inbox-source",
+                           "effect-plan", "effect-reconcile", "effect-redrive", "effect-terminate",
+                           "state-checkpoint", "purge-expired-payload", "reclaim-retired-payload"}
+        self.assertTrue(expected["latent:state/key-value@0.2.0"].isdisjoint(host_operations))
+        expected["latent:state/key-value@0.2.0"].update(host_operations)
+        # The opt-in hostname interface charges the original stream capability.
+        named = json.loads((ROOT / "wit/host-abi-phase3-v9.json").read_text(encoding="utf-8"))
+        companion = next(entry for entry in named["interfaces"]
+                         if entry["interface"] == "latent:network-named-ipv4/addresses@0.1.0")
+        source = (ROOT / companion["source"]).read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r"^\s*([a-z0-9-]+):\s*async func", source, re.M)),
+                         {"resolve", "connect", "begin-connect"})
+        self.assertNotIn(companion["interface"], expected)
+        expected["latent:network/streams@0.1.0"].add("resolve-ipv4")
         self.assertEqual(actual, expected)
         constraints = SCHEMAS["capability-policy"]["$defs"]["rule"]["allOf"]
         self.assertEqual({v["if"]["properties"]["capability"]["const"]:
                           set(v["then"]["properties"]["operations"]["items"]["enum"]) for v in constraints}, expected)
+        bindings = SCHEMAS["capability-provider-binding"]["allOf"]
+        self.assertEqual({v["if"]["properties"]["capability"]["const"]:
+                          set(v["then"]["properties"]["restriction"]["properties"]["operations"]["items"]["enum"])
+                          for v in bindings}, expected)
+
+    def test_native_threads_require_exact_start_operation_and_context_resource(self):
+        rule = {"id": "native-start", "effect": "allow",
+                "principals": [{"kind": "user", "subject": "alice"}],
+                "services": ["thread-fixture"], "publications": ["publication:sha256:" + "1" * 64],
+                "capability": "latent:runtime-native/threads@0.1.0", "operations": ["start"],
+                "resources": {"kind": "context"},
+                "ceiling": {"operations": 1, "inputBytes": 128, "outputBytes": 128, "wallTimeMillis": 100}}
+        policy = self.validator("capability-policy")
+        binding = self.validator("capability-provider-binding")
+        provider = {"formatVersion": 1, "tenant": "a", "capability": rule["capability"],
+                    "providerProfile": "native-fixture", "configurationDigest": "sha256:" + "2" * 64,
+                    "configurationEpoch": 1,
+                    "restriction": {key: copy.deepcopy(rule[key]) for key in ("operations", "resources", "ceiling")}}
+        policy.validate({"formatVersion": 1, "tenant": "a", "rules": [rule]})
+        binding.validate(provider)
+        for changed in (["observe"], ["start", "observe"], ["start", "start"], ["thread-new"]):
+            with self.subTest(operations=changed):
+                self.assertFalse(policy.is_valid({"formatVersion": 1, "tenant": "a",
+                                                 "rules": [{**rule, "operations": changed}]}))
+                self.assertFalse(binding.is_valid({**provider, "restriction": {
+                    **provider["restriction"], "operations": changed}}))
+        for changed in ({"kind": "clock"}, {"kind": "random"}, {"kind": "context", "extra": True}):
+            with self.subTest(resources=changed):
+                self.assertFalse(policy.is_valid({"formatVersion": 1, "tenant": "a",
+                                                 "rules": [{**rule, "resources": changed}]}))
+                self.assertFalse(binding.is_valid({**provider, "restriction": {
+                    **provider["restriction"], "resources": changed}}))
+        unknown = "latent:runtime-native/threads@0.2.0"
+        self.assertFalse(policy.is_valid({"formatVersion": 1, "tenant": "a",
+                                         "rules": [{**rule, "capability": unknown}]}))
+        self.assertFalse(binding.is_valid({**provider, "capability": unknown}))
+
+    def test_state_scopes_require_explicit_entity_and_bounded_exact_policy_tuple(self):
+        scope = {"namespace": "orders", "incarnation": 1, "entity": None,
+                 "recoveryKind": "original-caller", "recoveryScope": "recovery:sha256:" + "1" * 64,
+                 "resultPolicy": "visibility-v1"}
+        rule = {"id": "state", "effect": "allow", "principals": [{"kind": "user", "subject": "alice"}],
+                "services": ["echo"], "publications": ["publication:sha256:" + "1" * 64],
+                "capability": "latent:state/key-value@0.2.0", "operations": ["put"],
+                "resources": {"kind": "state", "scopes": [scope]},
+                "ceiling": {"operations": 1, "inputBytes": 1024, "outputBytes": 1024, "wallTimeMillis": 100}}
+        policy = self.validator("capability-policy")
+        policy.validate({"formatVersion": 1, "tenant": "a", "rules": [rule]})
+        for operation in ("effect-plan", "effect-reconcile", "effect-redrive", "effect-terminate",
+                          "state-checkpoint", "purge-expired-payload", "namespace-enroll-inbox-source"):
+            with self.subTest(operation=operation):
+                policy.validate({"formatVersion": 1, "tenant": "a",
+                                 "rules": [{**rule, "operations": [operation]}]})
+        for change in ({"operations": ["effect-confirm"]},
+                       {"capability": "latent:intents/staging@0.1.0", "operations": ["effect-reconcile"]}):
+            self.assertFalse(policy.is_valid({"formatVersion": 1, "tenant": "a", "rules": [{**rule, **change}]}))
+        resource = self.validator("capability-policy-resource")
+        request = {"kind": "state", **scope}
+        resource.validate(request)
+        for key in scope:
+            changed = copy.deepcopy(request)
+            del changed[key]
+            self.assertFalse(resource.is_valid(changed), key)
+        for change in ({"namespace": ""}, {"namespace": "x" * 257}, {"namespace": "orders\n"},
+                       {"incarnation": 0}, {"incarnation": 2 ** 64}, {"entity": "e" * 257},
+                       {"recoveryKind": "claimed-admin"}, {"resultPolicy": ""}, {"unexpected": True}):
+            self.assertFalse(resource.is_valid({**request, **change}), change)
+        for scopes in ([scope, scope], [dict(scope, namespace=f"n-{index}") for index in range(17)]):
+            changed = {**rule, "resources": {"kind": "state", "scopes": scopes}}
+            self.assertFalse(policy.is_valid({"formatVersion": 1, "tenant": "a", "rules": [changed]}))
+        self.assertFalse(policy.is_valid({"formatVersion": 1, "tenant": "a",
+                                         "rules": [{**rule, "capability": "latent:state/key-value@0.1.0"}]}))
 
     def test_identifiers_and_paths_reject_trailing_newlines_and_dot_segments(self):
         policy = self.validator("capability-policy")

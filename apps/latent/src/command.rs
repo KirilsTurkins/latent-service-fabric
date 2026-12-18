@@ -75,8 +75,14 @@ fn execute(cli: &Cli) -> i32 {
     let result = match cli.validate() {
         Err(failure) => failure.into(),
         Ok(()) => match &cli.command {
+            Command::Audit(command) if command.is_local() => {
+                crate::audit_maintenance::execute(cli, command)
+            }
             Command::Package(command) => crate::package::execute(cli, command),
-            Command::Validate(command) => management::validate(command).unwrap_or_else(Into::into),
+            Command::Validate(command) => cli
+                .manifest_profile()
+                .and_then(|profile| management::validate(command, profile))
+                .unwrap_or_else(Into::into),
             _ => match tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -116,7 +122,13 @@ async fn remote(cli: &Cli) -> Outcome {
 }
 async fn remote_inner(cli: &Cli) -> Result<Outcome, Failure> {
     let config = config::resolve(cli)?;
-    let operation = if matches!(&cli.command, Command::Invoke(_) | Command::Activation(_)) {
+    let operation = if matches!(
+        &cli.command,
+        Command::Invoke(_)
+            | Command::Activation(
+                args::ActivationCommand::Get(_) | args::ActivationCommand::Cancel(_)
+            )
+    ) {
         invocation::prepare(&cli.command, &config)?
     } else {
         management::prepare(&cli.command, &config)?
@@ -221,11 +233,14 @@ fn name(command: &Command) -> &'static str {
         Command::Completions { .. } => "completions",
         Command::Trigger(command) => command.name(),
         Command::Capability(command) => command.name(),
+        Command::State(command) => command.name(),
+        Command::Transaction(command) => command.name(),
+        Command::Dispatcher(command) => command.name(),
         Command::Policy(command) => command.name(),
         Command::Package(command) => command.name(),
         Command::Validate(V::Capsule(_)) => "validate capsule",
         Command::Validate(V::Deployment(_)) => "validate deployment",
-        Command::Audit(_) => "audit query",
+        Command::Audit(command) => command.name(),
         Command::Rollout(command) => match command {
             args::rollout::RolloutCommand::Start(_) => "rollout start",
             args::rollout::RolloutCommand::Get(_) => "rollout get",
@@ -239,6 +254,8 @@ fn name(command: &Command) -> &'static str {
             args::rollout::RolloutCommand::Promote(_) => "rollout promote",
             args::rollout::RolloutCommand::Rollback(_) => "rollout rollback",
         },
+        Command::Release(R::Retention(command)) => command.name(),
+        Command::Release(R::Prepare(_)) => "release prepare",
         Command::Release(R::Lifecycle(_)) => "release lifecycle",
         Command::Release(R::Operation(_)) => "release operation",
         Command::Release(R::PublishPackage(_)) => "release publish-package",
@@ -254,9 +271,12 @@ fn name(command: &Command) -> &'static str {
         Command::Deployment(D::List(_)) => "deployment list",
         Command::Deployment(D::Delete(_)) => "deployment delete",
         Command::Route(Route::Get(_)) => "route get",
+        Command::Route(Route::Target(_)) => "route target",
         Command::Invoke(_) => "invoke",
         Command::Activation(A::Get(_)) => "activation get",
         Command::Activation(A::Cancel(_)) => "activation cancel",
+        Command::Activation(A::Tree(_)) => "activation tree",
+        Command::Activation(A::Roots(_)) => "activation roots",
         Command::Node(N::Get(_)) => "node get",
         Command::Node(N::List(_)) => "node list",
     }
@@ -265,6 +285,22 @@ fn name(command: &Command) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_release_preparation_command_keeps_its_public_result_name() {
+        let publication = format!("publication:sha256:{}", "a".repeat(64));
+        let cli = Cli::try_parse_from([
+            "latent",
+            "release",
+            "prepare",
+            "--publication",
+            &publication,
+            "--lifecycle-generation",
+            "1",
+        ])
+        .unwrap();
+        assert_eq!(name(&cli.command), "release prepare");
+    }
 
     #[test]
     fn completions_bypass_the_entire_ordinary_execution_boundary() {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright-core';
+import {publicRequestPath} from './request-observation.mjs';
 
 const [chrome, angular, docs, output] = process.argv.slice(2);
 assert.ok(chrome && angular && docs && output);
@@ -8,6 +9,7 @@ const browser = await chromium.launch({executablePath: chrome, headless: true,
   args: process.platform === 'linux' && process.getuid() === 0 ? ['--no-sandbox'] : []});
 const watchdog = setTimeout(() => { process.exitCode = 1; void browser.close(); }, 150000);
 const receipt = {schemaVersion: 'latent.framework.browser.v1', browser: browser.version(), pages: []};
+let currentPage;
 
 function policy(response, hashes) {
   assert.equal(response.status(), 200);
@@ -46,6 +48,7 @@ try {
     const context = await browser.newContext();
     const page = await context.newPage();
     const errors = [], badResponses = [], failedRequests = [], violations = [], scripts = new Set(), rejectedStyleHashes = new Set();
+    currentPage = {kind, mount: mount || '/', badResponses, failedRequests};
     let documents = 0;
     await page.exposeFunction('lsfRecordCsp', event => { if (violations.length < 64) violations.push(event); });
     await page.addInitScript(() => { globalThis.lsfViolations = []; document.addEventListener('securitypolicyviolation', event => {
@@ -68,7 +71,7 @@ try {
         reason: request.failure()?.errorText.slice(0, 128)});
     });
     page.on('response', response => {
-      if (response.status() >= 400 && badResponses.length < 16) badResponses.push({url: new URL(response.url()).pathname, status: response.status()});
+      if (response.status() >= 400 && badResponses.length < 16) badResponses.push({path: publicRequestPath(response.url(), origin), status: response.status()});
       if (response.request().resourceType() === 'script' && response.status() === 200) scripts.add(response.url());
     });
     const origin = kind === 'angular' ? angular : docs;
@@ -123,9 +126,35 @@ try {
     assert.deepEqual(violations, [], 'all previous pages and transitions satisfy CSP');
     assert.deepEqual(await page.evaluate(() => globalThis.lsfViolations), [], 'legitimate framework behavior satisfies CSP');
     const denied = await protections(page);
-    receipt.pages.push({kind, mount: mount || '/', scripts: scripts.size, denied, visibleFunctionality: true});
+    let signed404 = false;
+    if (kind === 'docs') {
+      const missing = origin + mount + '/unknown/nested/page';
+      const response = await page.goto(missing, {waitUntil: 'networkidle', timeout: 20000});
+      assert.equal(response.status(), 404);
+      assert.equal(response.headers()['cache-control'], 'private, no-store');
+      assert.match(response.headers()['content-security-policy'], /script-src 'self';/);
+      await page.getByRole('heading', {name: /page not found/i}).waitFor();
+      await page.setExtraHTTPHeaders({'If-None-Match': response.headers().etag});
+      assert.equal((await page.goto(missing, {waitUntil: 'networkidle', timeout: 20000})).status(), 404);
+      await page.getByRole('heading', {name: /page not found/i}).waitFor();
+      await page.setExtraHTTPHeaders({});
+      const rejected = await page.evaluate(async mount => {
+        const result = [];
+        for (const path of ['/missing.js', '/missing.css', '/missing.svg', '/missing.woff2', '/api/missing', '/unknown/nested/page']) {
+          const response = await fetch(mount + path, {cache: 'no-store', headers: {Accept: 'text/html'}});
+          result.push({status: response.status, bytes: (await response.arrayBuffer()).byteLength});
+        }
+        return result;
+      }, mount);
+      assert.deepEqual(rejected, Array(6).fill({status: 404, bytes: 0}));
+      signed404 = true;
+    }
+    receipt.pages.push({kind, mount: mount || '/', scripts: scripts.size, denied, visibleFunctionality: true, signed404});
     await context.close();
   }
   receipt.passed = true;
   await writeFile(output, JSON.stringify(receipt), {flag: 'wx', mode: 0o600});
+} catch (error) {
+  console.error('framework-browser-observation: ' + JSON.stringify(currentPage));
+  throw error;
 } finally { clearTimeout(watchdog); await browser.close(); }

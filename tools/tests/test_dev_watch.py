@@ -11,10 +11,129 @@ import unittest
 from unittest.mock import patch
 
 from tools.dev_workflow import build_client, common, paths, process, project, snapshot, state, watch
-from tools.tests.test_dev_contracts import descriptor
+from tools.tests.test_dev_contracts import descriptor, example_project
+
+
+class ObserverCadence(unittest.TestCase):
+    def test_slow_snapshot_observation_waits_from_completion_before_scanning_again(self):
+        clock, scans = [10.0], []
+        expected = ("recipe", "source")
+        def selection(source):
+            scans.append(clock[0])
+            clock[0] += 2.0
+            return expected
+        class Connection:
+            def call(self, *args, **kwargs):
+                raise AssertionError("unchanged selection cannot cancel a build")
+        observer = build_client.Observer(Path.cwd(), expected, Connection(), "a" * 32)
+        with patch.object(build_client, "selection", selection), patch.object(build_client.time, "monotonic", side_effect=lambda: clock[0]):
+            observer.check()
+            clock[0] += 0.01
+            observer.check()
+            self.assertEqual(scans, [10.0])
+            clock[0] = 12.5
+            observer.check()
+        self.assertEqual(scans, [10.0, 12.5])
+        self.assertFalse(observer.superseded)
+        self.assertFalse(observer.cancelled)
+
+    def test_slow_unavailable_snapshot_keeps_owned_cancellation_retry_after_cooldown(self):
+        clock, scans, calls = [10.0], [], []
+        def selection(source):
+            scans.append(clock[0])
+            clock[0] += 2.0
+            raise common.DevError("source-file-unavailable-or-unsafe")
+        class Connection:
+            def call(self, operation, arguments, **options):
+                calls.append((operation, arguments, options))
+                clock[0] += 1.0
+                return {"accepted": len(calls) > 1}
+        observer = build_client.Observer(Path.cwd(), ("recipe", "source"), Connection(), "b" * 32)
+        with patch.object(build_client, "selection", selection), patch.object(build_client.time, "monotonic", side_effect=lambda: clock[0]):
+            observer.check()
+            self.assertTrue(observer.superseded)
+            self.assertFalse(observer.cancelled)
+            clock[0] += 0.01
+            observer.check()
+            self.assertEqual(scans, [10.0])
+            self.assertEqual(len(calls), 1)
+            clock[0] = 13.5
+            observer.check()
+            self.assertTrue(observer.cancelled)
+            clock[0] = 17.0
+            observer.check()
+        self.assertEqual(scans, [10.0, 13.5, 17.0])
+        self.assertEqual(calls, [("cancel-build", {"buildId": "b" * 32, "reason": "superseded"}, {"timeout": 10})] * 2)
 
 
 class WatchTransitions(unittest.TestCase):
+    def test_exact_watch_ids_are_checked_before_start_and_at_every_deployment(self):
+        from tools.dev_workflow import cli
+        with tempfile.TemporaryDirectory() as directory:
+            workspace, source = Path(directory) / "test-sample", Path(directory) / "project"
+            paths.new_directory(workspace)
+            example_project(source)
+            tests = source / "src/tests.json"
+            original = tests.read_bytes()
+            renamed = original.replace(b"greeting-0", b"greeting-1")
+            prior = {"publication": "before"}
+            state.atomic(workspace, "watch-deployment.json", prior)
+            events, calls = [], []
+            checks = iter(range(8))
+
+            class Connection:
+                def call(self, operation, arguments, **options):
+                    calls.append((operation, arguments))
+                    if operation == "status":
+                        if next(checks) == 7:
+                            raise AssertionError("watch failed to converge")
+                        failed = events and events[-1]["event"] == "edit-failed"
+                        return {"state": "stopped" if failed else "ready"}
+                    if operation == "deploy":
+                        return {"publication": "current"}
+                    if operation == "test":
+                        tests.write_bytes(renamed)
+                        return {"passed": True}
+                    raise AssertionError(operation)
+
+            args = SimpleNamespace(watch=True, workspace=workspace.name, project=source,
+                                   tool_root="tools", test_select=["greeting"])
+            with self.assertRaisesRegex(common.DevError, "unknown-test-selection") as unknown:
+                cli.foreground_up(args, workspace, Connection())
+            self.assertIn("greeting-0", unknown.exception.diagnostics[0]["message"])
+            self.assertEqual(calls, [])
+            self.assertEqual(state.load(workspace, "watch-deployment.json"), prior)
+            builds = []
+
+            def build(*args, **options):
+                builds.append(options["selected"])
+                return {"built": True}
+
+            with patch.object(watch.time, "sleep"):
+                watch.run(workspace, Connection(), source, "tools", build=build,
+                          emit=events.append, test_selection=["greeting-0"])
+            self.assertEqual(len(builds), 1)
+            self.assertEqual([item["event"] for item in events], ["deployed", "post-deploy-tests", "edit-failed"])
+            self.assertEqual([call for call in calls if call[0] != "status"],
+                             [("deploy", {}), ("test", {"environment": "node", "selection": ["greeting-0"]})])
+            self.assertEqual(events[-1]["code"], "unknown-test-selection")
+            self.assertIn("greeting-1", events[-1]["diagnostics"][0]["message"])
+            self.assertEqual(events[-1]["currentDeployment"], {"publication": "current"})
+
+            def edit_while_building(*args, **options):
+                tests.write_bytes(renamed)
+                return {"built": True}
+
+            calls.clear()
+            tests.write_bytes(original)
+            events.clear()
+            with patch.object(watch.time, "sleep"):
+                watch.run(workspace, Connection(), source, "tools", build=edit_while_building,
+                          emit=events.append, test_selection=["greeting-0"])
+            self.assertEqual(events[-1]["code"], "unknown-test-selection")
+            self.assertEqual({name for name, _ in calls}, {"status"})
+            self.assertEqual(state.load(workspace, "watch-deployment.json"), {"publication": "current"})
+
     def test_failed_foreground_lock_does_not_stop_an_existing_build(self):
         from tools.dev_workflow import cli
         with tempfile.TemporaryDirectory() as temporary:
@@ -51,6 +170,29 @@ class WatchTransitions(unittest.TestCase):
             self.assertEqual(calls, ["up", "down"])
             self.assertTrue(events[0]["cleanup"]["reaped"])
 
+    def test_refused_original_recovery_does_not_stop_a_running_workspace(self):
+        from tools.dev_workflow import cli
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            calls = []
+
+            class Connection:
+                config = {"kind": "linux"}
+
+                def call(self, operation, arguments, **options):
+                    calls.append((operation, arguments))
+                    raise common.DevError("workspace-start-installation-state-refused")
+
+            args = cli.parser().parse_args(["dev", "up", "--workspace", "test-recovery", "--original-after-refused-upgrade"])
+            with self.assertRaisesRegex(common.DevError, "workspace-start-installation-state-refused"):
+                cli.foreground_up(args, root, Connection())
+            self.assertEqual(calls, [("up", {"originalAfterRefusedUpgrade": True})])
+            args.watch = True
+            with self.assertRaisesRegex(common.DevError, "original-runtime-recovery-requires-startup-only"):
+                cli.foreground_up(args, root, Connection())
+            self.assertEqual(len(calls), 1)
+
     def test_untrusted_build_is_actionable_before_tools_or_backend_are_used(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -76,13 +218,13 @@ class WatchTransitions(unittest.TestCase):
                 calls.append((operation, arguments))
                 return {"accepted": True}
         observer = build_client.Observer(Path.cwd(), ("recipe", "old"), Connection(), "a" * 32)
-        with patch.object(build_client, "selection", return_value=("recipe", "new")), patch.object(build_client.time, "monotonic", side_effect=[1, 2]):
+        with patch.object(build_client, "selection", return_value=("recipe", "new")), patch.object(build_client.time, "monotonic", side_effect=[1, 1, 2, 2]):
             observer.check()
             observer.check()
         self.assertTrue(observer.superseded)
         self.assertEqual(calls, [("cancel-build", {"buildId": "a" * 32, "reason": "superseded"})])
 
-    def run_watch(self, *, build_failure=None, test_passed=True):
+    def run_watch(self, *, build_failure=None, test_passed=True, build_only=False):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name) / "test-watch"
@@ -104,9 +246,17 @@ class WatchTransitions(unittest.TestCase):
                 raise build_failure
             return {"source": selected[1], "artifacts": {}}
         with patch.object(build_client, "selection", return_value=selected), patch.object(watch.time, "sleep"):
-            result = watch.run(root, Connection(), root, "/tools", build=build, emit=events.append, test_selection=["focused"])
+            result = watch.run(root, Connection(), root, "/tools", build=build, emit=events.append,
+                               test_selection=[] if build_only else ["focused"], build_only=build_only)
         self.assertEqual(result, {"state": "stopped"})
         return observations, events
+
+    def test_build_only_watch_never_proposes_a_switch_or_runs_deployed_cases(self):
+        observations, events = self.run_watch(build_only=True)
+        self.assertEqual([name for name, _ in observations], ["status", "status", "status"])
+        self.assertEqual([row["event"] for row in events], ["built"])
+        self.assertFalse(events[0]["publicationAttempted"])
+        self.assertEqual(events[0]["build"]["source"], "source-a")
 
     def test_focused_post_deploy_failure_is_visible_and_never_rolls_back(self):
         observations, events = self.run_watch(test_passed=False)
@@ -139,6 +289,65 @@ class WatchTransitions(unittest.TestCase):
         self.assertTrue(error.exception.uncertain)
         self.assertEqual(calls.count("deploy"), 1)
 
+    def test_explicit_trust_change_retries_current_source_once(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            workspace, source = root / "workspace", root / "source"
+            paths.new_directory(workspace)
+            paths.new_directory(source)
+            trusted = {"project": str(source), "recipe": "recipe"}
+            calls, events, attempts = [], [], []
+            class Connection:
+                def call(self, operation, arguments, **options):
+                    calls.append(operation)
+                    if operation == "status":
+                        count = calls.count("status")
+                        if count in {2, 4}:
+                            # A later identical atomic rewrite is not another edit.
+                            state.atomic(workspace, "trust.json", trusted)
+                        return {"state": "stopped" if count >= 6 else "ready"}
+                    if operation == "deploy":
+                        return {"publication": "reviewed", "source": "source-a"}
+                    raise AssertionError(operation)
+            def build(*args, **kwargs):
+                attempts.append(kwargs["selected"])
+                common.require((workspace / "trust.json").exists()
+                    and state.load(workspace, "trust.json") == trusted, "workspace-recipe-trust-required")
+                return {"source": "source-a"}
+            with patch.object(build_client, "selection", return_value=("recipe", "source-a")), patch.object(watch.time, "sleep"):
+                watch.run(workspace, Connection(), source, "/tools", build=build, emit=events.append)
+            self.assertEqual(attempts, [("recipe", "source-a"), ("recipe", "source-a")])
+            self.assertEqual(calls.count("deploy"), 1)
+            self.assertEqual(events[0]["code"], "workspace-recipe-trust-required")
+            self.assertEqual([item["event"] for item in events],
+                             ["edit-failed", "deployed", "post-deploy-tests-not-selected"])
+
+    def test_trust_revoked_after_compile_prevents_deployment(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            workspace, source = root / "workspace", root / "source"
+            paths.new_directory(workspace)
+            paths.new_directory(source)
+            state.atomic(workspace, "trust.json", {"project": str(source), "recipe": "recipe"})
+            calls, events = [], []
+            class Connection:
+                def call(self, operation, arguments, **options):
+                    calls.append(operation)
+                    if operation == "status":
+                        return {"state": "ready" if calls.count("status") <= 2 else "stopped"}
+                    if operation == "deploy":
+                        return {"publication": "must-not-publish"}
+                    raise AssertionError(operation)
+            def build(*args, **kwargs):
+                common.require((workspace / "trust.json").exists(), "workspace-recipe-trust-required")
+                (workspace / "trust.json").unlink()
+                return {"source": "source-a"}
+            with patch.object(build_client, "selection", return_value=("recipe", "source-a")), patch.object(watch.time, "sleep"):
+                watch.run(workspace, Connection(), source, "/tools", build=build, emit=events.append)
+            self.assertNotIn("deploy", calls)
+            self.assertEqual(events[0]["event"], "build-superseded")
+            self.assertEqual(events[0]["code"], "guest-build-superseded")
+
 
 @unittest.skipUnless(sys.platform == "linux", "actual Linux helper ownership")
 class BuildCancellation(unittest.TestCase):
@@ -157,7 +366,7 @@ from pathlib import Path
 sys.path.insert(0,sys.argv[1])
 from tools.build_process import run_bounded_result
 from tools.dev_workflow.process import environment
-child="import os,time;from pathlib import Path;Path('../live').write_text(str(os.getpid()));time.sleep(60)"
+child="import os,time;from pathlib import Path;pending=Path('../live.pending');pending.write_text(str(os.getpid()));pending.replace('../live');time.sleep(60)"
 run_bounded_result([sys.executable,'-c',child],cwd=Path.cwd(),env=environment(),timeout_seconds=12,max_output_bytes=1024)
 """
                 paths.write_new(source / "src/slow.py", program)
@@ -166,7 +375,7 @@ run_bounded_result([sys.executable,'-c',child],cwd=Path.cwd(),env=environment(),
                 selected = descriptor()
                 python = Path(sys.executable).resolve()
                 selected["build"].update(argv=["python", "-I", "slow.py", str(Path.cwd())], timeoutSeconds=12,
-                    tools=[{"name": "python", "path": python.name, "version": "3.13.5",
+                    tools=[{"name": "python", "path": python.name, "version": "3.13.17",
                             "sha256": paths.digest_file(python.parent, python.name, 268435456)[0]}])
                 state.atomic(root, "inputs.json", selected)
                 script = """import sys
@@ -185,8 +394,18 @@ except common.DevError as error:
                         owner.spawn([str(python), "-c", script, str(root)], Path.cwd(), process.environment(), time.monotonic() + 15)
                         deadline = time.monotonic() + 8
                         while time.monotonic() < deadline:
-                            active = build_control.status(root)
+                            try:
+                                active = build_control.status(root)
+                            except common.DevError as error:
+                                # The helper atomically publishes its live state.
+                                # A guarded read may overlap that replacement;
+                                # keep polling within the original finite bound.
+                                if error.code != "source-changed-during-read":
+                                    raise
+                                time.sleep(0.02)
+                                continue
                             live = root / "builds" / (active.get("attempt") or "absent") / "source/live"
+                            # Existence witnesses only the atomically published, complete PID.
                             if live.is_file():
                                 break
                             time.sleep(0.02)

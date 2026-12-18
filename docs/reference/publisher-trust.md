@@ -5,6 +5,10 @@ keys and verifies it using released binaries, see
 [Release an existing frontend build](../operations/static-release-workflow.md).
 The library contract below also supports custom signing integrations.
 
+For related independently built artifacts, use the development
+[paired-capsule policy workflow](../operations/paired-capsule-signing.md) to obtain
+canonical policy identities from the runtime verifier before policy approval.
+
 `latent-signing` signs exact immutable package subjects and verifies publisher
 authority against explicit, bounded policy and revocation snapshots. The result
 is a point-in-time publisher proof. It does not publish a catalog release,
@@ -15,7 +19,7 @@ The library supports capsule, browser-assets and SSR package subjects from the
 [package format](../protocol/package-format.md). The [packager](../component-development/packaging.md)
 checks supplied component semantics separately. Explicit `trusted-local`
 publication remains available for controlled local use. Signature production uses the host
-library API described here. The [operator CLI](../phase-2-operator-workflows.md)
+library API described here. The [operator CLI](../package-operations.md)
 transfers supplied signatures and performs local diagnostic verification; its
 package build command does not sign or create provenance.
 
@@ -75,8 +79,8 @@ does not promise that every accepted key is in the prime-order subgroup.
 
 Direct crypto dependencies are pinned: `ed25519-dalek` 3.0.0 for signing/strict
 verification, `ed25519` 3.0.0 with PKCS#8 buffer zeroization, `curve25519-dalek`
-5.0.0 for the independent canonical-scalar check, `getrandom` 0.4.3 for OS entropy,
-and `zeroize` 1.9.0 for owned secret buffers. A dedicated CI check enables the
+5.1.0 for the independent canonical-scalar check, `getrandom` 0.4.3 for OS entropy,
+and `zeroize` 1.9.1 for owned secret buffers. A dedicated CI check enables the
 upstream legacy compatibility feature and verifies that LSF still rejects
 noncanonical signatures. Key generation belongs in host provisioning; early OS
 entropy initialization can wait even though its memory use is bounded.

@@ -1,0 +1,150 @@
+{
+  "schemaVersion": "latent.rust.http.exact-composition.v1",
+  "profile": "rust-wasi-http-0.2.12-v1",
+  "originalComponentDigest": "sha256:85ca082cebdeaff2bcff2772407e696fc53533668f72730e3f03295c423fadab",
+  "selectedComponentDigest": "sha256:aed9be54ef7bed62da306eed9d1341832f75ec610407b18ea4fe6e402a042d4c",
+  "root": {
+    "schemaVersion": "latent.rust.http.compiler-root-source.v1",
+    "name": "lsf-owned-http-root-8fdb2e96023ed499",
+    "files": {
+      "Cargo.lock": {
+        "digest": "sha256:0265c563d70ed807e25b30f6b1825acb7f68316f07292691ed1eb27bc5946fa9",
+        "size": 8079
+      },
+      "Cargo.toml": {
+        "digest": "sha256:ba816dab9cef139e317f35d6cebe8839382c5cfd9b9961764db662ccb9e83bb0",
+        "size": 231
+      },
+      "src/lib.rs": {
+        "digest": "sha256:8fdb2e96023ed4995b551149cdca85c80882416651e634d861dc66196b1768f6",
+        "size": 480
+      },
+      "wit/world.wit": {
+        "digest": "sha256:1b30d07ab5004691dde7fb992b2375d1687ee84f017d21da4fce9e84db04066c",
+        "size": 6854
+      }
+    },
+    "originalCapturedCargoLock": "sha256:14cddd45acf6248b4aa95633cb2bbb170e1f941eabc03ec1ba37d37a07f51371",
+    "calls": [
+      {
+        "interface": "examples:greeting/api@1.0.0",
+        "function": "greet",
+        "asyncPublic": true,
+        "drainBeforeReturningValueOrError": true
+      }
+    ],
+    "publicResultPreserved": true,
+    "applicationSourceRewritten": false,
+    "rustBindingsAsync": false,
+    "publicContractKindsPreserved": true,
+    "privateCallingConvention": "sync-core-to-async-component-projection",
+    "executionQualification": false,
+    "lockNormalization": {
+      "projectedLockDigest": "sha256:565ae44348f979b829a2f914821b954e7bfe158a0bdfaf0d5c20170efd9051d9",
+      "normalizedLockDigest": "sha256:0265c563d70ed807e25b30f6b1825acb7f68316f07292691ed1eb27bc5946fa9",
+      "originalPackageCount": 34,
+      "normalizedPackageCount": 34,
+      "removedDependencyEdges": 5,
+      "newPackageIdentities": 0,
+      "changedPackageSourceOrChecksums": 0,
+      "newDependencyEdges": 0,
+      "networkResolution": false,
+      "buildScriptsExecuted": false,
+      "compilation": false
+    }
+  },
+  "compilerRootOutputs": "sha256:4b2491c7b88ef6a40dae1ea3332135442a073ed6c377aee4e4a61aef4491dc46",
+  "internalIo": {
+    "schemaVersion": "latent.rust.http.private-projection.v1",
+    "root": false,
+    "functions": {
+      "wasi:io/poll@0.2.12": [
+        "[method]pollable.block",
+        "poll"
+      ],
+      "wasi:io/streams@0.2.12": [
+        "[method]input-stream.blocking-read",
+        "[method]output-stream.blocking-write-and-flush"
+      ]
+    },
+    "originalDigest": "sha256:85ca082cebdeaff2bcff2772407e696fc53533668f72730e3f03295c423fadab",
+    "selectedDigest": "sha256:e7661e2e430c1bbb49c7cddce4836ea7775bc370e2f0b0b40cf2dfe5f752206c",
+    "adapterDigest": "sha256:a74c9be47fb77099d64c2340303392b9fb7f0f6470a30b084c09dd560b0a7513",
+    "coreBytesUnchanged": true,
+    "publicApplicationGraphUnchanged": true,
+    "cores": [
+      {
+        "sha256": "sha256:744a046d273fb2f4237ecf92b027126900a1bdb37abdda8e1668096cc76b843c",
+        "bytes": 936620
+      },
+      {
+        "sha256": "sha256:0afe7928ea7d01a3fdb564b2e09784ca255c585c2a2e2411358e8a72e58ccc96",
+        "bytes": 747
+      },
+      {
+        "sha256": "sha256:b69dcd79d8d8e7c06809f58d0ce41831627620d05dfbe689d9cdffd0e383a052",
+        "bytes": 358
+      }
+    ],
+    "runtimeQualification": false
+  },
+  "privateDrain": {
+    "schemaVersion": "latent.rust.http.private-projection.v1",
+    "root": true,
+    "functions": {
+      "latent:rust-http-retirement/owner@0.1.0": [
+        "drain"
+      ]
+    },
+    "originalDigest": "sha256:61e7752308389a218e979ddacc99e5b690ecd89be6c0f34ef44ec14360f80c87",
+    "selectedDigest": "sha256:c8d4ddea8c2f59792c1b170227c33daf8ba501e710e8811c6113c8db47b4d6b7",
+    "adapterDigest": "sha256:a74c9be47fb77099d64c2340303392b9fb7f0f6470a30b084c09dd560b0a7513",
+    "coreBytesUnchanged": true,
+    "publicApplicationGraphUnchanged": true,
+    "cores": [
+      {
+        "sha256": "sha256:31034738554b1a3297255c4026ca63d5b4e6e5eda2080b3d42ceba22c9d2af20",
+        "bytes": 19554
+      },
+      {
+        "sha256": "sha256:309b44b56ac2b6eebd498e7cca794cb85cd3a99cbbd37b91115759d9e3339b5e",
+        "bytes": 112
+      },
+      {
+        "sha256": "sha256:401f55ecfc0e64ff7d42f35a19a554e0d7fd28611cf44d2793f9b5fa1f52f1e1",
+        "bytes": 98
+      }
+    ],
+    "runtimeQualification": false
+  },
+  "source": "sha256:cafdfff4e8ff6bc6dd94393a2f6eb9f2111d177fa3ff6621f0bc9cfe3fb44124",
+  "originalCoreModulesRetained": 3,
+  "publicGraphUnchanged": true,
+  "imports": [
+    "latent:clock/monotonic@0.1.0",
+    "latent:http/streaming@0.3.0",
+    "latent:runtime-native/threads@0.1.0",
+    "latent:runtime/activation@0.1.0"
+  ],
+  "explicitAsyncPublicContract": [
+    {
+      "interface": "examples:greeting/api@1.0.0",
+      "function": "greet",
+      "kind": "async-freestanding"
+    }
+  ],
+  "compilerRootRustBindingsAsync": false,
+  "forwardingRootApplicationImportsExact": true,
+  "exports": [
+    "examples:greeting/api@1.0.0"
+  ],
+  "runtimeReceipt": "sha256:b707e6776545c61a65f29dbe91119d6c111b23ffac4e29d7f0aa2891c6e0d94c",
+  "librarySourceRewritten": false,
+  "signedExecutionQualification": false,
+  "workerComposer": {
+    "name": "rust-worker-http-composer",
+    "size": 22917648,
+    "digest": "sha256:83259349b630f79a60490322b068e7ad2dba784720b0d467decccc0aecc743b5",
+    "version": "0.11.0"
+  }
+}

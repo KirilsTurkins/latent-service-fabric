@@ -16,11 +16,14 @@ import re
 import struct
 import sys
 import tarfile
+import time
 import urllib.request
 
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.owned_test_process import ProcessFailure
+from tools.provider_test_images import image as provider_image
 from tools.test_run import TestRun, require
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,8 +34,8 @@ SOURCE_BYTES = 24_232_282
 SOURCE_SHA256 = "45521908307306e925c98d629e1c17d78c8b72b6ee242b1bfb1409f7d8ee5841"
 GO_MOD_SHA256 = "673f06144e90bc045f0a20050d2874c52e551be5bfbd70dff6e76b66da0db702"
 GO_SUM_SHA256 = "86e062349c7abdce0465561bb409d410a95b00b0969ba05d5fb5f2e3550a5cd4"
-BUILDER = "docker.io/library/golang@sha256:966278043a40889499db9b0cd196fc789c37c385d41bd9a10cb1e7764af60cdc"
-GO_VERSION = "go1.27.1"
+BUILDER = provider_image("GO")
+GO_VERSION = "go1.27.2"
 SCHEMA = "latent.s3-fixture-build.v1"
 OWNER_LABEL = "io.latent.s3-fixture.owner"
 RECIPE_LABEL = "io.latent.s3-fixture.recipe"
@@ -233,6 +236,32 @@ def check_image(info: object, receipt: dict) -> None:
             "invalid-fixture", "minio-image-identity-mismatch")
 
 
+def pull_builder(run: TestRun) -> None:
+    """Retry transient registry replies, not builds, within one 240-second budget."""
+    deadline = time.monotonic() + run.remaining(240)
+    for attempt in range(3):
+        require(not run.cancel.is_set(), "cancelled", "runner-interrupted")
+        budget = min(deadline - time.monotonic(), run.remaining())
+        require(budget > 0, "infrastructure-timeout", "minio-builder-pull-watchdog")
+        result = run.command(["docker", "pull", "--platform", "linux/amd64", BUILDER],
+                             timeout=budget, check=False)
+        if result.returncode == 0:
+            return
+        # Match the final Docker diagnostic, not an earlier progress line. In
+        # particular, auth, missing manifests, digest failures and unknown
+        # errors must still fail immediately. TestRun retains every attempt.
+        transient = result.returncode == 1 and re.fullmatch(
+            rb"(?:Error response from daemon: )?received unexpected HTTP status: "
+            rb"(?:429|500|502|503|504)(?:[ \t][^\r\n]*)?",
+            result.output.rstrip().rsplit(b"\n", 1)[-1], re.IGNORECASE)
+        if not transient or attempt == 2:
+            raise ProcessFailure("assertion-failure", "child-exit-failure", result)
+        delay = 2 ** (attempt + 1)
+        require(min(deadline - time.monotonic(), run.remaining()) > delay,
+                "infrastructure-timeout", "minio-builder-pull-watchdog")
+        require(not run.cancel.wait(delay), "cancelled", "runner-interrupted")
+
+
 def build(run: TestRun, output: Path) -> dict:
     output.mkdir(parents=True, exist_ok=False)
     archive = output / "source.tar.gz"
@@ -242,7 +271,7 @@ def build(run: TestRun, output: Path) -> dict:
     source = inspect_archive(archive)
     run.artifact("minio-source", archive)
     run.mark("compiler-image")
-    run.command(["docker", "pull", "--platform", "linux/amd64", BUILDER], timeout=240)
+    pull_builder(run)
     # The retained TestRun ID also identifies partial image-import outputs. They
     # remain unqualified static build artifacts if an import reply is lost.
     token = run.run_id

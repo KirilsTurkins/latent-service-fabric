@@ -21,6 +21,259 @@ foundation = importlib.util.module_from_spec(FOUNDATION_SPEC)
 FOUNDATION_SPEC.loader.exec_module(foundation)
 
 
+class WitPackageProfileTests(unittest.TestCase):
+    def setUp(self) -> None:
+        validator.ERRORS.clear()
+        validator.WARNINGS.clear()
+
+    def tearDown(self) -> None:
+        validator.ERRORS.clear()
+        validator.WARNINGS.clear()
+
+    @staticmethod
+    def fixture(root: Path) -> list[Path]:
+        files = []
+        for name in ("runtime-phase3-activation", "runtime-phase4"):
+            relative = Path(f"wit/platform/{name}/world.wit")
+            path = root / relative
+            path.parent.mkdir(parents=True)
+            path.write_bytes((MODULE_PATH.parents[1] / relative).read_bytes())
+            files.append(path)
+        return files
+
+    def test_exact_alternative_worlds_keep_their_distinct_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            files = self.fixture(root)
+            before = [path.read_bytes() for path in files]
+            self.assertNotEqual(*before)
+            for order in (files, files[::-1]):
+                with patch.object(validator, "ROOT", root), patch.object(validator, "files_with_suffix", return_value=order):
+                    validator.validate_wit()
+                self.assertEqual(validator.ERRORS, [])
+            self.assertEqual([path.read_bytes() for path in files], before)
+
+    def test_third_profile_and_ordinary_duplicate_packages_remain_rejected(self) -> None:
+        for relative in ("wit/platform/runtime-extra/world.wit", "examples/other/world.wit"):
+            with self.subTest(relative=relative), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                files = self.fixture(root)
+                extra = root / relative
+                extra.parent.mkdir(parents=True)
+                extra.write_bytes(files[0].read_bytes())
+                for order in ([extra, *files], [files[0], extra, files[1]], [*files, extra]):
+                    validator.ERRORS.clear()
+                    with patch.object(validator, "ROOT", root), patch.object(validator, "files_with_suffix", return_value=order):
+                        validator.validate_wit()
+                    self.assertTrue(validator.ERRORS)
+                    self.assertTrue(all("duplicate WIT package" in error for error in validator.ERRORS))
+
+    def test_profile_location_filename_or_package_version_cannot_expand_the_exception(self) -> None:
+        for change in ("directory", "filename", "version"):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
+                validator.ERRORS.clear()
+                root = Path(temporary)
+                files = self.fixture(root)
+                if change == "directory":
+                    destination = root / "wit/platform/runtime-phase4-other/world.wit"
+                    destination.parent.mkdir(parents=True)
+                    files[1].rename(destination)
+                elif change == "filename":
+                    files[1].rename(files[1].with_name("other.wit"))
+                else:
+                    for path in files:
+                        path.write_bytes(path.read_bytes().replace(b"latent:platform@0.5.0", b"latent:platform@0.6.0"))
+                with patch.object(validator, "ROOT", root):
+                    validator.validate_wit()
+                self.assertEqual(len(validator.ERRORS), 1)
+                self.assertIn("duplicate WIT package", validator.ERRORS[0])
+
+    def test_alternative_worlds_still_require_a_definition(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            files = self.fixture(root)
+            files[1].write_text("package latent:platform@0.5.0;\n", encoding="utf-8")
+            with patch.object(validator, "ROOT", root):
+                validator.validate_wit()
+            self.assertEqual(len(validator.ERRORS), 1)
+            self.assertIn("neither interface nor world", validator.ERRORS[0])
+
+
+class AuthenticatedUpstreamPlaceholderTests(unittest.TestCase):
+    def setUp(self) -> None:
+        validator.ERRORS.clear()
+
+    def tearDown(self) -> None:
+        validator.ERRORS.clear()
+
+    @staticmethod
+    def fixture(root: Path) -> None:
+        import shutil
+        from tools import host_stream_tls_provider as provider
+
+        for name in ("Cargo.toml", "Cargo.lock", provider.RECORD,
+                     "crates/latent-streams/Cargo.toml", "crates/latent-streams/src/tls.rs",
+                     "sdk/host-stream-tls/rustls-0.23.46-bounds/PATCH.json"):
+            target = root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((provider.ROOT / name).read_bytes())
+        shutil.copytree(provider.ROOT / provider.PROVIDER, root / provider.PROVIDER)
+
+    def test_exact_current_upstream_five_paths_and_fifteen_occurrences_are_authenticated(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root)
+            with patch.object(validator, "ROOT", root):
+                allowed = validator.authenticated_upstream_placeholders()
+                self.assertEqual(len(allowed), 5)
+                self.assertEqual(sum(sum(counts.values()) for counts in allowed.values()), 15)
+                files = [path for path in validator.iter_source_files(root) if path.suffix == ".rs"]
+                with patch.object(validator, "files_with_suffix", return_value=files):
+                    validator.validate_interface_only_policy()
+            self.assertEqual(validator.ERRORS, [])
+
+    def test_source_token_count_or_new_vendor_path_drift_cannot_receive_an_allowance(self) -> None:
+        for kind in ("source", "token", "count", "new-path"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                self.fixture(root)
+                path = root / "crates/vendor/rustls-outbound/src/verify.rs"
+                raw = path.read_bytes()
+                if kind == "source":
+                    path.write_bytes(raw + b"\n// unauthenticated source change\n")
+                elif kind == "token":
+                    path.write_bytes(raw.replace(b"unimplemented!", b"todo!", 1))
+                elif kind == "count":
+                    path.write_bytes(raw + b"\nfn added() { unimplemented!(); }\n")
+                else:
+                    (path.parent / "unreviewed.rs").write_bytes(b"fn added() { todo!(); }\n")
+                validator.ERRORS.clear()
+                files = [path for path in validator.iter_source_files(root) if path.suffix == ".rs"]
+                with patch.object(validator, "ROOT", root), \
+                        patch.object(validator, "files_with_suffix", return_value=files):
+                    self.assertEqual(validator.authenticated_upstream_placeholders(), {})
+                    validator.validate_interface_only_policy()
+                self.assertTrue(any("source authentication failed" in error for error in validator.ERRORS))
+                self.assertTrue(any("implementation placeholder token" in error for error in validator.ERRORS))
+
+    def test_owned_placeholder_and_copied_upstream_path_remain_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root)
+            owned = root / "crates/owned/src"
+            owned.mkdir(parents=True)
+            (owned / "lib.rs").write_bytes(b"fn incomplete() { todo!(); }\n")
+            (owned / "verify.rs").write_bytes(
+                (root / "crates/vendor/rustls-outbound/src/verify.rs").read_bytes())
+            files = [path for path in validator.iter_source_files(root) if path.suffix == ".rs"]
+            with patch.object(validator, "ROOT", root), \
+                    patch.object(validator, "files_with_suffix", return_value=files):
+                validator.validate_interface_only_policy()
+            self.assertEqual(len(validator.ERRORS), 2)
+            self.assertTrue(all("crates" in error and "owned" in error for error in validator.ERRORS))
+
+
+class AuthenticatedWasmtimePlaceholderTests(unittest.TestCase):
+    def setUp(self) -> None:
+        validator.ERRORS.clear()
+
+    def tearDown(self) -> None:
+        validator.ERRORS.clear()
+
+    @staticmethod
+    def fixture(root: Path) -> None:
+        import shutil
+        from tools import host_codec_wasmtime as provider
+        for name in ("Cargo.toml", "Cargo.lock"):
+            (root / name).write_bytes((provider.ROOT / name).read_bytes())
+        shutil.copytree(provider.ROOT / provider.PROVIDER, root / provider.PROVIDER)
+        shutil.copytree(provider.ROOT / provider.CACHE_PROVIDER, root / provider.CACHE_PROVIDER)
+
+    def test_exact_seven_unchanged_upstream_paths_and_eight_occurrences_are_authenticated(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root)
+            files = [path for path in validator.iter_source_files(root) if path.suffix == ".rs"]
+            with patch.object(validator, "ROOT", root), patch.object(validator, "files_with_suffix", return_value=files):
+                allowed = validator.authenticated_wasmtime_placeholders()
+                self.assertEqual(len(allowed), 7)
+                self.assertEqual(sum(sum(counts.values()) for counts in allowed.values()), 8)
+                validator.validate_interface_only_policy()
+            self.assertEqual(validator.ERRORS, [])
+
+    def test_wasmtime_source_token_count_or_new_path_drift_cannot_receive_an_allowance(self):
+        for kind in ("source", "token", "count", "new-path"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                self.fixture(root)
+                path = root / "crates/vendor/wasmtime/src/runtime/values.rs"
+                raw = path.read_bytes()
+                if kind == "source":
+                    path.write_bytes(raw + b"\n// unauthenticated source change\n")
+                elif kind == "token":
+                    path.write_bytes(raw.replace(b"unimplemented!", b"todo!", 1))
+                elif kind == "count":
+                    path.write_bytes(raw + b"\nfn added() { unimplemented!(); }\n")
+                else:
+                    (path.parent / "unreviewed.rs").write_bytes(b"fn added() { todo!(); }\n")
+                validator.ERRORS.clear()
+                files = [path for path in validator.iter_source_files(root) if path.suffix == ".rs"]
+                with patch.object(validator, "ROOT", root), patch.object(validator, "files_with_suffix", return_value=files):
+                    self.assertEqual(validator.authenticated_wasmtime_placeholders(), {})
+                    validator.validate_interface_only_policy()
+                self.assertTrue(any("Wasmtime placeholder source authentication failed" in error for error in validator.ERRORS))
+                self.assertTrue(any("implementation placeholder token" in error for error in validator.ERRORS))
+
+    def test_wasmtime_allowance_cannot_hide_owned_or_copied_upstream_placeholders(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root)
+            owned = root / "crates/owned/src"
+            owned.mkdir(parents=True)
+            (owned / "lib.rs").write_bytes(b"fn incomplete() { todo!(); }\n")
+            (owned / "values.rs").write_bytes((root / "crates/vendor/wasmtime/src/runtime/values.rs").read_bytes())
+            files = [path for path in validator.iter_source_files(root) if path.suffix == ".rs"]
+            with patch.object(validator, "ROOT", root), patch.object(validator, "files_with_suffix", return_value=files):
+                validator.validate_interface_only_policy()
+            self.assertEqual(len(validator.ERRORS), 2)
+            self.assertTrue(all("owned" in error for error in validator.ERRORS))
+
+    def test_maintained_memory_placeholder_requires_exact_original_block_and_identity(self):
+        import json
+        from tools import host_codec_wasmtime as provider
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root)
+            checked = provider.verify(root)
+            source = root / provider.PROVIDER / "src/runtime/vm/memory.rs"
+            record = root / provider.PROVIDER / "UPSTREAM.latent.json"
+            original_source, original_record = source.read_text(encoding="utf-8"), record.read_bytes()
+            block = validator.UPSTREAM_WASMTIME_MEMORY_PLACEHOLDER
+            self.assertEqual(original_source.count(block), 1)
+            for kind in ("context", "relocated-token", "copied-token", "original-identity"):
+                with self.subTest(kind=kind):
+                    source.write_text(original_source, encoding="utf-8", newline="\n")
+                    record.write_bytes(original_record)
+                    if kind == "context":
+                        source.write_text(original_source.replace("// FIXME(#4244)", "// changed (#4244)", 1), encoding="utf-8", newline="\n")
+                    elif kind == "relocated-token":
+                        moved = block.replace('todo!("using shared memory with the pooling allocator is a work in progress");', 'return Err(anyhow!("unsupported"));')
+                        source.write_text(original_source.replace(block, moved) + '\nfn copied() { todo!(); }\n', encoding="utf-8", newline="\n")
+                    elif kind == "copied-token":
+                        source.write_text(original_source + '\nfn copied() { todo!(); }\n', encoding="utf-8", newline="\n")
+                    else:
+                        data = json.loads(original_record)
+                        row = next(row for row in data["originalFiles"] if row["path"] == "src/runtime/vm/memory.rs")
+                        row["sha256"] = "0" * 64
+                        record.write_text(json.dumps(data), encoding="utf-8", newline="\n")
+                    validator.ERRORS.clear()
+                    # Isolate the extra block/origin guard even if a future
+                    # reviewed provider postimage authenticated these changes.
+                    with patch.object(validator, "ROOT", root), patch.object(provider, "verify", return_value=checked):
+                        self.assertEqual(validator.authenticated_wasmtime_placeholders(), {})
+                    self.assertTrue(any("Wasmtime placeholder source authentication failed" in error for error in validator.ERRORS))
+
+
 class SourceTraversalTests(unittest.TestCase):
     def setUp(self) -> None:
         validator.ERRORS.clear()
@@ -29,6 +282,31 @@ class SourceTraversalTests(unittest.TestCase):
     def tearDown(self) -> None:
         validator.ERRORS.clear()
         validator.WARNINGS.clear()
+
+    def test_signed_streams_requires_the_test_only_source_and_feature(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "Cargo.toml").write_text(
+                '[workspace]\nmembers = ["crates/latent-streams-coupled"]\n', encoding="utf-8")
+            member = root / "crates/latent-streams-coupled"
+            member.mkdir(parents=True)
+            manifest = ('[package]\nname = "latent-streams-coupled"\npublish = false\n'
+                        '[[test]]\nname = "signed_host_tls"\npath = "../latent-streams/src/signed.rs"\n'
+                        'required-features = ["signed-host-tls"]\n')
+            cargo = member / "Cargo.toml"
+            cargo.write_text(manifest, encoding="utf-8")
+            source = root / "crates/latent-streams/src/signed.rs"
+            with patch.object(validator, "ROOT", root):
+                validator.validate_workspace()
+                self.assertIn("workspace member source missing", validator.ERRORS.pop())
+                source.parent.mkdir(parents=True)
+                source.touch()
+                validator.validate_workspace()
+                self.assertEqual(validator.ERRORS, [])
+                for changed in (manifest.replace("signed-host-tls", "other"), manifest + "[lib]\n"):
+                    cargo.write_text(changed, encoding="utf-8")
+                    validator.validate_workspace()
+                    self.assertIn("expected only the signed host TLS test target", validator.ERRORS.pop())
 
     def test_tool_binary_and_library_sources_are_checked(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

@@ -1,7 +1,7 @@
 # Rust common client profile adapter
 
 With the default `transport` feature, `network::RpcClient` implements the
-[common eight-operation `management::ClientProfile`](../profile/README.md).
+[common ten-operation `management::ClientProfile`](../profile/README.md).
 This is the only public invocation and management interface. The obsolete
 `LatentClient`, root convenience models and `_until` methods have been removed.
 Use the profile's complete request, response and recovery metadata types.
@@ -29,7 +29,7 @@ local wait and does not send Cancel, prove guest cleanup or roll back a policy.
 
 ## Conversion and boundaries
 
-All eight operations use the complete profile DTOs, including raw u32 priority,
+All ten operations use the complete profile DTOs, including raw u32 priority,
 optional budget/identity/selector fields, full-width u64 values and redacted
 provider inspection. Typed `From` conversions move fields between the portable
 models and generated protobuf messages. Reverse conversion of response oneofs
@@ -98,7 +98,7 @@ typed Rust conversions plus shared cases that encode/decode real protobuf
 messages. It requires the pinned `rustfmt`; `--patch` emits an `apply_patch`
 update. There is no runtime JSON serialization and no independent wire schema.
 
-The controlled TCP tests cover all eight facade calls on one channel;
+The controlled TCP tests cover channel reuse, activation trees and HTTP target inspection,
 page defaults/limits; absence and full-width fields; unknown
 enums and unsupported strings; pre-dispatch and post-dispatch deadlines; local
 drop/capacity/explicit Cancel; mutation recovery with explicit replay; typed RPC

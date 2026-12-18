@@ -57,6 +57,6 @@ python3 tools/validate_phase1_evidence.py --aggregate "$smoke/aggregate.json"
 ```
 
 The lockfile check deliberately fails if the supplied lockfile no longer matches
-this receipt. The [completion review](../../../../docs/phase-1-completion.md)
+this receipt. The [completion review](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase-1-completion.md)
 keeps this CI evidence separate from the full measurements and the controlled
 historical/current comparison.

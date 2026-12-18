@@ -1,3 +1,6 @@
+mod local;
+pub use local::validate;
+
 use std::collections::BTreeSet;
 
 use latent_artifacts::{content_digest, decode_contract_metadata, ContractMetadataLimits};
@@ -6,30 +9,34 @@ use latent_manifest::{
     JsonManifestCodec, ManifestCodec, ManifestLimits, ManifestValidator, Phase1ManifestValidator,
 };
 use latent_wire::management::{deployment_to_proto, proto};
-use serde_json::json;
 
 use crate::args::{
-    Command, DeploymentCommand, NodeCommand, PublishArgs, ReleaseCommand, RouteCommand,
-    ValidateCommand,
+    ActivationCommand, Command, DeploymentCommand, NodeCommand, PublishArgs, ReleaseCommand,
+    RouteCommand,
 };
 use crate::config::ResolvedConfig;
 use crate::error::Failure;
 use crate::input::{self, MAXIMUM_CONTRACT_BYTES, MAXIMUM_MANIFEST_BYTES};
 use crate::operation::Operation;
-use crate::output::Outcome;
 
-use super::invalid_manifest;
+use super::{invalid_manifest, retention::prepare as prepare_retention};
 
 pub fn prepare(command: &Command, config: &ResolvedConfig) -> Result<Operation, Failure> {
     match command {
+        Command::Release(ReleaseCommand::Retention(command)) => prepare_retention(command, config),
+        Command::Activation(command) => activation(command),
         Command::Web(command) => super::web::prepare(command, config),
         Command::Trigger(command) => super::triggers::prepare(command, config),
         Command::Capability(command) => super::capabilities::prepare(command),
+        Command::State(command) => super::phase4::prepare_state(command, config),
+        Command::Transaction(command) => super::phase4::prepare_transaction(command, config),
+        Command::Dispatcher(command) => super::phase4::prepare_dispatcher(command),
         Command::Policy(command) => super::policies::prepare(command, config),
         Command::Rollout(command) => super::phase2::prepare::rollout(command, config),
         Command::Audit(command) => super::phase2::prepare::audit(command, config),
         Command::Release(
             ReleaseCommand::Lifecycle(_)
+            | ReleaseCommand::Prepare(_)
             | ReleaseCommand::Operation(_)
             | ReleaseCommand::PublishPackage(_)
             | ReleaseCommand::Revoke(_)
@@ -90,6 +97,9 @@ pub fn prepare(command: &Command, config: &ResolvedConfig) -> Result<Operation, 
                 generation: args.generation,
             },
         )),
+        Command::Route(RouteCommand::Target(args)) => {
+            super::target_inspection::prepare(args, config)
+        }
         Command::Node(NodeCommand::Get(args)) => {
             identifier(&args.id)?;
             Ok(Operation::GetNode(proto::GetNodeRequest {
@@ -114,33 +124,34 @@ pub fn prepare(command: &Command, config: &ResolvedConfig) -> Result<Operation, 
     }
 }
 
-pub fn validate(command: &ValidateCommand) -> Result<Outcome, Failure> {
-    let (kind, bytes) = match command {
-        ValidateCommand::Capsule(args) => (
-            "Capsule",
-            input::read(&args.file, MAXIMUM_MANIFEST_BYTES, "manifest")?,
-        ),
-        ValidateCommand::Deployment(args) => (
-            "Deployment",
-            input::read(&args.file, MAXIMUM_MANIFEST_BYTES, "manifest")?,
-        ),
-    };
-    if kind == "Capsule" {
-        let manifest = codec()
-            .decode_capsule(&bytes)
-            .map_err(|_| invalid_manifest())?;
-        Phase1ManifestValidator
-            .validate_capsule(&manifest)
-            .map_err(|_| invalid_manifest())?;
-    } else {
-        let manifest = codec()
-            .decode_deployment(&bytes)
-            .map_err(|_| invalid_manifest())?;
-        Phase1ManifestValidator
-            .validate_deployment(&manifest)
-            .map_err(|_| invalid_manifest())?;
+fn activation(command: &ActivationCommand) -> Result<Operation, Failure> {
+    match command {
+        ActivationCommand::Tree(args) => {
+            identifier(&args.id)?;
+            Ok(Operation::InspectActivationTree(
+                proto::InspectActivationTreeRequest {
+                    activation_id: args.id.clone(),
+                    page: Some(page(args.page_size, args.page_token.as_deref())?),
+                    ..proto::InspectActivationTreeRequest::default()
+                },
+            ))
+        }
+        ActivationCommand::Roots(args) => {
+            identifier(&args.service)?;
+            Ok(Operation::InspectActivationTree(
+                proto::InspectActivationTreeRequest {
+                    activation_id: String::new(),
+                    service: Some(args.service.clone()),
+                    from_unix_millis: args.from_unix_millis,
+                    page: Some(page(args.page_size, args.page_token.as_deref())?),
+                },
+            ))
+        }
+        ActivationCommand::Get(_) | ActivationCommand::Cancel(_) => Err(Failure::local(
+            "invalid-operation",
+            "This is not a management operation.",
+        )),
     }
-    Ok(Outcome::success(json!({"kind":kind,"valid":true})))
 }
 
 fn publish(args: &PublishArgs, config: &ResolvedConfig) -> Result<Operation, Failure> {
@@ -315,7 +326,8 @@ fn apply(args: &crate::args::ApplyArgs, config: &ResolvedConfig) -> Result<Opera
     let manifest = codec()
         .decode_deployment(&bytes)
         .map_err(|_| invalid_manifest())?;
-    Phase1ManifestValidator
+    config
+        .manifest_profile
         .validate_deployment(&manifest)
         .map_err(|_| invalid_manifest())?;
     tenant(

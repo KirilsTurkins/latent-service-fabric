@@ -9,7 +9,7 @@ MAX_PAGES = 8
 MAX_BYTES = 262144
 
 
-def capture(client, result):
+def capture(client, result, *, destination=None):
     """Keep the failed attempt; never retry invocation or change its result.
 
     The ordinary operator client enforces the experiment's original deadline,
@@ -48,7 +48,7 @@ def capture(client, result):
         require(len(encoded) <= MAX_BYTES, "authoring-invocation-diagnostic-retention")
         client.retained += len(encoded)
         require(client.retained <= 4 * 1024 * 1024, "authoring-control-retention")
-        write_json(client.evidence / "unexpected-invocation-diagnostics.json", diagnostics)
+        write_json(destination or client.evidence / "unexpected-invocation-diagnostics.json", diagnostics)
     except Exception:
         # A failed diagnostic write must not replace the failed invocation.
         pass

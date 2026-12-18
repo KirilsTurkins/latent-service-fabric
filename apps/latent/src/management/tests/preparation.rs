@@ -3,12 +3,14 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use clap::Parser;
 use latent_artifacts::content_digest;
 use latent_manifest::ManifestCodec;
 
 use crate::args::{
-    ApplyArgs, Command, DeleteArgs, DeploymentCommand, DeploymentOperationArgs, FileArgs,
+    ApplyArgs, Command, DeleteArgs, DeploymentCommand, DeploymentOperationArgs,
     OptionalReleaseOperation, PublishArgs, ReleaseCommand, ServicePageArgs, ValidateCommand,
+    ValidateDeploymentArgs,
 };
 use crate::config::{InputLimits, ResolvedConfig};
 use crate::operation::Operation;
@@ -48,7 +50,57 @@ fn config() -> ResolvedConfig {
         connect_timeout: Duration::from_secs(1),
         rpc_timeout: Duration::from_secs(1),
         limits: InputLimits::default(),
+        manifest_profile: latent_manifest::ManifestValidationProfile::default(),
     }
+}
+
+#[test]
+fn transaction_deployment_preparation_keeps_default_refusal_and_exact_preconditions() {
+    let files = Files::new();
+    let mut manifest: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../../../../../examples/echo-contract/deployment.json"
+    ))
+    .unwrap();
+    manifest["spec"]["publication"] =
+        serde_json::json!(format!("publication:sha256:{}", "a".repeat(64)));
+    manifest["spec"]["resources"]["stateReadBytes"] = serde_json::json!(4096);
+    manifest["spec"]["resources"]["stateWriteBytes"] = serde_json::json!(8192);
+    let file = files.put("deployment.json", &serde_json::to_vec(&manifest).unwrap());
+    let command = Command::Deployment(DeploymentCommand::Apply(ApplyArgs {
+        file: file.clone(),
+        expected_generation: Some(0),
+        operation: DeploymentOperationArgs {
+            operation_id: Some("transaction-install".to_owned()),
+            expected_state_version: Some(u64::MAX),
+        },
+    }));
+    let original = fs::read(&file).unwrap();
+    assert!(prepare::prepare(&command, &config()).is_err());
+    let mut selected = config();
+    selected.manifest_profile =
+        crate::args::Cli::try_parse_from(["latent", "--phase4", "node", "list"])
+            .unwrap_or_else(|_| panic!("test command"))
+            .manifest_profile()
+            .unwrap();
+    let Operation::ApplyDeployment(request) = prepare::prepare(&command, &selected).unwrap() else {
+        panic!("deployment operation");
+    };
+    assert_eq!(request.expected_generation, Some(0));
+    assert_eq!(
+        request.operation.unwrap().expected_state_version,
+        Some(u64::MAX)
+    );
+    let deployment = request.deployment.unwrap();
+    let resources = deployment.resources.unwrap();
+    assert_eq!(resources.state_read_bytes, 4096);
+    assert_eq!(resources.state_write_bytes, 8192);
+    assert_eq!(fs::read(&file).unwrap(), original);
+    selected.tenant = "foreign".to_owned();
+    assert!(prepare::prepare(&command, &selected).is_err());
+    manifest["spec"]["routeWeight"] = serde_json::json!(10_001);
+    fs::write(&file, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    selected.tenant = "examples".to_owned();
+    assert!(prepare::prepare(&command, &selected).is_err());
 }
 
 #[test]
@@ -103,12 +155,26 @@ fn local_validation_needs_neither_profile_nor_connection_and_rejects_unknown_fie
         "deployment.json",
         include_bytes!("../../../../../examples/echo-contract/deployment.json"),
     );
-    assert!(prepare::validate(&ValidateCommand::Deployment(FileArgs { file: good })).is_ok());
+    assert!(prepare::validate(
+        &ValidateCommand::Deployment(ValidateDeploymentArgs {
+            file: good,
+            ..Default::default()
+        }),
+        latent_manifest::ManifestValidationProfile::default(),
+    )
+    .is_ok());
     let bad = files.put(
         "invalid.json",
         br#"{"apiVersion":"latent.dev/v1alpha1","kind":"Deployment","unknown":"secret"}"#,
     );
-    assert!(prepare::validate(&ValidateCommand::Deployment(FileArgs { file: bad })).is_err());
+    assert!(prepare::validate(
+        &ValidateCommand::Deployment(ValidateDeploymentArgs {
+            file: bad,
+            ..Default::default()
+        }),
+        latent_manifest::ManifestValidationProfile::default(),
+    )
+    .is_err());
 }
 
 #[test]
@@ -196,4 +262,56 @@ fn one_page_preserves_cursor_and_zero_default_without_followup() {
     let page = request.page.unwrap();
     assert_eq!(page.page_size, 0);
     assert_eq!(page.page_token.as_deref(), Some("opaque-cursor"));
+}
+
+#[test]
+fn release_prepare_requires_exact_publication_generation_and_finite_setup_wait() {
+    let publication = format!("publication:sha256:{}", "a".repeat(64));
+    let cli = crate::args::Cli::try_parse_from([
+        "latent",
+        "release",
+        "prepare",
+        "--publication",
+        &publication,
+        "--lifecycle-generation",
+        "7",
+        "--maximum-wait-ms",
+        "300000",
+    ])
+    .unwrap();
+    cli.validate().unwrap();
+    let Operation::PrepareRelease(request) = prepare(&cli.command, &config()).unwrap() else {
+        panic!("expected setup operation, not invocation");
+    };
+    assert_eq!(
+        request.publication.unwrap(),
+        latent_wire::management::proto::PublicationRef {
+            id: publication.clone(),
+            tenant: "examples".into(),
+        }
+    );
+    assert_eq!(request.lifecycle_generation, 7);
+    assert_eq!(request.maximum_wait_millis, 300_000);
+    for (generation, wait) in [("0", "1"), ("1", "0"), ("1", "300001")] {
+        assert!(crate::args::Cli::try_parse_from([
+            "latent",
+            "release",
+            "prepare",
+            "--publication",
+            &publication,
+            "--lifecycle-generation",
+            generation,
+            "--maximum-wait-ms",
+            wait,
+        ])
+        .is_err());
+    }
+    assert!(crate::args::Cli::try_parse_from([
+        "latent",
+        "release",
+        "prepare",
+        "--lifecycle-generation",
+        "1",
+    ])
+    .is_err());
 }

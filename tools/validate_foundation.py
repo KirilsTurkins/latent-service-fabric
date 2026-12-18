@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Validate Phase 1 build-foundation ownership and dependency invariants."""
+"""Validate current build-foundation ownership and dependency invariants."""
 
 from __future__ import annotations
 
 import sys
 import shlex
+import re
 import yaml
 import tomllib
 from collections.abc import Iterator
@@ -27,6 +28,10 @@ except ModuleNotFoundError as error:
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS: list[str] = []
+REQUIRED_MAKE_TARGETS = (
+    "rpc-bindings", "component-bindings", "guest-bindings", "bindings",
+    "validate-source", "check-rust", "workspace-prepare", "aot-prepare", "test", "validate",
+)
 
 PROTO_INPUT_MANIFEST = Path("api/proto/latent-api.protos")
 GENERATED_BINDING_OWNERS: dict[str, tuple[str, ...]] = {
@@ -223,14 +228,36 @@ def validate_cargo_workflow(workflow: str) -> None:
         document = yaml.load(workflow, Loader=yaml.BaseLoader)
         if "pull_request" not in document["on"]:
             fail("CI workflow does not select pull requests")
-        steps = document["jobs"]["rust"]["steps"]
+        job = document["jobs"]["rust"]
+        steps = job["steps"]
+        required_lanes = {
+            **dict.fromkeys(("format", "workspace-check", "bindings", "clippy"), "checks"),
+            **dict.fromkeys(("workspace-tests", "doctests", "signing-compatibility"), "tests"),
+        }
+        # BaseLoader intentionally keeps YAML booleans as strings. Count a
+        # conditional recipe only in this complete, failure-propagating matrix.
+        required_matrix = (
+            job.get("strategy") == {"fail-fast": "false", "matrix": {"lane": [
+                "checks", "tests", "qualification", "provider", "renderer-public", "renderer-angular", "publications", "angular-t1"]}}
+            and job.get("continue-on-error", "false") == "false"
+            and job.get("if") == "needs.profile.outputs.profile == 'full'"
+        )
         selected = set()
         for step in steps:
-            if "if" in step:
+            if step.get("continue-on-error", "false") != "false":
                 continue
             for line in step.get("run", "").splitlines():
+                # Only a standalone Python recipe invocation can satisfy the
+                # foundation contract. Other shell or Python lines may have
+                # continuations or unmatched per-line quotes.
+                if not re.match(r"^\s*python3(?:\s|$)", line) or "tools/ci_cargo.py" not in line:
+                    continue
                 words = shlex.split(line, comments=True)
                 if len(words) >= 4 and words[:3] == ["python3", "tools/ci_cargo.py", "run"]:
+                    if "if" in step:
+                        lane = required_lanes.get(words[3])
+                        if not required_matrix or step["if"] != f"matrix.lane == '{lane}'":
+                            continue
                     selected.add(words[3])
         required = {"format", "workspace-check", "bindings", "clippy",
                     "workspace-tests", "doctests", "signing-compatibility"}
@@ -262,9 +289,9 @@ def validate_ci_and_docs(root: Path = ROOT) -> None:
         validate_cargo_workflow(workflow)
 
     makefile = (root / "Makefile").read_text(encoding="utf-8")
-    for target in ("rpc-bindings:", "component-bindings:", "phase1-foundation:"):
-        if target not in makefile:
-            fail(f"Makefile foundation target missing: {target}")
+    for target in REQUIRED_MAKE_TARGETS:
+        if not re.search(rf"(?m)^{re.escape(target)}:", makefile):
+            fail(f"Makefile foundation target missing: {target}:")
 
     for relative in REQUIRED_DOCS:
         if not (root / relative).is_file():

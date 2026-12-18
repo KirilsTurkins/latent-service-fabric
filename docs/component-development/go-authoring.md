@@ -1,6 +1,88 @@
 # Go compiler and runtime profile
 
+## Test the greeting before building
+
+The greeting separates `src/greeting/greeting.go` from the generated export
+package in `src/main.go`. Start in the directory containing `go.mod` (usually
+`app/`). With Go 1.27.5, run only the trusted helper tests on the host.
+
+```sh
+GOWORK=off GOENV=off GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go test -mod=readonly ./src/greeting
+```
+
+With a verified Go toolkit on Linux or WSL, set `GO_TOOLS` to its installation
+directory and `GO_PROJECT` to the frontend project root. The installed command
+uses a private, empty module cache and reports the test exit status.
+
+```sh
+"$GO_TOOLS/sdk/bin/python" -I -B "$GO_TOOLS/recipe/tools/go_capsule.py" host-test "$GO_PROJECT" --installed-go
+```
+
+The package uses only the standard library. Read-only module mode keeps Go
+from treating `vendor/lsf` as a Go vendor tree. Leave the SDK copy intact.
+You can add other local packages under `src/` and import them via
+`wit_component/src/...`. Direct exports still work. External modules need
+[reviewed inputs](go-dependencies.md). Rename the adapter when you rename a
+WIT operation. Run the component scenarios separately to check the WIT result,
+the runtime grants and node behavior.
+
+## Standard TCP projects
+
+Run the following command from an installed Go toolkit to create a project
+for an application or module that uses the ordinary `net.Dial` API.
+
+```sh
+sdk/bin/python -I -B recipe/tools/go_capsule.py new ../go-client --standard-net
+```
+
+The generator selects activation v7, adds the streams WIT and requests one
+outbound operation. Pass `--runtime-profile go-component-activation-v5` to
+use the earlier supported socket runtime. The `http-status` template requests
+two operations when both typed HTTP and TCP are selected. Configure the
+appropriate endpoint grants at publication.
+
+## Go heap budget
+
+A `go-component-activation-v7` project can set `managedHeapBytes` in
+`capsule-project.json`. The value is a positive byte count up to the
+invocation's `limits.memoryBytes`. Omitting it uses the invocation memory
+limit. The Wasm Store continues to enforce the total memory budget, including
+the stacks, runtime data and all managed allocations.
+
+The compiler verifies the pinned Go 1.27.5 allocator before deriving a guard
+in `mheap.allocSpan`. The guard checks Go's existing `heapInUse` accounting
+before the allocator admits another heap span. The allocation that would cross
+the limit terminates the invocation. All goroutines, package initializers and
+runtime work share the count. Go's original sweep makes reclaimed spans
+available again. `runtime/debug.SetMemoryLimit` continues to tune Go's GC.
+
+A signed greeting with a 2 MiB managed heap accepted small allocations,
+reclaimed and reused four 128 KiB buffers, and trapped both one 3 MiB allocation
+and 24 retained 128 KiB allocations. The same operations completed with an
+8 MiB heap. Both variants used the same 64 MiB total memory and one billion fuel.
+A third project exceeded the 2 MiB limit in its package initializer. Its two
+calls both trapped and retired their activation owners. Numeric Wasm frames
+from the same emitted components identify the allocator guard in the worker
+and initializer failures.
+
+
+For ordinary `fmt`, `log` and `os` writes with explicit typed log authority, see
+[Go standard logging](go-standard-logging.md). Its signed campaign is pending.
+
+The optional [Go activation profile](../runtime/go-activation.md) adds bounded
+ordinary goroutines, channel/sync ownership, result drain and `time.Sleep` beneath
+unchanged source. This tutorial keeps the existing explicit clock/random profile;
+activation selection requires its own captured WIT import and operator grants.
+
+The optional [maintenance worker profile](../development/go-managed-idle.md)
+adds original-ledger reservations for source-pinned Go runtime workers. Its
+actual signed-node qualification remains a separate gate.
+
+For reviewed module updates and frontend test/watch, use
+[Go application module inputs](go-library-authoring.md).
+
 For application development, use [Creating a capsule](creating-a-capsule.md).
+For normal application module locks, private proxies, local replacements and offline inputs, see [Captured Go modules](go-dependencies.md).
 That shared tutorial has all six language choices and uses `dev init`, `build`,
 `deploy` and `test`. You do not need the source-build commands below for it.
 
@@ -13,29 +95,31 @@ Create an independent Go project, edit its typed contract, and run its signed
 package on a local node. Your application lives outside the LSF checkout and
 uses a pinned copy of the maintained guest SDK.
 
-Compiler decisions, source identities and measured validation belong to the
-[developer qualification record](../development/go-capsule-qualification.md).
+For a repeatable build and execution check, see the
+[Go capsule checks](../development/go-capsule-qualification.md).
 
 The examples allow up to 120 seconds for a cold invocation, including component
 compilation. Warm calls still start with fresh guest state. This is an explicit
 example budget, not a change to the node's default execution limits.
 
-Use Linux x86-64, Python 3.13.5, Rust 1.97.1 and the exact Go async toolchain
-below. Stock Go and TinyGo are not substitutes for the maintained
-`wasiOnIdle` compiler profile. These prerequisites install compiler tools only;
+Use Linux x86-64, Python 3.13.17, Rust 1.97.1 and the exact Go async toolchain
+below. The maintained source overlay applies the reviewed `wasiOnIdle` scheduler
+hook to the pinned upstream Go compiler. TinyGo and a build without this overlay
+are outside the maintained compiler profile. These prerequisites install compiler tools only;
 they do not start a guest or grant capabilities. Run from the LSF checkout:
 
 ```sh
 GO_TOOLS=$(mktemp -d "${TMPDIR:-/tmp}/lsf-go-tools.XXXXXXXX")
 curl --fail --location --max-time 180 \
-  https://github.com/dicej/go/releases/download/go1.27.1-wasi-on-idle/go-linux-amd64-bootstrap.tbz \
-  --output "$GO_TOOLS/go.tbz"
-printf '%s  %s\n' 4b4fcbbab5b5b0a45433112aa51c64a54007b24f1efd05b67018ca2cf8633e2c "$GO_TOOLS/go.tbz" | sha256sum --check --strict
-tar -xjf "$GO_TOOLS/go.tbz" -C "$GO_TOOLS"
-export PATH="$GO_TOOLS/go-linux-amd64-bootstrap/bin:$PATH"
+  https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz \
+  --output "$GO_TOOLS/go.tar.gz"
+printf '%s  %s\n' 174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 "$GO_TOOLS/go.tar.gz" | sha256sum --check --strict
+tar -xzf "$GO_TOOLS/go.tar.gz" -C "$GO_TOOLS"
+python3 tools/go_guest/runtime.py --prepare-compiler "$GO_TOOLS/go" --output "$GO_TOOLS/go-async"
+export PATH="$GO_TOOLS/go-async/bin:$PATH"
 cargo install --git https://github.com/bytecodealliance/componentize-go \
-  --rev 148dba505f8c6c64ad84db777cfde5e34e25098b --locked componentize-go
-cargo install --locked wasm-tools --version 1.254.0
+  --rev 3498fa6b61333ed8dcceee139b3c6940d9fe6975 --locked componentize-go
+cargo install --locked wasm-tools --version 1.256.0
 cargo --config .cargo/managed-guest.toml build --locked -p latent -p latentd --bins \
   -p latent-packaging --example package --example capsule_contracts \
   -p latent-policy --example capsule_authoring
@@ -83,15 +167,25 @@ and replace `greeting` in the creation command with either template name.
 installed provider and an explicit deployment grant. Creating a project grants
 no network access.
 
+Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers generated `uint64` values, explicit view/page close, narrow runtime grants and the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
+
 ## 2. Build and package the project
 
 ```bash
-python3 tools/go_capsule.py build "$LSF_GO_PROJECTS/my-greeting" \
+sdk_proxy=()
+if [[ -n "${LSF_GO_SDK_MODULE_PROXY:-}" ]]; then
+  sdk_proxy=(--sdk-module-proxy "$LSF_GO_SDK_MODULE_PROXY")
+fi
+python3 tools/go_capsule.py build "$LSF_GO_PROJECTS/my-greeting" "${sdk_proxy[@]}" \
   --output "$LSF_GO_PROJECTS/greeting-build" \
   --contracts-tool "$BIN/examples/capsule_contracts" \
   --packager "$BIN/examples/package" \
   --repository https://github.com/KirilsTurkins/latent-service-fabric
 ```
+
+Set `LSF_GO_SDK_MODULE_PROXY` to a local Go module proxy directory to build with
+reviewed downloads. Go checks the module against the SDK's pinned `go.sum` in a
+fresh cache for each project.
 
 Use your own public repository URL for an application you maintain. That label
 does not authenticate its source. The builder captures the actual project
@@ -350,3 +444,12 @@ SDK binding drift means the SDK and generator pins disagree; do not edit the loc
 to bypass it. A denied publication commonly means the policy expired, the exact
 source approval differs, or an evidence file is missing. A denied HTTP call
 requires checking the deployment grant, provider binding and allowed destination.
+
+
+For separately approved source generation, follow the [Go generator workflow](go-generators.md).
+
+The [ordinary standard entropy campaign](go-standard-entropy.md) captures outside
+`crypto/rand` and `syscall.RandomGet` callers beneath the existing default
+runtime. Its source controls do not establish a signed component pass; explicit
+random authority, unchanged policy bounds and fresh physical retirement remain
+required.

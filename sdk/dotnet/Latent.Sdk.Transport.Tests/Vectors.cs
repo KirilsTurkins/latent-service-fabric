@@ -16,7 +16,7 @@ internal static partial class Program
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "sdk/profile/fixtures.json"))) root = root.Parent;
         using JsonDocument fixtures = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root!.FullName, "sdk/profile/fixtures.json")));
         FileDescriptor[] sources = [Latent.Control.V1.CommonReflection.Descriptor, Latent.Control.V1.PolicyReflection.Descriptor,
-            Latent.Control.V1.CapabilityReflection.Descriptor, Latent.Invocation.V1.InvocationReflection.Descriptor];
+            Latent.Control.V1.CapabilityReflection.Descriptor, Latent.Control.V1.NodeReflection.Descriptor, Latent.Control.V1.ReleaseReflection.Descriptor, Latent.Invocation.V1.InvocationReflection.Descriptor];
         Dictionary<string, MessageDescriptor> messages = sources.SelectMany(source => source.MessageTypes).GroupBy(message => message.Name).ToDictionary(group => group.Key, group => group.First());
         int count = 0;
         foreach (JsonElement scenario in fixtures.RootElement.GetProperty("cases").EnumerateArray())
@@ -40,7 +40,30 @@ internal static partial class Program
             catch (Exception failure) { throw new InvalidOperationException("shared fixture failed: " + scenario.GetProperty("name").GetString(), failure); }
             count++;
         }
-        Check(count == 49, "not all shared protobuf fixtures executed");
+        var legacy = new Profile.CapabilityResourceUsage("node", new Dictionary<string, ulong>
+            { ["stream_owners"] = 2, ["stream_connections"] = 2 }, Array.Empty<string>());
+        var absent = (Latent.Control.V1.CapabilityResourceUsage)ProfileCodec.ToWire(legacy, new Latent.Control.V1.CapabilityResourceUsage());
+        Check(!absent.HasStreamQuarantinedConnections && !absent.HasStreamWaitingReads
+            && !absent.HasStreamAvailableConnectionSlots, "legacy constructor manufactured zero");
+        Check(((Profile.CapabilityResourceUsage)ProfileCodec.FromWire(absent, typeof(Profile.CapabilityResourceUsage)))
+            .StreamQuarantinedConnections is null, "older payload lost absence");
+        var zero = legacy with { StreamQuarantinedConnections = 0, StreamAvailableConnectionSlots = 0 };
+        var zeroWire = (Latent.Control.V1.CapabilityResourceUsage)ProfileCodec.ToWire(zero, new Latent.Control.V1.CapabilityResourceUsage());
+        Check(zeroWire.HasStreamQuarantinedConnections && zeroWire.HasStreamAvailableConnectionSlots,
+            "observed zero lost presence");
+        Check(((Profile.CapabilityResourceUsage)ProfileCodec.FromWire(zeroWire, typeof(Profile.CapabilityResourceUsage)))
+            .StreamQuarantinedConnections == 0, "observed zero changed during decoding");
+        var retained = legacy with { StreamQuarantinedConnections = 1 };
+        var retainedWire = (Latent.Control.V1.CapabilityResourceUsage)ProfileCodec.ToWire(retained, new Latent.Control.V1.CapabilityResourceUsage());
+        Check(retainedWire.HasStreamQuarantinedConnections, "retained count lost presence");
+        Check(((Profile.CapabilityResourceUsage)ProfileCodec.FromWire(retainedWire, typeof(Profile.CapabilityResourceUsage)))
+            .StreamQuarantinedConnections == 1, "retained count changed during decoding");
+        var (scope, counters, unavailable) = retained;
+        Check(scope == "node" && counters["stream_owners"] == 2 && unavailable.Count == 0,
+            "three-field deconstruction changed");
+        var (_, _, _, quarantine) = retained;
+        Check(quarantine == 1, "four-field deconstruction lost the observation");
+        Check(count == 68, "not all shared protobuf fixtures executed");
         Console.WriteLine($"PASS SharedVectors: {count} authoritative protobuf cases");
     }
 
@@ -70,7 +93,9 @@ internal static partial class Program
             return result;
         }
         if (missing) return null;
-        ConstructorInfo constructor = target.GetConstructors().Single();
+        ConstructorInfo[] constructors = target.GetConstructors();
+        int arity = constructors.Max(candidate => candidate.GetParameters().Length);
+        ConstructorInfo constructor = constructors.Single(candidate => candidate.GetParameters().Length == arity);
         object?[] values = constructor.GetParameters().Select(parameter =>
         {
             string name = JsonNamingPolicy.SnakeCaseLower.ConvertName(parameter.Name!);

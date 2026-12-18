@@ -2,8 +2,12 @@
 use crate::streaming::wire::RequestBody;
 use crate::{destination::canonical, dns::Answers, HttpDestination, HttpError};
 use latent_capabilities::broker::{
-    io::IoMemory,
-    pools::{PoolCall, PooledConnection, ProviderClient, ProviderMetadata, ProviderPools},
+    http::HttpInputMemory,
+    io::IoBuffer,
+    pools::{
+        ConnectionReservation, PoolCall, PooledConnection, ProviderClient, ProviderMetadata,
+        ProviderPools,
+    },
 };
 use std::{
     future::Future,
@@ -11,7 +15,7 @@ use std::{
     pin::Pin,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        Arc, Mutex,
     },
     task::{Context, Poll},
 };
@@ -40,19 +44,49 @@ pub(crate) struct HttpConnection {
     pub driver: Option<Driver>,
     pub peer: SocketAddr,
     pub wrote: Arc<AtomicBool>,
-    pub input: Option<Arc<IoMemory>>,
+    pub input: Option<HttpInputMemory>,
+    reason: Option<crate::reason::Capture>,
     _memory: ProviderMetadata,
 }
-pub(crate) struct OwnedRequestBody {
-    pub bytes: Vec<u8>,
-    pub _memory: Arc<IoMemory>,
+pub(crate) struct ResponseSettings {
+    pub maximum_headers: usize,
+    pub reason: Option<IoBuffer>,
 }
-impl AsRef<[u8]> for OwnedRequestBody {
-    fn as_ref(&self) -> &[u8] {
-        &self.bytes
+impl HttpConnection {
+    /// The driver is deliberately dormant while parked. Poll it once before
+    /// enqueueing a new request so Hyper can consume an idle EOF, TLS close
+    /// or unsolicited bytes. A close racing an actual send remains uncertain.
+    async fn ready_for_reuse(&mut self) -> bool {
+        let Some(driver) = self.driver.as_mut() else {
+            return false;
+        };
+        std::future::poll_fn(|cx| {
+            let open = Pin::new(&mut *driver).poll(cx).is_pending()
+                && matches!(self.sender.poll_ready(cx), Poll::Ready(Ok(())));
+            Poll::Ready(open)
+        })
+        .await
+    }
+
+    pub fn take_reason(
+        &mut self,
+        version: http::Version,
+        status: u16,
+    ) -> Result<Option<IoBuffer>, HttpError> {
+        let reason = self
+            .reason
+            .as_ref()
+            .ok_or(HttpError::ConnectionFailed)?
+            .lock()
+            .map_err(|_| HttpError::ConnectionFailed)?
+            .take()
+            .ok_or(HttpError::ConnectionFailed)?;
+        if !crate::reason::supports_version(version) {
+            return Ok(None);
+        }
+        reason.finish(status).map(Some)
     }
 }
-
 pub(crate) async fn connect(
     pools: &ProviderPools,
     client: &Arc<ProviderClient<Network>>,
@@ -82,25 +116,67 @@ pub(crate) async fn connect_for(
     tls: &Arc<rustls::ClientConfig>,
     maximum_headers: usize,
 ) -> Result<PooledConnection<Network>, HttpError> {
-    let reused = match scope {
-        crate::protocol::ProtocolScope::Invocation(call) => client.checkout_wait(call).await?,
-        crate::protocol::ProtocolScope::Maintenance(_) => None,
-    };
+    connect_for_settings(
+        pools,
+        client,
+        scope,
+        destination,
+        answers,
+        tls,
+        ResponseSettings {
+            maximum_headers,
+            reason: None,
+        },
+    )
+    .await
+}
+pub(crate) async fn connect_with_reason(
+    pools: &ProviderPools,
+    client: &Arc<ProviderClient<Network>>,
+    call: &PoolCall,
+    destination: &HttpDestination,
+    answers: &Answers,
+    tls: &Arc<rustls::ClientConfig>,
+    settings: ResponseSettings,
+) -> Result<PooledConnection<Network>, HttpError> {
+    connect_for_settings(
+        pools,
+        client,
+        crate::protocol::ProtocolScope::Invocation(call),
+        destination,
+        answers,
+        tls,
+        settings,
+    )
+    .await
+}
+async fn connect_for_settings(
+    pools: &ProviderPools,
+    client: &Arc<ProviderClient<Network>>,
+    scope: crate::protocol::ProtocolScope<'_>,
+    destination: &HttpDestination,
+    answers: &Answers,
+    tls: &Arc<rustls::ClientConfig>,
+    mut settings: ResponseSettings,
+) -> Result<PooledConnection<Network>, HttpError> {
+    let reused = checkout_for(client, scope).await?;
     if let Some(mut connection) = reused {
-        let valid = matches!(connection.resource(), Network::Http(http) if http.driver.is_some() && answers.contains(canonical(http.peer.ip())) && destination.addresses.permits(http.peer.ip()));
-        if valid {
-            return Ok(connection);
+        if let Network::Http(http) = connection.resource() {
+            scope.checkpoint()?;
+            let valid = answers.contains(canonical(http.peer.ip()))
+                && destination.addresses.permits(http.peer.ip())
+                && (settings.reason.is_none() || http.reason.is_some());
+            if valid && http.ready_for_reuse().await {
+                if let Some(capture) = &http.reason {
+                    *capture.lock().map_err(|_| HttpError::ConnectionFailed)? =
+                        settings.reason.take().map(crate::reason::Reason::new);
+                }
+                return Ok(connection);
+            }
         }
         drop(connection);
     }
-    let reservation = match scope {
-        crate::protocol::ProtocolScope::Invocation(call) => {
-            client.reserve_connection_wait(call).await?
-        }
-        crate::protocol::ProtocolScope::Maintenance(request) => {
-            client.reserve_maintenance_connection(request)?
-        }
-    };
+    let reservation = reserve_for(client, scope).await?;
     // Rustls caps handshake messages at 64 KiB. This separate shared charge
     // covers its finite record/handshake state and Hyper's fixed header buffers;
     // request/body storage has its own actual owner. It is not a total RSS claim.
@@ -159,18 +235,18 @@ pub(crate) async fn connect_for(
         Stream::Tcp(stream)
     };
     let wrote = Arc::new(AtomicBool::new(false));
+    // Legacy profiles allocate no observer. A pooled phase connection keeps
+    // only the empty slot after its response; the activation buffer moves out.
+    let reason = settings
+        .reason
+        .take()
+        .map(|buffer| Arc::new(Mutex::new(Some(crate::reason::Reason::new(buffer)))));
     let tracked = TrackedStream {
         stream,
         wrote: Arc::clone(&wrote),
+        reason: reason.clone(),
     };
-    let mut builder = hyper::client::conn::http1::Builder::new();
-    builder
-        .max_headers(maximum_headers)
-        .max_buf_size(32768)
-        .http09_responses(false)
-        .allow_spaces_after_header_name_in_responses(false)
-        .allow_obsolete_multiline_headers_in_responses(false)
-        .ignore_invalid_headers_in_responses(false);
+    let builder = connection_builder(settings.maximum_headers);
     let (sender, driver) = scope
         .wait(builder.handshake(hyper_util::rt::TokioIo::new(tracked)))
         .await?
@@ -182,10 +258,55 @@ pub(crate) async fn connect_for(
             peer,
             wrote,
             input: None,
+            reason,
             _memory: memory,
         })))
         .map_err(Into::into)
 }
+async fn checkout_for(
+    client: &Arc<ProviderClient<Network>>,
+    scope: crate::protocol::ProtocolScope<'_>,
+) -> Result<Option<PooledConnection<Network>>, HttpError> {
+    Ok(match scope {
+        crate::protocol::ProtocolScope::Invocation(call) => client.checkout_wait(call).await?,
+        crate::protocol::ProtocolScope::Maintenance(_) => None,
+        crate::protocol::ProtocolScope::Deferred(request) => {
+            client.checkout_deferred_wait(request).await?
+        }
+    })
+}
+
+async fn reserve_for(
+    client: &Arc<ProviderClient<Network>>,
+    scope: crate::protocol::ProtocolScope<'_>,
+) -> Result<ConnectionReservation<Network>, HttpError> {
+    Ok(match scope {
+        crate::protocol::ProtocolScope::Invocation(call) => {
+            // Only pre-dial setup is serialized. Once the other connection
+            // exists, its pending headers/body do not own the setup slot.
+            client.reserve_http_connection_wait(call).await?
+        }
+        crate::protocol::ProtocolScope::Maintenance(request) => {
+            client.reserve_maintenance_connection(request)?
+        }
+        crate::protocol::ProtocolScope::Deferred(request) => {
+            client.reserve_deferred_connection_wait(request).await?
+        }
+    })
+}
+
+fn connection_builder(maximum_headers: usize) -> hyper::client::conn::http1::Builder {
+    let mut builder = hyper::client::conn::http1::Builder::new();
+    builder
+        .max_headers(maximum_headers)
+        .max_buf_size(32768)
+        .http09_responses(false)
+        .allow_spaces_after_header_name_in_responses(false)
+        .allow_obsolete_multiline_headers_in_responses(false)
+        .ignore_invalid_headers_in_responses(false);
+    builder
+}
+
 /// Drive the connection and its consumer in the caller's original future. The
 /// completed driver is dropped once; a cancellation drops its actual socket.
 pub(crate) async fn drive<F: Future>(
@@ -218,6 +339,7 @@ pub(crate) enum Stream {
 pub(crate) struct TrackedStream {
     stream: Stream,
     wrote: Arc<AtomicBool>,
+    reason: Option<crate::reason::Capture>,
 }
 impl AsyncRead for TrackedStream {
     fn poll_read(
@@ -225,10 +347,22 @@ impl AsyncRead for TrackedStream {
         cx: &mut Context<'_>,
         buffer: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
-        match &mut self.get_mut().stream {
+        let this = self.get_mut();
+        let before = buffer.filled().len();
+        let result = match &mut this.stream {
             Stream::Tcp(stream) => Pin::new(stream).poll_read(cx, buffer),
             Stream::Tls(stream) => Pin::new(stream).poll_read(cx, buffer),
+        };
+        if matches!(result, Poll::Ready(Ok(()))) {
+            if let Some(capture) = &this.reason {
+                if let Ok(mut capture) = capture.lock() {
+                    if let Some(reason) = capture.as_mut() {
+                        reason.observe(&buffer.filled()[before..]);
+                    }
+                }
+            }
         }
+        result
     }
 }
 impl AsyncWrite for TrackedStream {

@@ -1,0 +1,30 @@
+--- a/net/core/factory-stream-operations.c
++++ b/net/core/factory-stream-operations.c
+@@ -133,4 +133,3 @@ static struct lsf_factory_context *lsf_stream_current(
+     if (!cleanup && (factory.pool.stopped || factory.pool.poisoned ||
+-        owner->closed || owner->poisoned || READ_ONCE(factory.uncertain) ||
+-        ktime_get_ns() >= le64_to_cpu(request->expiry)))
++        owner->closed || owner->poisoned || READ_ONCE(factory.uncertain)))
+         return NULL;
+@@ -451,3 +450,3 @@ static ssize_t lsf_factory_stream_write_iter(struct kiocb *iocb,
+     size_t bytes = iov_iter_count(from);
+-    unsigned int op;
++    unsigned int op, attempted_write = 0;
+     int result;
+@@ -486,2 +485,7 @@ static ssize_t lsf_factory_stream_write_iter(struct kiocb *iocb,
+             result = -EPERM;
++        } else if (op != LSF_STREAM_CLOSE && op != LSF_STREAM_RETIRED &&
++                   ktime_get_ns() >= le64_to_cpu(request.expiry)) {
++            /* The owner consumed this sequence. Its next CLOSE must still
++             * match even when no socket operation entered the transport. */
++            result = -ETIMEDOUT;
+         } else if (op == LSF_STREAM_READ) {
+@@ -491,2 +495,3 @@ static ssize_t lsf_factory_stream_write_iter(struct kiocb *iocb,
+         } else {
++            attempted_write = op == LSF_STREAM_WRITE;
+             mutex_unlock(&factory_lock);
+@@ -500,3 +505,3 @@ static ssize_t lsf_factory_stream_write_iter(struct kiocb *iocb,
+     else
+-        lsf_stream_outcome(&request, result, op == LSF_STREAM_WRITE);
++        lsf_stream_outcome(&request, result, attempted_write);
+     factory.reply_pending = LSF_STREAM_REPLY_PENDING;

@@ -4,15 +4,23 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
-from . import paths, snapshot
-from .common import HOST_ABI, MAX_DOCUMENT, decode, digest, encode, identifier, integer, members, require, sha
+from . import dependencies, paths, resource_inputs, snapshot
+from .common import HOST_ABI, TRANSACTION_HOST_ABI, MAX_DOCUMENT, decode, digest, encode, guest_host_abi, identifier, integer, members, require, sha
 
 LANGUAGES = {"rust": 544, "c": 545, "typescript": 546, "go": 547, "java": 548, "dotnet": 549}
 
 
+def guest_recipe_arguments(language: str) -> list[str]:
+    return ['python', '-I', '-B', '@tool:recipe', '--language', language, '--project', '.', '--output', '../output']
+
+
 def validate(value: dict) -> dict:
     members(value, {"schemaVersion", "name", "tenant", "service", "language", "template", "hostAbi",
-                    "inputRoots", "exclude", "build", "artifacts", "scenarios"})
+                    "inputRoots", "exclude", "build", "artifacts", "scenarios"}, {"dependencyInputs", "resourceInputs", "transactionProfile"})
+    if "dependencyInputs" in value:
+        dependencies.validate(value["dependencyInputs"])
+    if "resourceInputs" in value:
+        resource_inputs.validate(value["resourceInputs"])
     require(value["schemaVersion"] == "latent.dev.project.v1", "project-version")
     for key in ("name", "tenant"):
         identifier(value[key])
@@ -24,7 +32,10 @@ def validate(value: dict) -> dict:
             and isinstance(template["revision"], str) and re.fullmatch(r"[a-f0-9]{40}", template["revision"]),
             "language-template-owner-or-revision")
     sha(template["sha256"])
-    require(value["hostAbi"] == HOST_ABI, "incompatible-host-abi")
+    guest_host_abi(value["hostAbi"])
+    if "transactionProfile" in value:
+        from .transaction_profile import policies
+        policies(value)
     for key in ("inputRoots", "exclude"):
         require(isinstance(value[key], list) and len(value[key]) <= 64, "project-path-count")
         for name in value[key]:
@@ -67,7 +78,9 @@ def validate(value: dict) -> dict:
     integer(build["timeoutSeconds"], 1, 900)
     integer(build["maximumOutputBytes"], 1, 4 * 1024 * 1024)
     artifacts = members(value["artifacts"], {"component", "capsule", "contracts", "deployment", "packageSource", "packageRoot"},
-                        {"evidence"})
+                        {"evidence", "transactionBinding"})
+    require(("transactionBinding" in artifacts) == (value["hostAbi"] == TRANSACTION_HOST_ABI),
+            "transaction-profile-requires-exact-companion-artifact")
     for name in artifacts.values():
         paths.relative(name)
         require(name.startswith(build["outputRoot"] + "/"), "artifact-outside-output-root")
@@ -87,15 +100,17 @@ def validate(value: dict) -> dict:
 
 def load(root: Path) -> tuple[dict, str]:
     raw = paths.read(root, "latent.project.json", MAX_DOCUMENT)
-    return validate(decode(raw)), digest(raw)
+    descriptor = validate(decode(raw))
+    return validate(resource_inputs.bind(root, dependencies.bind(root, descriptor))), digest(raw)
 
 
 def trust_identity(project: dict) -> str:
-    # Source edits can reuse trust; any recipe/tool/path/ABI change invalidates it.
+    # Source edits can reuse trust; recipe/tool/path/ABI/dependency changes cannot.
     return digest(encode(validate(project)))
 
 
-def scaffold(template_root: Path, destination: Path, manifest: dict, expected: str) -> dict:
+def scaffold(template_root: Path, destination: Path, manifest: dict, expected: str, *,
+             transaction_profile: dict | None = None) -> dict:
     """Template bytes must already belong to an authenticated tool inventory."""
     members(manifest, {"schemaVersion", "project", "snapshot"})
     require(manifest["schemaVersion"] == "latent.dev.template.v1", "template-version")
@@ -106,8 +121,33 @@ def scaffold(template_root: Path, destination: Path, manifest: dict, expected: s
     require(project["template"]["sha256"] == record["identity"], "template-source-identity-mismatch")
     require("latent.project.json" not in {item["path"] for item in record["files"]}, "template-descriptor-collision")
     content = {item["path"]: paths.read(template_root, item["path"]) for item in record["files"]}
+    if transaction_profile is not None:
+        from .transaction_profile import DRAFT_PROFILE, DRAFT_SOURCE, inputs
+        require("transactionProfile" not in project and project["build"]["workingDirectory"] == "app"
+                and {"app/capsule-project.json", "app/transaction-binding.json"} <= content.keys()
+                and record["schemaVersion"] == "latent.dev.snapshot.v1",
+                "transaction-profile-requires-unconfigured-template")
+        # Validate all original template bytes before replacing the one reviewed
+        # application marker. The signed template identity remains on the
+        # descriptor. The new source snapshot includes the exact selected files.
+        snapshot.verify_contents(record, content)
+        project = validate({**project, "transactionProfile": transaction_profile})
+        if transaction_profile["schemaVersion"] == DRAFT_PROFILE:
+            from .order_draft import select
+            project = validate(select(project, content))
+        additions = inputs(project, content["app/capsule-project.json"], content["app/transaction-binding.json"],
+                           draft=content.get("app/" + DRAFT_SOURCE), initializing=True)
+        for name, value in additions.items():
+            require(name == DRAFT_SOURCE or "app/" + name not in content, "transaction-profile-template-collision")
+            content["app/" + name] = value
+        files = [{"path": name, "size": len(raw), "sha256": digest(raw)} for name, raw in sorted(content.items())]
+        record = {"schemaVersion": "latent.dev.snapshot.v1", "files": files, "bytes": sum(row["size"] for row in files)}
+        record["identity"] = digest(encode(record))
     snapshot.materialize(destination, record, content)
     paths.write_new(destination / "latent.project.json", encode(project))
     if ".gitignore" not in content:
-        paths.write_new(destination / ".gitignore", b".latent/\noutput/\n*.log\n")
+        ignored = b".latent/\noutput/\n*.log\n"
+        if project["language"] == "typescript":
+            ignored += b"/tsconfig.json\n/node_modules\n"
+        paths.write_new(destination / ".gitignore", ignored)
     return {"project": project["name"], "template": expected, "trustRequired": True}

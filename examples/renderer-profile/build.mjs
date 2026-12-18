@@ -13,6 +13,6 @@ const linkerPlugin = {name:'angular-linker', setup(builder) {
 }};
 await mkdir('dist', {recursive:true});
 for (const name of ['server','client']) {
-  const result = await build({entryPoints:[`compiled/${name}.js`], bundle:true, format:'esm', platform:'browser', target:'es2022', outfile:`dist/${name}.js`, minify:true, legalComments:'eof', metafile:true, plugins:[linkerPlugin], define:{ngDevMode:'false',ngJitMode:'false'}});
+  const result = await build({entryPoints:[`compiled/${name}.js`], bundle:true, format:'esm', platform:'browser', target:'es2022', outfile:`dist/${name}.js`, minify:true, legalComments:'eof', metafile:true, plugins:[linkerPlugin], define:{ngDevMode:'false',ngJitMode:'false',ngServerMode:name === 'server' ? 'true' : 'false'}});
   await writeFile(`dist/${name}.meta.json`,JSON.stringify(result.metafile));
 }

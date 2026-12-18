@@ -1,20 +1,23 @@
-use std::time::{Duration, Instant};
+use std::{
+    ops::Deref,
+    time::{Duration, Instant},
+};
 
 use latent_core::{PlatformError, PlatformErrorCode};
 use latent_executor::PreparationReadWait;
 
-use super::WaitingCall;
+use super::{AttemptFailure, WaitingCall};
 
-pub(super) struct Window<'a> {
-    wait: &'a dyn PreparationReadWait,
+pub(super) struct Window<W> {
+    wait: W,
     until: Instant,
 }
 
-impl<'a> Window<'a> {
-    pub(super) fn new(
-        wait: &'a dyn PreparationReadWait,
-        deadline: Option<Instant>,
-    ) -> Result<Self, PlatformError> {
+impl<W: Deref> Window<W>
+where
+    W::Target: PreparationReadWait,
+{
+    pub(super) fn new(wait: W, deadline: Option<Instant>) -> Result<Self, PlatformError> {
         let limit = wait
             .now()
             .checked_add(Duration::from_secs(5))
@@ -27,12 +30,14 @@ impl<'a> Window<'a> {
 
     pub(super) async fn pause(
         &self,
-        failure: &PlatformError,
+        failure: &AttemptFailure,
         waiting: &WaitingCall,
         call_deadline: Option<Instant>,
     ) -> Result<bool, PlatformError> {
         let until = call_deadline.map_or(self.until, |deadline| deadline.min(self.until));
-        if !busy(failure) || self.wait.now() >= until {
+        if matches!(failure, AttemptFailure::Platform(error) if !busy(error))
+            || self.wait.now() >= until
+        {
             return Ok(false);
         }
         waiting.check()?;

@@ -10,7 +10,7 @@ func Run(which uint32, _ string, _ uint64) uint64 {
 		random.U64Value().Ok()
 		return 8
 	case 2:
-		if random.Bytes(^uint32(0)).Err().Tag() != random.RandomErrorInvalidLength {
+		if random.Bytes(^uint32(0)).Err().Tag() != random.RandomError_InvalidLength {
 			panic("random length changed")
 		}
 		return 10

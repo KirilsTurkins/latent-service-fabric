@@ -63,6 +63,7 @@ impl ScriptedBackend {
                 metadata.insert("guest-value".to_owned(), "sensitive".repeat(128));
                 ExecutionReport::reusable(Ok(GuestOutcome::Trapped {
                     trap: GuestTrap {
+                        diagnostic: None,
                         code: "controlled-trap".to_owned(),
                         message: "guest trap detail ".repeat(128),
                         guest_backtrace: vec!["guest-frame".repeat(128)],
@@ -555,7 +556,7 @@ fn envelope_with_id(activation_id: ActivationId, input: &str) -> ActivationEnvel
 
 fn returned(output: &[u8], consumption: BudgetConsumption) -> GuestOutcome {
     GuestOutcome::Returned {
-        output: output.to_vec(),
+        output: (output.to_vec()).into(),
         output_media_type: "text/plain".to_owned(),
         consumption,
     }

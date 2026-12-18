@@ -28,7 +28,7 @@ SOURCE_FILES = (
     "tools/phase2_gate_resource_profile.py", "tools/phase2_gate_resource_os.py",
     "tools/phase2_operator_process.py", "tools/phase2_operator_scenario.py",
     "tools/phase2_operator_canary.py", "tools/build_process_linux.py",
-    "tools/build_process_signals.py", "docs/testing/phase-2-resource-profile.md",
+    "tools/build_process_signals.py", "benchmarks/phase2/resource-profile.txt",
     "crates/latent-policy/src/supply_chain/tests/operator_fixture.rs",
     "crates/latent-policy/src/supply_chain/tests/operator_fixture/resources.rs",
 )

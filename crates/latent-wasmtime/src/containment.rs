@@ -170,6 +170,14 @@ impl StopControl {
         None
     }
 
+    /// Trusted host revocation closes accepted execution under its original
+    /// stop owner. This does not install a user-requested registry winner.
+    pub(crate) fn cancel_for_revocation(&self) {
+        if self.observe().is_none() {
+            self.record(StopCause::Cancelled);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn kind(&self) -> Option<GuestInterruptionKind> {
         stop_kind(self.cause())
@@ -326,6 +334,12 @@ fn classify_runtime_failure(
         metadata.insert("trap".to_owned(), label.to_owned());
         return Ok(GuestOutcome::Trapped {
             trap: GuestTrap {
+                diagnostic: matches!(trap, Trap::StackOverflow).then(|| {
+                    latent_core::diagnostic::ActivationDiagnostic::new(
+                        latent_core::diagnostic::DiagnosticStage::Execution,
+                        latent_core::diagnostic::DiagnosticReason::GuestStackExhausted,
+                    )
+                }),
                 code: "guest-trap".to_owned(),
                 message: bounded_text(&format!("guest trapped: {label}"), MAX_DIAGNOSTIC_BYTES),
                 guest_backtrace: Vec::new(),
@@ -343,6 +357,7 @@ fn classify_runtime_failure(
     metadata.insert("classification".to_owned(), "runtime-error".to_owned());
     Ok(GuestOutcome::Trapped {
         trap: GuestTrap {
+            diagnostic: None,
             code: "guest-runtime-error".to_owned(),
             message: "guest execution failed".to_owned(),
             guest_backtrace: Vec::new(),
@@ -350,6 +365,11 @@ fn classify_runtime_failure(
         },
         consumption,
     })
+}
+
+#[cfg(feature = "development-test-host")]
+pub(crate) fn development_trap_label(trap: &Trap) -> &'static str {
+    trap_label(trap)
 }
 
 fn trap_label(trap: &Trap) -> &'static str {
@@ -365,6 +385,8 @@ fn trap_label(trap: &Trap) -> &'static str {
         Trap::BadConversionToInteger => "bad-conversion-to-integer",
         Trap::UnreachableCodeReached => "unreachable-code",
         Trap::AllocationTooLarge => "allocation-too-large",
+        Trap::CannotBlockSyncTask => "cannot-block-sync-task",
+        Trap::CannotResumeThread => "cannot-resume-thread",
         _ => "guest-fault",
     }
 }
@@ -466,6 +488,107 @@ mod tests {
             classify_runtime_error(&error, &stop, true, consumption()).unwrap(),
             GuestInterruptionKind::MemoryExhausted,
         );
+    }
+
+    #[test]
+    fn backend_trap_labels_match_the_public_closed_classification() {
+        use latent_core::error::GuestTrapKind;
+
+        for (engine_trap, kind) in [
+            (Trap::StackOverflow, GuestTrapKind::StackOverflow),
+            (Trap::MemoryOutOfBounds, GuestTrapKind::MemoryOutOfBounds),
+            (Trap::HeapMisaligned, GuestTrapKind::HeapMisaligned),
+            (Trap::TableOutOfBounds, GuestTrapKind::TableOutOfBounds),
+            (Trap::IndirectCallToNull, GuestTrapKind::IndirectCallToNull),
+            (Trap::BadSignature, GuestTrapKind::BadSignature),
+            (Trap::IntegerOverflow, GuestTrapKind::IntegerOverflow),
+            (
+                Trap::IntegerDivisionByZero,
+                GuestTrapKind::IntegerDivisionByZero,
+            ),
+            (
+                Trap::BadConversionToInteger,
+                GuestTrapKind::BadConversionToInteger,
+            ),
+            (Trap::UnreachableCodeReached, GuestTrapKind::UnreachableCode),
+            (Trap::AllocationTooLarge, GuestTrapKind::AllocationTooLarge),
+            (
+                Trap::CannotBlockSyncTask,
+                GuestTrapKind::CannotBlockSyncTask,
+            ),
+            (Trap::CannotResumeThread, GuestTrapKind::CannotResumeThread),
+        ] {
+            let outcome =
+                classify_runtime_failure(None, false, Some(&engine_trap), consumption()).unwrap();
+            let GuestOutcome::Trapped {
+                trap,
+                consumption: actual,
+            } = outcome
+            else {
+                panic!("ordinary engine trap must preserve the trapped outcome");
+            };
+            assert_eq!(trap.code, "guest-trap");
+            assert_eq!(
+                trap.metadata,
+                Metadata::from([("trap".into(), kind.wire_name().into())])
+            );
+            assert_eq!(
+                GuestTrapKind::from_wire_name(&trap.metadata["trap"]),
+                Some(kind)
+            );
+            assert!(trap.guest_backtrace.is_empty());
+            assert_eq!(actual, consumption());
+        }
+    }
+
+    #[test]
+    fn only_the_actual_engine_stack_overflow_produces_stack_exhaustion_diagnostic() {
+        use latent_core::diagnostic::DiagnosticReason;
+        for engine_trap in [
+            Trap::StackOverflow,
+            Trap::UnreachableCodeReached,
+            Trap::MemoryOutOfBounds,
+        ] {
+            let outcome =
+                classify_runtime_failure(None, false, Some(&engine_trap), consumption()).unwrap();
+            let GuestOutcome::Trapped { trap, .. } = outcome else {
+                panic!("engine trap must retain its original trap outcome");
+            };
+            if matches!(engine_trap, Trap::StackOverflow) {
+                assert_eq!(
+                    trap.diagnostic.unwrap().reason,
+                    DiagnosticReason::GuestStackExhausted
+                );
+            } else {
+                assert!(trap.diagnostic.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn runtime_error_kind_does_not_forward_untyped_engine_context() {
+        let error = wasmtime::Error::msg("private-request secret-token private-engine-frame")
+            .context("private-context");
+        let outcome =
+            classify_runtime_error(&error, &StopControl::new(None, None), false, consumption())
+                .unwrap();
+        let GuestOutcome::Trapped {
+            trap,
+            consumption: actual,
+        } = outcome
+        else {
+            panic!("untyped runtime failure must preserve the trapped outcome");
+        };
+        assert_eq!(trap.code, "guest-runtime-error");
+        assert_eq!(trap.message, "guest execution failed");
+        assert_eq!(
+            trap.metadata,
+            Metadata::from([("classification".into(), "runtime-error".into())])
+        );
+        assert!(trap.guest_backtrace.is_empty());
+        assert_eq!(actual, consumption());
+        assert!(!format!("{trap:?}").contains("private"));
+        assert!(!format!("{trap:?}").contains("secret-token"));
     }
 
     #[test]

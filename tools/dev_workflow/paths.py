@@ -36,6 +36,11 @@ def excluded(value: str, exclusions: tuple[str, ...] = ()) -> bool:
 
 
 def regular(metadata) -> None:
+    # An atomic replacement can unlink the file after open but before fstat.
+    # Keep rejecting that retired reader, with the same source-change reason
+    # used after a guarded read; a live hardlink remains an unsafe input.
+    require(not (stat.S_ISREG(metadata.st_mode) and metadata.st_nlink == 0),
+            "source-changed-during-read")
     require(stat.S_ISREG(metadata.st_mode) and metadata.st_nlink == 1, "single-link-regular-file-required")
     require(not getattr(metadata, "st_file_attributes", 0) & 0x400, "reparse-point-rejected")
 
@@ -44,6 +49,15 @@ def absolute(path: Path) -> Path:
     require(path.is_absolute() and ".." not in path.parts, "absolute-owned-path-required")
     require(len(str(path)) <= 32700, "absolute-path-limit")
     return path
+
+
+def filesystem_path(path: Path) -> Path:
+    """Spell an already selected local path for Win32 filesystem operations."""
+    if os.name != "nt":
+        return path
+    name = str(absolute(path))
+    require(not name.startswith("\\\\"), "network-state-path-unsupported")
+    return Path("\\\\?\\" + name)
 
 
 @contextmanager
@@ -71,15 +85,14 @@ def directory(path: Path):
 def opened(root: Path, name: str):
     relative(name)
     path = absolute(root) / name
-    with directory(path.parent):
+    with directory(path.parent) as parent:
         if os.name == "nt":
             from .windows import open_file
             descriptor = open_file(path)
         else:
             # Open through the held parent, never re-resolve its pathname.
-            with directory(path.parent) as parent:
-                descriptor = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
-                                     dir_fd=parent)
+            descriptor = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+                                 dir_fd=parent)
         try:
             regular(os.fstat(descriptor))
             yield descriptor
@@ -136,12 +149,48 @@ def new_directory(path: Path) -> None:
     absolute(path)
     with directory(path.parent):
         # Python 3.13 maps 0700 to a private DACL on Windows, including at creation.
-        path.mkdir(mode=0o700)
+        filesystem_path(path).mkdir(mode=0o700)
+
+
+def publish_directory(source: Path, destination: Path, conflict: str) -> None:
+    """Expose one complete private directory on the same filesystem, without replacement."""
+    import errno
+
+    private_root(source)
+    with directory(source.parent) as src, directory(destination.parent) as dst:
+        if os.name == "nt":
+            import time
+            # A scanner may still hold a descendant open without delete sharing.
+            # Only retry this local rename. Windows rename never replaces a target.
+            deadline = time.monotonic() + 1
+            while True:
+                require(not os.path.lexists(filesystem_path(destination)), conflict)
+                try:
+                    os.rename(filesystem_path(source), filesystem_path(destination))
+                    return
+                except FileExistsError as error:
+                    raise DevError(conflict) from error
+                except OSError as error:
+                    if getattr(error, "winerror", None) not in {5, 32, 33} or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.02)
+
+        # A plain POSIX rename can replace an empty directory created by
+        # another caller after our preflight. Use the held Linux parent FDs.
+        import ctypes
+        rename = ctypes.CDLL(None, use_errno=True).renameat2
+        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        rename.restype = ctypes.c_int
+        no_replace = 1  # RENAME_NOREPLACE
+        if rename(src, os.fsencode(source.name), dst, os.fsencode(destination.name), no_replace):
+            code = ctypes.get_errno()
+            require(code not in (errno.EEXIST, errno.ENOTEMPTY), conflict)
+            raise OSError(code, os.strerror(code))
 
 
 def write_new(path: Path, raw: bytes) -> None:
     with directory(absolute(path).parent):
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        descriptor = os.open(filesystem_path(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descriptor, "wb") as stream:
             stream.write(raw)
             stream.flush()

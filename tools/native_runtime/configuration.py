@@ -108,15 +108,23 @@ def provision(layout: Layout, identity: tuple[int, int], profile: str, release: 
         files.create(layout.client, encode(client_document(node)), identity=controller)
     existing_client = document(files.read(layout.client, 65536, owners={0, controller[0]}, private=True), 65536)
     require(existing_client == client_document(node), "client-config-mismatch-no-automatic-credential-rotation")
-    if "isolatedAot" in node:
-        require(node["isolatedAot"]["compilerDigest"] == "sha256:" + release["engine"]["compilerSha256"]
-                or approved_compiler == release["engine"]["compilerSha256"],
-                "compiler-change-requires-explicit-approve-compiler-sha256")
+    check_compiler(required_compiler(node, release), approved_compiler)
     return node
 
 
+def required_compiler(node: dict, release: dict) -> str | None:
+    candidate = release["engine"]["compilerSha256"]
+    if "isolatedAot" in node and node["isolatedAot"]["compilerDigest"] != "sha256:" + candidate:
+        return candidate
+    return None
+
+
+def check_compiler(required: str | None, approved: str | None) -> None:
+    require(required is None or approved == required, "compiler-change-requires-explicit-approve-compiler-sha256")
+
+
 def approve_compiler(layout: Layout, identity: tuple[int, int], node: dict, release: dict, approved: str | None) -> None:
-    if "isolatedAot" not in node or node["isolatedAot"]["compilerDigest"] == "sha256:" + release["engine"]["compilerSha256"]:
+    if required_compiler(node, release) is None:
         return
     require(approved == release["engine"]["compilerSha256"], "compiler-approval-mismatch")
     require(load(layout, identity) == node, "operator-configuration-changed-during-upgrade")

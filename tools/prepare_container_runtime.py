@@ -17,10 +17,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def prepare(args) -> dict:
+    trust = verify.PublisherTrust(args.publisher_policy.absolute(), args.trusted_root.absolute(), args.verifier.absolute())
+    return prepare_authenticated(args, trust)
+
+
+def prepare_authenticated(args, trust: verify.PublisherTrust) -> dict:
+    """Materialize only artifacts verified against the caller's publisher policy."""
     require(sys.platform == 'linux', 'prepare-in-a-linux-workspace')
     output = args.output.absolute()
     require(not output.exists(), 'fresh-container-output-required')
-    trust = verify.PublisherTrust(args.publisher_policy.absolute(), args.trusted_root.absolute(), args.verifier.absolute())
     with verify.release(args.release_directory.absolute(), args.version, trust) as authenticated:
         identity = (os.geteuid(), os.getegid())
         files.mkdir(output, 0o700, identity, owners={0, identity[0]})
@@ -39,10 +44,11 @@ def prepare(args) -> dict:
                  for name in ('__init__', 'common', 'files', 'host', 'verify')]
         paths += [ROOT / 'tools/container_runtime' / name for name in
                   ('entrypoint.py', 'ownership.py', 'probe.py', 'operator_model.py', 'operator_receiver.py', 'Dockerfile')]
+        paths += [ROOT / 'LICENSE', ROOT / 'NOTICE']
         for source in paths:
             data = files.read(source.absolute(), 262144, owners={0, identity[0]})
             destination = (output if source.name == 'Dockerfile' else
-                           runtime if source.parent.name == 'container_runtime' else modules) / source.name
+                           modules if source.parent.name == 'native_runtime' else runtime) / source.name
             files.create(destination, data, 0o644)
             recipe.append({'path': source.relative_to(ROOT).as_posix(), 'sha256': hashlib.sha256(data).hexdigest()})
         files.create(output / '.dockerignore', b'*\n!Dockerfile\n!release/**\n!runtime/**\n', 0o644)

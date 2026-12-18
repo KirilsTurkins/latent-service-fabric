@@ -20,6 +20,8 @@ mod lock_release;
 mod owned_preparation;
 #[path = "preparation_tests.rs"]
 mod preparation;
+#[path = "publication_read_tests.rs"]
+mod publication_reads;
 #[cfg(unix)]
 #[path = "publication_tests.rs"]
 mod publications;
@@ -27,6 +29,8 @@ mod publications;
 mod regressions;
 #[path = "root_durability_tests.rs"]
 mod root_durability;
+#[path = "transaction_profile_tests.rs"]
+mod transaction_profile;
 #[path = "verified_metadata_tests.rs"]
 mod verified_metadata;
 #[path = "visibility_tests.rs"]

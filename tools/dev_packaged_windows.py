@@ -51,6 +51,9 @@ class Frontend:
         process = self.command(*arguments)
         receipt = {}
         try:
+            # Let the ten-minute helper purge finish, still within this host schedule.
+            if arguments[0] == 'purge':
+                timeout = min(max(timeout, 660), self.deadline - time.monotonic())
             code = process.finish(timeout)
             events = process.events()
             require(events and all(event.get('schemaVersion') == 'latent.dev.result.v1' for event in events), 'frontend-output-schema')
@@ -84,11 +87,14 @@ class Frontend:
             finally:
                 self.report['commands'].append({**process.receipt(), **receipt})
 
-    def start(self, workspace, *, project=None, selection=None, editor_diagnostics=False):
+    def start(self, workspace, *, project=None, selection=None, editor_diagnostics=False, build_only=False, tool_root=None):
         require(workspace not in self.running, 'foreground-already-owned')
         arguments = ['up', '--workspace', workspace]
         if project is not None:
-            arguments.extend(['--watch', '--project', project, '--test-select', selection])
+            arguments.extend(['--watch', '--project', project])
+            arguments.extend(['--build-only'] if build_only else ['--test-select', selection])
+            if tool_root is not None:
+                arguments.extend(['--tool-root', tool_root])
         process = self.command(*arguments, editor_diagnostics=editor_diagnostics)
         self.running[workspace] = process
         try:
@@ -163,22 +169,30 @@ def negative_bundles(api, config, *, target='windows-x86_64'):
             'wrongPublisherRejected': True, 'rejectedCandidateBecameUsable': False}
 
 
-def inputs(api, config, language, index):
+def inputs(api, config, language, index, *, transaction=False):
+    require(language in LANGUAGES, 'supported-packaged-language-required')
     trust = config['trust']
     common = {'version': config['version'], 'trustedRoot': trust['trustedRoot'], 'verifier': trust['guestVerifier'],
               'verifierSha256': trust['guestVerifierSha256'], 'allowCandidate': True, 'consent': True}
     runtime = {**common, 'schemaVersion': 'latent.dev.install-inputs.v1', 'publisherPolicy': trust['runtimePolicy'],
         'releaseDirectory': config['artifacts']['native'], 'profile': 'local-experimental-v1', 'port': 18080 + index}
     tools = {**common, 'schemaVersion': 'latent.dev.tool-inputs.v1', 'publisherPolicy': trust['developerPolicy'],
-        'bundleDirectory': config['artifacts'][language], 'language': language}
-    runtime_path, tools_path = api.root / f'{language}-runtime.json', api.root / f'{language}-tools.json'
+        'bundleDirectory': config['artifacts'][language + 'Transaction' if transaction else language], 'language': language}
+    if transaction:
+        tools.update(hostAbi='lsf-host-abi-phase4-v1')
+    label = language + ('-transaction' if transaction else '')
+    runtime_path, tools_path = api.root / f'{label}-runtime.json', api.root / f'{label}-tools.json'
     write_json(runtime_path, runtime)
     write_json(tools_path, tools)
     return runtime_path, tools_path
 
 
-def prepare(api, config, language, index, helper_sha, *, backend_config=None, project_parent=None, case_set=None,
-            watch_project=False, recovery_case=None, newcomer_project=False):
+def build_project(api, config, language, index, helper_sha, *, backend_config=None, project_parent=None, case_set=None,
+                  watch_project=False, recovery_case=None, newcomer_project=False, offline_rust=False):
+    require(not offline_rust or (language == 'rust' and backend_config is not None
+            and read_json(backend_config)['kind'] == 'linux' and not watch_project
+            and not newcomer_project and recovery_case is None and case_set is None),
+            'offline-authoring-requires-direct-linux-rust')
     require(case_set in {None, 'failure', 'clock'} and (case_set is None or language == 'rust'), 'closed-authored-case-set')
     require(type(watch_project) is bool and (not watch_project or language == 'rust' and case_set is None),
             'trusted-local-watch-requires-separate-provider-free-rust-project')
@@ -214,7 +228,19 @@ def prepare(api, config, language, index, helper_sha, *, backend_config=None, pr
     identity = 'sha256:' + hashlib.sha256((json.dumps(manifest, sort_keys=True,
         separators=(',', ':'), ensure_ascii=True, allow_nan=False) + '\n').encode()).hexdigest()
     project = (project_parent or api.root) / ('Author spaces-\u00fc ' + language + suffix)
-    api.call('init', project, '--bundle', cached['bundle'], '--template', relative, '--template-sha256', identity)
+    template_args = ('--bundle', cached['bundle'], '--template', relative, '--template-sha256', identity)
+    api.call('init', project, *template_args)
+    if offline_rust:
+        if __package__:
+            from .dev_packaged_dependencies import prepare as capture
+        else:
+            from dev_packaged_dependencies import prepare as capture
+        # The disconnected Docker schedule has no nested compiler mount
+        # namespace. Keep its transfer separate from the application under
+        # test. The WSL newcomer schedule builds its own relocated graph.
+        offline = api.root / 'Offline author'
+        api.call('init', offline, *template_args)
+        transfer = capture(api, offline, selected)
     sentinel = project / 'app/.env'
     sentinel.write_text('QUALIFICATION_EXCLUDED_CREDENTIAL=never-synchronize-this-marker\n', encoding='utf-8')
     if case_set is not None:
@@ -259,11 +285,6 @@ def prepare(api, config, language, index, helper_sha, *, backend_config=None, pr
             from dev_packaged_authority import call as recovery_observation
         retention = recovery_observation(api, config, {'workspace': workspace, 'user': owned['user'],
             'helperSha256': helper_sha}, 'configure-expiry')
-    fixtures = ['--fixtures', project / 'tests/clock-zero.json'] if case_set == 'clock' else []
-    admission = 'trusted-local' if watch_project or newcomer_project else 'signed-fixture'
-    profile = api.call('prepare-test', '--workspace', workspace, '--consent-test-fixtures',
-                       '--admission', admission, '--tool-root', selected['directory'], *fixtures, timeout=120)
-    require(profile['admission'] == admission, 'explicit-qualification-admission-required')
     authored = {entry['path']: digest(project / entry['path']) for entry in manifest['snapshot']['files']}
     authored.update({'latent.project.json': digest(project / 'latent.project.json'), 'app/.env': digest(sentinel)})
     if case_set is not None:
@@ -274,12 +295,44 @@ def prepare(api, config, language, index, helper_sha, *, backend_config=None, pr
                      'tests/value-input.json', 'tests/value-expected.json'):
             authored[name] = digest(project / name)
     result = {'workspace': workspace, 'user': owned['user'], 'project': str(project), 'helperSha256': helper_sha,
-            'build': built, 'profile': profile, 'tools': selected, 'authoredSource': authored, 'sourceRejections': security}
+            'build': built, 'tools': selected, 'authoredSource': authored, 'sourceRejections': security}
     if watch_project:
         result['watchWarmB'] = warm_b
+    if offline_rust:
+        result['separateOfflineAuthoring'] = transfer
     if retention is not None:
         result['receiptRetention'] = retention
     return result
+
+
+def configure_test(api, item, admission, *, clock=False):
+    require('profile' not in item, 'test-workspace-already-configured')
+    fixtures = ['--fixtures', Path(item['project']) / 'tests/clock-zero.json'] if clock else []
+    profile = api.call('prepare-test', '--workspace', item['workspace'], '--consent-test-fixtures',
+                       '--admission', admission, '--tool-root', item['tools']['directory'], *fixtures, timeout=120)
+    require(profile['admission'] == admission, 'explicit-qualification-admission-required')
+    item['profile'] = profile
+
+
+def prepare(api, config, language, index, helper_sha, *, watch_project=False, newcomer_project=False,
+            case_set=None, **options):
+    item = build_project(api, config, language, index, helper_sha, watch_project=watch_project,
+                         newcomer_project=newcomer_project, case_set=case_set, **options)
+    admission = 'trusted-local' if watch_project or newcomer_project else 'signed-fixture'
+    configure_test(api, item, admission, clock=case_set == 'clock')
+    return item
+
+
+def signed_greetings(api, config, helper_sha):
+    # Keep compiler installation and builds outside the retained node's
+    # short signing lifetime. Each workspace signs exactly once on first use.
+    projects = api.report['languages']
+    for index, language in enumerate(LANGUAGES):
+        projects[language] = build_project(api, config, language, index, helper_sha)
+    for language in LANGUAGES:
+        item = projects[language]
+        configure_test(api, item, 'signed-fixture')
+        yield item
 
 
 def verify_language(api, item):
@@ -343,8 +396,7 @@ def run(config, output):
         report['newcomerApplication'] = newcomer_campaign(api, config, inventory['helperSha256'])
         write_json(output / 'observation.json', report)
         retained = None
-        for index, language in enumerate(LANGUAGES):
-            item = report['languages'][language] = prepare(api, config, language, index, inventory['helperSha256'])
+        for item in signed_greetings(api, config, inventory['helperSha256']):
             if retained is None:
                 deploy_with_lost_responses(api, config, item)
             verify_language(api, item)

@@ -1,0 +1,48 @@
+import type {Buffer} from 'node:buffer';
+import type {Transform} from 'node:stream';
+export interface ZlibOptions {
+  chunkSize?: number;
+  windowBits?: number;
+  level?: number;
+  memLevel?: number;
+  strategy?: number;
+  dictionary?: ArrayBufferView | ArrayBuffer;
+  maxOutputLength?: number;
+  highWaterMark?: number;
+  readableHighWaterMark?: number;
+  writableHighWaterMark?: number;
+}
+type Input = string | ArrayBufferView | ArrayBuffer;
+type Sync = (data: Input, options?: ZlibOptions) => Buffer;
+type Factory = (options?: ZlibOptions) => Transform;
+export const gzipSync: Sync;
+export const gunzipSync: Sync;
+export const deflateSync: Sync;
+export const inflateSync: Sync;
+export const deflateRawSync: Sync;
+export const inflateRawSync: Sync;
+export const unzipSync: Sync;
+export const createGzip: Factory;
+export const createGunzip: Factory;
+export const createDeflate: Factory;
+export const createInflate: Factory;
+export const createDeflateRaw: Factory;
+export const createInflateRaw: Factory;
+export const createUnzip: Factory;
+declare const zlib: {
+  gzipSync: typeof gzipSync;
+  gunzipSync: typeof gunzipSync;
+  deflateSync: typeof deflateSync;
+  inflateSync: typeof inflateSync;
+  deflateRawSync: typeof deflateRawSync;
+  inflateRawSync: typeof inflateRawSync;
+  unzipSync: typeof unzipSync;
+  createGzip: typeof createGzip;
+  createGunzip: typeof createGunzip;
+  createDeflate: typeof createDeflate;
+  createInflate: typeof createInflate;
+  createDeflateRaw: typeof createDeflateRaw;
+  createInflateRaw: typeof createInflateRaw;
+  createUnzip: typeof createUnzip;
+};
+export default zlib;

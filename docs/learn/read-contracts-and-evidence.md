@@ -71,6 +71,25 @@ For example, shipping zero items returns the declared error
 request. An invalid argument shape can instead be rejected before the function
 runs. A timeout alone does not tell you which application result occurred.
 
+### When a command changes state
+
+For a [transactional capsule](create-a-stateful-capsule.mdx), check the
+transaction profile alongside the exported function. It identifies which
+functions can stage changes and which are read-only queries. Check which
+declared application result the host treats as rejection.
+
+For example, the Order Draft editor can stage an edit and two notifications
+before returning a business error. The host discards those changes and saves
+the rejection. A successful edit commits its state and pending work together.
+The delivery status of each notification is a separate question.
+
+Save the original command key, publication and exact input before sending.
+If the connection drops, [look up the command](call-a-stateful-capsule.mdx#recover-the-original-command)
+with the original caller's authority. A query of the current draft cannot
+tell you which edit produced it. A missing result gives no permission to
+send a replacement. After a commit, [inspect the effects](../operations/transaction-recovery.md#inspect-the-commit-and-effect-separately)
+before deciding whether any external work needs attention.
+
 ## 4. Read imports before granting capabilities
 
 An import is a host function the capsule needs, such as logging, outbound HTTP
@@ -82,6 +101,13 @@ access by itself.
 Follow [Use capabilities](use-capabilities.md) when your function needs host
 services. Check [available standalone providers](../reference/standalone-providers.md)
 before copying an example that uses a trusted Rust embedding.
+
+For a stateful guest, read the [state](../../wit/platform/state/package.wit)
+and [intent](../../wit/platform/intents/package.wit) imports. Authority to
+stage a message belongs to the command. The dispatcher checks separate
+permission to deliver it later. The supported transaction covers one
+namespace on one Linux node. [Clustering and durable workflows](../roadmap.md)
+are future work.
 
 ## 5. Know which contract you are reading
 

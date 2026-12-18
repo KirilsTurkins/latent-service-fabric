@@ -3,15 +3,19 @@ import base64
 from pathlib import Path
 import secrets
 import sys
+import tempfile
 import time
 
 from . import diagnostics, project, snapshot, state
 from .common import DevError, require
 
 
-def selection(source: Path) -> tuple[str, str]:
+def selection(source: Path, *, test_selection: list[str] | None = None) -> tuple[str, str]:
     descriptor, _ = project.load(source)
-    record, _ = snapshot.observe(source, descriptor["inputRoots"], tuple(descriptor["exclude"]))
+    record, content = snapshot.observe(source, descriptor["inputRoots"], tuple(descriptor["exclude"]))
+    if test_selection:
+        from .scenarios import check_watch
+        check_watch(descriptor, content, test_selection)
     return project.trust_identity(descriptor), record["identity"]
 
 
@@ -24,7 +28,6 @@ class Observer:
         now = time.monotonic()
         if now - self.previous < 0.5:
             return
-        self.previous = now
         try:
             changed = selection(self.source) != self.expected
         except (DevError, OSError, ValueError):
@@ -33,6 +36,9 @@ class Observer:
         if self.superseded and not self.cancelled:
             result = self.connection.call("cancel-build", {"buildId": self.build_id, "reason": "superseded"}, timeout=10)
             self.cancelled = result["accepted"]
+        # A captured snapshot can take longer than the polling interval. Keep a
+        # gap after completion instead of rescanning on every transport callback.
+        self.previous = time.monotonic()
 
 
 def cancel_and_confirm(connection, selected: str) -> None:
@@ -55,23 +61,27 @@ def cancel_and_confirm(connection, selected: str) -> None:
 
 
 def run(workspace: Path, connection, source: Path, tool_root: str | None, *, editor_diagnostics: bool = False,
-        selected: tuple[str, str] | None = None) -> dict:
+        selected: tuple[str, str] | None = None, executable_approval=None, expected_snapshot=None, build_only=False) -> dict:
     # A long-running editor task needs a completed diagnostic batch even when
     # compilation fails. These markers do not authorize or retry any operation.
     if editor_diagnostics:
         print(diagnostics.BUILD_START, file=sys.stderr, flush=True)
     try:
-        return _run(workspace, connection, source, tool_root, editor_diagnostics=editor_diagnostics, selected=selected)
+        return _run(workspace, connection, source, tool_root, editor_diagnostics=editor_diagnostics,
+                    expected_snapshot=expected_snapshot, build_only=build_only,
+                    selected=selected, executable_approval=executable_approval)
     finally:
         if editor_diagnostics:
             print(diagnostics.BUILD_END, file=sys.stderr, flush=True)
 
 
 def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, editor_diagnostics: bool,
-         selected: tuple[str, str] | None) -> dict:
+         selected: tuple[str, str] | None, executable_approval=None, expected_snapshot=None, build_only=False) -> dict:
     require(source is not None, "explicit-project-required")
     source = source.absolute()
-    descriptor, _raw_identity = project.load(source)
+    descriptor, raw_identity = project.load(source)
+    from .executable_approval import selection as approval_selection
+    approval_selection(descriptor, executable_approval)
     identity = project.trust_identity(descriptor)
     require((workspace / "trust.json").exists()
             and state.load(workspace, "trust.json") == {"project": str(source), "recipe": identity},
@@ -79,16 +89,32 @@ def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, ed
     if tool_root is None:
         from .tool_install import selected_root
         tool_root = selected_root(workspace, descriptor)
-    record, content = snapshot.observe(source, descriptor["inputRoots"], tuple(descriptor["exclude"]))
+    record, content = snapshot.observe_project(source, descriptor, raw_identity, expected_snapshot)
     expected = identity, record["identity"]
     require(selected is None or selected == expected, "guest-build-superseded")
-    connection.call("snapshot", {"snapshot": record, "project": descriptor, "trustedRecipe": identity,
-                    "content": {name: base64.b64encode(raw).decode() for name, raw in content.items()}}, timeout=120)
+    arguments = {"snapshot": record, "project": descriptor, "trustedRecipe": identity,
+                 "content": {name: base64.b64encode(raw).decode() for name, raw in content.items()}}
+    if 'capturedInputs' in record:
+        from . import assets, captured_inputs
+        with tempfile.TemporaryDirectory(prefix='lsf-captured-transfer-') as temporary:
+            sources = captured_inputs.pack(source, record['capturedInputs'], Path(temporary) / 'inputs')
+            completed = assets.transfer(connection, sources, domain=captured_inputs.DOMAIN)
+            arguments['captureAsset'] = completed['identity']
+        require(selection(source) == expected, 'captured-inputs-changed-before-association')
+    synchronized = connection.call("snapshot", arguments, timeout=120)
+    # Build-only watch never dispatches a signing, publication or deployment
+    # operation. The original signer and deploy checks still pin the exact build.
+    if selected is not None and "signedTestSource" in synchronized and not build_only:
+        require(synchronized["signedTestSource"] == selected[1],
+                "signed-test-build-changed-use-new-workspace")
     build_id = secrets.token_hex(16)
     observer = Observer(source, expected, connection, build_id) if selected is not None else None
     try:
         try:
-            result = connection.call("build", {"toolRoot": tool_root, "buildId": build_id},
+            payload = {"toolRoot": tool_root, "buildId": build_id}
+            if executable_approval is not None:
+                payload['executableApproval'] = executable_approval
+            result = connection.call("build", payload,
                 timeout=descriptor["build"]["timeoutSeconds"] + 15, check=observer.check if observer else None)
         except BaseException as error:
             if not isinstance(error, DevError) or error.uncertain:

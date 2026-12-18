@@ -263,7 +263,8 @@ fn caller() -> Module {
     let load = |offset| MemArg {
         offset,
         align: 0,
-        memory_index: 0,
+        target: wasm_encoder::MemArgTarget::Memory(0),
+        ordering: None,
     };
     for i in [
         Instruction::I32Const(512),

@@ -24,6 +24,7 @@ pub struct Session {
     dispatched: AtomicBool,
     maximum_response: usize,
     maximum_request: usize,
+    manifest_profile: latent_manifest::ManifestValidationProfile,
 }
 impl Session {
     pub async fn connect(
@@ -80,6 +81,7 @@ impl Session {
             deadline,
             dispatched: AtomicBool::new(false),
             maximum_response: config.limits.maximum_response_bytes,
+            manifest_profile: config.manifest_profile,
             maximum_request: config
                 .limits
                 .maximum_component_bytes
@@ -88,6 +90,9 @@ impl Session {
     }
     pub fn tenant(&self) -> &str {
         &self.tenant
+    }
+    pub const fn manifest_profile(&self) -> latent_manifest::ManifestValidationProfile {
+        self.manifest_profile
     }
     pub fn channel(&self) -> Channel {
         self.channel.clone()
@@ -102,6 +107,14 @@ impl Session {
         self.dispatched.load(Ordering::Acquire)
     }
     pub fn request<T: Message>(&self, value: T) -> Result<Request<T>, Failure> {
+        self.request_with_timeout_limit(value, Duration::MAX)
+    }
+
+    pub(crate) fn request_with_timeout_limit<T: Message>(
+        &self,
+        value: T,
+        limit: Duration,
+    ) -> Result<Request<T>, Failure> {
         if value.encoded_len() > self.maximum_request {
             return Err(Failure::local(
                 "request-limit",
@@ -122,7 +135,7 @@ impl Session {
         request
             .metadata_mut()
             .insert("authorization", self.authorization.clone());
-        request.set_timeout(remaining);
+        request.set_timeout(remaining.min(limit));
         Ok(request)
     }
     pub async fn call<T, F>(&self, future: F) -> Result<Response<T>, Failure>

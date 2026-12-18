@@ -13,7 +13,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.build_process_signals import owned_cancellation
-from tools.phase2_operator_process import Client, read_json, require, write_json
+from tools.phase2_operator_process import Client, WorkflowError, read_json, require, write_json
 from tools.phase2_operator_scenario import NODE_ID, TOKEN, connect, stop
 from tools.run_oci_registry_tests import certificates
 from tools.static_api.node import configure, deploy, grants, policy, trigger
@@ -29,6 +29,19 @@ def request(host, path='/api/status', method='GET', headers=None):
         return response.status, body, dict(response.getheaders())
     finally:
         connection.close()
+
+
+def check_cookie_isolation(host, peer, result):
+    before = len(peer.requests)
+    status, _, _ = request(host, headers={'Cookie': 'session=application-owned-test-marker'})
+    count = len(peer.requests) - before
+    result['cookieProbeStatus'] = status
+    result['cookieProbeRequests'] = count
+    if count == 1:
+        result['cookieProbeForwarded'] = 'cookie' in peer.requests[-1]['headerNames']
+    require(status == 200, 'static-api-cookie-response-unavailable')
+    require(count == 1, 'static-api-cookie-request-count')
+    require(not result['cookieProbeForwarded'], 'static-api-browser-cookie-forwarded')
 
 
 def run(args):
@@ -70,8 +83,7 @@ def run(args):
             require(status == 200 and body == b'{"status":"available"}', 'static-api-https-success')
             require(peer.requests[-1]['credentialMatches'] and peer.requests[-1]['target'] == 'GET /health HTTP/1.1',
                     'static-api-trusted-credential')
-            require(request(host, headers={'Cookie': 'session=application-owned-test-marker'})[0] == 200
-                    and 'cookie' not in peer.requests[-1]['headerNames'], 'static-api-browser-cookie-forwarded')
+            check_cookie_isolation(host, peer, result)
             before = len(peer.requests)
             for path, method, expected in [('/api/missing', 'GET', 404), ('/api/status', 'POST', 405),
                 ('/api/status?upstream=other-customer', 'GET', 400)]:
@@ -160,6 +172,10 @@ def run(args):
             reason = str(error)
             result['failure'] = reason if re.fullmatch(r'[a-z0-9-]{1,256}', reason) else type(error).__name__
             result['failedCall'] = client.failed_call
+            # Process.line attaches only the closed, validated startup report;
+            # never retain the node's raw stderr or retry its failed startup.
+            if isinstance(error, WorkflowError) and hasattr(error, 'startup_failure'):
+                result['failedNodeStartup'] = error.startup_failure
             raise
         finally:
             node_closed = peer_closed = False

@@ -11,18 +11,23 @@ from . import paths, snapshot, state
 from .common import HOST_ABI, digest, encode, members, require, sha
 
 MAX_ATTEMPTS = 4
-# Count the entire private compiler tree, including extracted registry sources
-# and the offline linker SDK. The reviewed Rust closure outgrew 32,768 entries;
-# retain a finite 65,536-entry ceiling rather than excluding those inputs.
+# Private SDKs and compiler scratch can exceed 32,768 filesystem entries.
+# Keep a finite entry bound; byte, depth and retained-attempt limits still apply.
 MAX_ENTRIES = 65536
 # A private managed SDK plus compiler scratch must fit without sharing mutable
 # tool installations. The four-attempt retention bound remains independent.
 MAX_BYTES = 4 * 1024 * 1024 * 1024
 
 
-def identity(record: dict, descriptor: dict, recipe: str, host: str, packager: str) -> str:
-    return digest(encode({"observationProfile": "compiler-and-controller-v1", "source": record["identity"], "recipe": recipe, "tools": descriptor["build"]["tools"],
-        "hostAbi": HOST_ABI, "host": host, "target": descriptor["build"]["target"], "packager": packager}))
+def identity(record: dict, descriptor: dict, recipe: str, host: str, packager: str, *, executable_approval=None) -> str:
+    from .executable_approval import selection
+    selection(descriptor, executable_approval)
+    value = {"observationProfile": "compiler-and-controller-v1", "source": record["identity"], "recipe": recipe, "tools": descriptor["build"]["tools"],
+        "hostAbi": descriptor["hostAbi"], "controllerHostAbi": HOST_ABI,
+        "host": host, "target": descriptor["build"]["target"], "packager": packager}
+    if executable_approval is not None:
+        value['executableApproval'] = executable_approval
+    return digest(encode(value))
 
 
 def owner(directory: Path) -> dict:
@@ -63,11 +68,11 @@ def protected(root: Path) -> tuple[set[str], set[str]]:
 
 
 def allocate(root: Path, source: Path, record: dict, descriptor: dict, recipe: str,
-             host: str, packager: str) -> tuple[Path, Path, dict | None]:
+             host: str, packager: str, *, executable_approval=None) -> tuple[Path, Path, dict | None]:
     directory = root / "builds"
     if not directory.exists():
         paths.new_directory(directory)
-    key = identity(record, descriptor, recipe, host, packager)
+    key = identity(record, descriptor, recipe, host, packager, executable_approval=executable_approval)
     entries = sorted(directory.iterdir(), key=lambda item: item.name)
     require(len(entries) <= MAX_ATTEMPTS, "build-cache-entry-limit")
     owned = [(entry, owner(entry)) for entry in entries]
@@ -77,6 +82,9 @@ def allocate(root: Path, source: Path, record: dict, descriptor: dict, recipe: s
             require(receipt["buildKey"] == key and receipt["attempt"] == entry.name
                     and receipt["source"] == record["identity"] and receipt["recipe"] == recipe,
                     "cached-build-receipt-mismatch")
+            require(receipt.get('executableApproval') == executable_approval
+                    and ('executableApproval' in receipt) == (executable_approval is not None),
+                    'cached-executable-approval-mismatch')
             return entry, entry / "source", receipt
     protected_attempts, protected_sources = protected(root)
     for entry, selected in owned:
@@ -96,13 +104,19 @@ def allocate(root: Path, source: Path, record: dict, descriptor: dict, recipe: s
     state.atomic(attempt, "attempt.json", {"id": attempt.name, "key": key, "source": record["identity"],
         "recipe": recipe, "state": "created"})
     content = {item["path"]: paths.read(source, item["path"]) for item in record["files"]}
-    snapshot.materialize(attempt / "source", record, content)
+    separate = 'capturedInputs' in record
+    snapshot.materialize(attempt / "source", record, content, commit=not separate)
+    if separate:
+        from . import captured_inputs
+        captured_inputs.copy(source, attempt / 'source', record['capturedInputs'])
+        snapshot.commit(attempt / 'source', record)
     return attempt, attempt / "source", None
 
 
-def usage(directory: Path) -> tuple[int, int]:
+def usage(directory: Path, *, compiling=False) -> tuple[int, int]:
     """Observe retained files, never follow compiler-created links or mounts."""
     pending, count, total = [(directory, 0)], 0, 0
+    recheck_available = compiling and os.name == "posix"
     with paths.directory(directory):
         device = directory.stat().st_dev
         while pending:
@@ -118,6 +132,17 @@ def usage(directory: Path) -> tuple[int, int]:
                             metadata = Path(entry.path).lstat() if os.name == "nt" else entry.stat(follow_symlinks=False)
                         except FileNotFoundError:
                             continue  # A compiler may remove its own temporary file.
+                        if recheck_available and metadata.st_dev == device and stat.S_ISLNK(metadata.st_mode):
+                            # A live compiler can create and unlink a filesystem probe
+                            # during enumeration. Give one name per scan a single
+                            # bounded recheck, anchored to the same directory. Never
+                            # traverse a link or accept a replacement at this name.
+                            recheck_available = False
+                            time.sleep(0.02)
+                            try:
+                                os.stat(entry.name, dir_fd=anchor, follow_symlinks=False)
+                            except FileNotFoundError:
+                                continue
                         require(not stat.S_ISLNK(metadata.st_mode) and not getattr(metadata, "st_file_attributes", 0) & 0x400
                                 and metadata.st_dev == device, "build-cache-link-or-mount-rejected")
                         if stat.S_ISDIR(metadata.st_mode):
@@ -134,13 +159,13 @@ def usage(directory: Path) -> tuple[int, int]:
     return count, total
 
 
-def monitor(directory: Path):
+def monitor(directory: Path, *, compiling=False):
     previous = 0.0
     def check():
         nonlocal previous
         now = time.monotonic()
         if now - previous >= 0.5:
-            usage(directory)
+            usage(directory, compiling=compiling)
             # A large retained tree can take longer than the polling interval.
             # Measure the gap from completion so consecutive hash callbacks do
             # not rescan the entire tree and consume the build's finite budget.

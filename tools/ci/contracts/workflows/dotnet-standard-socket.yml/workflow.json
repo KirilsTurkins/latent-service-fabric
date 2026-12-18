@@ -1,0 +1,130 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "dotnet-standard-socket-${{ github.event.pull_request.number || github.ref }}"
+    },
+    "name": "Signed standard .NET sockets",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "sdk/dotnet-guest/runtime/socket/**",
+          "sdk/dotnet-guest/runtime/closed_support.rs",
+          "sdk/dotnet-guest/runtime/http/**",
+          "sdk/dotnet-guest/runtime/wit/deps/**",
+          "sdk/dotnet-guest/tools/http-errors/**",
+          "sdk/dotnet-guest/tools/native-entropy/**",
+          "sdk/dotnet-guest/tools/guest-tls/**",
+          "sdk/guest-tls/**",
+          "tools/guest_tls_library.py",
+          "tools/guest_tls_socket_node.py",
+          "tools/qualify_dotnet_guest_tls.py",
+          "tools/qualify_dotnet_mailkit_tls.py",
+          "tools/fixtures/dotnet-mailkit-tls/**",
+          "tools/fixtures/dotnet-standard-tls/**",
+          "tools/toolchain-smoke/examples/dotnet_socket_runtime.rs",
+          "tools/toolchain-smoke/examples/dotnet_managed_socket_runtime.rs",
+          "tools/toolchain-smoke/Cargo.toml",
+          "tools/dotnet_capsule.py",
+          "tools/dotnet_guest/**",
+          "tools/dotnet_compiler_isolation.py",
+          "tools/rust_standard_tcp_node.py",
+          "tools/dotnet_standard_socket_node.py",
+          "tools/qualify_dotnet_standard_socket.py",
+          "tools/fixtures/dotnet-standard-socket/**",
+          "tools/fixtures/dotnet-mailkit-host-name/**",
+          "tools/fixtures/dotnet-managed-socket/**",
+          "tools/dotnet_managed_socket_workload.py",
+          "tools/dotnet_socket_tenant_recovery.py",
+          "tools/socket_client_tenant_recovery.py",
+          "tools/sdk_runtime_costs.py",
+          "crates/latent-streams/src/provider.rs",
+          "crates/latent-streams/src/lifecycle.rs",
+          "crates/latent-streams/src/connection.rs",
+          "crates/latent-streams/src/connection/**",
+          "tools/dotnet_resource_runtime_fixture.py",
+          "tools/dotnet_resource_runtime_node.py",
+          "tools/dotnet_task_runtime_probe.py",
+          "tools/qualify_dotnet_mailkit_host.py",
+          "tools/sdk_resolution_cost.py",
+          "tools/sdk_client_residency.py",
+          "tools/sdk_network_residency.py",
+          "tools/phase3_resource_os.py",
+          "tools/dotnet_mailkit_message_peer.py",
+          "wit/platform/network/**",
+          "wit/platform/network-nonblocking/**",
+          ".github/workflows/dotnet-standard-socket.yml"
+        ],
+        "types": [
+          "opened",
+          "synchronize",
+          "reopened",
+          "ready_for_review"
+        ]
+      },
+      "push": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "sdk/dotnet-guest/runtime/socket/**",
+          "sdk/dotnet-guest/runtime/closed_support.rs",
+          "sdk/dotnet-guest/runtime/http/**",
+          "sdk/dotnet-guest/runtime/wit/deps/**",
+          "sdk/dotnet-guest/tools/http-errors/**",
+          "sdk/dotnet-guest/tools/native-entropy/**",
+          "sdk/dotnet-guest/tools/guest-tls/**",
+          "sdk/guest-tls/**",
+          "tools/guest_tls_library.py",
+          "tools/guest_tls_socket_node.py",
+          "tools/qualify_dotnet_guest_tls.py",
+          "tools/qualify_dotnet_mailkit_tls.py",
+          "tools/fixtures/dotnet-mailkit-tls/**",
+          "tools/fixtures/dotnet-standard-tls/**",
+          "tools/toolchain-smoke/examples/dotnet_socket_runtime.rs",
+          "tools/toolchain-smoke/examples/dotnet_managed_socket_runtime.rs",
+          "tools/toolchain-smoke/Cargo.toml",
+          "tools/dotnet_capsule.py",
+          "tools/dotnet_guest/**",
+          "tools/dotnet_compiler_isolation.py",
+          "tools/rust_standard_tcp_node.py",
+          "tools/dotnet_standard_socket_node.py",
+          "tools/qualify_dotnet_standard_socket.py",
+          "tools/fixtures/dotnet-standard-socket/**",
+          "tools/fixtures/dotnet-mailkit-host-name/**",
+          "tools/fixtures/dotnet-managed-socket/**",
+          "tools/dotnet_managed_socket_workload.py",
+          "tools/dotnet_socket_tenant_recovery.py",
+          "tools/socket_client_tenant_recovery.py",
+          "tools/sdk_runtime_costs.py",
+          "tools/dotnet_resource_runtime_fixture.py",
+          "tools/dotnet_resource_runtime_node.py",
+          "tools/dotnet_task_runtime_probe.py",
+          "tools/qualify_dotnet_mailkit_host.py",
+          "tools/sdk_resolution_cost.py",
+          "tools/sdk_client_residency.py",
+          "tools/sdk_network_residency.py",
+          "tools/phase3_resource_os.py",
+          "tools/dotnet_mailkit_message_peer.py",
+          "wit/platform/network/**",
+          "wit/platform/network-nonblocking/**",
+          ".github/workflows/dotnet-standard-socket.yml"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-socket"
+  ],
+  "reviewReason": "Run the existing signed client checks on shared runtime measurement changes",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/dotnet-standard-socket.yml"
+}

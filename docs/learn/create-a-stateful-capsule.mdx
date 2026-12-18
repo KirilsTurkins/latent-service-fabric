@@ -1,0 +1,338 @@
+import CodeExample from '@site/src/components/CodeExample';
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Create a stateful capsule
+
+Update a counter and stage a JetStream event atomically. Reject one
+command, commit another and inspect delivery in a disposable beta workspace.
+Only the operator can approve grants.
+
+## 1. Choose a guest language
+
+All six guests share the WIT contract, key and event. The host can reject
+a stale precondition before running guest code.
+
+<CodeExample example="guest/transactional-aggregate" region="capsule" />
+
+Match the download and setup to the guest tab (C# uses `dotnet`).
+This guide uses `dev test`. An [external client](../development/transaction-clients.md#transport-and-recovery-apis)
+must use the counter's contract. The [editor](./call-a-stateful-capsule.mdx)
+needs Order Draft. [Compare the examples](../start/application-development.md#choose-a-stateful-example)
+before reusing a workspace.
+
+## 2. Prepare a workspace outside the repository
+
+[Check for local ext4](../development/installed-transaction-rpc.md#check-the-linux-workspace-filesystem)
+on the Linux node host. For SSH and devcontainers check the remote account.
+
+Use the [signed release toolkit](../how-to/verify-candidate.md#download-a-release-with-a-signed-toolkit)
+or [Download a transaction candidate](../start/developer-setup.md#download-development-candidates).
+Select `transaction` and `--aggregate-peer`. Save `selectionSha256` as
+`SelectionSha256`. Use that selection for every tool and the node.
+
+The [pinned broker](../development/installed-transaction-rpc.md#private-aggregate-stream)
+runs on Linux even with a Windows frontend. Use a [separate installation](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
+for an operator-managed stream.
+
+[Verify the workspace script](../start/developer-setup.md#verify-the-workspace-script)
+and set `WorkspaceScript` to its path. It runs `dev setup-transaction`
+in a new `test-` workspace. Use the backend selected at download time and
+a free port.
+
+<Tabs groupId="transaction-setup-host" className="lsf-setup-hosts" defaultValue="linux">
+<TabItem value="linux" label="Linux">
+
+Keep `LSF_INPUTS` set to the destination from the download.
+
+```bash lsf-command=guest
+source "$WorkspaceScript" rust test-stateful "$HOME/Projects/My counter" 18083 transaction "$SelectionSha256"
+```
+
+</TabItem>
+<TabItem value="windows" label="Windows and WSL2">
+
+Use `-Provision` once per helper to create the managed WSL2 distribution.
+Use a new private state directory when switching images. The compiler
+and node run in Linux.
+
+```powershell lsf-command=guest
+. "$WorkspaceScript" -Language rust -Workspace test-stateful `
+  -Project "$HOME/Projects/My counter" -Inputs "$Inputs" -Port 18083 `
+  -Transaction -SelectionSha256 $SelectionSha256 -Provision
+```
+
+</TabItem>
+<TabItem value="ssh" label="SSH">
+
+[Configure SSH](../how-to/developer-commands.md#configure-an-ssh-backend).
+Supply its file as the last Linux argument or use `-SshBackend` without
+`-Provision` on Windows. The project stays local. The remote Linux host
+runs the compiler and node and holds the state and management endpoint.
+
+```bash lsf-command=guest
+source "$WorkspaceScript" rust test-stateful "$HOME/Projects/My counter" 18083 transaction "$SelectionSha256" "$HOME/LSF Private/ssh-backend.json"
+```
+
+```powershell lsf-command=guest
+. "$WorkspaceScript" -Language rust -Workspace test-stateful `
+  -Project "$HOME/Projects/My counter" -Inputs "$Inputs" -Port 18083 `
+  -Transaction -SelectionSha256 $SelectionSha256 -SshBackend "$HOME/LSF Private/ssh-backend.json"
+```
+
+</TabItem>
+<TabItem value="container" label="Devcontainer">
+
+[Set up the devcontainer](../component-development/devcontainer.md#use-a-transaction-candidate).
+Use its `dev` shortcut and container paths. The SSH peer builds the guest.
+
+</TabItem>
+</Tabs>
+
+Check the backend. Fresh setup refuses a changed helper, changed candidate
+or existing workspace. [Resume interrupted setup](../development/windows-developer-workflow.md#resume-candidate-setup)
+or [recover a completed session](../development/windows-developer-workflow.md#reopen-a-completed-candidate)
+with `--reopen` or `-Reopen`. Portable Windows tests lack state support.
+
+### Prepare a private event stream
+
+Review [limits and permissions](../development/installed-transaction-rpc.md#private-aggregate-stream).
+As operator, run this once with the fresh node stopped. It starts a loopback
+TLS broker, creates and inspects a stream, then stops the broker.
+
+```shell
+dev prepare-aggregate --workspace "$Workspace" --consent-test-fixtures --step configure --peer-archive "$Inputs/nats-server-v2.14.6-linux-amd64.tar.gz" --output "$Inputs/aggregate-profile.json"
+```
+
+Check `result.language` and `result.profileSha256`. The export identifies the
+stream and policies. Credentials and signing keys stay on Linux. A separate
+caller gets the invoke role. The application still has no grants.
+
+After a lost reply, check the workspace. Use `--step profile` with a
+**new output path**. Do not reconfigure or replace the stream.
+
+## 3. Create and sign the application
+
+Run these commands in the setup terminal. Inspect the generated
+`app/capsule-project.json`, `app/transaction-binding.json` and
+`tests/scenarios.json` before trusting the project. Compare the selected
+event profile, state schema and grants with the operator's inputs.
+
+```shell
+dev init "$Project" --bundle "$Bundle" --template "$Language/transactional-aggregate" --template-sha256 "$TransactionTemplate" --transaction-profile "$Inputs/aggregate-profile.json"
+```
+
+After review, build with the captured compiler and binding lock.
+
+```shell
+dev trust --workspace "$Workspace" --project "$Project"
+dev build --workspace "$Workspace" --project "$Project"
+dev doctor --workspace "$Workspace" --transaction
+```
+
+Keep the component and package digests. Check the template, required imports
+and dispatch providers under `transactionReview`. The private fixture
+should show `prepare-signer`. If it shows `configure-node`, stop and verify
+the workspace and selected profile with the operator.
+
+Now sign the accepted build and prepare the managed roots.
+
+```shell
+dev prepare-test --workspace "$Workspace" --admission signed-fixture --consent-test-fixtures --tool-root "$TransactionTools"
+dev prepare-state-roots --workspace "$Workspace"
+```
+
+The disposable signer is scoped to this workspace and expires. At this
+point the doctor should show `operations-disabled`. You still need the
+operator to admit the publication and authorize each operation.
+
+## 4. Admit the signed publication
+
+Keep the first terminal for commands. Open a second for the foreground
+node. Use the same private state directory and inputs. Set `LSF_INPUTS`
+in Bash or `$Inputs` in PowerShell, [verify the script](../start/developer-setup.md#verify-the-workspace-script)
+against the saved digest and run the matching command once.
+
+```bash
+source "$WorkspaceScript" --session-only
+```
+
+```powershell
+. "$WorkspaceScript" -SessionOnly -Inputs "$Inputs"
+```
+
+For a devcontainer use the same container shortcut. SSH uses the recorded
+remote selection. A session command loads the frontend without reinstalling
+packages. **Start** means run the following in the second terminal and wait
+for readiness. Each time you stop in the first terminal, wait for a clean
+stop and for the second terminal to return.
+
+```shell
+dev up --workspace test-stateful
+```
+
+### Publish and inspect
+
+Start the node. In the first terminal publish the accepted build once.
+
+```shell
+dev deploy --workspace test-stateful --publish-only
+```
+
+Check that `result.deployed` is false and `result.componentDigest` matches
+the build. Save the complete `result.publication` value, including
+`publication:sha256:`, as the shell variable `Publication`. Stop and have
+the operator review the three selectors against that exact publication.
+
+```shell
+dev down --workspace test-stateful
+dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step review --publication "$Publication"
+```
+
+### Review the grants before enabling them
+
+Start the node again. Operations are still disabled. Inspect the proposed
+bindings and policies from the live providers.
+
+```shell
+dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step plan --publication "$Publication"
+```
+
+Review `result.plan` with the operator. Check the publication, component,
+state schema, quotas, the `examples` tenant and the
+[expected provider permissions](../development/installed-transaction-rpc.md#private-aggregate-stream).
+Only the dispatcher may send `updated`. Stop if any entry is unexpected.
+After approval, copy `result.reviewSha256` into `ReviewSha256`.
+Apply that plan, deploy the same signed publication and stop.
+
+```shell
+dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step grant --publication "$Publication" --review-sha256 "$ReviewSha256"
+dev deploy --workspace test-stateful
+dev down --workspace test-stateful
+```
+
+Check that the deployment reports the original publication. Enable its
+reviewed operations while stopped.
+
+```shell
+dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step activate --publication "$Publication"
+dev doctor --workspace test-stateful --transaction
+```
+
+Expect `recorded-scope-matched`. This checks saved records only.
+
+### Create the namespace once
+
+Start the node. This process exposes the namespace management binding.
+Run the next command in the first terminal. Save its operation ID and
+confirm `result.audited` is true and the incarnation is `1`.
+
+```shell
+dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step create --publication "$Publication"
+```
+
+**After creation, stop and start the same workspace again.** Use
+`dev down --workspace test-stateful` in the first terminal, then the
+start command in the second. The new process can now bind transactions
+to the namespace. Never repeat create to fix an unavailable query.
+
+If a mutation loses its reply, stop the sequence. Use `dev status` and
+`dev recover` with `--workspace test-stateful` to find the original operation.
+For a lost creation reply, require its audited namespace receipt. If the
+outcome is still unknown, keep the workspace and investigate before
+continuing. For failed startup check `state`, `reaped` and
+`startupFailure.observations`. An `effectDispatcher` refusal calls for
+checking the selected dispatcher identity and its current grants.
+
+## 5. Exercise the first transaction
+
+Run in order on a fresh namespace. The query finds no key. The rejection
+records an outcome and discards the write and event. The update checks
+the same absence, sets the count to one and commits one effect ID.
+
+```shell
+dev test --workspace test-stateful --environment node --select transactional-aggregate-0
+dev test --workspace test-stateful --environment node --select transactional-aggregate-reject --allow-transaction-commands
+dev test --workspace test-stateful --environment node --select transactional-aggregate-update --allow-transaction-commands --with-aggregate-peer
+dev test --workspace test-stateful --environment node --select transactional-aggregate-0
+```
+
+If a reply is lost, stop. Keep the original operation, command, attempt
+and receipt IDs. After reconnecting or restarting, run
+`dev recover --workspace test-stateful` with the original project and caller.
+Do not resubmit. Inspect delivery with the original `clientKey` and the ID
+in `transactionCommand.effectIds`.
+
+```shell
+dev status --workspace test-stateful --client-key "$ClientKey"
+dev status --workspace test-stateful --client-key "$ClientKey" --effect-id "$EffectId"
+```
+
+Expect `result.aggregatePeer.acknowledged` to be `true` and
+`result.aggregatePeer.stream.sequence` to be `1`. The broker then stops.
+To check pending work or inspect after restart, use the original IDs.
+This briefly restarts the same broker and lets delivery proceed without
+resubmitting the command.
+
+```shell
+dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step observe --publication "$Publication" --client-key "$ClientKey" --effect-id "$EffectId"
+```
+
+Check the same effect ID and stream incarnation. A second focused update
+against a nonempty stream is refused. For an operator-managed broker,
+omit `--with-aggregate-peer` on the update and inspect that broker separately.
+
+[Read the status fields](../development/installed-transaction-rpc.md#inspect-a-settled-command).
+[Inspect the commit and effect separately](../operations/transaction-recovery.md#inspect-the-commit-and-effect-separately)
+and confirm the message at the intended stream. A committed effect can
+still be pending or uncertain.
+
+Keep the query's key version for the next edit. Trying the original
+absence precondition against the current key gives a conflict. Read the
+new value, ask the caller to choose a new edit, then submit it with its own
+key and expected version. The [Order Draft exercise](./recover-a-draft.mdx)
+walks through this situation in two browser tabs.
+
+## 6. Edit, restart and clean up
+
+Stop the foreground node with `dev down --workspace test-stateful`. Start
+the watcher in a terminal that has the project variables.
+
+```shell
+dev up --workspace test-stateful --watch --build-only --project "$Project"
+```
+
+After the first successful build, make zero increments a business
+rejection. Find the `if` after the guest stages the write and the intent.
+Replace only its condition in the file under your project directory.
+Keep the overflow check and addition unchanged.
+
+| Guest | File | Find | Replace with |
+| --- | --- | --- | --- |
+| Rust | `app/src/lib.rs` | `request.reject` | `request.reject \|\| request.delta == 0` |
+| C | `app/src/main.c` | `frame->reject` | `frame->reject \|\| frame->delta == 0` |
+| Java | `app/src/dev/latent/app/Capsule.java` | `request.reject()` | `request.reject() \|\| request.delta() == 0` |
+| Go | `app/src/main.go` | `request.Reject` | `request.Reject \|\| request.Delta == 0` |
+| C#/.NET | `app/src/Main.cs` | `request.reject` | `request.reject \|\| request.delta == 0` |
+| TypeScript | `app/src/main.ts` | `request.reject` | `request.reject \|\| request.delta === 0` |
+
+Save and note the new component digest. Check that `publicationAttempted`
+is false. Delete just the final `0` from the new comparison and save
+again. Wait for `edit-failed` at the build step, then put the `0` back
+and save. The next `built` event should have the same digest as the first
+successful edit.
+
+The original deployment stays active through all three saves. Stop the
+watcher with `dev down --workspace test-stateful`. Restart with
+`dev up --workspace test-stateful` and check the original client key
+and effect ID from step 5. The stream should still have one event.
+Review and sign the new revision before switching it in.
+
+Run `dev down --workspace test-stateful` again. Keep the workspace if a
+command or provider outcome is unresolved. After confirming delivery and
+completing the exercise, remove only this disposable installation with
+`dev purge --workspace test-stateful --confirm-workspace test-stateful`.
+The application directory remains yours. If the connection drops, run
+`dev status --workspace test-stateful`. For `workflow.purgePending`,
+[resume the same confirmed cleanup](../development/windows-developer-workflow.md)
+after verifying the workspace name and stopped state.

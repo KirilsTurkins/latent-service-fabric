@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {fixture} from './example-fixtures.mjs';
+import {sourceReader} from '../lib/versions/git-source.mjs';
 import {createSnapshot} from '../lib/versions/snapshot.mjs';
-import {loadSnapshots, publishedVersions, storeSnapshot} from '../lib/versions/storage.mjs';
+import {loadSnapshots, previewSnapshot, publishedVersions, storeSnapshot} from '../lib/versions/storage.mjs';
 import {resolveExample} from '../plugins/examples/resolve.mjs';
 import {resolveLink, sha256} from '../lib/repository.mjs';
 
@@ -50,6 +51,28 @@ test('two immutable versions retain their own snippets, assets, links and absent
   assert.throws(() => storeSnapshot(f.root, {...second, manifest: {...second.manifest, version: first.manifest.version}}), /different bytes/);
 });
 
+test('preview checks immutable inputs and capacity without staging or retiring a release', t => {
+  const f = setup(t);
+  const candidate = f.snapshot('1.0.0');
+  const empty = previewSnapshot(f.root, candidate);
+  assert.equal(empty.existing, false);
+  assert.equal(empty.retirementRequired, false);
+  assert.equal(empty.files, candidate.documents.length + candidate.assets.length + 3);
+  assert.ok(empty.bytes > 0);
+  assert.deepEqual(publishedVersions(f.root), []);
+  assert.ok(!fs.existsSync(path.join(f.root, 'website/.generated/version-staging')));
+  const first = f.snapshot('0.1.0');
+  storeSnapshot(f.root, first);
+  assert.equal(previewSnapshot(f.root, first).existing, true);
+  assert.throws(() => previewSnapshot(f.root, {...first, documents: first.documents.map(item =>
+    ({...item, bytes: Buffer.from('edited guide')}))}), /different bytes/);
+  for (const version of ['0.2.0', '0.3.0']) storeSnapshot(f.root, f.snapshot(version));
+  assert.equal(previewSnapshot(f.root, candidate).retirementRequired, true);
+  assert.throws(() => storeSnapshot(f.root, candidate), /retirement/);
+  assert.deepEqual(publishedVersions(f.root), ['0.3.0', '0.2.0', '0.1.0']);
+  assert.ok(!fs.existsSync(path.join(f.root, 'website/.generated/version-staging/1.0.0')));
+});
+
 test('documentation corrections keep the original runtime and example revisions explicit', t => {
   const f = setup(t);
   f.write('docs/guide.mdx', f.read('docs/guide.mdx').replace('# Versioned guide', '# Corrected versioned guide'));
@@ -60,6 +83,43 @@ test('documentation corrections keep the original runtime and example revisions 
   assert.equal(snapshot.manifest.exampleSource, f.first);
   assert.equal(snapshot.bundle.examples[0].regions[0].variants[0].verification.level, 'source-extracted');
   assert.equal(snapshot.manifest.documents.find(doc => doc.source === 'docs/guide.mdx').sha256, sha256(f.read('docs/guide.mdx')));
+});
+
+test('committed document batches preserve object boundaries and enforce budgets before reading', t => {
+  const f = setup(t);
+  const bytes = Buffer.from('# Example\n\n\u00fc\n\n' + 'a'.repeat(40) + ' blob 4\nlast');
+  const pages = ['docs/one.md', 'docs/two.mdx', 'docs/empty.md'];
+  f.write(pages[0], bytes);
+  f.write(pages[1], bytes);
+  f.write(pages[2], Buffer.alloc(0));
+  const oversized = 'docs/oversized.md';
+  f.write(oversized, Buffer.alloc(2 * 1024 * 1024 + 1, 120));
+  f.write('docs/bad-encoding.md', Buffer.from([255, 254]));
+  const source = f.commit();
+  const reader = sourceReader(f.root, source);
+  f.write(pages[0], 'uncommitted');
+  const actual = reader.documents(pages);
+  assert.deepEqual(actual.map(item => item.source), pages);
+  assert.deepEqual(actual.map(item => item.bytes), [bytes, bytes, Buffer.alloc(0)]);
+  assert.throws(() => reader.documents([oversized]), /size limit/);
+  assert.throws(() => reader.documents(['docs/bad-encoding.md']), /encoded data/);
+  assert.throws(() => reader.documents(Array(2001).fill(pages[0])), /document count limit/);
+  assert.throws(() => reader.documents(['docs/unknown.md']), /missing/i);
+});
+
+test('conduct and research anchors bind only their reviewed Markdown targets', t => {
+  const f = setup(t);
+  const targets = ['CODE_OF_CONDUCT.md', 'research/native-sfi/README.md'];
+  for (const name of targets) f.write(name, '# Public reference\n\n## Scope\n');
+  f.write('docs/guide.mdx', f.read('docs/guide.mdx') +
+    targets.map(name => `\n[Scope](../${name}#scope)\n`).join(''));
+  f.commit();
+  const snapshot = f.snapshot('1.0.0');
+  for (const name of targets) assert.ok(snapshot.manifest.linkMetadata[name].anchors.includes('scope'));
+  f.write('research/other/README.md', '# Public reference\n\n## Scope\n');
+  f.write('docs/guide.mdx', f.read('docs/guide.mdx') + '\n[Other](../research/other/README.md#scope)\n');
+  f.commit();
+  assert.throws(() => f.snapshot('1.0.0'), /Unapproved snapshot content root/);
 });
 
 test('installer documentation anchors remain pinned to the selected release source', t => {

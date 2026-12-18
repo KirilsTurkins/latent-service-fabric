@@ -6,6 +6,17 @@ use serde::Serialize;
 
 use super::{error, transport, Duration, PlatformError, PlatformErrorCode, StandaloneNode};
 
+// Stop callbacks may wake arbitrary owners. Preserve the first panic while
+// visiting the remaining original admission fences in their established order.
+// A later panic payload whose destructor panics can still interrupt this walk.
+fn attempt_stop(first: &mut Option<Box<dyn std::any::Any + Send>>, stop: impl FnOnce()) {
+    if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(stop)) {
+        if first.is_none() {
+            *first = Some(panic);
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShutdownReport {
@@ -18,9 +29,16 @@ pub struct ShutdownReport {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub providers: Option<super::ProviderShutdownReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub effects: Option<super::EffectShutdownReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<super::StateRetirementReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub metrics: Option<super::providers::MetricObservation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub http: Option<super::http::HttpSnapshot>,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub triggers: Option<super::TriggerShutdownReport>,
     pub clean: bool,
     pub active_connections: usize,
     pub active_rpcs: usize,
@@ -60,6 +78,18 @@ impl ShutdownReport {
             && self.http.is_none_or(super::http::HttpSnapshot::clean)
             && self.policies.is_none_or(super::PolicyShutdownReport::clean)
             && self.providers.is_none_or(|report| report.clean)
+            && self.effects.is_none_or(|report| report.clean)
+            && self.state.is_none_or(|report| report.clean)
+            && {
+                #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+                {
+                    self.triggers.as_ref().is_none_or(|report| report.clean)
+                }
+                #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+                {
+                    true
+                }
+            }
             && self
                 .rollouts
                 .is_none_or(super::RolloutShutdownReport::clean)
@@ -98,36 +128,67 @@ impl StandaloneNode {
         reason = "one ordered teardown keeps forced cleanup, resource observations and native joins together"
     )]
     pub async fn shutdown(mut self) -> Result<ShutdownReport, PlatformError> {
-        self.supply_chain.retire();
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        let trigger_result = if let Some(triggers) = self.triggers.take() {
+            let proposed = std::time::Instant::now() + self.shutdown_grace;
+            let deadline = self
+                .startup_deadline
+                .map_or(proposed, |old| proposed.min(old));
+            Some(triggers.shutdown(deadline).await)
+        } else {
+            None
+        };
+        if let Some(effects) = &self.effects {
+            effects.close();
+        }
+        self.supply_chain.close_admission();
         self.capabilities.retire();
+        let mut first_panic = None;
         if let Some(providers) = &self.providers {
-            providers.retire();
+            attempt_stop(&mut first_panic, || providers.retire());
         }
         if let Some(factory) = &self.factory {
-            factory.retire_capabilities();
+            attempt_stop(&mut first_panic, || factory.retire_capabilities());
         }
         if let Some(policies) = &self.policies {
-            policies.handle().retire();
+            attempt_stop(&mut first_panic, || policies.handle().retire());
         }
-        self.load.stop_accepting();
+        attempt_stop(&mut first_panic, || self.load.stop_accepting());
         if let Some(rollouts) = &self.rollouts {
-            rollouts.handle().close();
+            attempt_stop(&mut first_panic, || rollouts.handle().close());
         }
-        let handle = self
-            .transport
-            .as_ref()
-            .map(super::transport::Transport::handle);
-        if let Some(handle) = &handle {
-            handle.stop_accepting();
-        }
-        let http_handle = self.http.as_ref().map(super::http::HttpOwner::handle);
-        if let Some(handle) = &http_handle {
-            handle.stop_accepting();
+        let mut handle = None;
+        attempt_stop(&mut first_panic, || {
+            handle = self
+                .transport
+                .as_ref()
+                .map(super::transport::Transport::handle);
+            if let Some(handle) = &handle {
+                handle.stop_accepting();
+            }
+        });
+        let mut http_handle = None;
+        attempt_stop(&mut first_panic, || {
+            http_handle = self.http.as_ref().map(super::http::HttpOwner::handle);
+            if let Some(handle) = &http_handle {
+                handle.stop_accepting();
+            }
+        });
+        let mut cleanup_handle = None;
+        attempt_stop(&mut first_panic, || {
+            let cleanup = self.cleanup.as_ref().expect("owned cleanup driver");
+            cleanup_handle = Some(cleanup.handle());
+            cleanup.stop_accepting();
+        });
+        if let Some(panic) = first_panic {
+            std::panic::resume_unwind(panic);
         }
         let cleanup = self.cleanup.take().expect("owned cleanup driver");
-        let cleanup_handle = cleanup.handle();
-        cleanup.stop_accepting();
-        let drain_deadline = tokio::time::Instant::now() + self.shutdown_grace;
+        let cleanup_handle = cleanup_handle.expect("owned cleanup handle");
+        let proposed = tokio::time::Instant::now() + self.shutdown_grace;
+        let drain_deadline = self
+            .startup_deadline
+            .map_or(proposed, |original| proposed.min(original.into()));
         while self.manager.journal().snapshot().active != 0 {
             if tokio::time::Instant::now() >= drain_deadline {
                 break;
@@ -136,8 +197,10 @@ impl StandaloneNode {
         }
         // This phase begins after natural drain. One cutoff covers all forced
         // handoffs and driver scheduling; no invocation deadline is renewed.
-        let forced_deadline =
-            forced_cleanup_deadline(tokio::time::Instant::now(), self.cleanup_grace)?;
+        let proposed = forced_cleanup_deadline(tokio::time::Instant::now(), self.cleanup_grace)?;
+        let forced_deadline = self
+            .startup_deadline
+            .map_or(proposed, |original| proposed.min(original.into()));
         // Seal compiler admission at the drain cutoff, before transport or
         // sampler cleanup can hide a native job that finishes after its grace.
         let factory = self.factory.take().expect("owned engine factory");
@@ -164,6 +227,25 @@ impl StandaloneNode {
             })
         );
         let mut failure = transport_result.err();
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        let trigger_report = match trigger_result {
+            Some(Ok(report)) => {
+                if !report.clean {
+                    failure.get_or_insert_with(|| {
+                        error(
+                            PlatformErrorCode::DeadlineExceeded,
+                            "incoming owner did not retire cleanly",
+                        )
+                    });
+                }
+                Some(report)
+            }
+            Some(Err(error)) => {
+                failure.get_or_insert(error);
+                None
+            }
+            None => None,
+        };
         if let Err(error) = http_result {
             failure.get_or_insert(error);
         }
@@ -195,6 +277,58 @@ impl StandaloneNode {
         let provider_report = if let Some(providers) = &self.providers {
             match providers.shutdown(drain_deadline.into_std()).await {
                 Ok(report) => Some(report),
+                Err(error) => {
+                    failure.get_or_insert(error);
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        // Accepted deferred work keeps using the protected state owner until
+        // receipt persistence and physical cleanup. The original drain cutoff
+        // also applies here; a timeout retains the scheduling/root owners.
+        let effect_report = if let Some(effects) = &mut self.effects {
+            match effects.shutdown(drain_deadline.into_std()).await {
+                Ok(report) => {
+                    if !report.clean {
+                        failure.get_or_insert_with(|| {
+                            error(
+                                PlatformErrorCode::DeadlineExceeded,
+                                "deferred effect work did not stop cleanly",
+                            )
+                        });
+                    }
+                    Some(report)
+                }
+                Err(error) => {
+                    failure.get_or_insert(error);
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        // The original covered clock and ledger must remain owned until the
+        // accepted effects have finished recording receipts or timed out.
+        self.supply_chain.retire();
+        // Effects have positively observed their scheduling/provider cleanup
+        // before their final metadata source releases the shared store role.
+        // Lower state retirement remains truthful if any physical owner lives.
+        drop(self.effects.take());
+        let state_report = if let Some(state) = self.state.take() {
+            match state.shutdown(drain_deadline.into_std()).await {
+                Ok(report) => {
+                    if !report.clean {
+                        failure.get_or_insert_with(|| {
+                            error(
+                                PlatformErrorCode::DeadlineExceeded,
+                                "state ownership did not retire cleanly",
+                            )
+                        });
+                    }
+                    Some(report)
+                }
                 Err(error) => {
                     failure.get_or_insert(error);
                     None
@@ -276,7 +410,13 @@ impl StandaloneNode {
             report.rollouts = rollout_report;
             report.policies = policy_report;
             report.providers = provider_report;
+            report.effects = effect_report;
+            report.state = state_report;
             report.http = http_handle.as_ref().map(super::http::HttpHandle::snapshot);
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            {
+                report.triggers = trigger_report;
+            }
         }
         // This diagnostic contains no caller identifiers, payload, or private error.
         let _ = self.telemetry.try_emit_log(LogRecord {
@@ -365,7 +505,11 @@ impl StandaloneNode {
             rollouts: None,
             policies: None,
             providers: None,
+            effects: None,
+            state: None,
             http: None,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            triggers: None,
             clean: false,
             active_connections: transport.active_connections,
             active_rpcs: transport.active_rpcs,

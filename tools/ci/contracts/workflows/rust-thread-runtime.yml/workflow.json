@@ -1,0 +1,109 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "rust-original-thread-runtime-${{ github.ref }}"
+    },
+    "name": "Signed original Rust default ThreadPool progress",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          ".github/workflows/rust-thread-runtime.yml",
+          "tools/qualify_rust_normal_thread_build.py",
+          "tools/rust_idle_timer_qualification.py",
+          "tools/fixtures/rust-thread-timers/**",
+          "tools/fixtures/rust-thread-waits/**",
+          "tools/rust_standard_thread_profile.py",
+          "tools/rust_standard_polling_profile.py",
+          "tools/rust_atomic_loops.py",
+          "tools/tests/test_rust_atomic_loops.py",
+          "tools/rust_application_dependencies.py",
+          "sdk/rust-standard-runtime/polling_hint.rs",
+          "sdk/rust-standard-runtime/channel_progress.rs.inc",
+          "tools/rust_standard_sysroot_build.py",
+          "sdk/rust-standard-runtime/guard_*.rs.inc",
+          "sdk/rust-standard-runtime/thread_registry.rs",
+          "sdk/rust-standard-runtime/thread_runtime.rs",
+          "crates/latent-component-threading/src/rust_catalogue/guard-progress-v1/**",
+          "tools/rust_thread_runtime_node.py",
+          "tools/sdk_runtime_costs.py",
+          "tools/sdk_pr_qualification.py",
+          "tools/sdk_rust_runtime.py",
+          "tools/rust_thread_tenant_recovery.py",
+          "tools/rust_owned_thread_fixture.py",
+          "tools/rust_standard_timer_profile.py",
+          "tools/rust_timer_object_origin.py",
+          "tools/compile_rust_owned_thread_inputs.py",
+          "sdk/rust-standard-runtime/timer*.rs",
+          "sdk/rust-standard-runtime/executor_root.rs",
+          "crates/latent-component-threading/src/rust_objects.rs",
+          "crates/latent-component-threading/src/rust_objects/timer_original.rs",
+          "crates/latent-component-threading/src/rust_component.rs",
+          "crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/**",
+          "crates/latent-component-threading/src/rust_catalogue/timer-progress-v1/**"
+        ]
+      },
+      "push": {
+        "branches": [
+          "development",
+          "feat/rust-thread-runtime-20261023"
+        ],
+        "paths": [
+          ".github/workflows/rust-thread-runtime.yml",
+          "tools/qualify_rust_normal_thread_build.py",
+          "tools/rust_idle_timer_qualification.py",
+          "tools/fixtures/rust-thread-timers/**",
+          "tools/fixtures/rust-thread-waits/**",
+          "tools/rust_standard_thread_profile.py",
+          "tools/rust_standard_polling_profile.py",
+          "tools/rust_atomic_loops.py",
+          "tools/tests/test_rust_atomic_loops.py",
+          "tools/rust_application_dependencies.py",
+          "sdk/rust-standard-runtime/polling_hint.rs",
+          "sdk/rust-standard-runtime/channel_progress.rs.inc",
+          "tools/rust_standard_sysroot_build.py",
+          "sdk/rust-standard-runtime/guard_*.rs.inc",
+          "sdk/rust-standard-runtime/thread_registry.rs",
+          "sdk/rust-standard-runtime/thread_runtime.rs",
+          "crates/latent-component-threading/src/rust_catalogue/guard-progress-v1/**",
+          "tools/rust_thread_runtime_node.py",
+          "tools/rust_owned_thread_fixture.py",
+          "tools/rust_standard_timer_profile.py",
+          "tools/rust_timer_object_origin.py",
+          "tools/compile_rust_owned_thread_inputs.py",
+          "sdk/rust-standard-runtime/timer*.rs",
+          "sdk/rust-standard-runtime/executor_root.rs",
+          "crates/latent-component-threading/src/rust_objects.rs",
+          "crates/latent-component-threading/src/rust_objects/timer_original.rs",
+          "crates/latent-component-threading/src/rust_component.rs",
+          "crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/**",
+          "crates/latent-component-threading/src/rust_catalogue/timer-progress-v1/**"
+        ]
+      },
+      "workflow_dispatch": {
+        "inputs": {
+          "qualify-normal-authoring": {
+            "default": false,
+            "description": "Build and execute the original, renamed, allocator, wait and timer workloads with the current SDK.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "permissions": {
+      "actions": "read",
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "normal-sdk-package",
+    "signed-default-pools"
+  ],
+  "reviewReason": "Exercise captured atomic polling dependencies on their compiler and source changes",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/rust-thread-runtime.yml"
+}

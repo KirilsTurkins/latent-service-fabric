@@ -1,5 +1,30 @@
+mod current_java;
+mod early_http;
+mod freshness;
 mod inputs;
 mod policy;
+mod reference;
+mod resource_neutral;
+
+pub(super) use current_java::sign_captured_event_java;
+pub(super) use current_java::sign_current_465_java;
+pub(super) use current_java::sign_installed_java;
+pub(super) use current_java::sign_live_event_java;
+pub(super) use current_java::sign_november_current_java;
+pub(super) use current_java::sign_poststage_http_java;
+pub(super) use current_java::sign_reconstructed_current_java;
+pub(super) use current_java::sign_recovery_event_java;
+pub(super) use current_java::sign_refreshed_current_java;
+pub(super) use current_java::sign_values_java;
+pub(super) use current_java::{
+    sign_current_java, sign_current_java_with_negative, sign_fresh_http_current_java,
+    sign_native_memory_current_java, sign_rebuilt_current_java,
+};
+pub(super) use early_http::{
+    sign_child, sign_early_http, sign_november_early_http, sign_rebuilt_early_http,
+    sign_reconstructed_early_http,
+};
+pub(super) use freshness::check_stale_proofs;
 
 use std::{
     collections::BTreeSet,
@@ -55,18 +80,174 @@ pub(super) fn directory(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Explicit local demo trust for one Rust Phase 4 transaction build.
+/// The ordinary demo path retains its existing stateless packaging profile.
+pub(super) fn sign_rust_transaction(output: &Path, input: &Path) -> Result<()> {
+    if !output.is_absolute() || output.exists() {
+        return Err("choose a fresh absolute transaction demo output".into());
+    }
+    let build = inputs::load_rust_transaction(input)?;
+    sign_checked(output, vec![build], false, None)
+}
+
+/// One short-lived local trust policy for a set of maintained transaction builds.
+pub(super) fn sign_transaction(output: &Path, paths: &[OsString]) -> Result<()> {
+    sign(output, paths, false, inputs::load_transaction)
+}
+
+pub(super) fn sign_stateful_reference(
+    output: &Path,
+    angular: &Path,
+    paths: &[OsString],
+) -> Result<()> {
+    if !output.is_absolute() || output.exists() || !(1..=15).contains(&paths.len()) {
+        return Err("choose a fresh absolute reference output and one to fifteen backends".into());
+    }
+    let web = reference::WebBuild::load(angular)?;
+    let builds = load_unique(paths, inputs::load_transaction)?;
+    if builds
+        .iter()
+        .any(|build| build.bundle.layout().config().name == web.name())
+    {
+        return Err("duplicate demo package name".into());
+    }
+    sign_checked_scoped(
+        output,
+        builds,
+        false,
+        None,
+        FixtureTenants::Examples,
+        Some(web),
+    )
+}
+
 pub(super) fn sign_demo(output: &Path, paths: &[OsString]) -> Result<()> {
+    sign(output, paths, false, inputs::load)
+}
+
+pub(super) fn sign_shared_server(output: &Path, input: &Path) -> Result<()> {
+    let build = inputs::load_shared_server(input)?;
+    sign_checked_scoped(
+        output,
+        vec![build],
+        false,
+        None,
+        FixtureTenants::SharedServer,
+        None,
+    )
+}
+
+pub(super) fn sign_neutral_resources(output: &Path, input: &Path) -> Result<()> {
+    let build = resource_neutral::load(input)?;
+    sign_checked_scoped(
+        output,
+        vec![build],
+        false,
+        None,
+        FixtureTenants::NeutralResources,
+        None,
+    )
+}
+
+/// The first package keeps its original tenant. Only the resource package is
+/// packaged for use by a second tenant in this isolated same-node fixture.
+pub(super) fn sign_client_and_recovery(
+    output: &Path,
+    client: &Path,
+    resource: &Path,
+) -> Result<()> {
+    let client = inputs::load(client)?;
+    let resource = resource_neutral::load(resource)?;
+    if client.observation.component_digest == resource.observation.component_digest {
+        return Err("recovery requires two independently built components".into());
+    }
+    sign_checked_scoped(
+        output,
+        vec![client, resource],
+        false,
+        None,
+        FixtureTenants::ClientAndRecovery,
+        None,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FixtureTenants {
+    Examples,
+    SharedServer,
+    NeutralResources,
+    ClientAndRecovery,
+}
+
+impl FixtureTenants {
+    fn verifies_foreign(self, ordinal: usize) -> bool {
+        match self {
+            Self::Examples => false,
+            Self::SharedServer | Self::NeutralResources => true,
+            Self::ClientAndRecovery => ordinal == 1,
+        }
+    }
+}
+
+pub(super) fn sign_demo_separated(output: &Path, paths: &[OsString]) -> Result<()> {
+    sign(output, paths, true, inputs::load)
+}
+
+fn sign(
+    output: &Path,
+    paths: &[OsString],
+    separate_builders: bool,
+    load: fn(&Path) -> Result<inputs::Build>,
+) -> Result<()> {
     if !output.is_absolute() || output.exists() || !(1..=16).contains(&paths.len()) {
         return Err("choose a fresh absolute output and one to sixteen completed builds".into());
     }
+    let builds = load_unique(paths, load)?;
+    sign_checked(output, builds, separate_builders, None)
+}
+
+fn load_unique(
+    paths: &[OsString],
+    load: fn(&Path) -> Result<inputs::Build>,
+) -> Result<Vec<inputs::Build>> {
     let mut builds = Vec::new();
     let mut names = BTreeSet::new();
     for path in paths {
-        let build = inputs::load(Path::new(path))?;
+        let build = load(Path::new(path))?;
         if !names.insert(build.bundle.layout().config().name.clone()) {
             return Err("duplicate demo package name".into());
         }
         builds.push(build);
+    }
+    Ok(builds)
+}
+
+fn sign_checked(
+    output: &Path,
+    builds: Vec<inputs::Build>,
+    separate_builders: bool,
+    compiler_source: Option<&str>,
+) -> Result<()> {
+    sign_checked_scoped(
+        output,
+        builds,
+        separate_builders,
+        compiler_source,
+        FixtureTenants::Examples,
+        None,
+    )
+}
+
+fn sign_checked_scoped(
+    output: &Path,
+    builds: Vec<inputs::Build>,
+    separate_builders: bool,
+    compiler_source: Option<&str>,
+    tenants: FixtureTenants,
+    web: Option<reference::WebBuild>,
+) -> Result<()> {
+    if !output.is_absolute() || output.exists() || builds.is_empty() || builds.len() > 16 {
+        return Err("choose a fresh absolute fixture output and bounded checked builds".into());
     }
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
     let validity = SignatureValidity {
@@ -82,20 +263,58 @@ pub(super) fn sign_demo(output: &Path, paths: &[OsString]) -> Result<()> {
         PublisherId(PUBLISHER.into()),
         publisher_public,
     )?;
-    let builder_key = generate_signing_key()?;
-    let builder_public = *builder_key.public_key();
-    let builder =
-        LocalBuilderSigner::from_pkcs8(builder_key.into_pkcs8(), BUILDER.into(), builder_public)?;
-    let observations = builds
+    let builders = (0..if separate_builders { builds.len() } else { 1 })
+        .map(|ordinal| {
+            let id = if separate_builders {
+                format!("{BUILDER}-{:02}", ordinal + 1)
+            } else {
+                BUILDER.to_owned()
+            };
+            let key = generate_signing_key()?;
+            let public = *key.public_key();
+            let signer = LocalBuilderSigner::from_pkcs8(key.into_pkcs8(), id.clone(), public)?;
+            Ok((id, public, signer))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut assignments = builds
         .iter()
-        .map(|build| &build.observation)
+        .enumerate()
+        .map(|(ordinal, build)| {
+            let builder = &builders[if separate_builders { ordinal } else { 0 }];
+            (
+                builder.0.as_str(),
+                &builder.1,
+                build.observation.build_type.as_str(),
+                &build.observation.source,
+            )
+        })
         .collect::<Vec<_>>();
-    let (policy, policy_document) =
-        policy::create(now, &publisher_public, &builder_public, &observations)?;
+    if let Some(frontend) = &web {
+        let builder = &builders[0];
+        assignments.push((
+            builder.0.as_str(),
+            &builder.1,
+            frontend.observation.build_type.as_str(),
+            &frontend.observation.source,
+        ));
+    }
+    let (mut policy, mut policy_document) =
+        policy::create_for_builders(now, &publisher_public, &assignments)?;
+    if tenants != FixtureTenants::Examples {
+        let mut value: serde_json::Value = serde_json::from_slice(&policy_document)?;
+        value["tenants"]
+            .as_array_mut()
+            .ok_or("fixture tenant policy")?
+            .push(json!({"tenant":"foreign","publishers":[PUBLISHER]}));
+        policy_document = serde_json::to_vec(&value)?;
+        policy = latent_policy::supply_chain::SupplyChainPolicy::from_json(&policy_document)
+            .map_err(|error| error.message)?;
+    }
     directory(output)?;
     write(&output.join("policy.json"), &policy_document)?;
     let mut releases = Vec::new();
-    for build in builds {
+    for (ordinal, build) in builds.into_iter().enumerate() {
+        let (builder_id, _, builder) = &builders[if separate_builders { ordinal } else { 0 }];
         let subject = PackageSigningSubject::from_package(
             build.bundle.manifest_bytes(),
             build.bundle.config_bytes(),
@@ -132,8 +351,26 @@ pub(super) fn sign_demo(output: &Path, paths: &[OsString]) -> Result<()> {
             },
         )
         .map_err(|error| error.message)?;
+        if tenants.verifies_foreign(ordinal) {
+            verify_package_once(
+                &policy,
+                PackageVerificationRequest {
+                    tenant: &TenantId("foreign".into()),
+                    package: &build.bundle,
+                    evidence: &evidence,
+                    unix_seconds: now,
+                },
+            )
+            .map_err(|error| error.message)?;
+        }
         let name = &build.bundle.layout().config().name;
-        let destination = output.join(name);
+        let destination = if tenants == FixtureTenants::ClientAndRecovery && ordinal == 1 {
+            let directory_path = output.join("foreign");
+            directory(&directory_path)?;
+            directory_path.join(name)
+        } else {
+            output.join(name)
+        };
         directory(&destination)?;
         write_package_directory(&build.bundle, &destination.join("package"))
             .map_err(|error| error.message)?;
@@ -150,16 +387,57 @@ pub(super) fn sign_demo(output: &Path, paths: &[OsString]) -> Result<()> {
             &destination.join("build-observation.json"),
             &serde_json::to_vec(&build.observation)?,
         )?;
-        releases.push(json!({"name": name, "world": build.world, "service": build.service,
+        let mut release = json!({"name": name, "world": build.world, "service": build.service,
             "buildType": build.observation.build_type,
             "packageDigest": digest.to_string(), "componentDigest": build.observation.component_digest,
             "sourceSnapshotDigest": build.observation.source.snapshot_digest,
-            "observationDigest": artifact_blob_digest(&serde_json::to_vec(&build.observation)?).to_string()}));
+            "observationDigest": artifact_blob_digest(&serde_json::to_vec(&build.observation)?).to_string()});
+        if separate_builders {
+            release["builderId"] = json!(builder_id);
+            release["builderKeyFingerprint"] = json!(builder.key_fingerprint().as_str());
+        }
+        releases.push(release);
     }
+    let frontend = web
+        .map(|build| build.sign(output, &publisher, &builders[0].2, &policy, validity))
+        .transpose()?;
     // Written last; failed/partial signing attempts have no success marker.
-    let record = json!({"schemaVersion":"latent.capsule.demo.v1", "tenant":TENANT,
+    let mut record = json!({"schemaVersion":"latent.capsule.demo.v1", "tenant":TENANT,
         "trust":"isolated-short-lived-demo-only", "expiresAtUnixSeconds": validity.expires_at,
         "policyDigest": artifact_blob_digest(&policy_document).to_string(), "releases": releases});
+    if let Some(frontend) = frontend {
+        record["frontend"] = frontend;
+    }
+    if tenants == FixtureTenants::SharedServer {
+        record["tenant"] = serde_json::Value::Null;
+        record["tenants"] = json!([TENANT, "foreign"]);
+        record["trust"] = json!("isolated-neutral-server-two-tenant-test-only");
+    }
+    if tenants == FixtureTenants::NeutralResources {
+        record["tenant"] = serde_json::Value::Null;
+        record["tenants"] = json!([TENANT, "foreign"]);
+        record["trust"] = json!("isolated-neutral-resource-two-tenant-test-only");
+        record["packagingOnly"] = json!(true);
+        record["componentCompilationPerformed"] = json!(false);
+        record["inheritedCompilerObservationAsset"] =
+            json!("resource-original-build-observation.json");
+    }
+    if tenants == FixtureTenants::ClientAndRecovery {
+        record["tenant"] = serde_json::Value::Null;
+        record["tenants"] = json!([TENANT, "foreign"]);
+        record["trust"] = json!("isolated-client-and-foreign-recovery-test-only");
+        record["releases"][0]["verifiedTenants"] = json!([TENANT]);
+        record["releases"][1]["verifiedTenants"] = json!([TENANT, "foreign"]);
+    }
+    if let Some(source) = compiler_source {
+        record["schemaVersion"] = json!("latent.component.signing-fixture.v1");
+        record["trust"] = json!("ephemeral-native-package-test-only");
+        record["evidenceKind"] = json!("synthetic-native-package-trust");
+        record["compilerSource"] = json!(source);
+        record["compilerExecutedBySigner"] = json!(false);
+        record["signedNodeExecutionQualified"] = json!(false);
+        record["packagedDistributionQualified"] = json!(false);
+    }
     write(
         &output.join("release-set.json"),
         &serde_json::to_vec_pretty(&record)?,

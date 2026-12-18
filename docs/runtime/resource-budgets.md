@@ -3,6 +3,8 @@
 This page describes basic execution accounting, the default budget profile. The
 [capability profile and conserved descendant budgets](descendant-budgets.md) add
 child/outbound/blob counters while preserving the defaults documented here.
+The same guide distinguishes explicit Phase 4 state/intent accounting from the
+`phase3` profile; neither is selected by a caller-supplied amount.
 
 ## Budget representation
 
@@ -72,6 +74,15 @@ terminates.
 
 ## Accounting
 
+[![Selected allocations precharge the original activation. Store cleanup decides cell reuse, while retained result and host-work reservations release only after actual backing retirement.](../assets/activation-memory-ownership.svg)](../assets/activation-memory-ownership.svg)
+
+[Open the memory-ownership diagram at full size](../assets/activation-memory-ownership.svg).
+
+The two branches distinguish physical owners; they are not a timing scale or
+a guarantee that every host operation can detach safely. Reuse still needs the
+backend proof. Releasing a memory reservation does not subtract spent fuel or
+rewind the activation's finalized peak-memory report.
+
 `ActivationBudget` is cloneable, but every clone refers to one mutex-serialized
 activation state. This gives the following invariants:
 
@@ -112,7 +123,25 @@ therefore evidence of the overrun rather than a second accounting failure.
 The activation budget registry exposes the same `ActivationBudget` by
 `ActivationId` to Wasmtime and host-capability composition. This avoids ambient
 or service-owned accounting objects and preserves the invariant that accounting
-exists only while an activation is live.
+is selected from the live activation rather than a service-global substitute.
+
+Terminal consumption and physical backing ownership are separate. Selected
+Wasmtime allocations, capability buffers/results, timers, native workers and
+Audit storage retain original memory owners until their actual backing retires;
+a terminal snapshot, dropped waiter or destroyed Store cannot refund them early.
+The selected paths also preadmit scheduler/ready-queue storage, outer poll
+futures, callback/factory captures, resource-table entries, parameter/result
+backing and descendant cancellation drivers. These allocations exist even when
+the application payload is empty. Growth charges both allocations during their
+overlap; dropping a response cannot release a shared or weak backing allocation
+still held elsewhere. [Future admission](async-host-io.md#future-and-callback-backing)
+describes the ordering before allocation and dispatch.
+See [host codec allocation](../testing/host-codec-original-memory.md),
+[capability handles and buffers](../testing/capability-handle-buffer-memory.md),
+[connected Audit memory](../testing/audit-connected-memory.md) and the
+[selected engine cohort](wasmtime.md#selected-continuation-and-memory-profiles).
+These controls qualify the named allocation paths, not all process RSS or kernel
+memory. Native and descendant-work retirement also remain separate observations.
 
 ## Exhaustion and terminal mapping
 
@@ -156,8 +185,11 @@ publication and accounting finalization.
 
 ## Unsupported features
 
-This implementation does not provide tenant billing, a distributed quota
-ledger, cluster-wide budgets, durable cancellation or state/effect providers.
+This basic accounting layer does not provide tenant billing, a distributed
+quota ledger, cluster-wide budgets or durable cancellation. The
+explicitly installed [state/effect profile](../architecture/state-and-effects.md)
+has separate storage, authority and qualification owners; selecting the basic
+budget does not install it.
 Parent-to-child delegation is available through the explicit capability accounting
 profile; the default basic profile rejects capability counter grants.
 

@@ -94,11 +94,4 @@ build-wrapper/backend-bridge Python tests with no skips. It changed the locked
 renderer profile identity, so the earlier package is historical evidence, not a
 substitute for rebuilding and qualifying the current profile.
 
-The later [complete reference qualification](../testing/angular-reference-workflow.md)
-passed signed application delivery, allowed/denied provider calls, authenticated
-content, cancellation/recovery, real-browser hydration/navigation, canary and
-rollback under the protected native profile. A fresh execution is retained in
-the [repository validation review](../phase-3-gate-review.md#repository-execution-review-september-23).
-[Resource measurements](../testing/phase3-resource-renderer.md) retain their own
-host and profile limits. These results do not establish arbitrary Angular or
-Node compatibility, build reproducibility or completion of the human guide review.
+Use the [Angular reference workflow](../testing/angular-reference-workflow.md) to check signed delivery, provider calls, cancellation, browser hydration, navigation and rollback for this profile.

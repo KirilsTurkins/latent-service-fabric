@@ -15,10 +15,12 @@ if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from dev_packaged_bootstrap import authenticate, extract
     from dev_packaged_process import Command, ProbeFailure, digest, environment, read_json, require, write_json
+    from dev_packaged_linux_host import home_volume
     from dev_packaged_windows import Frontend, acquire
 else:
     from .dev_packaged_bootstrap import authenticate, extract
     from .dev_packaged_process import Command, ProbeFailure, digest, environment, read_json, require, write_json
+    from .dev_packaged_linux_host import home_volume
     from .dev_packaged_windows import Frontend, acquire
 
 CLI_SHA512 = 'LzaoOGKQ/Zql6PsiZ4hVIYVZagzWkD65aG/1ou5/Kly5Y1PtjLg1yn7qu+LZCzVoAl6DZZ/pbz8qOO4RLNlqMg=='
@@ -49,7 +51,7 @@ def run(config, linux_output, output):
     began = time.monotonic()
     report = {'schemaVersion': 'latent.dev.packaged-devcontainer-host.v1', 'passed': False,
         'qualificationComplete': False, 'sourceCommit': config['sourceCommit'], 'commands': [], 'cleanup': 'not-started',
-        'limits': {'hostCommands': 64, 'clientSeconds': 2400, 'peerSeconds': 4800, 'clientMemoryBytes': 2147483648}}
+        'limits': {'hostCommands': 64, 'clientSeconds': 4800, 'peerSeconds': 6600, 'clientMemoryBytes': 2147483648}}
     peer = client = label = None
 
     def call(argv, seconds, *, allowed=(0,), terminal=False):
@@ -79,9 +81,9 @@ def run(config, linux_output, output):
     try:
         support = Path(__file__).resolve().parent
         node = shutil.which('node')
-        require(node is not None and call([node, '--version'], 10).strip() == b'v24.19.0', 'reviewed-node-tool-required')
+        require(node is not None and call([node, '--version'], 10).strip() == b'v24.22.3', 'reviewed-node-tool-required')
         cli = extract_cli(support / 'devcontainer-cli.tgz', output / 'cli')
-        report['terminalTool'] = {'version': '0.89.0', 'archiveSha512Base64': CLI_SHA512, 'node': '24.19.0'}
+        report['terminalTool'] = {'version': '0.89.0', 'archiveSha512Base64': CLI_SHA512, 'node': '24.22.3'}
         manifest, report['bootstrap'] = authenticate(config, output, target='linux-x86_64')
         executable = extract(Path(config['artifacts']['linux']), manifest, output / 'frontend')
         setup = output / 'setup'
@@ -118,6 +120,7 @@ def run(config, linux_output, output):
                 and inspected_peer['HostConfig']['NetworkMode'] == 'none'
                 and inspected_peer['HostConfig']['Privileged'] is False, 'owned-peer-identity')
         report['peer'] = {'id': peer, 'image': image, 'network': 'none'}
+        report['homeVolume'] = home_volume(inspected_peer)
         # Copy only the pinned OS interpreter for the separate test conductor.
         # It is a read-only test mount, not an application or image prerequisite.
         python_root = output / 'conductor-python'
@@ -172,13 +175,13 @@ def run(config, linux_output, output):
         report['container'] = {'id': client, 'user': observed['Config']['User'], 'image': observed['Image'],
             'privileged': host['Privileged'], 'capDrop': host['CapDrop'], 'securityOpt': host['SecurityOpt'],
             'network': host['NetworkMode'], 'mounts': [{key: row[key] for key in ('Type', 'Destination', 'RW')} for row in mounts]}
-        # This process conducts five separate installed workspaces. Its outer
+        # This process conducts six separate installed workspaces. Its outer
         # budget is independent of each application's unchanged command limit.
         driver = Command([node, cli, 'exec', '--container-id', client, '--workspace-folder', project,
             '--config', selected_config, '--user-data-folder', cli_state, '/usr/local/bin/python3.13', '-I', '-B',
             '/home/latent-dev/inputs/support/dev_packaged_container_client.py'], output, environment(output))
         try:
-            deadline = time.monotonic() + 2400
+            deadline = time.monotonic() + report['limits']['clientSeconds']
             while driver.child.poll() is None:
                 require(not driver.limit.is_set(), 'devcontainer-conductor-output-limit')
                 require(time.monotonic() < deadline, 'devcontainer-conductor-schedule-deadline')

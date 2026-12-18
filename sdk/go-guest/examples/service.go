@@ -18,25 +18,25 @@ func Run(which uint32, _ string, _ uint64) uint64 {
 		"application/vnd.latent.wit-values.v1+json", service.CallOptions{DeadlineUnixMillis: wit.None[uint64](),
 			Priority: 0, IdempotencyKey: wit.None[string](), Metadata: []wit.Tuple2[string, string]{}})
 	switch outcome.Tag() {
-	case service.InvocationOutcomeSuccess:
+	case service.InvocationOutcome_Success:
 		if string(outcome.Success().Payload) != "[42]" {
 			panic("child output changed")
 		}
 		return 42
-	case service.InvocationOutcomeDeclaredError:
+	case service.InvocationOutcome_DeclaredError:
 		if len(outcome.DeclaredError().Payload) == 0 {
 			panic("missing declared error")
 		}
 		return 10
-	case service.InvocationOutcomePlatformFailure:
+	case service.InvocationOutcome_PlatformFailure:
 		switch outcome.PlatformFailure().Code {
-		case service.PlatformErrorCodePermissionDenied:
+		case service.PlatformErrorCode_PermissionDenied:
 			return 11
-		case service.PlatformErrorCodeCancelled:
+		case service.PlatformErrorCode_Cancelled:
 			return 12
-		case service.PlatformErrorCodeDeadlineExceeded:
+		case service.PlatformErrorCode_DeadlineExceeded:
 			return 13
-		case service.PlatformErrorCodeResourceExhausted:
+		case service.PlatformErrorCode_ResourceExhausted:
 			return 14
 		}
 	}

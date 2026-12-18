@@ -75,13 +75,16 @@ class DescriptorContractTests(unittest.TestCase):
                 "latent/control/v1/common.proto",
                 "latent/control/v1/contract.proto",
                 "latent/control/v1/deployment.proto",
+                "latent/control/v1/dispatcher.proto",
                 "latent/control/v1/node.proto",
                 "latent/control/v1/policy.proto",
                 "latent/control/v1/release.proto",
                 "latent/control/v1/rollout.proto",
                 "latent/control/v1/route.proto",
+                "latent/control/v1/state.proto",
                 "latent/control/v1/trigger.proto",
                 "latent/invocation/v1/invocation.proto",
+                "latent/transaction/v1/transaction.proto",
             },
         )
 
@@ -391,7 +394,7 @@ class SchemaAndSurfaceTests(unittest.TestCase):
 
     def test_documented_standalone_subset_marks_later_control_plane_calls_unimplemented(self) -> None:
         document = (
-            ROOT / "docs/protocol/phase-1-contract-hardening.md"
+            ROOT / "docs/protocol/contract-requirements.md"
         ).read_text(encoding="utf-8")
         for method in (
             "DeploymentService.WatchDeployment",

@@ -130,9 +130,11 @@ const RESOURCES: &[&str] = &[
 enum Value {
     Unsigned,
     Known(&'static [&'static str]),
+    GuestTrapKind,
+    PlatformCode,
 }
 
-pub(super) fn public_platform_error(
+pub(crate) fn public_platform_error(
     error: PlatformError,
     limits: &InvocationLimits,
 ) -> PlatformError {
@@ -180,6 +182,27 @@ fn fields(kind: &str) -> Option<&'static [(&'static str, Value)]> {
             ("consumed", Unsigned),
             ("requested", Unsigned),
         ],
+        "activation.memory-exhausted" => &[("dimension", Known(&["memory-bytes"]))],
+        "activation.fuel-exhausted" => &[("dimension", Known(&["cpu-fuel"]))],
+        "activation.guest-trap-kind" => &[
+            ("kind", Value::GuestTrapKind),
+            (
+                "phase",
+                Known(&["instantiate", "export-lookup", "call-and-postreturn"]),
+            ),
+        ],
+        "activation.guest-host-failure" => &[("code", Value::PlatformCode)],
+        "activation.guest-trap" => &[(
+            "code",
+            Known(&[
+                "guest-trap",
+                "guest-runtime-error",
+                "runtime-lifecycle-unproven",
+                "budget-accounting-failed",
+                "result-limit-exceeded",
+                "invalid-component-result",
+            ]),
+        )],
         "activation.deadline-exceeded" | "budget.deadline-out-of-range" => &[
             ("deadline_unix_millis", Unsigned),
             ("admitted_at_unix_millis", Unsigned),
@@ -199,6 +222,11 @@ fn fields(kind: &str) -> Option<&'static [(&'static str, Value)]> {
 }
 
 fn public_detail(mut detail: ErrorDetail, limits: &InvocationLimits) -> Option<ErrorDetail> {
+    if detail.kind == "activation.guest-trap-kind"
+        && detail.fields.get("kind").map(String::as_str) != Some("runtime-error")
+    {
+        detail.fields.remove("phase");
+    }
     let allowed = fields(&detail.kind)?;
     let mut public = latent_core::Metadata::new();
     for (key, kind) in allowed.iter().take(limits.max_platform_error_fields) {
@@ -210,6 +238,10 @@ fn public_detail(mut detail: ErrorDetail, limits: &InvocationLimits) -> Option<E
         }
         let valid = match kind {
             Value::Known(values) => values.contains(&value.as_str()),
+            Value::GuestTrapKind => {
+                latent_core::error::GuestTrapKind::from_wire_name(&value).is_some()
+            }
+            Value::PlatformCode => latent_core::PlatformErrorCode::from_wire_code(&value).is_some(),
             Value::Unsigned => {
                 !value.is_empty()
                     && value.len() <= 20

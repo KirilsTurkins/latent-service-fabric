@@ -2,7 +2,22 @@ use super::{consumer, wire, RootBudget, TriggerBinding, TriggerConfig};
 use crate::{EventError, NatsEndpoint};
 use serde_json::json;
 
-fn config() -> TriggerConfig {
+#[test]
+fn interrupted_transaction_requires_recovery_without_a_broker_disposition() {
+    assert_eq!(
+        super::execution::interrupted(true),
+        (
+            super::TriggerTerminal::RecoveryRequired,
+            consumer::Ack::Hold
+        ),
+    );
+    assert_eq!(
+        super::execution::interrupted(false),
+        (super::TriggerTerminal::Cancelled, consumer::Ack::Retry),
+    );
+}
+
+pub(super) fn config() -> TriggerConfig {
     TriggerConfig {
         format_version: 1,
         endpoint: NatsEndpoint {
@@ -23,6 +38,7 @@ fn config() -> TriggerConfig {
             stream: "ORDERS".into(),
             consumer: "PROCESS".into(),
             filter_subject: "orders.new".into(),
+            transaction: None,
             budget: RootBudget {
                 cpu_fuel: 1000,
                 memory_bytes: 65536,
@@ -91,18 +107,22 @@ fn acknowledgements_cannot_address_foreign_consumers_or_arbitrary_subjects() {
         assert!(wire::identity(reply, binding).is_err(), "{reply}");
     }
 }
+pub(super) fn consumer_info() -> serde_json::Value {
+    json!({"stream_name":"ORDERS","name":"PROCESS","config":{
+        "durable_name":"PROCESS","name":"PROCESS","filter_subject":"orders.new",
+        "ack_policy":"explicit","replay_policy":"instant","deliver_policy":"all",
+        "ack_wait":3_000_000_000u64,"max_deliver":3,"max_waiting":1,"max_ack_pending":1,
+        "max_batch":1,"max_bytes":10240,"max_expires":100_000_000}})
+}
+
 #[test]
 fn broker_consumer_must_match_finite_operator_profile() {
     let c = config();
     let b = &c.bindings[0];
-    let info = json!({"stream_name":"ORDERS","name":"PROCESS","config":{
-        "durable_name":"PROCESS","name":"PROCESS","filter_subject":"orders.new",
-        "ack_policy":"explicit","replay_policy":"instant","deliver_policy":"all",
-        "ack_wait":3_000_000_000u64,"max_deliver":3,"max_waiting":1,"max_ack_pending":1,
-        "max_batch":1,"max_bytes":10240,"max_expires":100_000_000}});
+    let info = consumer_info();
     assert_eq!(
         consumer::validate(&serde_json::to_vec(&info).unwrap(), b, &c),
-        Ok(())
+        Ok(None)
     );
     for (key, value) in [
         ("max_deliver", json!(-1)),
@@ -121,4 +141,68 @@ fn broker_consumer_must_match_finite_operator_profile() {
             "{key}"
         );
     }
+}
+
+#[test]
+fn transactional_pull_distinguishes_empty_from_broker_rejection() {
+    let response = |header: &str| wire::Frame {
+        subject: "inbox".into(),
+        reply: None,
+        bytes: header.as_bytes().into(),
+        headers: header.len(),
+    };
+    for (header, expected) in [
+        ("404 No Messages\r\n\r\n", Ok(true)),
+        ("408 Request Timeout\r\n\r\n", Ok(true)),
+        (
+            "409 Message Size Exceeds MaxBytes\r\nNats-Pending-Bytes: 10\r\n\r\n",
+            Err(EventError::InvalidEvent),
+        ),
+        ("409 Consumer Deleted\r\n\r\n", Err(EventError::Unavailable)),
+        (
+            "409 Exceeded MaxWaiting\r\n\r\n",
+            Err(EventError::Unavailable),
+        ),
+    ] {
+        let frame = response(&format!("NATS/1.0 {header}"));
+        assert_eq!(consumer::empty_pull(&frame, "inbox", true), expected);
+        assert_eq!(
+            consumer::empty_pull(&frame, "foreign", true),
+            Err(EventError::Unavailable)
+        );
+        assert_eq!(consumer::empty_pull(&frame, "inbox", false), Ok(true));
+    }
+}
+
+#[test]
+fn held_delivery_report_preserves_full_width_original_broker_identity() {
+    let report = super::TriggerStep {
+        configuration_epoch: u64::MAX - 2,
+        trigger_index: 1,
+        stream_sequence: u64::MAX,
+        delivery_count: 3,
+        delivery_allowance_remaining: Some(0),
+        route_generation: u64::MAX - 1,
+        terminal: super::TriggerTerminal::RecoveryRequired,
+        recovered_terminal: false,
+        acknowledgement: super::Acknowledgement::NotSent,
+        inbox_hold_reason: Some(super::InboxHoldReason::DeliveryUnqualified),
+        error: Some(EventError::PermissionDenied),
+    };
+    assert_eq!(
+        serde_json::to_value(report).unwrap(),
+        serde_json::json!({
+            "configurationEpoch": (u64::MAX - 2).to_string(),
+            "triggerIndex": 1,
+            "streamSequence": u64::MAX.to_string(),
+            "deliveryCount": 3,
+            "deliveryAllowanceRemaining": 0,
+            "routeGeneration": (u64::MAX - 1).to_string(),
+            "terminal": "recovery-required",
+            "recoveredTerminal": false,
+            "acknowledgement": "not-sent",
+            "inboxHoldReason": "delivery-unqualified",
+            "error": "permission-denied",
+        })
+    );
 }

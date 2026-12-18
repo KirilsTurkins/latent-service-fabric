@@ -1,0 +1,43 @@
+name: Java string amplifier compiler control
+on:
+  push:
+    branches: ['fix/java-string-amplifier-20261106']
+permissions:
+  contents: read
+concurrency:
+  group: java-string-amplifier-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  compiler:
+    name: Pinned split-loader C frontend and intrinsic refusal controls
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.17
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25.0.5+100000002.0.LTS
+      - name: Compile the fixed split-loader control and refusal cases
+        run: |
+          python3 -m pip install --requirement tools/requirements.lock
+          python3 -B -m unittest tools.tests.test_java_amplifier -v
+          python3 -B tools/qualify_java_amplifier.py --output "$RUNNER_TEMP/java-amplifier"
+      - name: Retain bounded compiler controls without guest execution
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java-amplifier-${{ github.sha }}
+          retention-days: 3
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/java-amplifier/result.json
+            ${{ runner.temp }}/java-amplifier/commands.json
+            ${{ runner.temp }}/java-amplifier/commands/logs/**

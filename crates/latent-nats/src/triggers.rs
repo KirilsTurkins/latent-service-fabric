@@ -5,11 +5,17 @@ mod connection;
 mod consumer;
 mod driver;
 mod execution;
+mod inbox;
+mod inspection;
 mod monitor;
 mod owner;
-mod wire;
+pub(crate) mod wire;
 pub use config::{RootBudget, TriggerBinding, TriggerConfig};
-pub use monitor::{Acknowledgement, TriggerMonitor, TriggerSnapshot, TriggerStep, TriggerTerminal};
+pub use inbox::{ApprovedInboxRetry, InboxAdmissionFactory, InboxDelivery, TransactionalBinding};
+pub use inspection::{BrokerInputProgress, NatsTriggerInspector};
+pub use monitor::{
+    Acknowledgement, InboxHoldReason, TriggerMonitor, TriggerSnapshot, TriggerStep, TriggerTerminal,
+};
 pub use owner::{NatsTriggers, NATS_TRIGGER_PROFILE};
 #[cfg(test)]
 mod tests;

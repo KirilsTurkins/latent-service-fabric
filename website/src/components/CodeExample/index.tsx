@@ -6,10 +6,10 @@ import {usePluginData} from '@docusaurus/useGlobalData';
 import {useLocation} from '@docusaurus/router';
 import useIsBrowser from '@docusaurus/useIsBrowser';
 import {useStorageSlot} from '@docusaurus/theme-common';
-import {resolveExample, type ExampleBundle, type ExampleLanguage, type ExampleVariant} from '../../../plugins/examples/resolve.mjs';
+import {resolveExample, type ExampleBundle, type ExampleVariant} from '../../../plugins/examples/resolve.mjs';
+import {languageLabels as labels} from '../../../plugins/examples/commands.mjs';
 import './styles.css';
 
-const labels: Record<ExampleLanguage, string> = {rust: 'Rust', typescript: 'TypeScript', go: 'Go', c: 'C', java: 'Java', csharp: 'C#/.NET'};
 type Props = {example: string; region: string; documentVersion: string};
 
 function Verification({variant}: {variant: ExampleVariant}): ReactNode {
@@ -63,7 +63,7 @@ function Panel({variant, group, query, identifier, tabIdentifier, version, devel
     </p>}
     <div className="lsf-example-toolbar">
       <span>{variant.kind === 'synthetic' ? 'UI demonstration' : language}</span>
-      <button className="button button--secondary button--sm" type="button" onClick={copy} aria-label={`Copy ${language} snippet`}>Copy code</button>
+      <button className="button button--sm" type="button" onClick={copy} aria-label={`Copy ${language} snippet`}>Copy code</button>
     </div>
     <span className="lsf-example-copy-status" role="status">{copyStatus}</span>
     <div className="lsf-example-code"><CodeBlock language={variant.language}>{variant.snippet.code}</CodeBlock></div>
@@ -81,7 +81,7 @@ export function ExampleView({bundle, ...request}: Props & {bundle: ExampleBundle
   const example = resolveExample(bundle, request);
   const group = `lsf-example-${example.target}`;
   const query = `lsf-${example.target}-language`;
-  return <section className="lsf-code-example" aria-label={example.title} data-example={example.id} data-document-version={request.documentVersion}>
+  return <section className="lsf-code-example" aria-label={example.title} data-example={example.id} data-example-region={example.region} data-document-version={request.documentVersion}>
     <header className="lsf-example-heading">
       <strong>{example.title}</strong>
       {example.variants.length > 1 && <span>Choose a language</span>}

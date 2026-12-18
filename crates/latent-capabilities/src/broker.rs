@@ -13,9 +13,14 @@ use std::sync::{Arc, Mutex, RwLock, Weak};
 
 mod audit;
 mod clock;
-pub use clock::HostClock;
+pub mod scalar_configuration;
+pub use clock::{HostClock, HostTaskTransition};
+mod currentness;
+pub use currentness::is_authority_bookkeeping_busy;
 pub mod blob;
 pub mod diagnostics;
+mod native_stacks;
+pub use native_stacks::NativeStackMetrics;
 pub mod events;
 pub mod secrets;
 pub use audit::{reconcile_capability_audit, CapabilityAuditDurability, CapabilityRequestDigest};
@@ -24,6 +29,7 @@ mod invocation;
 pub mod io;
 mod limits;
 mod local_service;
+pub mod network;
 mod ownership;
 mod plan;
 pub mod pools;
@@ -52,10 +58,13 @@ pub use provider::{
 };
 pub use runtime::ActivationCapabilityRuntime;
 pub use session::{
-    CapabilitySession, CapabilitySessionObserver, GuestCapabilityHandle,
+    CapabilitySession, CapabilitySessionObserver, GuestCapabilityHandle, RetiredCapabilitySession,
     SessionResourceTableReservation,
 };
-pub use work::{CapabilityCallCost, CapabilityDispatch, OwnedCapabilityResponse, ProviderCall};
+pub use work::{
+    CapabilityCallCost, CapabilityDispatch, OwnedCapabilityResponse, ProviderCall,
+    RetainedBlobPolicy, RetainedBlobRead,
+};
 
 use ownership::{Charge, Counters, Kind};
 
@@ -70,10 +79,22 @@ struct Inner {
     clock: Arc<dyn ActivationClock>,
     live: RwLock<bool>,
     limits: CapabilityBrokerLimits,
-    counters: Arc<Counters>,
+    counters: Counters,
     sessions: Mutex<Vec<session::RegistryEntry>>,
+    tenant_session_refusals: std::sync::atomic::AtomicU64,
+    store_reuse_reports: std::sync::atomic::AtomicU64,
+    store_quarantine_reports: std::sync::atomic::AtomicU64,
+    closed_runtime_refusals: [std::sync::atomic::AtomicU64; 7],
+    closed_runtime_peak_sums: [std::sync::atomic::AtomicU64; 7],
+    closed_runtime_lifecycle: Arc<[std::sync::atomic::AtomicU64; 5]>,
+    retired_memory: Arc<latent_core::budget::RetiredMemoryMetrics>,
+    tenant_ledgers: Option<Mutex<latent_core::budget::TenantLedgers>>,
+    native_stacks: Option<NativeStackMetrics>,
     pool_diagnostics: std::sync::OnceLock<Weak<pools::Inner>>,
+    stream_diagnostics: std::sync::OnceLock<Weak<dyn network::OutboundStreamInvoker>>,
     pool_registered: std::sync::atomic::AtomicBool,
+    diagnostic_sink:
+        std::sync::OnceLock<Arc<dyn latent_core::diagnostic::ActivationDiagnosticSink>>,
 }
 impl ActivationCapabilityBroker {
     pub fn new(
@@ -94,7 +115,22 @@ impl ActivationCapabilityBroker {
                 clock,
                 live: RwLock::new(true),
                 limits,
-                counters: Arc::new(Counters::new(limits)),
+                counters: Counters::new(limits),
+                tenant_session_refusals: std::sync::atomic::AtomicU64::new(0),
+                store_reuse_reports: std::sync::atomic::AtomicU64::new(0),
+                store_quarantine_reports: std::sync::atomic::AtomicU64::new(0),
+                closed_runtime_refusals: Default::default(),
+                closed_runtime_peak_sums: Default::default(),
+                closed_runtime_lifecycle: Arc::default(),
+                retired_memory: Arc::default(),
+                tenant_ledgers: limits.maximum_sessions_per_tenant.map(|_| {
+                    Mutex::new(latent_core::budget::TenantLedgers::new(
+                        limits.maximum_sessions,
+                    ))
+                }),
+                native_stacks: limits
+                    .maximum_sessions_per_tenant
+                    .map(|_| NativeStackMetrics::default()),
                 pool_registered: std::sync::atomic::AtomicBool::new(false),
                 sessions: Mutex::new(
                     std::iter::repeat_with(session::RegistryEntry::default)
@@ -102,12 +138,21 @@ impl ActivationCapabilityBroker {
                         .collect(),
                 ),
                 pool_diagnostics: std::sync::OnceLock::new(),
+                stream_diagnostics: std::sync::OnceLock::new(),
+                diagnostic_sink: std::sync::OnceLock::new(),
             }),
         })
     }
     #[must_use]
     pub fn catalog_owner_matches(&self, catalog: &LifecycleAuthorityHandle) -> bool {
         self.inner.catalog.same_owner(catalog)
+    }
+    /// Configure the single existing node journal before transports start.
+    pub fn install_diagnostic_sink(
+        &self,
+        sink: Arc<dyn latent_core::diagnostic::ActivationDiagnosticSink>,
+    ) -> Result<(), PlatformError> {
+        self.inner.diagnostic_sink.set(sink).map_err(|_| denied())
     }
     #[must_use]
     pub fn clock_owner_matches(&self, clock: &Arc<dyn ActivationClock>) -> bool {
@@ -155,8 +200,32 @@ fn invalid() -> PlatformError {
     error(PlatformErrorCode::InvalidArgument, "capability-invalid")
 }
 fn denied() -> PlatformError {
-    error(PlatformErrorCode::PermissionDenied, "capability-denied")
+    latent_core::diagnostic::ActivationDiagnostic::new(
+        latent_core::diagnostic::DiagnosticStage::Binding,
+        latent_core::diagnostic::DiagnosticReason::GrantDenied,
+    )
+    .attach(error(
+        PlatformErrorCode::PermissionDenied,
+        "capability-denied",
+    ))
 }
+fn registration_busy() -> PlatformError {
+    error(
+        PlatformErrorCode::ResourceExhausted,
+        "capability-registration-busy",
+    )
+}
+
+/// Only the pre-reservation session registry read can yield this diagnostic.
+/// It never denotes a quota refusal, a published session or an accepted call.
+#[must_use]
+pub fn is_registration_busy(failure: &PlatformError) -> bool {
+    failure.code == PlatformErrorCode::ResourceExhausted
+        && failure.message == "capability-registration-busy"
+        && !failure.retryable
+        && failure.details.is_empty()
+}
+
 fn busy() -> PlatformError {
     error(PlatformErrorCode::ResourceExhausted, "capability-busy")
 }

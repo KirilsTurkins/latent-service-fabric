@@ -86,6 +86,16 @@ pub trait AdmissionGrant: Send + Sync {
         &self,
         action: &mut dyn FnMut(&dyn AdmissionRecheck) -> Result<(), PlatformError>,
     ) -> Result<(), PlatformError>;
+
+    /// Recheck an already admitted release during one synchronous capability
+    /// operation. No publication, trust change, I/O or reentry is permitted.
+    /// Authorities may share their immutable trust snapshot between readers.
+    fn with_current_use(
+        &self,
+        action: &mut dyn FnMut(&dyn AdmissionRecheck) -> Result<(), PlatformError>,
+    ) -> Result<(), PlatformError> {
+        self.with_current(action)
+    }
 }
 
 /// Data returned only by the repository's configured authority invocation.

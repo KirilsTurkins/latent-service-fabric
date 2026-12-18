@@ -24,6 +24,7 @@ fn main() -> io::Result<()> {
     let phase3_wit = output.join("phase3-wit");
     let streaming_wit = output.join("streaming-wit");
     let blob_wit = output.join("blob-wit");
+    let transaction_wit = output.join("transaction-wit");
 
     stage_runtime_world(&platform_wit, &runtime_wit, "runtime")?;
     stage_runtime_world(&platform_wit, &phase3_wit, "runtime-phase3")?;
@@ -35,7 +36,14 @@ fn main() -> io::Result<()> {
     write_streaming_bindings(&output, &streaming_wit)?;
     stage_runtime_world(&platform_wit, &blob_wit, "runtime-phase3-blobs")?;
     write_blob_bindings(&output, &blob_wit)?;
+    stage_runtime_world(&platform_wit, &transaction_wit, "runtime-phase4")?;
+    write_transaction_guest_bindings(&output, &transaction_wit)?;
+    write_result_payload_bindings(&output, &platform_wit)?;
     write_web_bindings(&output, &platform_wit)?;
+    write_activation_bindings(&output, &platform_wit)?;
+    write_native_bindings(&output, &platform_wit)?;
+    write_http_phase_bindings(&output, &platform_wit)?;
+    write_network_nonblocking_bindings(&output, &platform_wit)?;
 
     println!(
         "cargo:rerun-if-changed={}",
@@ -47,6 +55,67 @@ fn main() -> io::Result<()> {
     );
     println!("cargo:rerun-if-changed={}", platform_wit.display());
     Ok(())
+}
+
+fn write_result_payload_bindings(output: &Path, platform: &Path) -> io::Result<()> {
+    let wit = output.join("result-payload-wit");
+    recreate(&wit)?;
+    copy_wit_tree(&platform.join("state"), &wit.join("deps/state"))?;
+    copy_wit_tree(
+        &platform.join("payload-retention"),
+        &wit.join("deps/payload-retention"),
+    )?;
+    fs::write(
+        wit.join("world.wit"),
+        "package latent:result-payload-host@0.1.0; world profile { import latent:payloads/retention@0.1.0; }\n",
+    )?;
+    let path = format!("{:?}", wit.to_string_lossy());
+    fs::write(
+        output.join("result_payload_host.rs"),
+        format!(
+            r#"wasmtime::component::bindgen!({{
+        path: {path}, world: "latent:result-payload-host/profile@0.1.0",
+        imports: {{ default: async | trappable }}, exports: {{ default: async }},
+        with: {{ "latent:state/key-value@0.2.0": crate::host::transaction::latent::state::key_value }},
+    }});"#
+        ),
+    )?;
+    fs::write(
+        output.join("result_payload_guest.rs"),
+        format!(
+            r#"wit_bindgen::generate!({{
+        path: {path}, world: "latent:result-payload-host/profile@0.1.0",
+        with: {{ "latent:state/key-value@0.2.0": crate::transaction_guest::latent::state::key_value }},
+        type_section_suffix: "-phase4-result-payload",
+        generate_all,
+    }});"#
+        ),
+    )
+}
+
+fn write_native_bindings(output: &Path, platform: &Path) -> io::Result<()> {
+    let wit = output.join("native-wit");
+    recreate(&wit)?;
+    copy_wit_tree(
+        &platform.join("native-runtime"),
+        &wit.join("deps/native-runtime"),
+    )?;
+    copy_wit_tree(
+        &platform.join("activation-runtime"),
+        &wit.join("deps/activation-runtime"),
+    )?;
+    fs::write(wit.join("world.wit"), "package latent:native-host@0.1.0; world support { import latent:runtime/activation@0.1.0; import latent:runtime-native/threads@0.1.0; }\n")?;
+    let path = format!("{:?}", wit.to_string_lossy());
+    fs::write(
+        output.join("native_host.rs"),
+        format!(
+            r#"wasmtime::component::bindgen!({{
+        path: {path}, world: "latent:native-host/support@0.1.0",
+        imports: {{ default: async }}, exports: {{ default: async }},
+        with: {{ "latent:runtime/activation@0.1.0": crate::host::activation::latent::runtime::activation }},
+    }});"#
+        ),
+    )
 }
 
 fn write_web_bindings(output: &Path, platform: &Path) -> io::Result<()> {
@@ -102,9 +171,10 @@ fn stage_runtime_world(platform_wit: &Path, destination: &Path, world: &str) -> 
     for package in packages {
         if !package.file_type()?.is_dir()
             || package.file_name() == OsStr::new("runtime")
-            || package.file_name() == OsStr::new("runtime-phase3")
-            || package.file_name() == OsStr::new("runtime-phase3-streaming")
-            || package.file_name() == OsStr::new("runtime-phase3-blobs")
+            || package
+                .file_name()
+                .to_string_lossy()
+                .starts_with("runtime-")
         {
             continue;
         }
@@ -130,6 +200,30 @@ fn stage_runtime_world(platform_wit: &Path, destination: &Path, world: &str) -> 
         "missing runtime WIT dependencies: {required:?}"
     );
     Ok(())
+}
+
+fn write_activation_bindings(output: &Path, platform: &Path) -> io::Result<()> {
+    let wit = output.join("activation-wit");
+    stage_runtime_world(platform, &wit, "runtime-phase3-activation")?;
+    let path = format!("{:?}", wit.to_string_lossy());
+    fs::write(
+        output.join("activation_host.rs"),
+        format!(
+            r#"wasmtime::component::bindgen!({{
+        path: {path}, world: "latent:platform/capsule@0.5.0",
+        imports: {{ default: async }}, exports: {{ default: async }},
+    }});"#
+        ),
+    )?;
+    fs::write(
+        output.join("activation_guest.rs"),
+        format!(
+            r#"wit_bindgen::generate!({{
+        path: {path}, world: "latent:platform/capsule@0.5.0", generate_all,
+        type_section_suffix: "-phase3-activation",
+    }});"#
+        ),
+    )
 }
 
 fn stage_echo_world(repository_root: &Path, destination: &Path) -> io::Result<()> {
@@ -291,6 +385,94 @@ fn write_blob_bindings(output: &Path, wit: &Path) -> io::Result<()> {
         world: "latent:platform/capsule@0.4.0",
         generate_all,
     }});"#
+        ),
+    )
+}
+
+fn write_transaction_guest_bindings(output: &Path, wit: &Path) -> io::Result<()> {
+    let path = format!("{:?}", wit.to_string_lossy());
+    fs::write(
+        output.join("transaction_host.rs"),
+        format!(
+            r#"wasmtime::component::bindgen!({{
+            path: {path}, world: "latent:platform/capsule@0.5.0",
+            imports: {{ default: async | trappable }}, exports: {{ default: async }},
+            with: {{
+                "latent:context/context@0.1.0": crate::host::runtime::latent::context::context,
+                "latent:log/log@0.1.0": crate::host::runtime::latent::log::log,
+                "latent:clock/monotonic@0.1.0": crate::host::runtime::latent::clock::monotonic,
+                "latent:clock/wall@0.1.0": crate::host::runtime::latent::clock::wall,
+                "latent:random/random@0.1.0": crate::host::phase3::latent::random::random,
+            }},
+        }});"#
+        ),
+    )?;
+    // Two installed profiles use the same package/version with different
+    // aggregate worlds. Keep the public host profile unchanged and give this
+    // import-only SDK staging world its own metadata identity.
+    let guest_wit = output.join("transaction-guest-wit");
+    recreate(&guest_wit)?;
+    copy_wit_tree(wit, &guest_wit)?;
+    let world = fs::read_to_string(guest_wit.join("world.wit"))?;
+    if world.matches("world capsule {").count() != 1 {
+        return Err(io::Error::other("exact transaction staging world required"));
+    }
+    fs::write(
+        guest_wit.join("world.wit"),
+        world.replacen("world capsule {", "world transaction-bindings {", 1),
+    )?;
+    let guest_path = format!("{:?}", guest_wit.to_string_lossy());
+    fs::write(
+        output.join("transaction_guest.rs"),
+        format!(
+            r#"wit_bindgen::generate!({{
+        path: {guest_path},
+        world: "latent:platform/transaction-bindings@0.5.0",
+        generate_all,
+        type_section_suffix: "-phase4-transaction",
+    }});"#
+        ),
+    )
+}
+
+fn write_http_phase_bindings(output: &Path, platform: &Path) -> io::Result<()> {
+    let wit = output.join("http-phase-wit");
+    recreate(&wit)?;
+    copy_wit_tree(&platform.join("http-v3"), &wit.join("deps/http-v3"))?;
+    copy_wit_tree(&platform.join("http-phases"), &wit.join("deps/http-phases"))?;
+    fs::write(wit.join("world.wit"), "package latent:http-phase-host@0.1.0; world profile { import latent:http/streaming@0.3.0; import latent:http/phase-timing@0.4.0; }\n")?;
+    let path = format!("{:?}", wit.to_string_lossy());
+    fs::write(
+        output.join("http_phase_host.rs"),
+        format!(
+            r#"wasmtime::component::bindgen!({{
+            path: {path}, world: "latent:http-phase-host/profile@0.1.0",
+            imports: {{ default: async | trappable }}, exports: {{ default: async }},
+            with: {{ "latent:http/streaming@0.3.0": crate::host::streaming::latent::http0_3_0::streaming }},
+        }});"#
+        ),
+    )
+}
+
+fn write_network_nonblocking_bindings(output: &Path, platform: &Path) -> io::Result<()> {
+    let wit = output.join("network-nonblocking-wit");
+    recreate(&wit)?;
+    for package in ["network", "network-nonblocking"] {
+        copy_wit_tree(&platform.join(package), &wit.join("deps").join(package))?;
+    }
+    fs::write(
+        wit.join("world.wit"),
+        "package latent:network-nonblocking-host@0.2.0; world profile { import latent:network/streams@0.1.0; import latent:network-nonblocking/streams@0.2.0; }\n",
+    )?;
+    let path = format!("{:?}", wit.to_string_lossy());
+    fs::write(
+        output.join("network_nonblocking_host.rs"),
+        format!(
+            r#"wasmtime::component::bindgen!({{
+            path: {path}, world: "latent:network-nonblocking-host/profile@0.2.0",
+            imports: {{ default: async | trappable }}, exports: {{ default: async }},
+            with: {{ "latent:network/streams@0.1.0": crate::host::activation::latent::network::streams }},
+        }});"#
         ),
     )
 }

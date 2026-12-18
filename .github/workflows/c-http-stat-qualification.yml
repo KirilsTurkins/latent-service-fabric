@@ -1,0 +1,129 @@
+{
+  "name": "C ordinary HTTP Stat and Range qualification",
+  "on": {
+    "workflow_dispatch": null,
+    "push": {
+      "branches": [
+        "development"
+      ],
+      "paths": [
+        ".github/workflows/c-http-stat-qualification.yml",
+        "tools/c_http_stat_qualification.py",
+        "tools/c_libfetch_stat_control.py",
+        "tools/tests/test_c_http_stat_qualification.py",
+        "tools/tests/fixtures/c-libfetch-stat/**",
+        "tools/tests/fixtures/c-libfetch-range/**",
+        "tools/c_thread_runtime_node.py",
+        "tools/standard_http/**",
+        "sdk/c-guest/runtime-fixtures/libfetch/stat-probe.c",
+        "sdk/c-guest/src/libfetch/http.c",
+        "sdk/c-guest/runtime/**",
+        "tools/c_guest/threading.py",
+        "crates/latent-component-threading/**"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "c-http-stat-${{ github.ref }}",
+    "cancel-in-progress": false
+  },
+  "env": {
+    "CARGO_BUILD_JOBS": "2",
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_PROFILE_DEV_DEBUG_ASSERTIONS": "true",
+    "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
+    "CARGO_PROFILE_DEV_OVERFLOW_CHECKS": "true",
+    "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true"
+  },
+  "jobs": {
+    "ordinary-stat": {
+      "name": "Signed ordinary C HTTP metadata, range and conditional requests",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 25,
+      "steps": [
+        {
+          "name": "Start the original finite C qualification clock",
+          "run": "echo \"LSF_C_LIBFETCH_STARTED_NS=$(date +%s%N)\" >> \"$GITHUB_ENV\""
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0", # v7.1.0
+          "with": {
+            "python-version": "3.13.17"
+          }
+        },
+        {
+          "uses": "dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5", # 1.97.1
+          "with": {
+            "targets": "wasm32-unknown-unknown"
+          }
+        },
+        {
+          "name": "Restore compiled Rust dependencies",
+          "uses": "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0", # v2.9.3
+          "with": {
+            "prefix-key": "lsf-ci-dependencies-v2",
+            "shared-key": "host-correctness",
+            "key": "ubuntu-24.04",
+            "cache-targets": true,
+            "cache-bin": false,
+            "cache-workspace-crates": false,
+            "cache-all-crates": false,
+            "cache-on-failure": false,
+            "save-if": false
+          }
+        },
+        {
+          "name": "Install the verified wasm-tools release asset",
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "shell": "bash",
+          "run": "set -euo pipefail\narchive=\"$RUNNER_TEMP/c-http-wasm-tools.tar.gz\"\nbindir=\"$RUNNER_TEMP/c-http-wasm-tools-bin\"\nmkdir \"$bindir\"\ntimeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > \"$archive\"\nunset GH_TOKEN\ntest \"$(stat --format=%s \"$archive\")\" = 5872407\nprintf '%s  %s\\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d \"$archive\" | sha256sum --check --strict\ntar -xOzf \"$archive\" wasm-tools-1.256.0-x86_64-linux/wasm-tools > \"$bindir/wasm-tools\"\ntest \"$(stat --format=%s \"$bindir/wasm-tools\")\" = 20266752\nprintf '%s  %s\\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 \"$bindir/wasm-tools\" | sha256sum --check --strict\nchmod 755 \"$bindir/wasm-tools\"\ntest \"$(\"$bindir/wasm-tools\" --version)\" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'\nprintf '%s\\n' \"$bindir\" >> \"$GITHUB_PATH\"\n"
+        },
+        {
+          "uses": "mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29", # v2.2.1
+          "with": {
+            "version": "0.16.0"
+          }
+        },
+        {
+          "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", # v7.2.0
+          "with": {
+            "node-version": "24.22.3"
+          }
+        },
+        {
+          "name": "Prepare pinned bindings and existing compiler containment",
+          "run": "python3 -m pip install --requirement tools/requirements.lock\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/guest-tools\"\necho \"$RUNNER_TEMP/guest-tools\" >> \"$GITHUB_PATH\"\nsudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
+        },
+        {
+          "name": "Build fresh ordinary products and execute the signed libfetch HTTP cases",
+          "run": "python3 -B -m unittest tools.tests.test_c_http_stat_qualification\npython3 -B tools/c_libfetch_stat_control.py --wasm32 --zig \"$(command -v zig)\" --node \"$(command -v node)\"\npython3 -B tools/c_http_stat_qualification.py --zig \"$(command -v zig)\" --wit-bindgen \"$(command -v wit-bindgen)\" --wasm-tools \"$(command -v wasm-tools)\" --output \"$RUNNER_TEMP/c-http-stat\""
+        },
+        {
+          "name": "Retain original bounded proof including failures",
+          "if": "always()",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
+          "with": {
+            "name": "c-http-stat-${{ github.run_id }}",
+            "path": "${{ runner.temp }}/c-http-stat/qualified.json\n${{ runner.temp }}/c-http-stat/FAILED.json\n${{ runner.temp }}/c-http-stat/logs/**\n${{ runner.temp }}/c-http-stat/owner-inputs/**\n${{ runner.temp }}/c-http-stat/project/**\n${{ runner.temp }}/c-http-stat/build/**\n${{ runner.temp }}/c-http-stat/native-build/logs/**\n${{ runner.temp }}/c-http-stat/native-build/native/native-tuple.json\n${{ runner.temp }}/c-http-stat/node/qualified.json\n${{ runner.temp }}/c-http-stat/node/FAILED.json\n${{ runner.temp }}/c-http-stat/node/signed/release-set.json\n${{ runner.temp }}/c-http-stat/node/signed/c-thread-runtime/package/**\n${{ runner.temp }}/c-http-stat/node/signed/c-thread-runtime/evidence/**\n${{ runner.temp }}/c-http-stat/node/signed/c-thread-runtime/deployment.json\n${{ runner.temp }}/c-http-stat/node/controls/**\n${{ runner.temp }}/c-http-stat/node/commands/logs/**\n${{ runner.temp }}/c-http-stat/node/invocation-*.json\n${{ runner.temp }}/c-http-stat/node/barrier-*.json\n${{ runner.temp }}/c-http-stat/node/peer-*.json\n${{ runner.temp }}/c-http-stat/node/retirement-*.json\n${{ runner.temp }}/c-http-stat/node/missing-provider/**\n${{ runner.temp }}/c-http-stat/node/*.stdout\n${{ runner.temp }}/c-http-stat/node/*.stderr",
+            "if-no-files-found": "error",
+            "retention-days": 7
+          }
+        }
+      ],
+      "if": "github.repository == 'KirilsTurkins/latent-service-fabric' && ((github.ref == 'refs/heads/development' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/sdk/690-')))"
+    }
+  }
+}

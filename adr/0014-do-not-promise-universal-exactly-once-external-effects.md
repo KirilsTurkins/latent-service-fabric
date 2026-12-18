@@ -5,10 +5,12 @@
 
 ## Current implementation
 
-The current immediate capability APIs report uncertainty when an external effect
-may have occurred. They provide no durable intent dispatcher or automatic retry.
-The durable-intent decision below constrains the planned transactional model;
-see [ADR-0025](0025-separate-immediate-capability-operations-from-transactional-effect-intents.md).
+Immediate capability calls can return an uncertain outcome. For an
+[explicit transaction](../docs/architecture/state-and-effects.md), the host
+can commit a durable intent and dispatch it later. A remote action may still
+succeed before its reply is lost. Follow the [reconciliation guide](../docs/operations/transaction-recovery.md)
+before redriving an uncertain effect. [ADR-0025](0025-separate-immediate-capability-operations-from-transactional-effect-intents.md)
+defines the two operation modes.
 
 ## Context
 

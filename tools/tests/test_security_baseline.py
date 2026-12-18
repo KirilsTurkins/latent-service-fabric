@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import redirect_stdout
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from email.utils import format_datetime
@@ -10,6 +11,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest.mock import patch
 import zipfile
 
@@ -128,16 +130,112 @@ class SecurityFixtureTests(unittest.TestCase):
         with self.assertRaises(OSError):
             security_advisories.query_osv(packages, lambda payload: (_ for _ in ()).throw(OSError("offline")))
 
+    def test_osv_transport_failures_are_specific_redacted_and_fail_closed(self) -> None:
+        failures = (
+            (urllib.error.HTTPError("https://example.invalid/private", 503, "private response", {}, None),
+             "osv-http-error"),
+            (urllib.error.URLError("private network detail"), "osv-transport-unavailable"),
+            (TimeoutError("private timeout detail"), "osv-transport-unavailable"),
+        )
+        for failure, expected in failures:
+            with self.subTest(expected=expected), patch("tools.security_advisories.urllib.request.urlopen", side_effect=failure) as send:
+                with self.assertRaises(SecurityError) as caught:
+                    security_advisories.osv_transport(b'{}')
+                self.assertEqual(str(caught.exception), expected)
+                send.assert_called_once()
+
+    def test_osv_malformed_date_and_json_are_not_unavailable_or_empty_results(self) -> None:
+        packages = [Package("npm", "fixture", "1.0.0", "sdk/package-lock.json")]
+        now = format_datetime(datetime.now(timezone.utc), usegmt=True)
+        for response, date_header, expected in ((b'{"results":[{}]}', "invalid date", "invalid-osv-date"),
+                                                (b'not json', now, "invalid-osv-json")):
+            with self.subTest(expected=expected), self.assertRaisesRegex(SecurityError, "^" + expected + "$"):
+                security_advisories.query_osv(packages, lambda payload: (response, date_header))
+        for advisory in ({"modified": "2026-09-19T00:00:00Z"}, {"id": 1, "modified": "2026-09-19T00:00:00Z"}):
+            response = json.dumps({"results": [{"vulns": [advisory]}]}).encode()
+            with self.subTest(advisory=advisory), self.assertRaisesRegex(SecurityError, "^invalid-osv-advisory$"):
+                security_advisories.query_osv(packages, lambda payload: (response, now))
+
+    def test_dependency_source_failures_report_the_phase_without_private_details(self) -> None:
+        for failure, expected in ((OSError("private inventory path"), "dependency-inventory-unavailable"),
+                                  (ValueError("private manifest text"), "dependency-inventory-invalid")):
+            with self.subTest(expected=expected), patch("tools.security_advisories.inventory", side_effect=failure):
+                with self.assertRaises(SecurityError) as caught:
+                    security_advisories.dependencies(self.root)
+                self.assertEqual(str(caught.exception), expected)
+        package = Package("npm", "fixture", "1.0.0", "sdk/package-lock.json")
+        with patch("tools.security_advisories.inventory", return_value=([package], [])), \
+             patch("tools.security_advisories.query_osv", return_value=([], [])), \
+             patch("tools.security_npm_sources.verify_sources", side_effect=OSError("private repair path")):
+            with self.assertRaises(SecurityError) as caught:
+                security_advisories.dependencies(self.root)
+            self.assertEqual(str(caught.exception), "dependency-repair-source-unavailable")
+
+    def test_advisory_http_failure_remains_a_redacted_failed_scan(self) -> None:
+        from tools import security_scan
+        package = Package("npm", "private-fixture", "1.0.0", "sdk/private-lock.json")
+        error = urllib.error.HTTPError("https://example.invalid/private", 503, "private response", {}, None)
+        arguments = ["security_scan.py", "dependencies", "--repo", str(self.root),
+                     "--tools", str(self.root), "--scratch", str(self.root)]
+        output = io.StringIO()
+        with patch.object(sys, "argv", arguments), patch("tools.security_scan.load_exceptions", return_value=[]), \
+             patch("tools.security_advisories.inventory", return_value=([package], [])), \
+             patch("tools.security_advisories.urllib.request.urlopen", side_effect=error), redirect_stdout(output):
+            self.assertEqual(security_scan.main(), 2)
+        self.assertEqual(json.loads(output.getvalue()), {"schema": 1, "mode": "dependencies",
+                                                        "status": "error", "code": "osv-http-error"})
+        self.assertNotIn("private", output.getvalue())
+
     def test_current_manifest_inventory_covers_guest_client_and_build_locks(self) -> None:
         packages, records = inventory(ROOT)
         paths = {entry["path"] for entry in records}
         self.assertIn("Cargo.toml", paths)
         self.assertIn("sdk/go/go.mod", paths)
+        self.assertIn("sdk/go-guest/runtime/checkpoints-captured-conformance/module/go.mod", paths)
         self.assertIn("sdk/java-client/build.gradle.kts", paths)
         self.assertIn("sdk/dotnet/Latent.Sdk/Latent.Sdk.csproj", paths)
         self.assertTrue(any(package.path == "sdk/typescript-client/package-lock.json" for package in packages))
         self.assertTrue(any(package.path == "examples/renderer-profile/package-lock.json" for package in packages))
         self.assertTrue(any(package.path == "tools/requirements.lock" for package in packages))
+        self.assertTrue(any(package.path == ".github/security/graphs/published-smtp/dependencies.lock.json"
+                            and package.name == "github.com/emersion/go-smtp" for package in packages))
+        # The real standalone cache must use the existing pinned isolated route.
+        from tools.security_inventory import cargo_inventory
+        from tools.security_common import digest
+        configuration = json.loads(read_file(POLICY, "inventory.json"))
+        manifest = "crates/vendor/wasmtime-cache/Cargo.toml"
+        entry = next(row for row in configuration["manifests"] if row["path"] == manifest)
+        self.assertIs(entry["isolated"], True)
+        self.assertEqual(entry["manifest_sha256"], digest(read_file(ROOT, manifest).replace(b"\r\n", b"\n")))
+        covered, cache = cargo_inventory(ROOT, entry)
+        self.assertEqual(covered, {manifest, "crates/vendor/wasmtime-cache/Cargo.lock"})
+        self.assertEqual((cache["coverage"], cache["members"]), ("RustSec", 0))
+        with self.assertRaisesRegex(SecurityError, "unreviewed-isolated-cargo-manifest"):
+            cargo_inventory(ROOT, {**entry, "manifest_sha256": "0" * 64})
+
+    def test_source_repair_classifies_only_the_proved_braces_advisory(self) -> None:
+        from tools.security_npm_sources import resolve_findings
+
+        paths = ("website/package-lock.json", "examples/framework-compatibility/package-lock.json")
+        revision = "2026-10-02T22:45:04.328737Z"
+        advisory = {"id": "GHSA-vfj7-8cjw-p6xm", "modified": revision}
+        receipts = [{"name": "braces", "version": "3.0.3", "locks": list(paths), "advisories": [advisory]}]
+        observations = [{"advisories": [{"package": {"name": "braces", "version": "3.0.3", "path": path},
+                                          **advisory} for path in paths]}]
+        known = [finding("osv", "GHSA-vfj7-8cjw-p6xm", path, "npm:braces@3.0.3") for path in paths]
+        unrelated = [finding("osv", "GHSA-different", paths[0], "npm:braces@3.0.3"),
+                     finding("osv", "GHSA-vfj7-8cjw-p6xm", "sdk/typescript-client/package-lock.json",
+                             "npm:braces@3.0.3"),
+                     finding("osv", "GHSA-vfj7-8cjw-p6xm", paths[0], "npm:braces@3.0.4")]
+        remaining, remediated = resolve_findings(known + unrelated, observations, receipts)
+        self.assertEqual(remediated, known)
+        self.assertEqual(remaining, unrelated)
+        with self.assertRaisesRegex(SecurityError, "npm-repair-advisory-policy"):
+            resolve_findings(known, observations, [{**receipts[0], "advisories": [{"id": advisory["id"]}]}])
+        # A different upstream advisory revision never inherits the old repair.
+        changed = [{"advisories": [{**row, "modified": "2026-10-03T00:00:00Z"}
+                                    for row in observations[0]["advisories"]]}]
+        self.assertEqual(resolve_findings(known, changed, receipts), (known, []))
 
     def test_new_manifest_missing_lock_or_unresolved_requirement_cannot_pass(self) -> None:
         self.write("package.json", '{"dependencies":{"fixture":"1.0.0"}}')
@@ -156,17 +254,23 @@ class SecurityFixtureTests(unittest.TestCase):
 
     def test_legacy_release_absent_features_do_not_hide_partial_or_unknown_manifests(self) -> None:
         from tools.security_common import tracked_paths
-        optional = ("examples/renderer-profile/", ".github/security/", "website/", "tools/native-fixture/")
+        # SDK absence cannot remove the independently required action graph.
+        optional = ("examples/renderer-profile/", "website/", "tools/native-fixture/")
         legacy_paths = [path for path in tracked_paths(ROOT) if not path.startswith(optional)]
         with patch("tools.security_inventory.tracked_paths", return_value=legacy_paths):
             packages, records = inventory(ROOT)
         absent = {entry["path"] for entry in records if entry["coverage"] == "not-shipped-at-source-revision"}
-        self.assertEqual(absent, {"examples/renderer-profile/package.json", ".github/security/requirements.txt",
+        self.assertEqual(absent, {"examples/renderer-profile/package.json",
                              "website/package.json", "website/toolchain/package.json", "tools/native-fixture/Cargo.toml"})
         self.assertTrue(any(package.path == "controls/.github/security/requirements.txt" for package in packages))
         self.assertFalse(any(package.path.startswith("examples/renderer-profile/") for package in packages))
-        for partial in ("examples/renderer-profile/README.md", ".github/security/unexpected.json"):
+        for partial in ("examples/renderer-profile/README.md",):
             with self.subTest(partial=partial), patch("tools.security_inventory.tracked_paths", return_value=[*legacy_paths, partial]):
+                with self.assertRaisesRegex(SecurityError, "unreviewed-or-missing-dependency-manifest"):
+                    inventory(ROOT)
+        without_controls = [path for path in legacy_paths if not path.startswith(".github/security/")]
+        for partial in ([], [".github/security/unexpected.json"]):
+            with self.subTest(controls=partial), patch("tools.security_inventory.tracked_paths", return_value=[*without_controls, *partial]):
                 with self.assertRaisesRegex(SecurityError, "unreviewed-or-missing-dependency-manifest"):
                     inventory(ROOT)
         for partial in ("website/README.md", "tools/native-fixture/README.md"):
@@ -190,9 +294,9 @@ class SecurityFixtureTests(unittest.TestCase):
     def test_renderer_toolchain_removes_the_unpatched_archive_extractor(self) -> None:
         path = "examples/renderer-profile/package.json"
         manifest = decode_json(read_file(ROOT, path))
-        self.assertEqual(manifest["overrides"]["@bytecodealliance/weval"], "0.5.0")
+        self.assertEqual(manifest["overrides"]["@bytecodealliance/weval"], "0.5.1")
         packages = npm_packages(ROOT, {"path": path, "lock": "examples/renderer-profile/package-lock.json"})
-        self.assertEqual({package.version for package in packages if package.name == "@bytecodealliance/weval"}, {"0.5.0"})
+        self.assertEqual({package.version for package in packages if package.name == "@bytecodealliance/weval"}, {"0.5.1"})
         self.assertFalse(any(package.name == "decompress" or package.name.startswith("decompress-") for package in packages))
 
     def test_bundled_dependencies_require_reviewed_integrity_pinned_owner(self) -> None:
@@ -220,6 +324,71 @@ class SecurityFixtureTests(unittest.TestCase):
         resolved["node_modules/other/node_modules/fixture"] = resolved.pop("node_modules/npm/node_modules/fixture")
         save()
         with self.assertRaisesRegex(SecurityError, "unreviewed-npm"):
+            npm_packages(self.root, entry)
+
+    def derived_npm_fixture(self):
+        policy = decode_json(read_file(POLICY, "inventory.json"))
+        entry = next(row for row in policy["manifests"] if row["path"] == "website/toolchain/package.json")
+        for path in (entry["path"], entry["lock"], "website/toolchain/source.json", "website/toolchain/prepare.py"):
+            self.write(path, read_file(ROOT, path).decode().replace("\r\n", "\n"))
+        return entry
+
+    def test_derived_npm_bundle_keeps_complete_advisory_coverage(self):
+        entry = self.derived_npm_fixture()
+        packages = npm_packages(self.root, entry)
+        lock = decode_json(read_file(self.root, entry["lock"]))
+        self.assertEqual(len(packages), len(lock["packages"]) - 1)
+        self.assertEqual(len(packages), 145)
+        values = {(row.name, row.version) for row in packages}
+        self.assertIn(("npm", "12.2.3"), values)
+        self.assertIn(("ip-address", "10.7.7"), values)
+        self.assertIn(("brace-expansion", "5.1.5"), values)
+        self.assertIn(("balanced-match", "4.0.4"), values)
+        self.assertIn(("undici", "6.29.2"), values)
+        self.assertIn(("glob", "14.0.9"), values)
+        self.assertIn(("minimatch", "11.0.13"), values)
+        self.assertIn(("@isaacs/nonrecursive-glob-match", "1.1.0"), values)
+        self.assertIn(("@npmcli/map-workspaces", "6.0.1"), values)
+        self.assertIn(("tar", "8.1.9"), values)
+        self.assertNotIn(("glob", "13.0.6"), values)
+        self.assertNotIn(("minimatch", "10.2.5"), values)
+        self.assertIn(("yallist", "4.0.0"), values)
+        self.assertNotIn(("yallist", "5.0.0"), values)
+        self.assertIn(("http-cache-semantics", "4.3.0"), values)
+        self.assertNotIn(("http-cache-semantics", "4.2.0"), values)
+        self.assertNotIn(("ip-address", "10.5.0"), values)
+        self.assertNotIn(("ip-address", "10.5.1"), values)
+        self.assertNotIn(("brace-expansion", "5.0.9"), values)
+        self.assertNotIn(("undici", "6.28.0"), values)
+
+    def test_derived_npm_rejects_omissions_and_changed_inputs(self):
+        entry = self.derived_npm_fixture()
+        for path in (entry["lock"], "website/toolchain/source.json", "website/toolchain/prepare.py"):
+            original = read_file(self.root, path)
+            (self.root / path).write_bytes(original + b" ")
+            with self.subTest(path=path), self.assertRaisesRegex(SecurityError, "npm-derivation-input-drift"):
+                npm_packages(self.root, entry)
+            (self.root / path).write_bytes(original)
+        lock = decode_json(read_file(self.root, entry["lock"]))
+        del lock["packages"]["node_modules/npm/node_modules/undici"]
+        self.write(entry["lock"], json.dumps(lock))
+        with self.assertRaisesRegex(SecurityError, "npm-derivation-input-drift"):
+            npm_packages(self.root, entry)
+
+    def test_derived_npm_does_not_enable_arbitrary_file_sources(self):
+        import hashlib
+        entry = self.derived_npm_fixture()
+        without_review = {key: value for key, value in entry.items() if key != "derived_bundle"}
+        with self.assertRaisesRegex(SecurityError, "unlocked-reviewed-npm-bundle"):
+            npm_packages(self.root, without_review)
+        lock = decode_json(read_file(self.root, entry["lock"]))
+        lock["packages"]["node_modules/unapproved"] = {
+            "version": "1.0.0", "resolved": "file:../../unapproved.tar"
+        }
+        self.write(entry["lock"], json.dumps(lock))
+        # Even a freshly reviewed lock does not authorize other file dependencies.
+        entry["derived_bundle"]["lock_sha256"] = hashlib.sha256(read_file(self.root, entry["lock"])).hexdigest()
+        with self.assertRaisesRegex(SecurityError, "unreviewed-npm-registry-or-source"):
             npm_packages(self.root, entry)
 
     def test_synthetic_source_rule_has_pass_and_fail_without_execution(self) -> None:

@@ -6,6 +6,7 @@ use crate::{
 };
 use clap::Parser;
 use std::time::Duration;
+mod lookup;
 mod static_targets;
 
 fn manifest() -> Value {
@@ -26,6 +27,7 @@ fn config() -> ResolvedConfig {
         connect_timeout: Duration::from_secs(1),
         rpc_timeout: Duration::from_secs(1),
         limits: InputLimits::default(),
+        manifest_profile: latent_manifest::ManifestValidationProfile::default(),
     }
 }
 

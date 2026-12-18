@@ -1,4 +1,7 @@
-use super::{monitor::Counters, TriggerConfig, TriggerMonitor};
+use super::{
+    monitor::{Counters, Observations},
+    TriggerConfig, TriggerMonitor, TriggerStep,
+};
 use crate::{
     network::{self, Connection},
     EventError, NatsCredential, Result,
@@ -15,6 +18,11 @@ use std::{
 };
 
 pub const NATS_TRIGGER_PROFILE: &str = "nats-jetstream-pull-v1";
+pub(super) enum InstallationMode {
+    Ordinary,
+    Transactional(Arc<dyn super::InboxAdmissionFactory>),
+    Inspection,
+}
 pub(super) struct Tenant {
     pub credential: usize,
     pub bindings: Vec<usize>,
@@ -35,6 +43,7 @@ pub struct NatsTriggers {
     pub(super) installed: InstalledProvider,
     pub(super) pools: Arc<ProviderPools>,
     pub(super) monitor: TriggerMonitor,
+    pub(super) transaction_admission: Option<Arc<dyn super::InboxAdmissionFactory>>,
 }
 impl NatsTriggers {
     pub fn install(
@@ -45,13 +54,80 @@ impl NatsTriggers {
         config: TriggerConfig,
         credentials: Vec<NatsCredential>,
     ) -> Result<Self> {
+        Self::install_inner(
+            pools,
+            logical_id,
+            epoch,
+            expected_epoch,
+            config,
+            credentials,
+            InstallationMode::Ordinary,
+        )
+    }
+
+    /// The installed host supplies its normal command runtime on the original
+    /// poller, provider pools, credentials and fixed installation capacities.
+    pub fn install_with_transaction_admission(
+        pools: Arc<ProviderPools>,
+        logical_id: &str,
+        epoch: u64,
+        expected_epoch: u64,
+        config: TriggerConfig,
+        credentials: Vec<NatsCredential>,
+        admission: Arc<dyn super::InboxAdmissionFactory>,
+    ) -> Result<Self> {
+        Self::install_inner(
+            pools,
+            logical_id,
+            epoch,
+            expected_epoch,
+            config,
+            credentials,
+            InstallationMode::Transactional(admission),
+        )
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Fixed provider and admission owners install together"
+    )]
+    pub(super) fn install_inner(
+        pools: Arc<ProviderPools>,
+        logical_id: &str,
+        epoch: u64,
+        expected_epoch: u64,
+        config: TriggerConfig,
+        credentials: Vec<NatsCredential>,
+        mode: InstallationMode,
+    ) -> Result<Self> {
         config.validate()?;
+        if config
+            .bindings
+            .iter()
+            .any(|binding| binding.transaction.is_some())
+            && matches!(mode, InstallationMode::Ordinary)
+        {
+            return Err(EventError::PermissionDenied);
+        }
         if credentials.is_empty() || credentials.capacity() > 8 {
             return Err(EventError::InvalidEvent);
         }
+        let retry_metadata = config
+            .bindings
+            .iter()
+            .filter(|binding| {
+                binding
+                    .transaction
+                    .as_ref()
+                    .is_some_and(|transaction| transaction.approved_retry.is_some())
+            })
+            .count()
+            * super::inbox::APPROVED_RETRY_METADATA_BYTES;
         let metadata = pools.reserve_protocol_metadata(
             65536
                 + config.bindings.len() * 2048
+                + config.bindings.len() * std::mem::size_of::<Option<TriggerStep>>()
+                + retry_metadata
                 + 6 * config.extra_roots.iter().map(Vec::capacity).sum::<usize>(),
         )?;
         let destination = config.endpoint.credential_destination();
@@ -108,6 +184,8 @@ impl NatsTriggers {
             active: AtomicU64::new(0),
             pulls: AtomicU64::new(0),
             executions: AtomicU64::new(0),
+            backend_starts: AtomicU64::new(0),
+            recovered_terminal: AtomicU64::new(0),
             acknowledged: AtomicU64::new(0),
             retries: AtomicU64::new(0),
             terminated: AtomicU64::new(0),
@@ -116,7 +194,7 @@ impl NatsTriggers {
             rejected: AtomicU64::new(0),
             attempts: AtomicU64::new(0),
             reuses: AtomicU64::new(0),
-            last: Mutex::new(None),
+            observations: Mutex::new(Observations::new(config.bindings.len())),
             _metadata: metadata,
         }));
         let installed = pools.install(
@@ -146,6 +224,10 @@ impl NatsTriggers {
             installed,
             pools,
             monitor,
+            transaction_admission: match mode {
+                InstallationMode::Transactional(admission) => Some(admission),
+                InstallationMode::Ordinary | InstallationMode::Inspection => None,
+            },
         })
     }
     #[must_use]

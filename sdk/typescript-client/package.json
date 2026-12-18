@@ -1,6 +1,7 @@
 {
   "name": "@latent/sdk",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-beta.0",
+  "license": "Elastic-2.0",
   "description": "Typed LSF interfaces and an explicitly bounded Node.js RPC client",
   "type": "module",
   "exports": {
@@ -13,10 +14,10 @@
     "test:semantic": "tsc -p tsconfig.tests.json && node dist/semantic-tests/tests/invocation-identity.js",
     "test:transport": "npm run build && node --test tests/network/*.test.mjs"
   },
-  "engines": { "node": ">=24.19.0 <25" },
-  "dependencies": { "@bufbuild/protobuf": "2.15.0" },
+  "engines": { "node": ">=24.22.3 <25" },
+  "dependencies": { "@bufbuild/protobuf": "2.17.0" },
   "devDependencies": {
-    "@types/node": "26.6.2",
+    "@types/node": "26.6.12",
     "typescript": "7.0.2"
   }
 }

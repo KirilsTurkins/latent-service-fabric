@@ -1,16 +1,30 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use latent_core::{Metadata, PlatformError};
 use latent_node::{NodeTopologyEntry, NodeTopologySource, NodeTopologyWriter, ResourceOwnership};
 use latent_scheduler::{CellClass, LocalScheduler};
+use latent_state::{
+    embedded::StoreLimits,
+    protected_store::{ProtectedStoreConfig, ProtectedStoreOwner},
+    store_io::StoreIoLimits,
+};
 use latent_wasmtime::{RuntimeResourceSnapshot, WasmtimeBackend};
 use latent_wire::invocation::ActivationCleanupHandle;
 
-use crate::config::NodeSettings;
+use crate::config::{topology as capacity, NodeSettings};
 use crate::standalone::transport::{TransportHandle, TransportSnapshot};
 
+mod audit;
 mod catalog;
+mod optional;
+
+struct StateStorage {
+    owner: Weak<ProtectedStoreOwner>,
+    io: StoreIoLimits,
+    file_limit: u64,
+    engine: StoreLimits,
+}
 
 pub(in crate::standalone) struct TopologySource {
     limits: Limits,
@@ -24,6 +38,8 @@ pub(in crate::standalone) struct TopologySource {
     rollouts: Option<latent_rollout::RolloutHandle>,
     policies: Option<latent_policy::capability::PolicyControlHandle>,
     catalog: Option<Arc<latent_artifacts::DirectoryArtifactRepository>>,
+    audit: Option<latent_audit::AuditHandle>,
+    state_storage: Option<StateStorage>,
 }
 
 impl TopologySource {
@@ -37,9 +53,12 @@ impl TopologySource {
     ) -> Self {
         Self {
             limits: Limits {
-                // Each runtime permits at most one additional blocking thread.
-                invocation_threads: count(settings.runtime_workers).saturating_add(1),
-                control_threads: count(settings.control_workers).saturating_add(1),
+                invocation_threads: count(settings.worker_stacks.invocation.maximum_threads()),
+                control_threads: count(settings.worker_stacks.control.maximum_threads()),
+                invocation_stack_bytes: count(
+                    settings.worker_stacks.invocation.maximum_mapping_bytes(),
+                ),
+                control_stack_bytes: count(settings.worker_stacks.control.maximum_mapping_bytes()),
                 connections: count(settings.transport.maximum_connections),
                 rpcs: count(settings.transport.maximum_rpcs),
                 control_jobs: count(settings.transport.maximum_control_jobs),
@@ -63,6 +82,8 @@ impl TopologySource {
             rollouts: None,
             policies: None,
             catalog: None,
+            audit: None,
+            state_storage: None,
         }
     }
 
@@ -80,6 +101,13 @@ impl TopologySource {
         self.catalog = Some(catalog);
         self
     }
+    pub(in crate::standalone) fn with_audit(
+        mut self,
+        audit: Option<latent_audit::AuditHandle>,
+    ) -> Self {
+        self.audit = audit;
+        self
+    }
     pub(in crate::standalone) fn with_http(
         mut self,
         http: Option<crate::standalone::http::HttpHandle>,
@@ -94,27 +122,72 @@ impl TopologySource {
         self.policies = policies;
         self
     }
+    pub(in crate::standalone) fn with_state_storage(
+        mut self,
+        storage: Option<(Weak<ProtectedStoreOwner>, &ProtectedStoreConfig)>,
+    ) -> Self {
+        self.state_storage = storage.map(|(owner, config)| StateStorage {
+            owner,
+            io: config.io.clone(),
+            file_limit: config.maximum_file_bytes,
+            engine: config.engine,
+        });
+        self
+    }
+
+    fn state_storage_rows(
+        &self,
+        writer: &mut NodeTopologyWriter<'_>,
+    ) -> Result<bool, PlatformError> {
+        let Some(storage) = &self.state_storage else {
+            return Ok(true);
+        };
+        let store = storage.owner.upgrade();
+        let logical = store
+            .as_ref()
+            .and_then(|store| store.logical_capacity().ok());
+        let observed = store.as_ref().and_then(|store| store.snapshot().ok());
+        let file_bytes = store
+            .as_ref()
+            .and_then(|store| store.file_capacity().ok())
+            .map(|capacity| capacity.observed_bytes);
+        write_rows(
+            writer,
+            optional::state_storage_rows(
+                &storage.io,
+                observed,
+                storage.file_limit,
+                file_bytes,
+                &storage.engine,
+                logical,
+            ),
+        )
+    }
+
     fn policy_rows(&self, writer: &mut NodeTopologyWriter<'_>) -> Result<bool, PlatformError> {
         if let Some(handle) = &self.policies {
             if !write_rows(
                 writer,
-                [
-                    row(
-                        "capability-policy-control-jobs",
-                        "command",
-                        ResourceOwnership::NodeFixed,
-                        count(handle.maximum_jobs()),
-                        Some(count(handle.active_jobs())),
-                    ),
-                    row(
-                        "capability-policy-read-owners",
-                        "response-or-snapshot",
-                        ResourceOwnership::NodeFixed,
-                        count(handle.store().limits().maximum_read_owners + 4),
-                        Some(count(handle.store().retained_read_owners())),
-                    ),
-                ],
+                optional::policy_rows(
+                    handle.maximum_jobs(),
+                    handle.active_jobs(),
+                    handle.store().limits().maximum_read_owners,
+                    handle.store().retained_read_owners(),
+                ),
             )? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+    fn audit_rows(&self, writer: &mut NodeTopologyWriter<'_>) -> Result<bool, PlatformError> {
+        if writer.remaining() == 0 {
+            return Ok(false);
+        }
+        let entries: [NodeTopologyEntry; capacity::AUDIT_ROWS] =
+            [audit::entry(self.audit.as_ref())];
+        for entry in entries {
+            if !writer.push(&entry)? {
                 return Ok(false);
             }
         }
@@ -125,11 +198,17 @@ impl TopologySource {
 impl NodeTopologySource for TopologySource {
     fn snapshot(&self, writer: &mut NodeTopologyWriter<'_>) -> Result<bool, PlatformError> {
         if let Some(catalog) = &self.catalog {
-            if !writer.push(&catalog::entry(catalog))? {
-                return Ok(false);
+            let entries: [NodeTopologyEntry; capacity::CATALOG_ROWS] = [catalog::entry(catalog)];
+            for entry in entries {
+                if !writer.push(&entry)? {
+                    return Ok(false);
+                }
             }
         }
-        if !self.http_rows(writer)? {
+        if !self.audit_rows(writer)?
+            || !self.http_rows(writer)?
+            || !self.state_storage_rows(writer)?
+        {
             return Ok(false);
         }
         // All five possible classes form a fixed bound, including disabled ones.
@@ -167,60 +246,13 @@ impl NodeTopologySource for TopologySource {
             let snapshot = handle.snapshot();
             if !write_rows(
                 writer,
-                [
-                    row(
-                        "rollout-coordinator",
-                        "blocking-task",
-                        ResourceOwnership::NodeFixed,
-                        1,
-                        Some(u64::from(snapshot.worker_live)),
-                    ),
-                    row(
-                        "rollout-control-commands",
-                        "command",
-                        ResourceOwnership::NodeFixed,
-                        count(handle.limits().maximum_queued_commands.saturating_add(1)),
-                        Some(count(snapshot.queued_commands + snapshot.active_commands)),
-                    ),
-                ],
+                optional::rollout_rows(handle.limits().maximum_queued_commands, snapshot),
             )? {
                 return Ok(false);
             }
             if let (Some(limits), Some(snapshot)) = (self.limits.canary, handle.canary_snapshot()?)
             {
-                return write_rows(
-                    writer,
-                    [
-                        row(
-                            "canary-observation-windows",
-                            "window",
-                            ResourceOwnership::NodeFixed,
-                            count(limits.maximum_series),
-                            Some(count(snapshot.tracked_series)),
-                        ),
-                        row(
-                            "canary-retained-samples",
-                            "sample",
-                            ResourceOwnership::NodeFixed,
-                            count(limits.maximum_total_samples),
-                            Some(count(snapshot.total_samples)),
-                        ),
-                        row(
-                            "canary-live-samples",
-                            "sample",
-                            ResourceOwnership::NodeFixed,
-                            count(limits.maximum_live_samples),
-                            Some(count(snapshot.live_samples)),
-                        ),
-                        row(
-                            "canary-snapshot-owners",
-                            "snapshot",
-                            ResourceOwnership::NodeFixed,
-                            count(limits.maximum_snapshot_owners),
-                            Some(count(snapshot.snapshot_owners)),
-                        ),
-                    ],
-                );
+                return write_rows(writer, optional::canary_rows(limits, snapshot));
             }
         }
         Ok(true)
@@ -235,6 +267,8 @@ fn count(value: usize) -> u64 {
 struct Limits {
     invocation_threads: u64,
     control_threads: u64,
+    invocation_stack_bytes: u64,
+    control_stack_bytes: u64,
     connections: u64,
     rpcs: u64,
     control_jobs: u64,
@@ -289,7 +323,7 @@ fn rows(limits: Limits, observed: Observed) -> impl Iterator<Item = Row> {
         .chain(service_rows())
 }
 
-fn node_rows(limits: Limits, observed: Observed) -> [Row; 11] {
+fn node_rows(limits: Limits, observed: Observed) -> [Row; capacity::NODE_ROWS] {
     use ResourceOwnership::NodeFixed;
     [
         row("standalone-node", "process", NodeFixed, 1, Some(1)),
@@ -306,6 +340,29 @@ fn node_rows(limits: Limits, observed: Observed) -> [Row; 11] {
             NodeFixed,
             limits.control_threads,
             Some(observed.control_threads),
+        ),
+        // These are reserved mapping envelopes, not sampled resident bytes.
+        row(
+            "invocation-runtime-stack",
+            "byte",
+            NodeFixed,
+            limits.invocation_stack_bytes,
+            Some(
+                observed
+                    .invocation_threads
+                    .saturating_mul(count(crate::worker_stacks::THREAD_MAPPING_ALLOWANCE)),
+            ),
+        ),
+        row(
+            "control-runtime-stack",
+            "byte",
+            NodeFixed,
+            limits.control_stack_bytes,
+            Some(
+                observed
+                    .control_threads
+                    .saturating_mul(count(crate::worker_stacks::THREAD_MAPPING_ALLOWANCE)),
+            ),
         ),
         // Configuration is known, but no OS-thread observation is exposed here.
         row("wasmtime-epoch", "thread", NodeFixed, 1, None),
@@ -357,7 +414,7 @@ fn node_rows(limits: Limits, observed: Observed) -> [Row; 11] {
     ]
 }
 
-fn activation_rows(limits: Limits, observed: Observed) -> [Row; 8] {
+fn activation_rows(limits: Limits, observed: Observed) -> [Row; capacity::ACTIVATION_ROWS] {
     use ResourceOwnership::ActivationScoped;
     let resources = observed.resources;
     [
@@ -420,7 +477,7 @@ fn activation_rows(limits: Limits, observed: Observed) -> [Row; 8] {
     ]
 }
 
-fn service_rows() -> [Row; 3] {
+fn service_rows() -> [Row; capacity::SERVICE_ROWS] {
     use ResourceOwnership::ServiceResident;
     [
         // These are architectural zeros for this standalone composition, not a
@@ -480,46 +537,7 @@ impl TopologySource {
     fn http_rows(&self, writer: &mut NodeTopologyWriter<'_>) -> Result<bool, PlatformError> {
         if let Some(http) = &self.http {
             let s = http.snapshot();
-            if !write_rows(
-                writer,
-                [
-                    row(
-                        "http-listener",
-                        "listener",
-                        ResourceOwnership::NodeFixed,
-                        1,
-                        Some(u64::from(s.listener_alive)),
-                    ),
-                    row(
-                        "http-owner",
-                        "task",
-                        ResourceOwnership::NodeFixed,
-                        1,
-                        Some(u64::from(s.owner_alive)),
-                    ),
-                    row(
-                        "http-connections",
-                        "connection",
-                        ResourceOwnership::NodeFixed,
-                        count(s.maximum_connections),
-                        Some(count(s.connections)),
-                    ),
-                    row(
-                        "http-exchanges",
-                        "exchange",
-                        ResourceOwnership::NodeFixed,
-                        count(s.maximum_exchanges),
-                        Some(count(s.exchanges)),
-                    ),
-                    row(
-                        "http-buffer-reservations",
-                        "byte",
-                        ResourceOwnership::NodeFixed,
-                        count(s.maximum_buffer_bytes),
-                        Some(count(s.reserved_buffer_bytes)),
-                    ),
-                ],
-            )? {
+            if !write_rows(writer, optional::http_rows(s))? {
                 return Ok(false);
             }
         }

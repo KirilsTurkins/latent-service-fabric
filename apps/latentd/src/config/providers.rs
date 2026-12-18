@@ -19,13 +19,38 @@ pub use local_service::LocalServiceInstallation;
 #[path = "providers/events.rs"]
 mod events;
 pub use events::EventInstallation;
+#[path = "providers/streams.rs"]
+mod streams;
+pub use streams::StreamInstallation;
+#[path = "providers/http.rs"]
+mod http;
+#[path = "providers/http_streaming.rs"]
+mod http_streaming;
+pub use http_streaming::HttpStreamingInstallation;
+#[path = "providers/activation_runtime.rs"]
+mod activation_runtime;
+pub use activation_runtime::{ActivationRuntimeInstallation, ActivationRuntimeLimits};
+#[path = "providers/scalar_aliases.rs"]
+mod scalar_aliases;
+pub use scalar_aliases::ScalarAlias;
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConfiguredProviders {
     pub format_version: u32,
     #[serde(default, deserialize_with = "present")]
+    pub maximum_sessions_per_tenant: Option<usize>,
+    #[serde(default, deserialize_with = "present")]
     pub http: Option<HttpInstallation>,
+    #[serde(default, deserialize_with = "present")]
+    pub outbound_streams: Option<StreamInstallation>,
+    #[serde(default, deserialize_with = "present")]
+    pub http_streaming: Option<HttpStreamingInstallation>,
+    /// Additional independent installations; all share the original node ceilings.
+    #[serde(default)]
+    pub additional_http_streaming: Vec<HttpStreamingInstallation>,
+    #[serde(default, deserialize_with = "present")]
+    pub activation_runtime: Option<ActivationRuntimeInstallation>,
     #[serde(default, deserialize_with = "present")]
     pub blob: Option<BlobInstallation>,
     #[serde(default, deserialize_with = "present")]
@@ -42,7 +67,42 @@ pub struct ConfiguredProviders {
     pub clock_wall: Option<ScalarInstallation>,
     #[serde(default, deserialize_with = "present")]
     pub random: Option<ScalarInstallation>,
+    #[serde(default, deserialize_with = "present")]
+    pub context: Option<ScalarInstallation>,
+    #[serde(default, deserialize_with = "present")]
+    pub log: Option<ScalarInstallation>,
+    #[serde(default)]
+    pub scalar_aliases: Vec<ScalarAlias>,
     pub bindings: Vec<HostBinding>,
+}
+
+impl ConfiguredProviders {
+    /// The incoming consumer shares the node broker even when no guest-facing
+    /// provider was configured. This installs no guest bindings or providers.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub(crate) fn incoming_only() -> Self {
+        Self {
+            format_version: 1,
+            maximum_sessions_per_tenant: None,
+            http: None,
+            outbound_streams: None,
+            http_streaming: None,
+            additional_http_streaming: Vec::new(),
+            activation_runtime: None,
+            blob: None,
+            secrets: None,
+            metrics: None,
+            local_service: None,
+            events: None,
+            clock_monotonic: None,
+            clock_wall: None,
+            random: None,
+            context: None,
+            log: None,
+            scalar_aliases: Vec::new(),
+            bindings: Vec::new(),
+        }
+    }
 }
 
 /// Explicit node-owned scalar installation. Limits and implementation are fixed
@@ -71,6 +131,8 @@ pub struct HttpInstallation {
     pub credential_directory: Option<PathBuf>,
     #[serde(default)]
     pub credentials: Vec<ProviderSecretFile>,
+    #[serde(default)]
+    pub deferred: Vec<latent_http::deferred::QualifiedHttpEndpoint>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -87,6 +149,8 @@ pub struct ProviderSecretFile {
 pub struct BlobInstallation {
     pub identity: ProviderIdentity,
     pub namespace: String,
+    #[serde(default)]
+    pub durable_retention: bool,
 }
 
 #[derive(Clone, Deserialize)]
@@ -118,50 +182,38 @@ pub(super) fn derive(
         || !cfg!(all(target_os = "linux", target_arch = "x86_64"))
         || config.capability_policies.is_none()
         || config.audit.is_none()
-        || config.budget_profile.profile() != BudgetProfile::Phase3
+        || !matches!(
+            config.budget_profile.profile(),
+            BudgetProfile::Phase3 | BudgetProfile::Phase4
+        )
         || providers.format_version != 1
-        || (providers.http.is_none()
-            && providers.blob.is_none()
-            && providers.secrets.is_none()
-            && providers.metrics.is_none()
-            && providers.local_service.is_none()
-            && providers.events.is_none()
-            && providers.clock_monotonic.is_none()
-            && providers.clock_wall.is_none()
-            && providers.random.is_none())
-        || providers.bindings.is_empty()
+        || providers.maximum_sessions_per_tenant.is_some_and(|limit| {
+            limit == 0
+                || limit
+                    > latent_capabilities::broker::CapabilityBrokerLimits::default()
+                        .maximum_sessions
+        })
+        || providers.no_installations()
+        || (providers.bindings.is_empty() && !providers.has_stateful_deferred_provider(config))
         || providers.bindings.capacity() > 16
     {
         return Err(invalid("providers"));
     }
+    if let Some(streams) = &providers.outbound_streams {
+        streams.validate_installation(providers)?;
+    }
     if let Some(http) = &providers.http {
-        http.identity.validate()?;
-        http.configuration
-            .validate()
-            .map_err(|_| invalid("providers.http"))?;
-        if http.credentials.capacity() > 8
-            || http.credential_directory.is_some() == http.credentials.is_empty()
-        {
-            return Err(invalid("providers.http.credentials"));
-        }
-        for (index, credential) in http.credentials.iter().enumerate() {
-            if !token(&credential.reference, 128)
-                || !token(&credential.file, 128)
-                || credential.file.contains(['/', '\\', ':'])
-                || matches!(credential.file.as_str(), "." | "..")
-                || !token(&credential.header, 64)
-                || credential.destination >= http.configuration.destinations.len()
-                || http.credentials[..index].iter().any(|previous| {
-                    previous.reference == credential.reference
-                        || previous.destination == credential.destination
-                })
-            {
-                return Err(invalid("providers.http.credentials"));
-            }
-        }
+        http.validate_installation()?;
+    }
+    providers.validate_http_streaming_installations()?;
+    if let Some(runtime) = &providers.activation_runtime {
+        runtime.validate_installation(config, providers)?;
     }
     if let Some(blob) = &providers.blob {
         blob.identity.validate()?;
+        if blob.durable_retention && config.state.is_none() {
+            return Err(invalid("providers.blob.durableRetention"));
+        }
         if !token(&blob.namespace, 128) {
             return Err(invalid("providers.blob.namespace"));
         }
@@ -177,6 +229,7 @@ pub(super) fn derive(
         secrets.validate()?;
         for identity in [
             providers.http.as_ref().map(|v| &v.identity),
+            providers.http_streaming.as_ref().map(|v| &v.identity),
             providers.blob.as_ref().map(|v| &v.identity),
         ]
         .into_iter()
@@ -203,6 +256,8 @@ pub(super) fn derive(
         &providers.clock_monotonic,
         &providers.clock_wall,
         &providers.random,
+        &providers.context,
+        &providers.log,
     ]
     .into_iter()
     .flatten()
@@ -229,7 +284,40 @@ impl ProviderIdentity {
 }
 
 impl ConfiguredProviders {
+    fn has_stateful_deferred_provider(&self, config: &NodeConfig) -> bool {
+        matches!(config.budget_profile.profile(), BudgetProfile::Phase4)
+            && config.state.is_some()
+            && (self
+                .http
+                .as_ref()
+                .is_some_and(|http| !http.deferred.is_empty())
+                || self
+                    .events
+                    .as_ref()
+                    .is_some_and(|events| !events.deferred.is_empty()))
+    }
+
+    fn no_installations(&self) -> bool {
+        self.http.is_none()
+            && self.activation_runtime.is_none()
+            && self.outbound_streams.is_none()
+            && self.http_streaming.is_none()
+            && self.additional_http_streaming.is_empty()
+            && self.activation_runtime.is_none()
+            && self.blob.is_none()
+            && self.secrets.is_none()
+            && self.metrics.is_none()
+            && self.local_service.is_none()
+            && self.events.is_none()
+            && self.clock_monotonic.is_none()
+            && self.clock_wall.is_none()
+            && self.random.is_none()
+            && self.context.is_none()
+            && self.log.is_none()
+    }
+
     pub(crate) fn definitions(&self) -> Result<Vec<BindingDefinition>, PlatformError> {
+        self.validate_scalar_aliases()?;
         self.bindings.iter().enumerate().map(|(index, binding)| {
             if [&binding.name, &binding.tenant, &binding.consumer_service,
                 &binding.provider_service, &binding.provider_binding, &binding.contract]
@@ -243,6 +331,11 @@ impl ConfiguredProviders {
             }
             let installed = match binding.contract.as_str() {
                 "latent:http/client@0.2.0" => self.http.as_ref().map(|http| &http.identity),
+                "latent:network/streams@0.1.0" => self.outbound_streams.as_ref().map(|v| &v.identity),
+                "latent:http/streaming@0.3.0" => self.http_streaming_binding(binding, false),
+                "latent:http/phase-timing@0.4.0" => self.http_streaming_binding(binding, true),
+                latent_core::activation_runtime::CAPABILITY => self.activation_runtime.as_ref().map(|runtime| &runtime.identity),
+                "latent:runtime-native/threads@0.1.0" => self.activation_runtime.as_ref().filter(|r| r.native_threads).map(|r| &r.identity),
                 "latent:blob/blob@0.2.0" => self.blob.as_ref().map(|blob| &blob.identity),
                 "latent:secrets/reader@0.1.0" => self.secrets.as_ref().map(|v| &v.identity),
                 "latent:telemetry/custom@0.1.0" => self.metrics.as_ref().map(|v| &v.identity),
@@ -251,8 +344,12 @@ impl ConfiguredProviders {
                 "latent:clock/monotonic@0.1.0" => self.clock_monotonic.as_ref().map(|v| &v.identity),
                 "latent:clock/wall@0.1.0" => self.clock_wall.as_ref().map(|v| &v.identity),
                 "latent:random/random@0.1.0" => self.random.as_ref().map(|v| &v.identity),
+                "latent:context/context@0.1.0" => self.context.as_ref().map(|v| &v.identity),
+                "latent:log/log@0.1.0" => self.log.as_ref().map(|v| &v.identity),
                 _ => None,
-            }.ok_or_else(|| invalid("providers.bindings.contract"))?;
+            };
+            let installed = self.scalar_alias_binding(binding)?.or(installed)
+                .ok_or_else(|| invalid("providers.bindings.contract"))?;
             if installed.tenant != binding.tenant || installed.service != binding.provider_service {
                 return Err(invalid("providers.bindings.scope"));
             }
@@ -287,6 +384,16 @@ impl ConfiguredProviders {
 }
 
 pub(super) fn anchor(config: &mut ConfiguredProviders, parent: &Path) -> Result<(), PlatformError> {
+    if let Some(streams) = &mut config.outbound_streams {
+        streams.anchor(parent)?;
+    }
+    for http in config
+        .http_streaming
+        .iter_mut()
+        .chain(&mut config.additional_http_streaming)
+    {
+        http.anchor(parent)?;
+    }
     if let Some(events) = &mut config.events {
         events.anchor(parent)?;
     }
@@ -306,6 +413,33 @@ pub(super) fn anchor(config: &mut ConfiguredProviders, parent: &Path) -> Result<
                 .canonicalize()
                 .map_err(|_| invalid("configurationPath"))?
                 .join(&*directory);
+        }
+    }
+    Ok(())
+}
+
+fn validate_http_credentials(
+    configuration: &latent_http::HttpProviderConfig,
+    has_directory: bool,
+    credentials: &Vec<ProviderSecretFile>,
+    field: &'static str,
+) -> Result<(), PlatformError> {
+    if credentials.capacity() > 8 || has_directory == credentials.is_empty() {
+        return Err(invalid(field));
+    }
+    for (index, credential) in credentials.iter().enumerate() {
+        if !token(&credential.reference, 128)
+            || !token(&credential.file, 128)
+            || credential.file.contains(['/', '\\', ':'])
+            || matches!(credential.file.as_str(), "." | "..")
+            || !token(&credential.header, 64)
+            || credential.destination >= configuration.destinations.len()
+            || credentials[..index].iter().any(|previous| {
+                previous.reference == credential.reference
+                    || previous.destination == credential.destination
+            })
+        {
+            return Err(invalid(field));
         }
     }
     Ok(())

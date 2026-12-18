@@ -73,8 +73,8 @@ The only configured Pages writer is a protected, reviewed workflow on
 `development`, owned by #355. It builds one site containing an actual released
 alpha snapshot plus clearly labelled development material. `release` and tag
 workflows may propose snapshot updates but never race as independent writers.
-The preserved released snapshot is `0.1.0-alpha.3`; its manifest binds the
-verified release/source identities recorded by #353.
+Each [retained snapshot](../docs/development/website-versions.md) binds
+the verified runtime, documentation and example source identities.
 Deployment requires protected environment approval, exact reviewed source/run
 identity and only the publisher job's necessary Pages/OIDC permissions. PR
 builds have no publishing credentials, no privileged PR execution and no writes
@@ -91,14 +91,14 @@ are the deliberately separate shared exception. Corrections retain the original
 runtime/example identity and record a reviewed correction commit; changed
 example semantics require renewed qualification, not just a prose patch.
 
-The local site includes labelled development and the preserved released channel. Its
+The local site includes labelled development and retained release channels. Its
 `site-manifest` interface records source SHA, dirty state, page and asset hashes
 and routes; a dirty build is not publication evidence. Snapshot creation,
 released-channel UI and the protected publishing workflow are implemented by
 their owning features. Their existence does not establish that live deployment
 or human guide review has completed.
-The initial Phase 3 guide launch can include the existing released alpha before
-the future Phase 3 tag exists. That tag and #240 closure are not prerequisites.
+Reviewed development guides may be published before a release tag exists.
+Create the release snapshot only after the actual runtime source is known.
 
 ## Finite coverage and authoring review
 

@@ -4,6 +4,139 @@ mod fixtures;
 use fixtures::{component, Options};
 use latent_core::PlatformErrorCode;
 use wasm_encoder::{Component, Encode, ModuleSection, RawSection};
+mod aliases;
+mod data;
+
+#[test]
+fn canonical_creator_without_proof_never_opens_descriptive_threading_parser() {
+    let mut canonical = wasm_encoder::CanonicalFunctionSection::new();
+    canonical.thread_new_indirect(0, 0);
+    let mut component = Component::new();
+    component.section(&canonical);
+    assert_eq!(
+        validate(&component.finish(), SemanticLimits::default())
+            .unwrap_err()
+            .message,
+        "unverified-native-thread-component"
+    );
+}
+
+#[test]
+fn canonical_creator_with_unverified_c_payload_never_opens_descriptive_threading_parser() {
+    use std::borrow::Cow;
+    use wasm_encoder::CustomSection;
+
+    let original = wasm_encoder::Module::new().finish();
+    let public = b"examples:threading/api@1.0.0#greet";
+    let mut payload = b"LSFCPR01".to_vec();
+    payload.extend_from_slice(&1u32.to_le_bytes());
+    payload.extend_from_slice(&u32::try_from(public.len()).unwrap().to_le_bytes());
+    payload.extend_from_slice(&u32::try_from(original.len()).unwrap().to_le_bytes());
+    payload.extend_from_slice(public);
+    payload.extend_from_slice(&original);
+    for duplicate in [false, true] {
+        let mut canonical = wasm_encoder::CanonicalFunctionSection::new();
+        canonical.thread_new_indirect(0, 0);
+        let mut component = Component::new();
+        component.section(&canonical);
+        let section = CustomSection {
+            name: Cow::Borrowed(latent_component_threading::c_preimage::C_PREIMAGE_SECTION),
+            data: Cow::Borrowed(&payload),
+        };
+        component.section(&section);
+        if duplicate {
+            component.section(&section);
+        }
+        let bytes = component.finish();
+        assert!(
+            latent_component_threading::c_preimage::verify_embedded_c_original_core(&bytes)
+                .is_err()
+        );
+        assert_eq!(
+            validate(&bytes, SemanticLimits::default())
+                .unwrap_err()
+                .message,
+            "unverified-native-thread-component"
+        );
+    }
+}
+
+#[test]
+fn combined_creator_recognition_is_explicit_and_fixed() {
+    use std::borrow::Cow;
+    use wasm_encoder::{CustomSection, Section};
+
+    const FINAL: &[u8] = include_bytes!(
+        "../../../../latent-component-threading/src/rust_catalogue/combined-corrected-v1/combined-final-component.wasm"
+    );
+    const DELTA: &[u8] = include_bytes!(
+        "../../../../latent-component-threading/src/rust_catalogue/combined-corrected-v1/combined-original-delta.bin"
+    );
+    let mut wrapped = FINAL.to_vec();
+    let section = CustomSection {
+        name: Cow::Borrowed("latent-rust-original-delta-v1"),
+        data: Cow::Borrowed(DELTA),
+    };
+    wrapped.push(section.id());
+    section.encode(&mut wrapped);
+    let result = validate(&wrapped, SemanticLimits::default());
+    #[cfg(feature = "development-rust-http-combined")]
+    if latent_component_threading::rust_component::COMBINED_DIAGNOSTIC_CATALOGUE_AVAILABLE {
+        assert!(result.is_ok(), "{result:?}");
+    } else {
+        assert_eq!(
+            result.unwrap_err().message,
+            "unverified-native-thread-component"
+        );
+    }
+    #[cfg(not(feature = "development-rust-http-combined"))]
+    assert_eq!(
+        result.unwrap_err().message,
+        "unverified-native-thread-component"
+    );
+
+    // Altered reconstruction material never enables the threading parser.
+    *wrapped.last_mut().unwrap() ^= 1;
+    assert_eq!(
+        validate(&wrapped, SemanticLimits::default())
+            .unwrap_err()
+            .message,
+        "unverified-native-thread-component"
+    );
+}
+
+#[test]
+fn nonblocking_subtask_cancellation_keeps_other_more_async_operations_closed() {
+    use wasm_encoder::{CanonicalFunctionSection, ComponentTypeSection};
+    let mut canonical = CanonicalFunctionSection::new();
+    canonical.subtask_cancel(true);
+    let mut component = Component::new();
+    component.section(&canonical);
+    validate(&component.finish(), SemanticLimits::default()).unwrap();
+
+    for future in [false, true] {
+        let mut types = ComponentTypeSection::new();
+        if future {
+            types.ty().defined_type().future(None);
+        } else {
+            types.ty().defined_type().stream(None);
+        }
+        let mut canonical = CanonicalFunctionSection::new();
+        if future {
+            canonical.future_read(0, []);
+        } else {
+            canonical.stream_read(0, []);
+        }
+        let mut component = Component::new();
+        component.section(&types).section(&canonical);
+        assert_eq!(
+            validate(&component.finish(), SemanticLimits::default())
+                .unwrap_err()
+                .message,
+            "unsupported-more-async-builtin"
+        );
+    }
+}
 
 #[test]
 fn small_real_nested_types_and_clock_import_validate_without_execution() {
@@ -332,7 +465,7 @@ fn conservative_alias_expansion_has_an_independent_finite_ceiling() {
     validate(&bytes, limits).unwrap();
     for lowered in [
         SemanticLimits {
-            max_reference_work: 2048,
+            max_reference_work: 128,
             ..limits
         },
         SemanticLimits {

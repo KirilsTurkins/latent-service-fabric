@@ -7,7 +7,7 @@ import (
 )
 
 func Check(url string) wit.Result[uint16, http.HttpError] {
-	result := http.Send(http.Request{Method: http.MethodGet, Url: url,
+	result := http.Send(http.Request{Method: http.Method_Get, Url: url,
 		Headers: []http.Header{}, Body: wit.None[[]uint8](),
 		BodyMediaType: wit.None[string](), IdempotencyKey: wit.None[string](),
 		TimeoutMillis: wit.Some[uint64](4000)})

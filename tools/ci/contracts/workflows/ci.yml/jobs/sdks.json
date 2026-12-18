@@ -1,0 +1,134 @@
+{
+  "definition": {
+    "if": "needs.profile.outputs.profile == 'full'",
+    "name": "Cross-language SDK surfaces",
+    "needs": "profile",
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false
+        }
+      },
+      {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain",
+        "with": {
+          "components": "rustfmt",
+          "toolchain": "1.97.1"
+        }
+      },
+      {
+        "uses": "actions/setup-go",
+        "with": {
+          "cache-dependency-path": "sdk/go/go.sum",
+          "go-version": "1.27.5"
+        }
+      },
+      {
+        "env": {
+          "GH_TOKEN": "${{ github.token }}"
+        },
+        "name": "Install the verified Buf release asset",
+        "run": "set -euo pipefail\narchive=\"$RUNNER_TEMP/lsf-buf-1.75.0.tar.gz\"\ndestination=\"$RUNNER_TEMP/lsf-buf-1.75.0\"\nmkdir \"$destination\"\ntimeout 120s gh api -H 'Accept: application/octet-stream' repos/bufbuild/buf/releases/assets/664187730 | head -c 32801982 > \"$archive\"\nunset GH_TOKEN\ntest \"$(stat --format=%s \"$archive\")\" = 32801981\nprintf '%s  %s\\n' 7168a06e29bd5eb8d1530848f242264f7a86b9b8af3b2e811570fbea0c929a30 \"$archive\" | sha256sum --check --strict\ntar -xzf \"$archive\" -C \"$destination\" buf/bin/buf buf/bin/protoc-gen-buf-breaking buf/bin/protoc-gen-buf-lint\nbindir=\"$destination/buf/bin\"\ntest \"$(stat --format=%s \"$bindir/buf\")\" = 46764192\ntest \"$(stat --format=%s \"$bindir/protoc-gen-buf-breaking\")\" = 28741792\ntest \"$(stat --format=%s \"$bindir/protoc-gen-buf-lint\")\" = 21487776\nprintf '%s  %s\\n' \\\n  fad1e38d6909bbb583a4da81d8c02a01046e2cd663bde7e337dd24277393764b \"$bindir/buf\" \\\n  369ea71da6054161c53f0d447099e4b87652f6593dc7df44778e71f85423cdce \"$bindir/protoc-gen-buf-breaking\" \\\n  162b91d73cfd99cd39bd2d740f1b99b2afe9309f2cfb568a15e53f7837604250 \"$bindir/protoc-gen-buf-lint\" | sha256sum --check --strict\nchmod 755 \"$bindir/buf\" \"$bindir/protoc-gen-buf-breaking\" \"$bindir/protoc-gen-buf-lint\"\ntest \"$(\"$bindir/buf\" --version)\" = 1.75.0\nprintf '%s\\n' \"$bindir\" >> \"$GITHUB_PATH\"\n",
+        "shell": "bash"
+      },
+      {
+        "uses": "actions/setup-node",
+        "with": {
+          "cache": "npm",
+          "cache-dependency-path": "sdk/typescript-client/package-lock.json",
+          "node-version": "24.22.3"
+        }
+      },
+      {
+        "uses": "actions/setup-java",
+        "with": {
+          "distribution": "temurin",
+          "java-version": "25.0.5+100000002.0.LTS"
+        }
+      },
+      {
+        "uses": "actions/setup-dotnet",
+        "with": {
+          "dotnet-version": "8.0.428"
+        }
+      },
+      {
+        "uses": "mlugg/setup-zig",
+        "with": {
+          "version": "0.16.0"
+        }
+      },
+      {
+        "name": "Install the checksum-pinned Java-compatible Gradle",
+        "run": "set -euo pipefail\nversion=\"$(python3 -c 'import tomllib; print(tomllib.load(open(\"tools/toolchain.toml\", \"rb\"))[\"sdk\"][\"gradle\"])')\"\nchecksum=\"$(python3 -c 'import tomllib; print(tomllib.load(open(\"tools/toolchain.toml\", \"rb\"))[\"sdk\"][\"gradle_sha256\"])')\"\ndestination=\"${RUNNER_TEMP}/lsf-gradle\"\nmkdir -p \"$destination\"\ncurl --fail --location --proto '=https' --tlsv1.2 --connect-timeout 15 --retry 3 --retry-all-errors --retry-max-time 240 --max-time 180 \\\n  \"https://services.gradle.org/distributions/gradle-${version}-bin.zip\" -o \"$destination/gradle.zip\"\nprintf '%s  %s\\n' \"$checksum\" \"$destination/gradle.zip\" | sha256sum --check --strict\nunzip -q \"$destination/gradle.zip\" -d \"$destination\"\necho \"$destination/gradle-${version}/bin\" >> \"$GITHUB_PATH\"\n",
+        "shell": "bash",
+        "timeout-minutes": 5
+      },
+      {
+        "name": "Clean Java SDK outputs before restoring its locked dependencies",
+        "run": "gradle --no-daemon --console=plain -p sdk/java-client clean",
+        "timeout-minutes": 2
+      },
+      {
+        "id": "java-transport-deps",
+        "name": "Restore locked Java SDK transport dependencies",
+        "uses": "actions/cache/restore",
+        "with": {
+          "key": "java-client-transport-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('sdk/java-client/dependencies.lock.json') }}",
+          "path": "sdk/java-client/build/deps"
+        }
+      },
+      {
+        "name": "Qualify the Java 25 Gradle build",
+        "run": "set -euo pipefail\nmkdir -p \"$RUNNER_TEMP/java-sdk\"\ngit rev-parse HEAD | tee \"$RUNNER_TEMP/java-sdk/gradle.log\"\nuname -srm | tee -a \"$RUNNER_TEMP/java-sdk/gradle.log\"\npython3 sdk/java-client/tools/java_toolchain.py check | tee -a \"$RUNNER_TEMP/java-sdk/gradle.log\"\ngradle --version | tee -a \"$RUNNER_TEMP/java-sdk/gradle.log\"\npython3 -m unittest tools.tests.test_check_tool_versions tools.tests.test_java_toolchain 2>&1 | tee -a \"$RUNNER_TEMP/java-sdk/gradle.log\"\ntimeout 540 gradle --no-daemon --console=plain -p sdk/java-client check 2>&1 | tee -a \"$RUNNER_TEMP/java-sdk/gradle.log\"\necho 'Gradle qualification passed' | tee -a \"$RUNNER_TEMP/java-sdk/gradle.log\"\n",
+        "shell": "bash",
+        "timeout-minutes": 10
+      },
+      {
+        "if": "github.ref == 'refs/heads/development' && github.event_name != 'pull_request' && steps.java-transport-deps.outputs.cache-hit != 'true'",
+        "name": "Save verified Java SDK transport dependencies from development",
+        "uses": "actions/cache/save",
+        "with": {
+          "key": "${{ steps.java-transport-deps.outputs.cache-primary-key }}",
+          "path": "sdk/java-client/build/deps"
+        }
+      },
+      {
+        "env": {
+          "EXPECTED_TYPESCRIPT_VERSION": "7.0.2"
+        },
+        "name": "Validate SDK surfaces",
+        "run": "set -euo pipefail\ntools/validate_sdks.sh 2>&1 | tee \"$RUNNER_TEMP/java-sdk/sdk.log\"\nsha256sum sdk/java-client/build/latent-java-client.jar | tee \"$RUNNER_TEMP/java-sdk/jar.sha256\"\npython3 sdk/java-client/tools/java_toolchain.py classes sdk/java-client/build/latent-java-client.jar > \"$RUNNER_TEMP/java-sdk/jar-classfile.json\"\ntest \"$(node sdk/typescript-client/node_modules/typescript/bin/tsc --version)\" = \\\n  \"Version ${EXPECTED_TYPESCRIPT_VERSION}\"\n",
+        "shell": "bash"
+      },
+      {
+        "name": "Verify additive transaction client definitions and bounded Rust bridges",
+        "run": "python3 tools/transaction_client_models.py --check\npython3 tools/transaction_client_conversions.py --check\npython3 tools/transaction_client_rust_shapes.py --check\npython3 -m unittest tools.tests.test_transaction_client_models\n"
+      },
+      {
+        "if": "always()",
+        "name": "Retain Java SDK qualification diagnostics",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "warn",
+          "name": "java-sdk-qualification-${{ github.sha }}",
+          "path": "${{ runner.temp }}/java-sdk/",
+          "retention-days": 14
+        }
+      }
+    ]
+  },
+  "jobId": "sdks",
+  "kind": "job",
+  "reviewReason": "Retry interrupted downloads of the pinned Gradle archive with bounded time and attempts. Keep digest verification before extraction.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/ci.yml"
+}

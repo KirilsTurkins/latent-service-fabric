@@ -78,6 +78,152 @@ pub fn capsule(options: component::Options) -> PackageInput {
     }
 }
 
+/// Real parsed/encoded transaction and ordinary imports, for selected-profile
+/// package/admission tests. It executes no guest and supplies no host grant.
+pub fn transactional_capsule() -> PackageInput {
+    let state = latent_core::PHASE4_HOST_ABI_V1
+        .interface("latent:state/key-value@0.2.0")
+        .unwrap();
+    let clock = component::host(component::Options::default());
+    // No state operation is called by this package-shape fixture, so its
+    // actual import is pruned. The source lock retains the complete pinned
+    // interface; full resource/async validation has independent ABI cases.
+    let state_host = wasm_encoder::InstanceType::new();
+    let bytes = component::with_hosts(
+        component::Options::default(),
+        &[(component::CLOCK, &clock), (state.interface, &state_host)],
+    );
+    let service = std::str::from_utf8(component::SERVICE_WIT)
+        .unwrap()
+        .replace(
+            "    export api;",
+            "    import latent:state/key-value@0.2.0;\n    export api;",
+        )
+        .into_bytes();
+    let mut input = capsule(component::Options::default());
+    for layer in &mut input.layers {
+        match layer.path.as_str() {
+            "component.wasm" => layer.bytes.clone_from(&bytes),
+            "wit/service.wit" => layer.bytes.clone_from(&service),
+            _ => (),
+        }
+    }
+    input.layers.push(layer(
+        "wit/state.wit",
+        LayerRole::Asset,
+        "text/plain",
+        state.wit.as_bytes().to_vec(),
+    ));
+    mutate_json(&mut input, "capsule.json", |manifest| {
+        manifest["component"]["digest"] = json!(artifact_blob_digest(&bytes).as_str());
+        manifest["imports"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"contract":state.interface,"optional":false}));
+        manifest["execution"]["threading"] = json!("single-threaded");
+        manifest["execution"]["snapshotEligible"] = json!(false);
+        manifest["execution"]["fusionEligible"] = json!(false);
+        manifest["execution"]["limits"]["stateReadBytes"] = json!(32);
+        manifest["execution"]["limits"]["stateWriteBytes"] = json!(32);
+        manifest["execution"]["limits"]["wallTimeLimitMillis"] = json!(1000);
+    });
+    mutate_json(&mut input, "wit-lock.json", |lock| {
+        lock["packages"][1]["digest"] = json!(artifact_blob_digest(&service).as_str());
+        lock["packages"][1]["dependencies"] = json!(["latent:clock@0.1.0", "latent:state@0.2.0"]);
+        lock["packages"].as_array_mut().unwrap().push(json!({
+            "id":"latent:state@0.2.0","sourcePath":"wit/state.wit",
+            "digest":artifact_blob_digest(state.wit.as_bytes()).as_str(),"dependencies":[]
+        }));
+        lock["packages"]
+            .as_array_mut()
+            .unwrap()
+            .sort_by(|left, right| left["id"].as_str().cmp(&right["id"].as_str()));
+    });
+    input
+}
+
+pub fn transaction_profile() -> latent_manifest::ManifestValidationProfile {
+    latent_manifest::ManifestValidationProfile::phase4(
+        latent_core::BudgetProfile::Phase4,
+        latent_core::PHASE4_HOST_ABI_V1,
+        &latent_manifest::phase4_host_abi_digest(),
+    )
+    .unwrap()
+}
+
+/// An encoded package-shape fixture for installing a deferred transaction rule.
+/// Its pinned STATE and INTENT imports confer no permission and execute no guest.
+pub fn transactional_capsule_with_intents() -> PackageInput {
+    let state = latent_core::PHASE4_HOST_ABI_V1
+        .interface("latent:state/key-value@0.2.0")
+        .unwrap();
+    let intents = latent_core::PHASE4_HOST_ABI_V1
+        .interface("latent:intents/staging@0.1.0")
+        .unwrap();
+    let clock = component::host(component::Options::default());
+    let state_host = wasm_encoder::InstanceType::new();
+    let intent_host = wasm_encoder::InstanceType::new();
+    let bytes = component::with_hosts(
+        component::Options::default(),
+        &[
+            (component::CLOCK, &clock),
+            (state.interface, &state_host),
+            (intents.interface, &intent_host),
+        ],
+    );
+    let mut input = transactional_capsule();
+    let mut service = Vec::new();
+    for layer in &mut input.layers {
+        match layer.path.as_str() {
+            "component.wasm" => layer.bytes.clone_from(&bytes),
+            "wit/service.wit" => {
+                service = std::str::from_utf8(&layer.bytes)
+                    .unwrap()
+                    .replace(
+                        "    export api;",
+                        "    import latent:intents/staging@0.1.0;\n    export api;",
+                    )
+                    .into_bytes();
+                layer.bytes.clone_from(&service);
+            }
+            _ => (),
+        }
+    }
+    input.layers.push(layer(
+        "wit/intents.wit",
+        LayerRole::Asset,
+        "text/plain",
+        intents.wit.as_bytes().to_vec(),
+    ));
+    mutate_json(&mut input, "capsule.json", |manifest| {
+        manifest["component"]["digest"] = json!(artifact_blob_digest(&bytes).as_str());
+        manifest["imports"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"contract":intents.interface,"optional":false}));
+    });
+    mutate_json(&mut input, "wit-lock.json", |lock| {
+        let packages = lock["packages"].as_array_mut().unwrap();
+        let service_package = packages
+            .iter_mut()
+            .find(|p| p["sourcePath"] == "wit/service.wit")
+            .unwrap();
+        service_package["digest"] = json!(artifact_blob_digest(&service).as_str());
+        service_package["dependencies"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("latent:intents@0.1.0"));
+        service_package["dependencies"]
+            .as_array_mut()
+            .unwrap()
+            .sort_by(|left, right| left.as_str().cmp(&right.as_str()));
+        packages.push(json!({"id":"latent:intents@0.1.0","sourcePath":"wit/intents.wit",
+            "digest":artifact_blob_digest(intents.wit.as_bytes()).as_str(),"dependencies":["latent:state@0.2.0"]}));
+        packages.sort_by(|left, right| left["id"].as_str().cmp(&right["id"].as_str()));
+    });
+    input
+}
+
 pub fn layer(path: &str, role: LayerRole, media_type: &str, bytes: Vec<u8>) -> LayerInput {
     LayerInput {
         path: path.into(),
@@ -172,4 +318,81 @@ pub fn mutate_json(input: &mut PackageInput, path: &str, change: impl FnOnce(&mu
     let mut value = serde_json::from_slice(&layer.bytes).unwrap();
     change(&mut value);
     layer.bytes = serde_json::to_vec(&value).unwrap();
+}
+
+/// Source-authoritative phase imports over the unchanged clock-only binary.
+/// Both HTTP interfaces are deliberately compiler-pruned; source authority must
+/// still require the phase provider and every actual legacy operation.
+pub fn phase_type_owner_capsule(legacy_operations: bool) -> PackageInput {
+    let old = latent_core::PHASE3_HOST_ABI_V3
+        .interface("latent:http/streaming@0.3.0")
+        .unwrap()
+        .wit;
+    assert_eq!(
+        old.lines()
+            .filter(|line| line.contains(": async func"))
+            .count(),
+        8
+    );
+    let selected = if legacy_operations {
+        old.to_owned()
+    } else {
+        old.lines()
+            .filter(|line| !line.contains(": async func"))
+            .fold(String::new(), |mut output, line| {
+                output.push_str(line);
+                output.push('\n');
+                output
+            })
+    };
+    let phase = latent_core::PHASE3_HOST_ABI_V7
+        .interface("latent:http/phase-timing@0.4.0")
+        .unwrap()
+        .wit;
+    let service = std::str::from_utf8(component::SERVICE_WIT)
+        .unwrap()
+        .replace(
+            "    export api;",
+            "    import latent:http/phase-timing@0.4.0;\n    export api;",
+        );
+    let files = std::collections::BTreeMap::from([
+        ("wit/clock.wit".into(), component::CLOCK_WIT),
+        ("wit/service.wit".into(), service.as_bytes()),
+        ("wit/http-v3.wit".into(), selected.as_bytes()),
+        ("wit/http-phases.wit".into(), phase.as_bytes()),
+    ]);
+    let derived = latent_packaging::derive_capsule_contracts(
+        "tests:packaging/service@1.0.0",
+        &files,
+        latent_packaging::SemanticLimits::default(),
+    )
+    .unwrap();
+    let mut input = capsule(component::Options::default());
+    for layer in &mut input.layers {
+        match layer.path.as_str() {
+            "contracts.json" => layer.bytes = derived.contracts().to_vec(),
+            "wit-lock.json" => {
+                layer.bytes =
+                    encode_wit_lock(derived.wit_lock(), PackageLimits::default()).unwrap();
+            }
+            "wit/service.wit" => layer.bytes = service.as_bytes().to_vec(),
+            _ => (),
+        }
+    }
+    for path in ["wit/http-v3.wit", "wit/http-phases.wit"] {
+        input.layers.push(layer(
+            path,
+            LayerRole::Asset,
+            "text/plain",
+            files[path].to_vec(),
+        ));
+    }
+    mutate_json(&mut input, "capsule.json", |manifest| {
+        manifest["imports"] = json!(derived
+            .imports()
+            .iter()
+            .map(|name| { json!({"contract":name,"optional":false}) })
+            .collect::<Vec<_>>());
+    });
+    input
 }

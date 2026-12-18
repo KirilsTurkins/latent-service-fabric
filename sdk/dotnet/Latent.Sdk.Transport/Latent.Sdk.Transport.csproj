@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
-    <Version>0.1.0-alpha.5</Version>
-    <RuntimeFrameworkVersion>8.0.31</RuntimeFrameworkVersion>
+    <Version>0.1.0-beta.0</Version>
+    <RuntimeFrameworkVersion>8.0.34</RuntimeFrameworkVersion>
     <RollForward>Disable</RollForward>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -12,12 +12,17 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Latent.Sdk/Latent.Sdk.csproj" />
-    <PackageReference Include="Google.Protobuf" Version="3.31.1" />
-    <PackageReference Include="Grpc.Core.Api" Version="2.71.0" />
-    <PackageReference Include="Grpc.Tools" Version="2.71.0" PrivateAssets="All" />
+    <PackageReference Include="Google.Protobuf" Version="3.37.0" />
+    <PackageReference Include="Grpc.Core.Api" Version="2.85.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="All" />
     <Protobuf Include="../../../api/proto/latent/control/v1/common.proto" ProtoRoot="../../../api/proto" GrpcServices="None" Access="Internal" />
     <Protobuf Include="../../../api/proto/latent/control/v1/policy.proto" ProtoRoot="../../../api/proto" GrpcServices="Client" Access="Internal" />
     <Protobuf Include="../../../api/proto/latent/control/v1/capability.proto" ProtoRoot="../../../api/proto" GrpcServices="Client" Access="Internal" />
+    <Protobuf Include="../../../api/proto/latent/control/v1/node.proto" ProtoRoot="../../../api/proto" GrpcServices="Client" Access="Internal" />
+    <Protobuf Include="../../../api/proto/latent/control/v1/release.proto" ProtoRoot="../../../api/proto" GrpcServices="None" Access="Internal" />
     <Protobuf Include="../../../api/proto/latent/invocation/v1/invocation.proto" ProtoRoot="../../../api/proto" GrpcServices="Client" Access="Internal" />
+    <Protobuf Include="../../../api/proto/latent/control/v1/state.proto" ProtoRoot="../../../api/proto" GrpcServices="Client" Access="Internal" />
+    <Protobuf Include="../../../api/proto/latent/control/v1/dispatcher.proto" ProtoRoot="../../../api/proto" GrpcServices="Client" Access="Internal" />
+    <Protobuf Include="../../../api/proto/latent/transaction/v1/transaction.proto" ProtoRoot="../../../api/proto" GrpcServices="Client" Access="Internal" />
   </ItemGroup>
 </Project>

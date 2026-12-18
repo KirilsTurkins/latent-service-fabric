@@ -1,6 +1,6 @@
 # Bounded Go node client
 
-This native client implements the eight-operation [shared SDK profile](../profile/README.md).
+This native client implements the ten-operation [shared SDK profile](../profile/README.md).
 It is not a Go guest runtime, a browser client, a provider credential API, or an
 installed-bundle/production qualification. `*transport.Client` implements
 `profile.ClientProfile`. Use its complete request, response and error models.
@@ -9,15 +9,16 @@ removed during alpha; there is no compatibility facade.
 
 | Package | Responsibility |
 | --- | --- |
-| `latent.dev/sdk/go/profile` | Shared, generated public DTOs and eight-operation interface; owned by #227 |
+| `latent.dev/sdk/go/profile` | Shared, generated public DTOs and ten-operation interface |
 | `latent.dev/sdk/go/transport` | Explicit connection ownership, admission, unary wire transport and conversions |
+| `latent.dev/sdk/go/transaction` | Additive owned StateService, TransactionService and DispatcherService DTOs, original recovery identity and sixteen-operation interface |
 | `internal/rpc` | Private generated Protobuf/gRPC bindings; reproducible, ignored build output |
 | `cmd/provider-workflow` | Executable native HTTP/blob guest example and separate-node qualification participant |
 
 ## Build and focused validation
 
-The qualified development toolchain is Linux x86-64 with Go **1.27.1**, Buf
-**1.72.0**, and Python 3.10 or newer. The repository's development image supplies
+The selected development toolchain is Linux x86-64 with Go **1.27.5**, Buf
+**1.75.0**, and Python 3.10 or newer. The repository's development image supplies
 these tools. Other OS/architecture combinations are not qualified by this
 delivery; the native participant deliberately requires Linux file permissions.
 
@@ -29,13 +30,16 @@ python3 sdk/go/generate.py --check
 cd sdk/go
 go test -timeout 30s ./...
 go test -race -timeout 60s ./transport \
-  -run 'TestCancellationQueueAndReservedRecovery|TestConcurrentCloseReapsPendingAndQueuedCalls|TestFailedStartupAndAdoptedConnectionOwnership'
+  -run 'TestCancellationQueueAndReservedRecovery|TestConcurrentCloseReapsPendingAndQueuedCalls|TestFailedStartupAndAdoptedConnectionOwnership|TestTransaction'
 go vet ./...
 go build -trimpath -o target/provider-workflow ./cmd/provider-workflow
 ```
 
-Generation uses only the authoritative common, policy, capability and invocation
-Protobuf sources. It builds local `protoc-gen-go v1.36.12` and the maintained
+Generation uses nine authoritative common, policy, capability, invocation,
+release, state, transaction and dispatcher Protobuf sources. State and dispatcher
+bindings have a separate private Go package so they can reference transactions
+without introducing an import cycle with the stateless control types. Protobuf
+wire names are unchanged. Generation builds local `protoc-gen-go v1.36.12` and the maintained
 `internal/rpcgen` unary-interface generator under this SDK's ignored
 `target/tools`, verifies the upstream plugin version, and compares byte-for-byte
 with fresh staged generation in `--check` mode. The private generated interface
@@ -84,8 +88,11 @@ waits for call and socket-I/O owners. It sends no implicit `Cancel` RPC.
 and the retired watcher. It is not proof of remote guest/provider retirement,
 zero process RSS or zero global Go runtime goroutines. Library concurrency
 slots remain distinct from the SDK's active calls; live wire reservations count
-against admission until the standard-library connection retires them. This
-does not acquire deployment-specific workers or additional sockets.
+against admission until the standard-library connection retires them.
+When a request is interrupted, Go's HTTP/2 implementation can count a reset
+until it observes the peer's ping acknowledgement. That count can remain on
+a closed connection. Check `Closed`, `Reaped`, `Queued` and `InFlight` for
+local retirement and use a separate authorized lookup for the durable outcome.
 
 The explicit bearer is sent only on this connection. Config/client formatting
 and local errors are redacted; the client's own bearer is redacted from typed
@@ -145,9 +152,10 @@ not a generic longer transport ceiling. Its held absolute-deadline case is
 
 ## Outcomes, bytes and explicit recovery
 
-All eight calls use generated RPC methods: `Invoke`, `Cancel`, `GetActivation`,
-`GetPolicy`, `ListPolicies`, `ListCapabilities`, `ApplyPolicy` and
-`GetPolicyOperation`. No handwritten JSON-to-RPC proxy or CLI invocation is used.
+The shared profile generates ten RPCs. Use `Invoke`, `Cancel`,
+`GetActivation` and `InspectActivationTree` for invocation and diagnostics.
+Use `GetPolicy`, `ListPolicies`, `ListCapabilities`, `ApplyPolicy`,
+`GetPolicyOperation` and `InspectHttpTarget` for policy and target inspection.
 Public DTOs are converted directly through authoritative descriptors; opaque
 bytes are copied, not converted through floating-point JSON. Keep the complete
 input graph unchanged until a call returns, including while queued. Returned
@@ -213,7 +221,7 @@ The example invokes the authorized HTTP/blob guest with
 Only the guest and node access HTTP/blob providers; the Go process has no
 provider credential or direct HTTP/blob client.
 
-The complete example exercises all eight SDK operations and the runner's 18
+The complete example exercises eight of the ten common operations and the runner's 18
 assertions, with four distinct held-upstream cases for local cancellation,
 explicit cancellation, the original deadline and shutdown. Started/closed
 markers are test rendezvous only: closure is accepted only after the runner's
@@ -223,7 +231,28 @@ one bounded, redacted result line, no stderr, original `go-` admitted IDs,
 node audit fields absent. Controlled peers separately verify real/future audit
 headers and full-width values; the native example never fabricates one.
 
-See [Go qualification evidence](../../docs/testing/go-client-qualification.md)
-for measured checks and remaining integration gaps. The root SDK support matrix
-is centrally coordinated: shipping a Go transport does not ship Go guest
-bindings or qualify every platform.
+The [signed recovery workflow](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
+runs the Go transport against a separate node. For a local concurrency check,
+`TestTransactionRecoveryAndShutdownWithFullQueue` holds a command on the wire,
+fills the queue and reads an earlier receipt through the reserved slot. Closing
+the client must distinguish the active command (unknown) from the queued
+command (never sent). Both retain their original keys and expected versions.
+
+## Recover an Order Draft after restart
+
+The [Go recovery example](cmd/order-draft-recovery/main.go) uses the
+[signed draft and private input format](../../docs/development/transaction-clients.md#recover-an-order-draft-after-restart).
+It reads the original commit, both effect records and a durable rejection,
+checks Bob's access denial and matches the current draft to its query view.
+The example opens two reusable channels and closes both after the bounded recovery context.
+
+Run from the repository root with the numeric loopback management URL and
+two LF-terminated credentials on private standard input.
+
+```sh
+python3 sdk/go/generate.py
+mkdir -p target
+(cd sdk/go && go build -o ../../target/go-order-draft ./cmd/order-draft-recovery)
+target/go-order-draft "$ENDPOINT" "$INCARNATION" "$PUBLICATION" \
+  "$COMMITTED_KEY" "$REJECTED_KEY" "$COMMAND_ID" "$ATTEMPT_ID" "$ROUTE" < "$PRIVATE_CREDENTIAL_INPUT"
+```

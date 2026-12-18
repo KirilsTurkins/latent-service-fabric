@@ -1,6 +1,8 @@
 """Go project capture is independent; real compiler/node behavior is in CI."""
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -12,6 +14,196 @@ from tools.go_guest.sdk import install, CAPABILITIES, explicit_resource_owners
 
 
 class GoAuthoringTests(unittest.TestCase):
+    def test_scaffold_helper_and_renamed_adapter(self):
+        from tools.go_capsule_project import authoring_inputs, ROOT
+        from tools.go_guest.compiler import check_export_names
+        with tempfile.TemporaryDirectory() as temporary:
+            files = snapshot(create(Path(temporary) / "app", "greeting"))
+            validate(files)
+            inputs = authoring_inputs(ROOT)
+            for name in ("greeting.go", "greeting_test.go"):
+                self.assertEqual(inputs["sdk/go-guest/templates/greeting/" + name], files["src/greeting/" + name])
+            self.assertNotIn(b"wit.", files["src/greeting/greeting.go"])
+            self.assertIn(b"go test -mod=readonly ./src/greeting", files["README.md"])
+            self.assertNotIn("latent.dependencies.json", files)
+            package = Path(temporary) / "export_examples_greeting_api"
+            sources = {path[4:]: raw for path, raw in files.items() if path.startswith("src/")}
+            stub = 'func Greet(name string) wit.Result[string, string] {\n\tpanic("not implemented")\n}\n'
+            locations = {".": package, "greeting": Path(temporary) / "src/greeting"}
+            check_export_names(stub, package, locations, sources)
+            renamed = stub.replace("Greet", "Salute")
+            sources["main_test.go"] = b"func Salute() {}"
+            with self.assertRaisesRegex(ValueError, "src/main.go: WIT requires func Salute"):
+                check_export_names(renamed, package, locations, sources)
+            sources["main.go"] = sources["main.go"].replace(b"func Greet", b"func Salute")
+            check_export_names(renamed, package, locations, sources)
+
+    def test_installed_generator_creates_a_standard_network_project(self):
+        from tools.dev_tool_distribution import recipe
+        from tools.go_guest import network_context
+        from tools.go_guest.activation import MANAGED_PROFILE, STACK_PROFILE
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            toolkit = root / "toolkit"
+            recipe(toolkit, "go")
+            app = root / "client"
+            subprocess.run([sys.executable, "-I", "-B", str(toolkit / "recipe/tools/go_capsule.py"),
+                            "new", str(app), "--standard-net"], cwd=root, check=True)
+            files = snapshot(app)
+            project, _lock, _pins = validate(files)
+            self.assertEqual(project["runtimeProfile"], STACK_PROFILE)
+            self.assertEqual(project["limits"]["outboundRequests"], 1)
+            self.assertIn(network_context.IDENTITY.encode(), files["wit/world.wit"])
+            self.assertEqual(files["wit/deps/network/package.wit"], files["vendor/lsf/wit/platform/network/package.wit"])
+            http = create(root / "both", "http-status", standard_net=True, runtime_profile=MANAGED_PROFILE)
+            self.assertEqual(validate(snapshot(http))[0]["limits"]["outboundRequests"], 2)
+            with self.assertRaisesRegex(ValueError, "managed-v5-or-v7"):
+                create(root / "incompatible", "greeting", standard_net=True, runtime_profile="go-component-async-v1")
+            with self.assertRaisesRegex(ValueError, "strict transaction"):
+                create(root / "strict", "transactional-aggregate", standard_net=True)
+
+    def test_runtime_transformation_material_captures_all_bytes_above_control_document_size(self):
+        from tools.go_capsule_build import runtime_transformations_material
+        from tools.rust_capsule_project import digest, MAX_FILE
+        value = {'formatVersion': 1, 'profile': 'go-component-activation-v4',
+                 'automaticTransformations': [
+                     {'name': 'compiler-checkpoint/' + str(index),
+                      'upstreamDigest': 'sha256:' + 'a' * 64,
+                      'adaptedDigest': 'sha256:' + 'b' * 64,
+                      'sites': [{'offset': offset, 'suspendable': True} for offset in range(20)]}
+                     for index in range(94)]}
+        raw = (json.dumps(value, indent=2) + '\n').encode()
+        self.assertGreater(len(raw), 65536)
+        self.assertLess(len(raw), MAX_FILE)
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            path = output / 'go-runtime-transformations.json'
+            path.write_bytes(raw)
+            self.assertEqual(runtime_transformations_material(output),
+                {'name': 'go-runtime-transformations', 'digest': digest(raw), 'size': len(raw)})
+            # A change beyond the old control-document ceiling remains bound.
+            value['automaticTransformations'][-1]['adaptedDigest'] = 'sha256:' + 'c' * 64
+            changed = (json.dumps(value, indent=2) + '\n').encode()
+            self.assertEqual(changed[:65536], raw[:65536])
+            path.write_bytes(changed)
+            self.assertEqual(runtime_transformations_material(output)['digest'], digest(changed))
+            self.assertNotEqual(digest(changed), digest(raw))
+
+    def test_runtime_transformation_material_still_rejects_oversize_and_nonregular_inputs(self):
+        from tools.go_capsule_build import runtime_transformations_material
+        from tools.rust_capsule_project import MAX_FILE
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            path = output / 'go-runtime-transformations.json'
+            path.write_bytes(b' ' * (MAX_FILE + 1))
+            with self.assertRaisesRegex(ValueError, 'source must be a bounded regular file'):
+                runtime_transformations_material(output)
+            path.unlink()
+            path.mkdir()
+            with self.assertRaisesRegex(ValueError, 'source must be a bounded regular file'):
+                runtime_transformations_material(output)
+
+    def test_explicit_runtime_templates_capture_async_api_and_owned_runtime_without_source_edits(self):
+        from tools.go_capsule_project import AUTHORING_TEMPLATES, ROOT
+        from tools.go_guest.activation import PROFILES
+        from tools.rust_capsule_project import digest
+        for profile in sorted(PROFILES):
+            templates = AUTHORING_TEMPLATES if profile == 'go-component-activation-v4' else ('greeting',)
+            for template in templates:
+                with self.subTest(profile=profile, template=template), tempfile.TemporaryDirectory() as temporary:
+                    files = snapshot(create(Path(temporary) / 'app', template, runtime_profile=profile))
+                    value, lock, _ = validate(files)
+                    self.assertEqual(value['runtimeProfile'], profile)
+                    self.assertEqual(files['src/main.go'], (ROOT / 'sdk/go-guest/templates' / (template + '.go')).read_bytes())
+                    self.assertIn(b'import latent:runtime/activation@0.1.0;', files['wit/world.wit'])
+                    self.assertIn(b'async func(', files['wit/world.wit'])
+                    self.assertNotRegex(files['wit/world.wit'].decode(), r':\s*func\s*\(')
+                    self.assertEqual(files['wit/deps/activation-runtime/package.wit'],
+                        files['vendor/lsf/wit/platform/activation-runtime/package.wit'])
+                    self.assertNotIn('grants', value)
+                    self.assertEqual(lock['template']['witDigest'], digest(files['wit/world.wit']))
+
+    def test_cli_runtime_selection_preserves_default_and_rejects_unknown_before_creation(self):
+        import contextlib
+        import io
+        from tools import go_capsule
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            ordinary = snapshot(create(root / 'ordinary', 'greeting'))
+            self.assertNotIn('runtimeProfile', json.loads(ordinary['capsule-project.json']))
+            self.assertNotIn(b'latent:runtime/activation', ordinary['wit/world.wit'])
+            self.assertIn(b'greet: func(', ordinary['wit/world.wit'])
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(go_capsule.main(['new', str(root / 'selected'), '--runtime-profile', 'go-component-activation-v4']), 0)
+            self.assertEqual(validate(snapshot(root / 'selected'))[0]['runtimeProfile'], 'go-component-activation-v4')
+            for profile in ('native-go', False, 0, '', [], {}):
+                with self.subTest(profile=profile), self.assertRaisesRegex(ValueError, 'profile-not-installed'):
+                    create(root / 'invalid', 'greeting', runtime_profile=profile)
+                self.assertFalse((root / 'invalid').exists())
+            for profile in (None, False, 0, '', [], {}, 'native-go'):
+                files = dict(ordinary)
+                document = json.loads(files['capsule-project.json'])
+                document['runtimeProfile'] = profile
+                files['capsule-project.json'] = json.dumps(document).encode()
+                with self.subTest(profile=profile), self.assertRaisesRegex(ValueError, 'profile-not-installed'):
+                    validate(files)
+
+            from tools import go_application_dependencies as dependencies
+            self.assertEqual(dependencies.selection(None), dependencies.selection({}))
+            for profile in ('go-component-async-v1', 'go-component-activation-v1', 'go-component-activation-v2',
+                            'go-component-activation-v3', 'go-component-activation-v4'):
+                declared = {'runtimeProfile': profile, 'tags': ['other', 'local_feature', 'other']}
+                before = json.loads(json.dumps(declared))
+                self.assertEqual(dependencies.selection(declared),
+                                 {'target': 'wasip1/wasm', 'runtimeProfile': profile,
+                                  'tags': ['local_feature', 'other']})
+                self.assertEqual(declared, before)
+            candidate = root / 'candidate.json'
+            selected_project = root / 'selected'
+            sdk_before = (selected_project / 'sdk-lock.json').read_bytes()
+            with patch.object(dependencies, 'run_bounded', side_effect=AssertionError('unexpected native command')) as native:
+                for selected in (False, 0, 1, '', [], [('runtimeProfile', 'go-component-activation-v4')]):
+                    with self.subTest(selected=selected), self.assertRaisesRegex(dependencies.DependencyError, 'selection-fields-invalid'):
+                        dependencies.selection(selected)
+                    with self.subTest(resolver_selection=selected), self.assertRaisesRegex(dependencies.DependencyError, 'selection-fields-invalid'):
+                        dependencies.resolve(selected_project, candidate, selected=selected)
+                with self.assertRaisesRegex(dependencies.DependencyError, 'project-and-captured-runtime-profile-disagree'):
+                    dependencies.resolve(selected_project, candidate, selected={'runtimeProfile': 'go-component-activation-v1'})
+                for profile in (None, False, 0, '', [], {}, 'native-go'):
+                    with self.subTest(selection_profile=profile), self.assertRaisesRegex(dependencies.DependencyError, 'profile-not-installed'):
+                        dependencies.selection({'runtimeProfile': profile})
+                    document = json.loads((selected_project / 'capsule-project.json').read_bytes())
+                    document['runtimeProfile'] = profile
+                    (selected_project / 'capsule-project.json').write_bytes(json.dumps(document).encode())
+                    with self.subTest(resolver_profile=profile), self.assertRaisesRegex(dependencies.DependencyError, 'profile-not-installed'):
+                        dependencies.resolve(selected_project, candidate, selected={})
+                native.assert_not_called()
+            self.assertFalse(candidate.exists())
+            self.assertFalse((selected_project / 'go-resolved.lock.json').exists())
+            self.assertEqual((selected_project / 'sdk-lock.json').read_bytes(), sdk_before)
+
+    def test_generated_business_record_owners_survive_export_stub_replacement(self):
+        from tools.go_guest.sdk import export_declarations
+        source = ('package export_examples_aggregate_api\n\nimport (\n'
+                  '\twit "go.bytecodealliance.org/pkg/wit/types"\n'
+                  '\traw "wit_component/latent_types"\n)\n\n'
+                  'type Aggregate struct { Count uint64; Cursor wit.Option[[]byte] }\n'
+                  'type BusinessError uint8\nconst BusinessErrorRejected uint8 = 0\n'
+                  'func Update(value uint32) wit.Result[Aggregate, BusinessError] {\n'
+                  '\tpanic("not implemented")\n}\n')
+        result = export_declarations(source)
+        self.assertIn('type Aggregate struct', result)
+        self.assertIn('Cursor wit.Option[[]byte]', result)
+        self.assertIn('type BusinessError uint8', result)
+        self.assertIn('const BusinessErrorRejected', result)
+        self.assertIn('wit "go.bytecodealliance.org/pkg/wit/types"', result)
+        self.assertNotIn('raw "wit_component/latent_types"', result)
+        self.assertNotIn('func Update', result)
+        self.assertNotIn('panic(', result)
+        with self.assertRaisesRegex(ValueError, 'generated-Go-export-stub-drift'):
+            export_declarations(source.replace('\tpanic(', '\treturn panic('))
+
     def test_readme_entrypoints_match_every_typed_capability_facade(self):
         import re
         from tools.go_capsule_project import ROOT

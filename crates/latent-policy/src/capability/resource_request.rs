@@ -1,4 +1,4 @@
-use super::{invalid, HttpOrigin, ResourceTarget};
+use super::{invalid, HttpOrigin, ResourceTarget, StreamEndpoint};
 use latent_core::PlatformError;
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +24,9 @@ pub enum ResourceRequest {
         method: String,
         path: String,
     },
+    Stream {
+        endpoint: StreamEndpoint,
+    },
     Blob {
         namespace: String,
     },
@@ -39,6 +42,15 @@ pub enum ResourceRequest {
     Service {
         service: String,
         publication: String,
+    },
+    State {
+        namespace: String,
+        incarnation: u64,
+        #[serde(deserialize_with = "super::resources::explicit_entity")]
+        entity: Option<String>,
+        recovery_kind: super::RecoveryScopeKind,
+        recovery_scope: String,
+        result_policy: String,
     },
 }
 impl ResourceRequest {
@@ -69,6 +81,7 @@ impl ResourceRequest {
                 method,
                 path,
             },
+            Self::Stream { endpoint } => ResourceTarget::Stream { endpoint },
             Self::Blob { namespace } => ResourceTarget::Blob { namespace },
             Self::Secrets { reference } => ResourceTarget::Secrets { reference },
             Self::Events { subject } => ResourceTarget::Events { subject },
@@ -79,6 +92,21 @@ impl ResourceRequest {
             } => ResourceTarget::Service {
                 service,
                 publication,
+            },
+            Self::State {
+                namespace,
+                incarnation,
+                entity,
+                recovery_kind,
+                recovery_scope,
+                result_policy,
+            } => ResourceTarget::State {
+                namespace,
+                incarnation: *incarnation,
+                entity: entity.as_deref(),
+                recovery_kind: *recovery_kind,
+                recovery_scope,
+                result_policy,
             },
         }
     }

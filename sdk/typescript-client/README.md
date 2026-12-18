@@ -1,7 +1,7 @@
 # TypeScript client
 
 The browser-safe package root exposes the shared
-[eight-operation profile](../profile/README.md) as `profile`. Its obsolete
+[ten-operation profile](../profile/README.md) as `profile`. Its obsolete
 root-level invocation models, `LatentClient` and guest-context scaffolding have
 been removed during alpha. Import request, response and publication types from
 `profile`. The separate
@@ -12,7 +12,7 @@ RPCs or provider credentials into an application.
 
 ## Node.js
 
-Use Node.js 24.19.0, the checked-in lockfile and TypeScript 7.0.2. The selected
+Use Node.js 24.22.3, the checked-in lockfile and TypeScript 7.0.2. The selected
 node transport is explicitly configured plaintext **numeric loopback**, not a
 remote/TLS endpoint or a browser API. Endpoint, tenant and client credential
 are mandatory. The transport does not inspect environment variables, cookies,
@@ -43,6 +43,16 @@ decimal helpers at an external JSON boundary; do not cast these values to
 `number`. Payloads remain opaque owned bytes. See the complete
 [transport and recovery contract](../../docs/reference/typescript-client.md)
 before handling invocation, cancellation or mutation failures.
+
+The additive `TransactionClient` interface supplies sixteen StateService,
+TransactionService and DispatcherService methods through this same Node owner.
+The response keeps the original recovery identity and an independent validated
+durable observation. Dispatcher recovery preserves the exact original action
+and owner epoch/revision; it supplies no command-abort proof. Neither transport
+cancellation nor gRPC ABORTED triggers an automatic mutation retry. Use the
+[signed-node scenario](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
+for the Node.js transport. A browser uses the [application's HTTP routes](../../docs/operations/run-stateful-order-draft.md)
+with the caller's current permissions.
 
 ### Maintained guest example
 
@@ -76,7 +86,7 @@ in place of `status` sends an explicit application cancellation with the same
 known ID. No invocation is automatically replayed on an uncertain response.
 
 The separate-node participant is `tests/provider-workflow.mjs`; it exercises
-the same request builder plus all eight profile operations. Its real-node
+the same request builder plus eight common operations. Its real-node
 execution uses the shared real-node workflow, with receipts retained by PR #366.
 The example's RPC timeout is explicitly 5,000 milliseconds, matching the
 qualified node's execution/transport ceiling rather than the generic SDK default.
@@ -123,6 +133,26 @@ python tools/generate_node_rpc.py --protoc /path/to/locked/protoc --check
 
 Use the repository's locked `protoc-bin-vendored` 3.2.0 compiler
 (`libprotoc 31.1`); omit `--check` only to regenerate. Source identities normalize
-checkout line endings, and tests verify all eight service/method/message
-signatures. The pinned Protobuf runtime consumes compiled descriptors without
-runtime file loading or protocol compilation.
+checkout line endings, and tests verify every selected service/method/message
+signature. The additive release-preparation descriptor also retains exact
+publication/tenant fields and all lifecycle-generation bits; release management
+remains the CLI/generated Rust RPC boundary described in the SDK overview.
+The pinned Protobuf runtime consumes compiled descriptors without runtime file
+loading or protocol compilation.
+
+## Recover an Order Draft after restart
+
+The [Node.js recovery example](examples/order-draft-recovery.mjs) uses the
+[signed draft and private input format](../../docs/development/transaction-clients.md#recover-an-order-draft-after-restart).
+It reads the original commit, both effect records and a durable rejection,
+checks Bob's access denial and matches the current draft to its query view.
+Run this with Node.js. Keep the two management credentials and the Node transport out of the Angular application.
+
+Run from the repository root with the numeric loopback management URL and
+two LF-terminated credentials on private standard input.
+
+```sh
+(cd sdk/typescript-client && npm ci --ignore-scripts && npm run build)
+node sdk/typescript-client/examples/order-draft-recovery.mjs "$ENDPOINT" "$INCARNATION" "$PUBLICATION" \
+  "$COMMITTED_KEY" "$REJECTED_KEY" "$COMMAND_ID" "$ATTEMPT_ID" "$ROUTE" < "$PRIVATE_CREDENTIAL_INPUT"
+```

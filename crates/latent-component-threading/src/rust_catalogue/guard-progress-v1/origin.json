@@ -1,0 +1,114 @@
+{
+  "origin": {
+    "head": "e3f48bf45c47b4fc20cce0bbd5e48480e6a1d2b2",
+    "tree": "eed0d2f7e40bd35427faf9bdda2f7e16ae8624b7",
+    "sourceRecipeDigest": "sha256:6cb967a048657825123232e962d4560efe36469ae9ec41cce386ef2a9173f019",
+    "preparedStandardLibrary": "sha256:76cd918f3299ad37b9c4e73152ca0100d99ebed12c37799d8948178a628b9d8e",
+    "selectedInputsDigest": "sha256:a6c4b85919c0b42fcaaed8d14ad0b880596e4973f2dda74ec7317f135eef0f38",
+    "compilerRust": "1.97.1",
+    "compilerCommit": "8bab26f4f68e0e26f0bb7960be334d5b520ea452",
+    "compilerDistribution": "sha256:795f85499de7727af378a328c439841bfbfaa28213041b4a46e2cf674d0ed395",
+    "rustSourceArchive": "sha256:e9a1e616d04c6845895c827a178b9227f7c7199f3f4a80af81ab3aff7b80156b"
+  },
+  "originalBodyImageDigest": "sha256:2a1d1686caec6a21f3b6d875a47eb1be5f93c8076cc98c19668d02411aae2b5f",
+  "originalBodyImageBytes": 180375,
+  "libraries": [
+    {
+      "label": "libcore-93c73edb509ba1e1.rlib",
+      "digest": "sha256:f66985a0d26ea3c21cbe2def1ed8ef627bc6a7acbe11e94f100d208e60502bcf",
+      "bytes": 42306796
+    },
+    {
+      "label": "librustc_std_workspace_core-2155af6deccea071.rlib",
+      "digest": "sha256:5d25365ec3544c1b5d8d74565749666af8c60ec2138b9fa5a0b0b8b6759c369f",
+      "bytes": 8644
+    },
+    {
+      "label": "libcompiler_builtins-0a427c9baea88edc.rlib",
+      "digest": "sha256:66f265cbe47d83ffc4757de22f2a6feb869d4982e6192ec2a3ec10b42d6afbef",
+      "bytes": 3569196
+    },
+    {
+      "label": "liblibc-13c8a116298a3717.rlib",
+      "digest": "sha256:a54a05a8dc3953b5028bff16a88e68b066ac3ec35e84820b0624ab93ad50d278",
+      "bytes": 30998
+    },
+    {
+      "label": "libcfg_if-c89258830776edbb.rlib",
+      "digest": "sha256:c50ebd872c39642c040cbf55e67d1fb3d7b650e0f13dc7bb276fc2dad9508656",
+      "bytes": 8324
+    },
+    {
+      "label": "libdlmalloc-78e40b265d7c7471.rlib",
+      "digest": "sha256:ab53c4c070578c1b76ef655e8e58000eb623a6b9f644b07e5d4577997a3b2e87",
+      "bytes": 445696
+    },
+    {
+      "label": "libunwind-b1660e821c42324b.rlib",
+      "digest": "sha256:104442fa55ea5263e3aaa9362f771882fa3e7901724947884aa31ec5749b5bfd",
+      "bytes": 17806
+    },
+    {
+      "label": "libpanic_abort-f135c3a08b9cddd2.rlib",
+      "digest": "sha256:0debe40192c81d8fe8b45b5655234a5923c063a2bf136a0fd151c8eae92e4a11",
+      "bytes": 7762
+    },
+    {
+      "label": "librustc_demangle-36611d0700866548.rlib",
+      "digest": "sha256:3a214c8cd524daf2d69d52272d7e13e9e006bded9593bece7978930322addd35",
+      "bytes": 316046
+    },
+    {
+      "label": "librustc_std_workspace_alloc-509bc7cd45824e5d.rlib",
+      "digest": "sha256:cb6395689f21944a9001a7f1e8262810ff1c3fc257e84d571ca3302b7449c51d",
+      "bytes": 4880
+    },
+    {
+      "label": "libstd_detect-426e1e971f3c6043.rlib",
+      "digest": "sha256:41e94ade56648a27cb30383dae3c0f687dfa03ad8aab88dc140dcc018c284092",
+      "bytes": 222372
+    },
+    {
+      "label": "liballoc-b59d09930bc4c66c.rlib",
+      "digest": "sha256:923042d711fa2eb649df270906f8fefd8f2280d988b37b2346517dfe818f05fb",
+      "bytes": 7254690
+    },
+    {
+      "label": "libhashbrown-0a531973ae5c1204.rlib",
+      "digest": "sha256:4787ca04cf7787dcd92d63900a58d8cadb0193997ce8605a4283ecf77a62b107",
+      "bytes": 1697010
+    },
+    {
+      "label": "libstd.rlib",
+      "digest": "sha256:c400bf20b1f297faa9891c91c53f5777aaaad1e26c54c60d6bab4b5392dbcd8a",
+      "bytes": 9263642
+    },
+    {
+      "label": "captured-futures-executor.rlib",
+      "digest": "sha256:e5243c7740e98e7bf0f44f7fe8165df67d48b5e6ad402775c22bab4217b63474",
+      "bytes": 301648
+    }
+  ],
+  "schemaVersion": "latent.rust.guard-progress-original-catalogue-origin.v1",
+  "graphDescriptor": "sha256:26e2ca51918caabdc71a824745050b828ec89ba9d48a9f520add81ee70a503a5",
+  "roots": 11,
+  "functions": 470,
+  "dataDefinitions": 770,
+  "relocatedReferences": 5440,
+  "typedRecords": "sha256:af6ed2d204a7f1f871480572a62c25c2903f8fd1d71216e9b7fa1bb56ac072ee",
+  "applications": [
+    {
+      "project": "waits",
+      "sourceCapture": "sha256:966610c9fe9a736be127b7bd5577901ac8a4732cef5ae2c58fbe7f01ff7cfe4f",
+      "originalCore": "sha256:77ea6e0a483149bd6e0082cfd3b770abc6acdcc778b180d7948a30ccf73c40b1",
+      "coreBytes": 333008
+    },
+    {
+      "project": "alloc",
+      "sourceCapture": "sha256:c53fa4d2d0af0884a5b5d8c2e9a19644f606af3d2af6cb3676def95325ee8b73",
+      "originalCore": "sha256:7dfa41d3dda4fe8f77619f2c013731c3c34de20f773deed16255c7b7c9e2bd70",
+      "coreBytes": 267587
+    }
+  ],
+  "runtimeQualified": false
+}

@@ -18,8 +18,14 @@ text/domain-error wire format. Applications use the generic factory described he
 
 Preparation verifies component bytes and digest association, manifest execution
 requirements, declared imports/exports, and supported exported signatures.
-Stateless components may declare single-threaded or reentrant execution;
-cooperative threading and persistent state models are not admitted.
+The default stateless profile admits single-threaded or reentrant execution,
+not arbitrary cooperative threading or persistent guest state. Explicit native
+thread profiles are separate host selections, described below; a manifest or
+custom section cannot enable one.
+The separately installed [transaction profile](host-abi-profile.md#explicit-transaction-profile)
+uses host-owned state and fresh command/query activations. Its protected store
+and signed operation admission do not make a persistent guest instance available
+through the generic stateless path.
 Contract and function lookup use the component's actual exported interfaces;
 the generic dispatcher contains no echo function or containment-control-string
 selection. Components with no imports are supported.
@@ -94,6 +100,53 @@ The base imports' disclosure policy, shared live budget,
 clock injection, and log acceptance contract are documented in
 [activation capabilities](capabilities.md).
 
+## Selected continuation and memory profiles
+
+The default engine leaves `owned_native_stacks` and `owned_native_threads`
+disabled. The host can select one of three closed `NativeThreadProfile` values:
+the original Rust context40 canonical-child profile, C context144 synchronous
+cooperative profile, or Rust context40 synchronous cooperative profile. The two
+cooperative selections also change the trusted runtime-compatibility profile.
+They require the exact authenticated original core, context/bootstrap and final
+component routing graph; unsupported shapes fail rather than becoming a generic
+thread facility. See [component transformation](../../crates/latent-component-threading/README.md),
+[C preparation](../development/c-thread-preparation.md) and
+[Rust worker verification](../testing/rust-owned-thread-native-source.md).
+
+These selections retain original Task/Native admission and physical stack
+ownership. They do not grant authority, qualify all pthread/std::thread/executor
+APIs, capture a durable continuation or enable arbitrary shared-memory Wasm
+threads. Language qualification remains specific to its source/profile.
+
+The workspace uses the [maintained Wasmtime source package](../../crates/vendor/wasmtime/README.latent.md)
+pinned by [Cargo.toml](../../Cargo.toml). Its
+selected `DynamicValueMemory` / `Func::call_async_with_memory` and native-memory
+hooks preadmit actual allocation layouts on ordinary accounted paths. The exact
+`DYNAMIC_VALUE_MEMORY_COHORT` participates in engine/preparation identity, so an
+older prepared or AOT entry cannot certify the changed implementation.
+
+Selected accounting covers value lifting/encoding, table and Store backing,
+registries, FuncRefs, resource metadata, context/host futures and reply owners.
+It also admits the selected outer poll futures, producer/consumer factories,
+completion closures, call-result channels and callback backing before their
+allocation or publication. See [host-I/O admission](async-host-io.md#future-and-callback-backing)
+for the distinction between future storage and its eventual payload.
+Retained output bytes use the separately maintained bytes owner path. Growth
+reserves old and replacement allocations while both exist. Values, headers,
+weak backing and returned frames keep their original charge until the actual
+allocation retires, including when it outlives Store destruction.
+
+This is a selected allocation contract, not a global allocator, node RSS bound
+or proof of every language/kernel/transport cost. Legacy/unselected embedding
+paths and fixed node services have different owners. The
+[host-codec programme](../testing/host-codec-original-memory.md),
+[handle/buffer checks](../testing/capability-handle-buffer-memory.md),
+[connected audit memory](../testing/audit-connected-memory.md),
+[local-service registry retirement](../testing/local-service-registry-retirement.md)
+and [JoinState change](../component-development/canonical-async-join-state-accounting.md)
+state their exact implementation and execution boundaries. Historical native
+tuples are not fresh qualification of every later cohort.
+
 ## Node policy and shared preparation
 
 `WasmtimeConfig` carries explicit component, memory, fuel, stack, cache, logging,
@@ -116,6 +169,19 @@ The factory also derives a bounded immutable
 the actual engine, target and detected CPU features. Capsule requirements are
 checked before preparation, and the profile participates in preparation identity.
 The configurable CPU cache label cannot grant support for a hardware feature.
+
+Pooling reserves `maximum_memory_bytes` per linear memory, with zero additional
+growth reservation and zero configured guard bytes. On-demand layout differs;
+these settings are not total mapping or RSS measurements. The current engine
+composition does not enable MPK. The
+[hardware-capability investigation](hardware-capabilities-research.md) considers
+separate optional experiments against this baseline, not an available backend.
+
+[Userfault-pager research](userfault-pager-research.md) is also separate from
+copy-on-write initialization and normal memory allocation. The selected engine's
+custom-memory hook covers host memories and on-demand instance allocation; it
+is not a drop-in pooled-instance pager. Fault recovery, growth/reset and engine
+ownership need independent qualification before integration.
 
 Prepared entries retain compiled components and pre-instantiation/export
 metadata, never running stores or component instances. The internal preparation
@@ -349,11 +415,4 @@ LSF_ECHO_COMPONENT=target/capsules/echo/echo-capsule.wasm \
     --ignored --nocapture --test-threads=1
 ```
 
-These regressions establish the behavior they exercise and live-resource
-accounting at completion. They do not replace native long-running RSS/mapping,
-helper-topology, or dormant-release scaling evidence. The completed
-[historical runtime gate](../phase-1-completion.md) and
-[extension report](../phase-1-extension-completion.md) record those separate
-measurements and their source-specific limits. New heavy calibration, profiling,
-and soak runs require explicit selection as described in
-[VALIDATION](../../VALIDATION.md).
+Use the [validation guide](../../VALIDATION.md) to select calibration, profiling and soak runs explicitly.

@@ -16,47 +16,13 @@ use super::{
 pub(super) fn admission(
     config: &NodeConfig,
     capacity: &Capacity,
+    wasmtime: &latent_wasmtime::WasmtimeConfig,
+    transactional_triggers: Option<&super::triggers::TriggerSettings>,
 ) -> Result<NodeAdmissionPolicy, PlatformError> {
     let limits = quota(config, capacity)?;
+    let threading_models = threading_models(config, wasmtime)?;
     let classes: BTreeSet<_> = config.cells.iter().map(|cell| cell.class.clone()).collect();
-    let mut tenants: BTreeMap<TenantId, TenantAdmissionPolicy> = BTreeMap::new();
-    for credential in &config.credentials {
-        let policy = tenants
-            .entry(TenantId(credential.tenant.clone()))
-            .or_insert_with(|| TenantAdmissionPolicy {
-                limits,
-                maximum_payload_bytes: config.limits.maximum_payload_bytes as u64,
-                maximum_priority: u8::MAX,
-                allowed_subjects: BTreeSet::new(),
-                allowed_principal_kinds: Vec::new(),
-                allowed_trust_classes: BTreeSet::from([TRUST_CLASS.to_owned()]),
-                allowed_cell_classes: classes.clone(),
-            });
-        policy.allowed_subjects.insert(credential.subject.clone());
-        let kind = principal_kind(credential.role);
-        if !policy.allowed_principal_kinds.contains(&kind) {
-            policy.allowed_principal_kinds.push(kind);
-        }
-    }
-    if let Some(super::HttpIngressConfig {
-        authentication: super::HttpAuthentication::PublicOrigins { origins },
-        ..
-    }) = &config.http_ingress
-    {
-        for origin in origins {
-            let tenant = tenants
-                .get_mut(&TenantId(origin.tenant.clone()))
-                .ok_or_else(|| invalid("httpIngress.publicOriginTenant"))?;
-            tenant.allowed_subjects.insert(origin.subject.clone());
-            if !tenant
-                .allowed_principal_kinds
-                .contains(&PrincipalKind::Trigger)
-            {
-                tenant.allowed_principal_kinds.push(PrincipalKind::Trigger);
-            }
-        }
-    }
-    local_service_principals(config, &mut tenants)?;
+    let tenants = tenant_policies(config, limits, &classes, transactional_triggers)?;
     let policy = NodeAdmissionPolicy {
         budget_ceiling: budget(config, capacity.maximum_memory),
         limits,
@@ -85,10 +51,7 @@ pub(super) fn admission(
                     CellClassPolicy {
                         maximum_memory_bytes: cell.maximum_memory_bytes,
                         parallelism: cell.capacity,
-                        threading_models: vec![
-                            ThreadingModel::SingleThreaded,
-                            ThreadingModel::Reentrant,
-                        ],
+                        threading_models: threading_models.clone(),
                         features: BTreeSet::new(),
                     },
                 )
@@ -119,6 +82,116 @@ pub(super) fn admission(
         .validate_profile(config.budget_profile.profile())
         .map_err(|_| invalid("admission"))?;
     Ok(policy)
+}
+
+fn tenant_policies(
+    config: &NodeConfig,
+    limits: QuotaLimits,
+    classes: &BTreeSet<String>,
+    transactional_triggers: Option<&super::triggers::TriggerSettings>,
+) -> Result<BTreeMap<TenantId, TenantAdmissionPolicy>, PlatformError> {
+    let mut tenants: BTreeMap<TenantId, TenantAdmissionPolicy> = BTreeMap::new();
+    let new_tenant = || TenantAdmissionPolicy {
+        limits,
+        maximum_payload_bytes: config.limits.maximum_payload_bytes as u64,
+        maximum_priority: u8::MAX,
+        allowed_subjects: BTreeSet::new(),
+        allowed_principal_kinds: Vec::new(),
+        allowed_trust_classes: BTreeSet::from([TRUST_CLASS.to_owned()]),
+        allowed_cell_classes: classes.clone(),
+    };
+    for credential in &config.credentials {
+        let policy = tenants
+            .entry(TenantId(credential.tenant.clone()))
+            .or_insert_with(&new_tenant);
+        policy.allowed_subjects.insert(credential.subject.clone());
+        let kind = principal_kind(credential.role);
+        if !policy.allowed_principal_kinds.contains(&kind) {
+            policy.allowed_principal_kinds.push(kind);
+        }
+    }
+    if let Some(super::HttpIngressConfig {
+        authentication: super::HttpAuthentication::PublicOrigins { origins },
+        ..
+    }) = &config.http_ingress
+    {
+        for origin in origins {
+            let tenant = tenants
+                .get_mut(&TenantId(origin.tenant.clone()))
+                .ok_or_else(|| invalid("httpIngress.publicOriginTenant"))?;
+            add_trigger_principal(tenant, &origin.subject);
+        }
+    }
+    local_service_principals(config, &mut tenants)?;
+    if let Some(triggers) = transactional_triggers {
+        for binding in &triggers.configuration.bindings {
+            let tenant = tenants
+                .entry(TenantId(binding.tenant.clone()))
+                .or_insert_with(&new_tenant);
+            add_trigger_principal(tenant, &binding.principal_subject);
+        }
+    }
+    Ok(tenants)
+}
+
+fn add_trigger_principal(tenant: &mut TenantAdmissionPolicy, subject: &str) {
+    tenant.allowed_subjects.insert(subject.to_owned());
+    if !tenant
+        .allowed_principal_kinds
+        .contains(&PrincipalKind::Trigger)
+    {
+        tenant.allowed_principal_kinds.push(PrincipalKind::Trigger);
+    }
+}
+
+fn threading_models(
+    config: &NodeConfig,
+    wasmtime: &latent_wasmtime::WasmtimeConfig,
+) -> Result<Vec<ThreadingModel>, PlatformError> {
+    let models = vec![ThreadingModel::SingleThreaded, ThreadingModel::Reentrant];
+    let selected = match config.engine.threading_profile {
+        super::model::EngineThreadingProfile::SingleThreaded => None,
+        super::model::EngineThreadingProfile::CContext144SyncCooperativeV1 => {
+            Some(latent_wasmtime::NativeThreadProfile::CContext144SyncCooperativeV1)
+        }
+        #[cfg(feature = "development-c-library-verification")]
+        super::model::EngineThreadingProfile::CContext144LargeLibraryV1 => {
+            Some(latent_wasmtime::NativeThreadProfile::CContext144LargeLibraryV1)
+        }
+        super::model::EngineThreadingProfile::RustContext40SyncCooperativeV1 => {
+            Some(latent_wasmtime::NativeThreadProfile::RustContext40SyncCooperativeV1)
+        }
+        #[cfg(feature = "development-rust-http-combined")]
+        super::model::EngineThreadingProfile::RustContext40CombinedHttpDiagnosticV1 => {
+            Some(latent_wasmtime::NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1)
+        }
+        #[cfg(feature = "development-rust-worker-http")]
+        super::model::EngineThreadingProfile::RustContext40WorkerHttpV1 => {
+            Some(latent_wasmtime::NativeThreadProfile::RustContext40WorkerHttpV1)
+        }
+    };
+    if let Some(selected) = selected {
+        let installation = config
+            .providers
+            .as_ref()
+            .and_then(|providers| providers.activation_runtime.as_ref())
+            .ok_or_else(|| invalid("admission.threadingProfile.activationRuntime"))?;
+        // All configured cell classes use this same validated engine. Match
+        // its original per-Store owner limits; engine capability alone must
+        // never advertise a cooperative cell or create additional capacity.
+        if !installation.native_threads
+            || !wasmtime.owned_native_threads
+            || !wasmtime.owned_native_stacks
+            || wasmtime.native_thread_profile != selected
+            || wasmtime.activation_runtime != Some(installation.runtime_limits())
+        {
+            return Err(invalid("admission.threadingProfile.runtime"));
+        }
+        // Both selected sync verifiers accept only Cooperative manifests. Do not
+        // advertise the ordinary models on this differently configured engine.
+        return Ok(vec![ThreadingModel::Cooperative]);
+    }
+    Ok(models)
 }
 
 fn quota(config: &NodeConfig, capacity: &Capacity) -> Result<QuotaLimits, PlatformError> {

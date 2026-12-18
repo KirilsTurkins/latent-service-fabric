@@ -1,0 +1,42 @@
+name: Java self-loop checkpoint control
+on:
+  push:
+    branches: ['fix/java-checkpoint-self-loop-20261105', 'feat/java-network-borrows-20261104']
+permissions:
+  contents: read
+concurrency:
+  group: java-self-loop-control-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  checkpoint-model:
+    name: Pinned TeaVM self-edge and real Java loop controls
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.17
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25.0.5+100000002.0.LTS
+      - name: Exercise the actual selected plugin and loop controls
+        run: |
+          python3 -m pip install --requirement tools/requirements.lock
+          python3 -B tools/qualify_java_self_loop.py --output "$RUNNER_TEMP/java-self-loop"
+      - name: Retain bounded plugin model observations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java-self-loop-${{ github.sha }}
+          retention-days: 3
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/java-self-loop/result.json
+            ${{ runner.temp }}/java-self-loop/commands.json
+            ${{ runner.temp }}/java-self-loop/commands/logs/**

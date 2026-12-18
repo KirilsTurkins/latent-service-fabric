@@ -7,6 +7,20 @@ controller, scheduler and fresh activation stores. It uses the same confined TLS
 transport and rotating opaque credentials as the [publisher](nats-events.md).
 It adds no guest import and no transactional outbox.
 
+## Transactional inbox status
+
+The ordinary pull profile starts a fresh activation on redelivery. The
+standalone transactional profile requires a protected `transactionalTriggers`
+configuration and matches each configured source against retained history and
+the external checkpoint before starting its pull owner. Enroll new sources
+through the [offline recovery command](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source).
+An outbound event staged by a signed command uses a separate installation.
+When an inbox and publisher share a broker socket, give them distinct named
+users. Give each transactional input tenant a distinct broker user on that
+socket. A single input tenant can use token mode on a broker that is separate
+from the node's publisher.
+[Configuration gate](../../apps/latentd/src/config/derive.rs) · [Deferred publication](../development/deferred-jetstream.md)
+
 ## Authority and binding
 
 Each `TriggerBinding` fixes an ID, tenant, trusted principal subject, service,
@@ -84,18 +98,17 @@ deliver-all, `max_waiting = max_ack_pending = max_batch = 1`, `max_expires =
 must match the operator configuration. Push delivery, headers-only delivery,
 flow control, multiple filters and consumer backoff arrays are rejected.
 
-Each pull requests batch one with no-wait and a 100 ms expiry. Known empty,
-expired or capacity-limited replies stop that pull. Oversized, malformed or foreign
-frames close the connection and are observable errors; they never trigger an
-unbounded drain or local replay queue. Operators must ensure stream messages fit
-the configured payload ceiling. Messages the broker cannot deliver within its
-byte limit require operator correction.
+Each pull requests batch one with no-wait and a 100 ms expiry. Empty and expired
+requests stop that pull. The transactional driver reports broker conflict
+responses, including a message that exceeds the broker's pull byte limit.
+Oversized, malformed or foreign frames close the connection. Operators must
+ensure stream messages fit the configured payload ceiling.
 
 Acknowledgement subjects are parsed using a closed grammar and checked against
 the configured stream/consumer and positive sequence/count fields. Classic and
 no-domain v2 subjects are supported; arbitrary reply subjects are rejected.
 
-| Activation outcome | Broker action |
+| Stateless activation outcome | Broker action |
 | --- | --- |
 | Success | `+ACK` |
 | Declared application failure | `+TERM` |
@@ -107,9 +120,9 @@ no-domain v2 subjects are supported; arbitrary reply subjects are rejected.
 ACK, NAK and TERM all require a broker acknowledgement. A possibly written command
 without its verified receipt is **uncertain**. This applies both when the broker
 committed the command and when the command never reached it. There is no automatic
-acknowledgement replay. Unacknowledged messages can redeliver and execute the guest
-again. Successful acknowledgement is unrelated to an LSF transaction or downstream
-external-effect durability. See the [NATS pull-consumer contract](https://docs.nats.io/learn/jetstream/pull-consumers)
+acknowledgement replay. A redelivered stateless message can execute the guest
+again. Transactional settlement uses a retained commit or business rejection.
+See the [NATS pull-consumer contract](https://docs.nats.io/learn/jetstream/pull-consumers)
 and [acknowledgement protocol](https://github.com/nats-io/nats-architecture-and-design/blob/main/adr/ADR-13.md).
 
 ## Configuration, recovery and operations
@@ -124,6 +137,16 @@ Configuration replacement uses the provider registry's checked epoch transition.
 `TriggerMonitor::snapshot` reports bounded aggregate counts. `last_step()` retains
 one fixed-size terminal/error report with configuration epoch, binding index,
 stream sequence, delivery count, pinned route generation and acknowledgement state.
+When a scoped admission refuses an authenticated transactional delivery, or the
+delivered frame fits the pull budget and exceeds the activation payload ceiling,
+the report keeps the stream sequence and delivery count. It shows
+`recovery-required` and `not-sent`. A broker refusal before any delivery reports
+zero for the sequence and delivery count. The standalone node includes the last
+observation in its local shutdown status, with sequence and generation encoded
+as decimal strings. For an observed transactional pull, `deliveryAllowanceRemaining`
+records the configured delivery allowance left for that consumer and sequence.
+Zero means the observed count reached the configured limit. An authenticated
+broker inspection also reports the qualified consumer's `maximumDeliveries`.
 It contains no payload, broker diagnostic string or secret. An empty poll does not
 erase it. A sequence of failures requires external observation; this slot is not
 a durable event log. Consumer delivery exhaustion remains observable in the broker
@@ -132,9 +155,10 @@ even when a node cannot receive the final attempt.
 Signal the watch channel and await `run` to finish cleanup. Explicit `step` users
 call `close_idle()` when stopping; shared pool shutdown owns final reclamation.
 Dropping an activation waiter is not a substitute for driving backend cleanup.
-The standalone node has no NATS trigger installation field. Supply this
-configuration, protected credentials and the owned run future through the Rust
-embedding; declaring a trigger alone cannot start an external broker connection.
+Stateless triggers use the Rust embedding above. The native Phase 4 node runs
+transactional triggers from its protected installation configuration. Follow
+the [original inbox recovery workflow](../operations/transaction-recovery.md#recover-an-original-inbox-delivery)
+to enroll and inspect a source.
 
 ```sh
 cargo test --locked -p latent-nats --lib

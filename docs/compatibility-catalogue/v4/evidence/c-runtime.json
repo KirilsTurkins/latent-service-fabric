@@ -1,0 +1,158 @@
+{
+  "schemaVersion": "latent.guest.runtime-selection.v1",
+  "language": "c",
+  "profile": "c-libfetch-http-v1",
+  "sourceDigest": "sha256:e65a4ce222b3efd9e3be1fa004989846d4b0569aecb3216ca859c36895e407cd",
+  "componentDigest": "sha256:85d91da3bbc25801a6f2c6a90e28c5811bc0ef8de190adf75f6a117e338c364f",
+  "graphDigest": null,
+  "graphState": "absent",
+  "originalRuntimeInputsDigest": "sha256:2963822a9b92fdde317cc25ac91f48623beb7e0bfc8f92ef8107a3a1db6553ac",
+  "originalRuntimeInputCount": 38,
+  "originalRuntimeInputsScope": "captured-sdk-inputs",
+  "bindingInputsDigest": "sha256:034d3dbf4e20970490c0f3e05468a7308889bbcdfa2d15461e0be9d3e8a8c18f",
+  "toolAndCompilerInputs": [
+    {
+      "name": "build-recipe",
+      "digest": "sha256:6764310e5e4974ec41167e8a23cfc7d4043bb78b0a632f2a1406c18caaad0649"
+    },
+    {
+      "name": "c-closed-filesystem-libc-0",
+      "digest": "sha256:a7ce495ed82dc11ffb811bcdeec75b4abe743ee88dda78eee4cebfa78ab28244"
+    },
+    {
+      "name": "c-closed-filesystem-libc-1",
+      "digest": "sha256:961aa0b0b3cf645d7170eafaa072fad00a5f8784bd68ae1db4b0c85f2aa15713"
+    },
+    {
+      "name": "c-closed-filesystem-stdio-v1",
+      "digest": "sha256:60e5fe54f5c67c1026c39d5036c4393452b44e00b09e95362ed3f888bfcde74a"
+    },
+    {
+      "name": "c-compiler-sysroot-and-isolation",
+      "digest": "sha256:3dcce76332b9b07ab68ec420b0472c29a9f5d09824573fa36a6d083629f471ca"
+    },
+    {
+      "name": "c-threading-barrier-0",
+      "digest": "sha256:64fc420ff336e0b2e67f5b0ed78d108aa419d5d1ad093acb1e25b38a6d9eb038"
+    },
+    {
+      "name": "c-threading-compatibility",
+      "digest": "sha256:94b6a0aa255c3c729b091eea3f27a34fd38dc390712e631119e66d07a0b074f8"
+    },
+    {
+      "name": "c-threading-derivation",
+      "digest": "sha256:aa1092d3dc0da335a12a5bfef99b80de4b8e4a748911d011d34660ba1e231190"
+    },
+    {
+      "name": "c-threading-libc-0",
+      "digest": "sha256:402b75ff71dd5051ebf8744fe7e09a9e43740b9798e6c02701929c852972a2fc"
+    },
+    {
+      "name": "c-threading-libc-1",
+      "digest": "sha256:b9ce417c2b172bf982d8ef0236adfe442f54e7d0d344e75104cbcede88a9d7e2"
+    },
+    {
+      "name": "c-threading-libc-2",
+      "digest": "sha256:844d1aa7a14734acde284e3109db63e29511540f6c9ccfefe46e455fd5b3ab40"
+    },
+    {
+      "name": "c-threading-libc-3",
+      "digest": "sha256:21b1fd90de05919d0718109f16fa1408a0750dcf65f63cc661c506f07e8e1ca1"
+    },
+    {
+      "name": "c-threading-libc-4",
+      "digest": "sha256:5b0e9479040a4a891d021daf202dfab5def79233ec948558eaa3c36fd0203cf7"
+    },
+    {
+      "name": "c-threading-libc-5",
+      "digest": "sha256:e588f3345a6c8d636fae1b0832827474c74c171fa3dd7861b2a3e5cbe87b5520"
+    },
+    {
+      "name": "c-threading-libc-6",
+      "digest": "sha256:2dbc898eadabcd478ce8028a0b450e47f02f454d5d66de220805dbd45adcce23"
+    },
+    {
+      "name": "c-threading-libc-7",
+      "digest": "sha256:eeecab4885f9dba3df77a2c81c1960f1f84779a2b16f0b2aceb1d83af1d47aa3"
+    },
+    {
+      "name": "c-threading-libc-8",
+      "digest": "sha256:fb6d59a8ca5b99dc0799db259a7b35e7403818469f6cbf6a6ec1178fec98f702"
+    },
+    {
+      "name": "c-threading-libc-9",
+      "digest": "sha256:96b57e03ae683118bcb004b08b6d42db8990d4abf3731781ec3bfd65d0b0b4ba"
+    },
+    {
+      "name": "c-threading-once-libc-0",
+      "digest": "sha256:2ba2643224915d7d26bc5623076aa1117b9e52cabf376f09c586597bcd58990b"
+    },
+    {
+      "name": "c-threading-once-libc-1",
+      "digest": "sha256:727368ff6c4f6ba8240080ac8786ac16efc7d2ed5db391108b9744901da8f520"
+    },
+    {
+      "name": "c-threading-semaphore-0",
+      "digest": "sha256:75b08ab57e6dc8d1fd6745404375d3caef99dec66f4bcbd423c77a9078c52912"
+    },
+    {
+      "name": "c-threading-semaphore-1",
+      "digest": "sha256:1254342638cdb1a152ec700d47d566893fa81427ef151c1d9a69544e007e7733"
+    },
+    {
+      "name": "c-threading-transformer",
+      "digest": "sha256:dea0ed1636fa7c574f43df6b28d80a232ebfcf61704ff6a5b0707d18ddc1c4ac"
+    },
+    {
+      "name": "compiler-call-edges",
+      "digest": "sha256:3075c3dd48a8d3f2fdacf0311cc8d23e99d108a9067265117e2a96bfc55407b1"
+    },
+    {
+      "name": "contracts-tool",
+      "digest": "sha256:dea0ed1636fa7c574f43df6b28d80a232ebfcf61704ff6a5b0707d18ddc1c4ac"
+    },
+    {
+      "name": "package-inputs",
+      "digest": "sha256:021f633cd59897508a7d41a0d2fbbf9e110a10ad7aedc394d4de042e1b3d0d79"
+    },
+    {
+      "name": "packager",
+      "digest": "sha256:2499b6457c3feb4f54fe6d2a23d248cf67f7beb29a7b27a9b8a32ecd4739ad37"
+    },
+    {
+      "name": "source-snapshot",
+      "digest": "sha256:e65a4ce222b3efd9e3be1fa004989846d4b0569aecb3216ca859c36895e407cd"
+    },
+    {
+      "name": "toolchain-config",
+      "digest": "sha256:197b03b9def09ba04da9518a651c981ccb8b685ab2203b6ff3913d48716211bf"
+    },
+    {
+      "name": "wasm-tools",
+      "digest": "sha256:73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623"
+    },
+    {
+      "name": "wit-bindgen",
+      "digest": "sha256:aefa50fcbbced25862d2b7c65c3b44b63e63302d8e2533f1aeeab6e8cff4ff72"
+    },
+    {
+      "name": "zig",
+      "digest": "sha256:2317bbb91798556d9d0f38aabdac23db83f0979b25f767259ae474546724087c"
+    }
+  ],
+  "transformations": [
+    {
+      "name": "maintained-sdk-binding-generation",
+      "inputScope": "captured-wit-inventory",
+      "originalDigest": "sha256:034d3dbf4e20970490c0f3e05468a7308889bbcdfa2d15461e0be9d3e8a8c18f",
+      "resultDigest": "sha256:b75b77ccecf568f64136b00962687a7655764972a1904ab2ce4fe676c72e4b63",
+      "transformerDigest": "sha256:6764310e5e4974ec41167e8a23cfc7d4043bb78b0a632f2a1406c18caaad0649",
+      "configurationDigest": "sha256:f4b8df3e4a1131d5c212cc733dbd3c3965d0f03c16089523814ef317fdc77b92"
+    }
+  ],
+  "ownerIssue": 744,
+  "qualification": "unknown",
+  "apiSupport": "not-evaluated",
+  "authority": "none",
+  "identity": "sha256:56d0b693a528b042420f1bee8080ebf6558e480ced15a2bd1548f9b2c09e279a"
+}

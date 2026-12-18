@@ -13,11 +13,29 @@ from unittest.mock import Mock, patch
 from tools import prepared_test_harness as harness
 from tools import run_angular_renderer_tests as angular
 from tools import run_oci_registry_tests as oci
+from tools import ci_suite_inventory as catalog
 from tools.test_run import ProcessFailure, TestRun, contract
 from tools.owned_test_process import Result
 from tools.tests.test_owned_test_process import policy
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def copy_catalog(destination):
+    source = ROOT / 'tools/ci/suites.json'
+    # Validate the bounded catalogue and additive owners before copying any
+    # fixture bytes. Primary selections may reference a fragment-owned suite.
+    catalog.load(source)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(source.read_bytes())
+    # Copy current suite-definition fragments byte-for-byte.
+    for suffix in ('.d',):
+        fragments = source.with_suffix(suffix)
+        if fragments.exists():
+            copied = destination.with_suffix(suffix)
+            copied.mkdir()
+            for fragment in sorted(fragments.iterdir()):
+                (copied / fragment.name).write_bytes(fragment.read_bytes())
 
 
 class RunnerContractTests(unittest.TestCase):
@@ -34,6 +52,51 @@ class RunnerContractTests(unittest.TestCase):
             self.assertIn('test-manifest', selected['prerequisites']['artifacts'])
             for service in selected['prerequisites']['services']:
                 self.assertEqual(service['image'], oci.IMAGE)
+
+    def test_synthetic_catalog_retains_every_additive_suite_and_exact_selection(self):
+        destination = self.root / 'tools/ci/suites.json'
+        copy_catalog(destination)
+        expected = catalog.load()
+        self.assertEqual(catalog.load(destination), expected)
+        source = ROOT / 'tools/ci/suites.json'
+        self.assertEqual(destination.read_bytes(), source.read_bytes())
+        fragments, copied = source.with_suffix('.d'), destination.with_suffix('.d')
+        self.assertTrue(fragments.is_dir())
+        self.assertEqual({path.name: path.read_bytes() for path in fragments.iterdir()},
+                         {path.name: path.read_bytes() for path in copied.iterdir()})
+        addition = next(copied.glob('*.json'))
+        original = addition.read_bytes()
+        addition.unlink()
+        try:
+            try:
+                incomplete = catalog.load(destination)
+            except ValueError:
+                pass  # References to the missing owner fail closed.
+            else:
+                self.assertNotEqual(incomplete, expected)
+        finally:
+            addition.write_bytes(original)
+        self.assertEqual(catalog.load(destination), expected)
+        # The loader alone is insufficient: omitting the whole suite fragment
+        # directory must not appear equivalent to the complete inventory.
+        hidden = copied.with_name('retained-suite-fragments')
+        copied.rename(hidden)
+        try:
+            try:
+                incomplete = catalog.load(destination)
+            except ValueError:
+                pass
+            else:
+                self.assertNotEqual(incomplete, expected)
+        finally:
+            hidden.rename(copied)
+        self.assertEqual(catalog.load(destination), expected)
+        # Duplicate suite owners must fail before the destination is created.
+        (copied / 'duplicate-owner.json').write_bytes(original)
+        rejected = self.root / 'rejected/tools/ci/suites.json'
+        with patch(__name__ + '.ROOT', self.root), self.assertRaises(ValueError):
+            copy_catalog(rejected)
+        self.assertFalse(rejected.parent.exists())
 
     def test_preflight_reports_no_test_execution(self):
         for module, args in ((oci, ['--preflight']), (angular, ['--preflight'])):
@@ -252,6 +315,8 @@ class NativeRunnerDemonstrations(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary)
             policy_data, rows=contract('angular-renderer')
+            inventory = root/'tools/ci/suites.json'
+            copy_catalog(inventory)
             manifest=root/'build.jsonl'
             records=[]
             children=root/'children'
@@ -306,6 +371,12 @@ class NativeRunnerDemonstrations(unittest.TestCase):
                 self.assertTrue(data['child']['cleanupAcknowledged'])
                 self.assertFalse(data['cleanupFailures'])
                 self.assertGreaterEqual(data['elapsedMs'],0)
+                expected = [case for key in policy_data['suiteIds'] for case in rows[key]['expectedIgnored']
+                            if key != 'latentd.lib.latentd' or 'actual_angular_http_' in case]
+                self.assertEqual(data['reproduction']['cases'], expected)
+                self.assertEqual(data['requiredCaseCount'], len(expected))
+                self.assertTrue(set(policy_data['suiteIds']) <= set(data['fixtures']))
+                self.assertEqual(data['completedCaseCount'], len(expected) if data['outcome'] == 'passed' else 0)
 
     @unittest.skipUnless(os.environ.get('LSF_LIVE_OCI_DEMO') == '1', 'explicit prepared Docker fixture only')
     def test_live_provider_normal_and_injected_failure_leave_no_owned_container(self):

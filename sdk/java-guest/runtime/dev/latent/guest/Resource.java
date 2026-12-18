@@ -4,26 +4,36 @@ package dev.latent.guest;
 public abstract class Resource implements AutoCloseable {
     private final int handle;
     private final int destructor;
+    private final int borrowLimit;
     private boolean closed;
-    private boolean borrowed;
-    protected Resource(int handle, int destructor) { this.handle = handle; this.destructor = destructor; }
-    final int borrow() {
-        if (closed || borrowed) throw new IllegalStateException("resource is closed or already borrowed");
-        borrowed = true;
+    private int borrows;
+    protected Resource(int handle, int destructor) { this(handle, destructor, 1); }
+    protected Resource(int handle, int destructor, int borrowLimit) {
+        if (borrowLimit < 1 || borrowLimit > 2) throw new IllegalArgumentException("invalid resource borrow limit");
+        this.handle = handle;
+        this.destructor = destructor;
+        this.borrowLimit = borrowLimit;
+    }
+    final synchronized int borrow() {
+        if (closed || borrows == borrowLimit) throw new IllegalStateException("resource is closed or already borrowed");
+        ++borrows;
         return handle;
     }
-    final void releaseBorrow() {
-        if (!borrowed || closed) throw new IllegalStateException("invalid resource borrow release");
-        borrowed = false;
+    final synchronized void releaseBorrow() {
+        if (borrows == 0 || closed) throw new IllegalStateException("invalid resource borrow release");
+        --borrows;
     }
-    final int consume() {
-        if (closed || borrowed) throw new IllegalStateException("resource is closed or borrowed");
+    final synchronized int consume() {
+        if (closed || borrows != 0) throw new IllegalStateException("resource is closed or borrowed");
         closed = true;
         return handle;
     }
     @Override public final void close() {
-        if (closed) return;
-        int owned = consume();
+        int owned;
+        synchronized (this) {
+            if (closed) return;
+            owned = consume();
+        }
         try (Wire.Writer arguments = new Wire.Writer()) {
             arguments.integer(owned, 4);
             try (Wire.Reader result = arguments.call(destructor)) { result.finish(); }

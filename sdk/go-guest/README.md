@@ -1,5 +1,10 @@
 # Go capsule SDK
 
+Ordinary `fmt`, `log` and stdout/stderr writes can use the explicitly declared
+[bounded standard logging profile](../../docs/component-development/go-standard-logging.md).
+Its guide records the source-bound normal27/logging35 signed programmes;
+buffered/async logger drain remains unqualified.
+
 For an application tutorial, use [Creating a compiler profile](../../docs/component-development/creating-a-capsule.md)
 and select your language. The language profile below describes compiler and
 custom packaging details.
@@ -10,12 +15,40 @@ captures the actual compiler inputs, signs the resulting package, admits it to
 a node and explicitly cleans up. External Go clients under `sdk/go` are a
 different product: they call a node and do not compile Go guests.
 
-This profile uses the pinned Go 1.27.1 `wasiOnIdle` compiler and
-componentize-go 0.4.3 commit recorded in [toolchain.lock.json](toolchain.lock.json).
+The explicit [transactional aggregate template](../../docs/component-development/transactional-authoring.md)
+adds `state.Command`, `state.Query`, `state.Page` and the logical `intents.Builder`
+builder. Copies share one owner cell; pages retain their original view and
+explicit close releases access only. Optional values keep presence and sequence
+values retain `uint64`.
+
+Follow the [stateful guest walkthrough](../../docs/learn/create-a-stateful-capsule.mdx)
+to build and run the capsule. For the calling process, use the separate
+[client walkthrough](../../docs/learn/call-a-stateful-capsule.mdx).
+
+This profile uses pinned upstream Go 1.27.5 with the reviewed `wasiOnIdle`
+scheduler source overlay and
+componentize-go 0.5.4 commit recorded in [toolchain.lock.json](toolchain.lock.json).
 Do not substitute stock Go or TinyGo. No ambient WASI imports survive the
 closed runtime adapter. Runtime clocks and entropy are explicit LSF imports,
 requiring installed providers, policy bindings and per-deployment grants.
 The first node call without those grants must fail closed.
+
+The network profile authenticates Go's selected standard-library inputs
+before generating the declared-stream overlay. Use `DialContext` for
+a granted destination. Direct `DialTCP` returns the profile's unsupported
+operation error.
+
+The opt-in [maintenance worker profile](../../docs/development/go-managed-idle.md)
+reserves finite original-ledger capacity for the pinned runtime's internal
+workers and fences retirement. The [live shutdown checks](../../docs/development/go-node-stop.md)
+cover stopping a node while those activations hold timers.
+
+For workloads using the standard library, see the [checkpoint coverage](../../docs/runtime/go-activation.md)
+for loop back edges, iterators, JSON scanning and Base64 processing. The
+[selected v7 SMTP/STARTTLS setup](../../docs/development/go-smtp-starttls.md)
+adds declared TCP streams and explicit trust roots to that runtime. Its
+standard-library and published-client programmes have independent source,
+limits and execution evidence. A lost final SMTP reply leaves delivery unknown.
 
 ## Typed contracts
 
@@ -28,9 +61,12 @@ version-locked and hashed; application sources are captured before compilation
 and checked again afterward.
 
 The project includes the actual `go.mod` and `go.sum` used to assemble the
-generated `wit_component` module. They pin `go.bytecodealliance.org/pkg v0.2.3`;
-application dependency additions and `replace` directives are rejected. Run
-the capsule builder, not a standalone `go build` of the ungenerated source.
+generated component module. The SDK pins `go.bytecodealliance.org/pkg v0.4.1`;
+application modules and local replacements use the separate
+[native lock, capture and review workflow](../../docs/component-development/go-dependencies.md).
+That workflow cannot replace the SDK runtime dependency or fall back to an
+ambient module cache. Run the capsule builder, not a standalone `go build`
+of the ungenerated source.
 
 WIT `u64` and `s64` are Go `uint64` and `int64`, not floating-point numbers.
 Strings preserve UTF-8, including embedded NUL. Lists and records retain their
@@ -51,6 +87,8 @@ Use the generated `wit_component/lsf/<module>` packages for capabilities:
 | `service` | `Call` preserves returned, declared-error and platform-error outcomes and host descendant budgets. |
 | `random` | `Bytes` and `U64Value` call the granted entropy provider once. |
 | `metrics` | `EmitMetric` uses only host-configured instruments and labels. |
+| `state` | `AcquireCommand`/`AcquireQuery` scope get/put/delete/scan and bounded pages to the admitted activation. |
+| `intents` | `New`/`ExpiresAt`/`Stage` request a logical deferred effect through an admitted command. |
 
 Complete typed fixtures are in [examples](examples). They include HTTP denial,
 EOF and trailers, reader/body closure with a surviving chunk, stale raw-handle
@@ -60,19 +98,34 @@ not a substitute implementation of those providers.
 
 ## Ownership, concurrency and cancellation
 
-The supported profile is Linux x86-64 compilation to single-threaded Wasm with
+The selected timer bridge publishes the original wait owner before starting
+provider readiness. Concurrent Stop/Reset calls serialize through that owner;
+the next operation cannot replace pending physical readiness or settle its token
+twice. Callback and weak timer-inventory retirement retain their original
+generation. See [Go activation](../../docs/runtime/go-activation.md) and
+[timer qualification](../../docs/development/go-managed-timers.md); the newer
+instrumented overlap programme is separate from the historical 43-case run.
+
+The base profile is Linux x86-64 compilation to single-threaded Wasm with
 the exact patched Go compiler, ordinary Go source and the reviewed dependency
 graph. The examples exercise typed functions, generics, strings, slices,
 channels, goroutines, garbage collection and `runtime.KeepAlive`. Pure
 computation uses the Go standard library available for this target. `time` and
 runtime entropy cross the explicit LSF clock/random bridges; they gain no
 authority from a standard-library import. Filesystem access, sockets, process
-creation, dynamic libraries, CGo and arbitrary third-party module graphs are
-outside this profile. Unsupported ambient WASI operations fail closed; use the
+creation, dynamic libraries and CGo are outside this profile. Captured modules
+still need compatible APIs; dependency capture does not qualify an arbitrary
+module graph. Unsupported ambient WASI operations fail closed; use the
 typed LSF capabilities for host effects. This is not unrestricted native Go.
-In particular, `time.Sleep` and timer-backed standard-library polling are not
-component waits: the closed adapter rejects `poll_oneoff`. Use the generated
-asynchronous capability calls; do not introduce a busy-wait workaround.
+In the default `go-component-async-v1` profile, `time.Sleep` and timer-backed
+standard-library polling are not component waits: the closed adapter rejects
+`poll_oneoff`. The explicit [Go activation profile](../../docs/runtime/go-activation.md)
+adds compiler-owned bounded goroutines, result drain and ordinary `time.Sleep`
+through shared host readiness. Later [runtime admission and timer programmes](../../docs/development/go-runtime-admission.md)
+and [ordinary HTTP clients](../../docs/development/go-http-tenant-catalogue.md)
+retain their exact selected profiles. The older Sleep slice does not qualify
+all Timer/After/Ticker combinations or safe-point preemption. No profile
+introduces a busy-wait workaround.
 
 Owners contain private, shared state. Copying a wrapper does not create a
 second host resource. A pending operation borrows its owner; closing, consuming
@@ -105,6 +158,12 @@ did not happen.
 
 ## Evidence and limitations
 
+The [declared stream profile](../../docs/development/go-standard-network.md)
+requires the exact streams WIT import and activation v5 or v7. Use
+`--standard-net` to select v7 and declare the network requirement.
+Publish to the development stream provider with a grant for the exact peer.
+The guest cannot fall back to a native or simulated socket.
+
 `BUILD-COMPLETE.json` means compilation and packaging succeeded, not that the
 guest ran or that the ticket is qualified. `SDK-BUILD.json` deliberately records
 `runtimeQualified: false`. The Linux `guest_sdk` integration gate must then
@@ -123,10 +182,6 @@ not replace Wasm execution:
 go test sdk/go-guest/ownership/owner.go sdk/go-guest/ownership/owner_test.go
 ```
 
-Keep failed attempt receipts and logs.
-The [developer qualification record](../../docs/development/go-capsule-qualification.md)
-records exact source, compiler decisions, failed attempts and measured runtime
-results separately from the beginner workflow.
-An uncertain deployment requires read-only operation inspection before any
+Run the [Go capsule checks](../../docs/development/go-capsule-qualification.md) with the selected dependency options. An uncertain deployment requires read-only operation inspection before any
 new action. This workflow does not authorize release publication or replace
 the separate human newcomer review.

@@ -7,6 +7,7 @@ import org.teavm.interop.Import;
 
 /** Private bounded bridge to maintained wit-bindgen C, not a host wire protocol. */
 public final class Wire {
+    public interface HostFunction { Address call(int operation, byte[] bytes, int length); }
     public static final int MAX_BYTES = 8 * 1024 * 1024;
     public static final int MAX_ITEMS = 65536;
     private Wire() { }
@@ -30,10 +31,27 @@ public final class Wire {
     private static String text(byte[] bytes) {
         // Component canonical strings already guarantee UTF-8. Recheck the
         // private bridge rather than silently replacing malformed sequences.
-        String value = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
-        byte[] encoded = utf8(value);
-        try { require(Arrays.equals(bytes, encoded)); return value; }
-        finally { Arrays.fill(encoded, (byte) 0); }
+        for (int cursor = 0; cursor < bytes.length;) {
+            int first = bytes[cursor++] & 255;
+            if (first < 128) continue;
+            // Exclude stray continuations, overlong two-byte forms and values
+            // beyond the Unicode scalar range before reading any continuation.
+            require(first >= 0xC2 && first <= 0xF4);
+            int remaining = first <= 0xDF ? 1 : first <= 0xEF ? 2 : 3;
+            require(remaining <= bytes.length - cursor);
+            int second = bytes[cursor++] & 255;
+            require(second >= 0x80 && second <= 0xBF);
+            if (first == 0xE0) require(second >= 0xA0);
+            if (first == 0xED) require(second <= 0x9F);
+            if (first == 0xF0) require(second >= 0x90);
+            if (first == 0xF4) require(second <= 0x8F);
+            for (int index = 1; index < remaining; index++) {
+                require((bytes[cursor++] & 0xC0) == 0x80);
+            }
+        }
+        // Validation needs no duplicate encoder buffers. Decode the reviewed
+        // bytes once; Writer.utf8 still validates outbound UTF-16 surrogates.
+        return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
     }
     public static final class Reader implements AutoCloseable {
         private final byte[] data;
@@ -113,9 +131,18 @@ public final class Wire {
         }
         public Reader call(int operation) {
             require(!closed);
-            // The array remains strongly live across this native call. No Java
-            // scheduler or asynchronous callback may run inside the profile.
-            Address result = host(operation, Address.ofData(data), length);
+            return result(host(operation, Address.ofData(data), length), false);
+        }
+        public Reader call(HostFunction function, int operation, boolean allowPendingCancellation) {
+            require(!closed);
+            // The writer, its array and its resource borrows remain strongly
+            // live in the caller's suspended frame until terminal completion.
+            Address result = function.call(operation, data, length);
+            return result(result, allowPendingCancellation);
+        }
+        private Reader result(Address result, boolean allowPendingCancellation) {
+            if (allowPendingCancellation && result.toInt() == 0) return null;
+            require(result.toInt() != 0);
             try { return Reader.copy(result.add(4), result.getInt()); }
             finally { free(result); }
         }

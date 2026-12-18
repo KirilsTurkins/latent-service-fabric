@@ -3,11 +3,14 @@ use latent_rpc::{control::v1 as control, invocation::v1 as invocation};
 use prost::Message;
 
 pub enum Operation {
+    PublicationMaintenance(Box<crate::management::retention::MaintenanceOperation>),
     Web(Box<crate::management::web::WebOperation>),
     Trigger(Box<crate::management::triggers::TriggerOperation>),
     Capability(Box<crate::management::capabilities::CapabilityOperation>),
+    Phase4(Box<latent_rpc::phase4::Request>),
     Policy(Box<crate::management::policies::PolicyOperation>),
     GetReleaseLifecycle(control::GetReleaseLifecycleRequest),
+    PrepareRelease(control::PrepareReleaseRequest),
     LookupReleaseReceipt(control::GetReleaseOperationRequest),
     ChangeReleaseLifecycle(control::ChangeReleaseLifecycleRequest),
     RenewReleaseEvidence(control::RenewReleaseEvidenceRequest),
@@ -28,6 +31,8 @@ pub enum Operation {
     DeleteDeployment(control::DeleteDeploymentRequest),
     GetRouteSnapshot(control::GetRouteSnapshotRequest),
     GetNode(control::GetNodeRequest),
+    InspectActivationTree(control::InspectActivationTreeRequest),
+    InspectHttpTarget(control::InspectHttpTargetRequest),
     ListNodes(control::ListNodesRequest),
     Invoke(invocation::InvokeRequest),
     Cancel(invocation::CancelRequest),
@@ -36,11 +41,14 @@ pub enum Operation {
 impl Operation {
     pub fn encoded_len(&self) -> usize {
         match self {
+            Self::PublicationMaintenance(operation) => operation.encoded_len(),
             Self::Web(operation) => operation.encoded_len(),
             Self::Trigger(operation) => operation.encoded_len(),
             Self::Capability(operation) => operation.encoded_len(),
+            Self::Phase4(operation) => operation.encoded_len(),
             Self::Policy(operation) => operation.encoded_len(),
             Self::GetReleaseLifecycle(request) => request.encoded_len(),
+            Self::PrepareRelease(request) => request.encoded_len(),
             Self::LookupReleaseReceipt(request) => request.encoded_len(),
             Self::ChangeReleaseLifecycle(request) => request.encoded_len(),
             Self::RenewReleaseEvidence(request) => request.encoded_len(),
@@ -61,6 +69,8 @@ impl Operation {
             Self::DeleteDeployment(request) => request.encoded_len(),
             Self::GetRouteSnapshot(request) => request.encoded_len(),
             Self::GetNode(request) => request.encoded_len(),
+            Self::InspectActivationTree(request) => request.encoded_len(),
+            Self::InspectHttpTarget(request) => request.encoded_len(),
             Self::ListNodes(request) => request.encoded_len(),
             Self::Invoke(request) => request.encoded_len(),
             Self::Cancel(request) => request.encoded_len(),

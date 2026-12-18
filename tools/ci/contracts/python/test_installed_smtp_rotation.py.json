@@ -1,0 +1,88 @@
+{
+  "cases": [
+    "CurrentPublicationTests.test_confirmed_publication_observes_physical_retirement_without_another_signal",
+    "CurrentPublicationTests.test_unconfirmed_publication_and_unretired_owners_still_fail",
+    "CurrentPublicationTests.test_zero_owners_sampled_after_the_original_deadline_remains_a_timeout",
+    "RotationReadAuditTests.test_dense_activation_preserves_snapshot_across_full_size_pages",
+    "RotationReadAuditTests.test_not_started_and_dispatched_unknown_remain_distinct",
+    "RotationReadAuditTests.test_unrelated_or_duplicated_conclusions_do_not_explain_a_healthy_final_count"
+  ],
+  "guards": {
+    "CurrentPublicationTests.test_confirmed_publication_observes_physical_retirement_without_another_signal": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:fb71b6e6883e81187889c346b3c7209f805988187c894e2a3b0667cd4f4de39d",
+        "class:setup-sha256:3ca819a6e706e6c0a422fd616288167c3486c8f9e66df7a2809093de0aab5773"
+      ],
+      "skipSites": []
+    },
+    "CurrentPublicationTests.test_unconfirmed_publication_and_unretired_owners_still_fail": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:fb71b6e6883e81187889c346b3c7209f805988187c894e2a3b0667cd4f4de39d",
+        "class:setup-sha256:3ca819a6e706e6c0a422fd616288167c3486c8f9e66df7a2809093de0aab5773"
+      ],
+      "skipSites": []
+    },
+    "CurrentPublicationTests.test_zero_owners_sampled_after_the_original_deadline_remains_a_timeout": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:fb71b6e6883e81187889c346b3c7209f805988187c894e2a3b0667cd4f4de39d",
+        "class:setup-sha256:3ca819a6e706e6c0a422fd616288167c3486c8f9e66df7a2809093de0aab5773"
+      ],
+      "skipSites": []
+    },
+    "RotationReadAuditTests.test_dense_activation_preserves_snapshot_across_full_size_pages": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:fb71b6e6883e81187889c346b3c7209f805988187c894e2a3b0667cd4f4de39d",
+        "class:setup-sha256:c095abc51b7a9fc121f5eeba91e71ddf8ba2b5e08574ecaaeb96e9466dab3594"
+      ],
+      "skipSites": []
+    },
+    "RotationReadAuditTests.test_not_started_and_dispatched_unknown_remain_distinct": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:fb71b6e6883e81187889c346b3c7209f805988187c894e2a3b0667cd4f4de39d",
+        "class:setup-sha256:c095abc51b7a9fc121f5eeba91e71ddf8ba2b5e08574ecaaeb96e9466dab3594"
+      ],
+      "skipSites": []
+    },
+    "RotationReadAuditTests.test_unrelated_or_duplicated_conclusions_do_not_explain_a_healthy_final_count": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:fb71b6e6883e81187889c346b3c7209f805988187c894e2a3b0667cd4f4de39d",
+        "class:setup-sha256:c095abc51b7a9fc121f5eeba91e71ddf8ba2b5e08574ecaaeb96e9466dab3594"
+      ],
+      "skipSites": []
+    }
+  },
+  "kind": "python",
+  "module": "tools/tests/test_installed_smtp_rotation.py",
+  "reviewReason": "Exercise a dense original stream journal at the public maximum page size while retaining the same frozen tenant snapshot.",
+  "schemaVersion": "latent.ci.contracts.v1"
+}

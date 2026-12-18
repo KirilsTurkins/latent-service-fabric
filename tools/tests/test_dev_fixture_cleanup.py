@@ -24,18 +24,62 @@ class FixturePurge(unittest.TestCase):
             secret_fixture.values(root, self.secrets, create=True)
         state.atomic(self.root, "lifecycle.json", {"state": "stopped", "reaped": True})
 
+    def test_legacy_record_must_belong_to_the_supervisor(self):
+        name = "node-start-failure.json"
+        self.assertIsNone(cleanup.legacy_failure(self.root))
+        state.atomic(self.root, name, {"unexpected": True})
+        with self.assertRaisesRegex(DevError, "unrecognized-node-failure-record"):
+            cleanup.legacy_failure(self.root)
+        state.atomic(self.root, name, {"code": "node-exited", "diagnostics": "local log"})
+        self.assertIsNotNone(cleanup.legacy_failure(self.root))
+
+    def test_completed_purge_releases_both_registries_but_a_partial_one_keeps_its_slot(self):
+        from unittest.mock import patch
+        with patch.object(state, "MAX_WORKSPACES", 2):
+            for lifecycle in ({"state": "stopped", "reaped": True},
+                              {"state": "purged", "dataRetained": True, "reaped": True},
+                              {"state": "purged", "dataRetained": False, "reaped": False}):
+                state.atomic(self.root, "lifecycle.json", lifecycle)
+                with self.assertRaisesRegex(DevError, "workspace-count-limit"):
+                    state.workspace(self.parent, "test-next", create=True)
+            state.atomic(self.root, "lifecycle.json", {"state": "purged", "dataRetained": False, "reaped": True})
+            following = state.workspace(self.parent, "test-next", create=True)
+            state.atomic(self.other, "purged.json", {"workspace": "unrelated", "state": "purged"})
+            with self.assertRaisesRegex(DevError, "workspace-count-limit"):
+                state.workspace(self.parent, "test-front", create=True)
+            state.atomic(self.other, "purged.json", {"workspace": self.other.name, "state": "purged"})
+            state.workspace(self.parent, "test-front", create=True)
+            self.assertTrue(state.helper_purged(self.root))
+            self.assertFalse(state.helper_purged(following))
+
+    def test_purged_backend_cannot_reenter_after_losing_frontend_receipt(self):
+        from unittest.mock import patch
+        from tools.dev_workflow import helper
+        state.atomic(self.root, "lifecycle.json", {"state": "purged", "dataRetained": False, "reaped": True})
+        with patch.object(helper, "root_directory", return_value=self.parent):
+            for op in ("up", "install", "asset-begin", "capture-begin", "build"):
+                request = {"workspace": self.root.name, "operation": op, "arguments": {}}
+                with self.assertRaisesRegex(DevError, "workspace-purged-create-new-workspace"):
+                    helper.dispatch(request)
+        self.assertTrue(state.helper_purged(self.root))
+
     @unittest.skipUnless(sys.platform == "linux", "actual Linux native purge")
     def test_purge_removes_complete_and_partial_private_fixtures_and_is_idempotent(self):
         partial = self.root / "event-fixture-private"
         paths.new_directory(partial)
         paths.write_new(partial / "key.pem", b"private partial test key")
         paths.write_new(partial / ("pending-" + "a" * 32), b"partial owner write")
+        for root in (self.root, self.other):
+            state.atomic(root, "node-start-failure.json", {"code": "node-exited", "diagnostics": "local log"})
         original_other = fixture_cleanup.plan(self.other)
         original_author = self.root / "author-source.txt"
         paths.write_new(original_author, b"author source remains")
         result = cleanup.purge(self.root, self.root.name, self.root.name)
+        self.assertTrue(state.helper_purged(self.root))
         self.assertEqual(set(result["fixtureDirectoriesRemoved"]), set(fixture_cleanup.DIRECTORIES))
         self.assertTrue(all(not (self.root / name).exists() for name in fixture_cleanup.DIRECTORIES))
+        self.assertFalse((self.root / "node-start-failure.json").exists())
+        self.assertTrue((self.other / "node-start-failure.json").is_file())
         self.assertEqual(fixture_cleanup.plan(self.other), original_other)
         self.assertEqual(original_author.read_bytes(), b"author source remains")
         self.assertEqual(cleanup.purge(self.root, self.root.name, self.root.name)["fixtureDirectoriesRemoved"], [])
@@ -52,6 +96,13 @@ class FixturePurge(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux", "actual Linux native purge")
     def test_unknown_later_fixture_entry_rejects_before_any_build_or_credential_deletion(self):
+        state.atomic(self.root, "node-start-failure.json", {"unexpected": True})
+        before = fixture_cleanup.plan(self.root)
+        with self.assertRaisesRegex(DevError, "unrecognized-node-failure-record"):
+            cleanup.purge(self.root, self.root.name, self.root.name)
+        self.assertEqual(fixture_cleanup.plan(self.root), before)
+        (self.root / "node-start-failure.json").unlink()
+
         selected = self.root / "event-fixture-private"
         paths.new_directory(selected)
         paths.write_new(selected / "author-notes.txt", b"unrelated data")

@@ -17,7 +17,7 @@ const MAX_IDENTIFIER_BYTES: usize = 253;
 const MAX_TOKEN_BYTES: usize = 128;
 const MAX_METADATA_VALUE_BYTES: usize = 4096;
 
-/// Stateless standalone Phase 1 semantic validator.
+/// Default semantic validator for the stateless execution profile.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Phase1ManifestValidator;
 
@@ -126,14 +126,14 @@ impl Phase1ManifestValidator {
             violations.push(ManifestViolation::new(
                 "$.execution.backend",
                 "unsupported-execution-backend",
-                "standalone Phase 1 admits only the wasm-component backend",
+                "the standalone node requires the wasm-component backend",
             ));
         }
         if manifest.execution.state_model != StateModel::Stateless {
             violations.push(ManifestViolation::new(
                 "$.execution.stateModel",
                 "unsupported-state-model",
-                "standalone Phase 1 admits only stateless capsules",
+                "guest activations require the stateless execution model, including with host-owned transaction state",
             ));
         }
         if manifest.execution.host_call_depth_maximum == 0 {
@@ -197,7 +197,7 @@ impl ManifestValidator for Phase1ManifestValidator {
             violations.push(ManifestViolation::new(
                 "$.spec.route.weight",
                 "invalid-route-weight",
-                "a Phase 1 deployment route weight must be between 1 and 10000",
+                "a deployment route weight must be between 1 and 10000",
             ));
         }
 
@@ -579,7 +579,7 @@ fn validate_required_tenant(metadata: &ObjectMetadata, violations: &mut Vec<Mani
         violations.push(ManifestViolation::new(
             "$.metadata.tenant",
             "missing-tenant",
-            "standalone Phase 1 resources require an explicit tenant",
+            "standalone resources require an explicit tenant",
         ));
     }
 }
@@ -661,7 +661,7 @@ fn validate_minimum_fabric_version(value: &str, violations: &mut Vec<ManifestVio
         return;
     };
     let supported = SemanticVersion::parse(PHASE1_FABRIC_VERSION)
-        .expect("the built-in Phase 1 fabric version is valid SemVer");
+        .expect("the built-in fabric contract version is valid SemVer");
     if required > supported {
         violations.push(ManifestViolation::new(
             "$.compatibility.minimumFabricVersion",
@@ -682,14 +682,14 @@ fn validate_stateless_budget(
         violations.push(ManifestViolation::new(
             format!("{path}.stateReadBytes"),
             "invalid-stateless-budget",
-            "stateless Phase 1 resources cannot grant state reads",
+            "the default profile cannot grant state reads",
         ));
     }
     if budget.state_write_bytes != 0 {
         violations.push(ManifestViolation::new(
             format!("{path}.stateWriteBytes"),
             "invalid-stateless-budget",
-            "stateless Phase 1 resources cannot grant state writes",
+            "the default profile cannot grant state writes",
         ));
     }
 }

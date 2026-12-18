@@ -1,0 +1,92 @@
+name: TypeScript networking compiler boundary
+
+on:
+  pull_request:
+    paths:
+      - 'tools/typescript_guest/**'
+      - 'tools/typescript_capsule.py'
+      - 'tools/typescript_application_dependencies.py'
+      - 'tools/tests/test_typescript_network_boundary.py'
+      - 'tools/tests/test_typescript_node_net.py'
+      - 'tools/tests/test_typescript_abort_declarations.py'
+      - 'tools/tests/fixtures/typescript_node_net_generated.json'
+      - 'sdk/typescript-guest/**'
+      - 'wit/platform/network/**'
+      - 'tools/requirements.lock'
+      - '.github/workflows/typescript-network-boundary.yml'
+  push:
+    branches: [development]
+    paths:
+      - 'tools/typescript_guest/**'
+      - 'tools/typescript_capsule.py'
+      - 'tools/typescript_application_dependencies.py'
+      - 'tools/tests/test_typescript_network_boundary.py'
+      - 'tools/tests/test_typescript_node_net.py'
+      - 'tools/tests/test_typescript_abort_declarations.py'
+      - 'tools/tests/fixtures/typescript_node_net_generated.json'
+      - 'sdk/typescript-guest/**'
+      - 'wit/platform/network/**'
+      - 'tools/requirements.lock'
+      - '.github/workflows/typescript-network-boundary.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: typescript-network-boundary-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compiler:
+    name: Pinned networking compiler and host controls
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: sdk/typescript-guest/tools/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13.17'
+      - name: Install the normal pinned frontend
+        id: install-frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install -r tools/requirements.lock
+          python3 tools/typescript_capsule.py install-tools "$RUNNER_TEMP/typescript-guest-tools"
+      - name: Require networking compiler and socket controls without skips
+        id: network-boundary
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/typescript-network-boundary"
+          python3 -B -m tools.tests.test_typescript_network_boundary \
+            --frontend "$RUNNER_TEMP/typescript-guest-tools" \
+            > "$RUNNER_TEMP/typescript-network-boundary/result.json" \
+            2> "$RUNNER_TEMP/typescript-network-boundary/controls.log"
+      - name: Require AbortSignal declaration controls without skips
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          LSF_TYPESCRIPT_FRONTEND="$RUNNER_TEMP/typescript-guest-tools" \
+            python3 -B -m tools.tests.test_typescript_abort_declarations \
+            > "$RUNNER_TEMP/typescript-network-boundary/abort-declarations.log" 2>&1
+      - name: Retain compiler-only observations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: typescript-network-boundary-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/typescript-network-boundary/result.json
+            ${{ runner.temp }}/typescript-network-boundary/controls.log
+            ${{ runner.temp }}/typescript-network-boundary/abort-declarations.log
+          if-no-files-found: warn
+          retention-days: 7

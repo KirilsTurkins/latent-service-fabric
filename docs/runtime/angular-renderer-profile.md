@@ -1,49 +1,67 @@
 # Angular renderer execution profile
 
-The current security baseline selects **Wasmtime 48.0.3**. References below to
-47.0.4 describe the earlier qualification, not the current supported dependency.
-See the [September security update](../development/wasmtime-security-update.md)
-for the Rust 1.95.0 minimum and prepared-artifact invalidation boundary.
+Use the engine pinned in [the toolchain baseline](../development/toolchain.md#selected-versions)
+and the committed Cargo lock. The [security upgrade record](../development/wasmtime-security-update.md)
+separates that current selection from dated qualification and native-artifact
+identities; an older receipt does not qualify a different engine.
 
 [ADR-0037](../../adr/0037-qualify-a-closed-angular-component-renderer-profile.md)
 selects `angular-ssr-component-v1` for the supported renderer adapter.
 The [executable fixture](../../examples/renderer-profile/README.md) qualifies
 real Angular SSR and hydration. The [installed generic-cell adapter](angular-renderer-runtime.md)
-implements #233; the observed Angular build adapter remains #234. Exact package admission
-and catalog lifecycle are implemented by the separate
-[web release admission profile](../reference/web-release-admission.md) (#225).
-That profile rejects this private proof ABI. The composed production adapter
-exports the exact public async interface and has an explicit `rendererProfile`
-node selector, separate from security policy. T1 remains gated pending the
-observed Angular recipe and web deployment authority; arbitrary Angular/Node
-compatibility is not implied.
+implements #233. The [Angular builder](../development/angular-build-evidence.md)
+captures the server and browser outputs and composes the public async interface.
+[Web release admission](../reference/web-release-admission.md) checks the
+package and rejects the fixture's private proof ABI. The protected node also
+requires the explicit `rendererProfile` selection and current web deployment
+authority. The [enforced T1 workflow](../testing/angular-t1-workflow.md)
+records the signed application path and its tested inputs.
 
 ## Pinned inputs and identity
 
 | Input | Pinned value |
 | --- | --- |
-| Angular core/common/compiler/compiler-cli/platform-browser/platform-server | 22.1.7; full AOT, zoneless, server rendering and client hydration |
-| TypeScript / Babel / esbuild / RxJS | 6.0.3 / 8.0.1 / 0.28.2 / 7.8.2 |
-| Build Node / ComponentizeJS / jco | 24.19.0 / 0.22.0 / 1.34.0 |
+| Angular core/common/compiler/compiler-cli/platform-browser/platform-server/router | 22.3.3; full AOT, zoneless, server rendering and client hydration |
+| TypeScript / Babel / esbuild / RxJS | 6.0.3 / 8.1.8 / 0.28.2 / 7.8.2 |
+| Build Node / ComponentizeJS / jco | 24.22.3 / 0.25.0 / 1.43.0 |
 | JavaScript guest engine | ComponentizeJS's packaged `starlingmonkey_embedding.wasm`, identified by its observed SHA-256 and npm integrity-locked inputs |
-| Native execution | Wasmtime 47.0.4, Cranelift speed, on-demand allocation, fuel and epoch interruption, Component Model and async types enabled |
+| Native execution | [Workspace-pinned Wasmtime](../development/toolchain.md#selected-versions), Cranelift speed, on-demand allocation, fuel and epoch interruption, Component Model and async types enabled |
 | Public application contract | `latent:web/application@0.1.0`, buffered V1, async `handle`; unchanged |
 | Qualification-only interface | `lsf:renderer-qualification/renderer`, synchronous `render` plus adversarial `probe`; no imports |
 
-The Angular packages move together at the same patch version. Updating them
-also changes the installed renderer profile digest. Historical qualification
-reports retain the versions exercised by their recorded builds.
+The Angular packages move together at the same patch version. The installed
+renderer digest uses the Angular and ComponentizeJS versions from the
+[reviewed profile](../../examples/renderer-profile/profile.json). An update
+to either changes that digest. The buffered Wasm profile has an independent
+identity. Changing the private fixture's test results or descriptions cannot
+change either one.
+
+Use `latent --output json package renderer-profile` with the target tools.
+The signed native archive carries the same data in
+`config/angular-renderer.json`. The two digests serve different purposes.
+
+- `profileDigest` in that file belongs in the web package.
+- `transition.target.angularContractSha256` from the
+  [installer comparison](../development/native-release-gate.md#review-a-running-or-retained-installation)
+  covers the entire file. When the node enables Angular, a version upgrade
+  requires matching contract files for both releases. If either file is
+  missing or they differ, keep the old installation intact and validate
+  rebuilt, newly admitted packages on the target before migration.
+
+The [22.2.6 repair observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/pr2248-ci-repair-2026-11-29.json)
+reproduces the mixed-patch npm failure and verifies clean installation, AOT
+compilation, both bundles and two native Node SSR calls. It does not requalify
+browser hydration, Wasm execution or signed node admission for the new inputs.
 
 The checked-in [profile](../../examples/renderer-profile/profile.json), npm lock
 and source are versioned build inputs. Each build reports profile, package-lock,
 embedding, server, client and resulting component digests. A build observation
-is not signed provenance. #234 must bind actual observed materials to the
-immutable package and existing SBOM/builder evidence model.
+supplies inputs to the package's separate signing, builder provenance and SBOM checks.
 
 The retained repeated build failed byte-for-byte component reproducibility.
-Identical recorded materials do not imply a predicted component digest. #234
-must resolve or disclose the nondeterminism and reject a reproducibility claim;
-every generated artifact remains independently content-addressed.
+The builder records `reproducibility: not-checked` for an ordinary build.
+With `--verify-reproducible`, a mismatch between the two complete builds refuses
+publication. Each admitted artifact retains its actual content digest.
 
 The installed adapter binds component digest, package identity, renderer profile digest,
 adapter/host ABI, exact engine version and settings, target triple/CPU features,
@@ -82,7 +100,7 @@ Preparation must also verify exact public exports and component/profile/package
 bindings before execution; it must never discover compatibility by running an
 untrusted renderer inside the node.
 
-ComponentizeJS 0.22.0 rejects direct async WIT export generation. The private
+The original ComponentizeJS 0.22.0 qualification rejected direct async WIT export generation. The private
 synchronous proof export drains JavaScript promises, and the selected production
 direction uses the fixed async web adapter. Its required real-component gate
 checks Wasmtime calls, finite cell ownership, cancellation and progress on the
@@ -151,8 +169,5 @@ The existing [execution security profiles](execution-security-profiles.md)
 remain authoritative and reject unsupported selectors. None of this qualification
 certifies production, hostile multitenancy or absence of engine/compiler defects.
 
-See the [retained observations](../testing/angular-renderer-qualification.md)
-for actual versioned evidence and limitations. #239 owns integrated release-build
-performance; #235 owns browser defenses; #238 owns the integrated adversarial
-matrix. No feasibility timing should be promoted into an infrastructure-wide
-performance or density claim.
+See the [renderer checks](../testing/angular-renderer-qualification.md) for
+browser and cleanup tests. Measure capacity under the intended deployment limits.

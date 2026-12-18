@@ -71,6 +71,67 @@ pub(super) fn stopped<T: Serialize>(report: &T) -> Result<(), Failure> {
 }
 
 #[cfg(target_os = "linux")]
+pub(super) fn inbox_control(
+    node_id: &str,
+    result: Result<&crate::standalone::TriggerStatus, &latent_core::PlatformError>,
+) -> Result<(), Failure> {
+    control("inbox-control", node_id, result, None)
+}
+
+#[cfg(all(
+    target_os = "linux",
+    target_arch = "x86_64",
+    feature = "development-outbound-streams"
+))]
+pub(super) async fn stream_control(
+    node_id: &str,
+    result: Result<&crate::standalone::StreamControlStatus, &latent_core::PlatformError>,
+    node: &crate::standalone::StandaloneNode,
+) -> Result<(), Failure> {
+    let observed = if result.is_err() {
+        node.observe_rejected_stream_control().await.ok()
+    } else {
+        None
+    };
+    control("stream-control", node_id, result, observed.as_ref())
+}
+
+#[cfg(target_os = "linux")]
+fn control<T: Serialize>(
+    event: &'static str,
+    node_id: &str,
+    result: Result<&T, &latent_core::PlatformError>,
+    observed: Option<&T>,
+) -> Result<(), Failure> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Record<'a, T> {
+        schema_version: &'static str,
+        event: &'static str,
+        node_id: &'a str,
+        operation_result: &'static str,
+        failure_code: Option<String>,
+        control: Option<&'a T>,
+    }
+    let (operation_result, failure_code, control) = match result {
+        Ok(control) => ("observed", None, Some(control)),
+        Err(error) => (
+            "rejected-or-unconfirmed",
+            Some(format!("{:?}", error.code)),
+            observed,
+        ),
+    };
+    output(&Record {
+        schema_version: SCHEMA,
+        event,
+        node_id,
+        operation_result,
+        failure_code,
+        control,
+    })
+}
+
+#[cfg(target_os = "linux")]
 fn output(record: &impl Serialize) -> Result<(), Failure> {
     let line = encode(record).map_err(|_| Failure::new("output", PlatformErrorCode::Internal))?;
     let mut stdout = io::stdout().lock();

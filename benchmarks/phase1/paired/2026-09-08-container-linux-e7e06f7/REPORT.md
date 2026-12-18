@@ -177,7 +177,7 @@ python3 tools/validate_phase1_archive.py \
 The verifier performs safe temporary extraction and reconstructs the aggregate
 from the archived suite and original arm records. For already extracted raw
 evidence, use `tools/validate_phase1_paired.py --aggregate /path/to/aggregate.json`.
-The [method documentation](../../../../docs/testing/phase-1-controlled-comparison.md)
+The [method documentation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-controlled-comparison.md)
 describes the fixed population, retained controls and per-metric boundaries.
 
 The unchanged [August 30 native Phase 0 calibration](../../../phase0/calibration/native-linux-2026-08-30-52ac4754/)

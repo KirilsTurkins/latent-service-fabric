@@ -1,0 +1,101 @@
+{
+  "cases": [
+    "ComponentTargetTests.test_changed_toolchain_target_and_override_files_are_rejected",
+    "ComponentTargetTests.test_existing_project_and_historical_tool_lock_keep_the_same_target",
+    "ComponentTargetTests.test_original_numeric_kit_requires_its_original_provider_composer_and_profile",
+    "ComponentTargetTests.test_owned_thread_project_records_its_target_and_preserves_older_manifests",
+    "ComponentTargetTests.test_project_and_captured_graph_reject_host_and_unqualified_component_targets",
+    "ComponentTargetTests.test_wall_clock_and_system_entropy_are_a_separate_wasi_selection",
+    "ComponentTargetTests.test_wasi_socket_selects_the_shipped_target_and_declares_its_host_interfaces"
+  ],
+  "guards": {
+    "ComponentTargetTests.test_changed_toolchain_target_and_override_files_are_rejected": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:e442c51d7fb9be016fe3b13cd9339accd52dec43919e34254cbd82449c74ad07",
+        "class:setup-sha256:4d20dbde0a571a8f470221453b018f2a4c168191f12ba6fb2625cd39e9bd15a3"
+      ],
+      "skipSites": []
+    },
+    "ComponentTargetTests.test_existing_project_and_historical_tool_lock_keep_the_same_target": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:e442c51d7fb9be016fe3b13cd9339accd52dec43919e34254cbd82449c74ad07",
+        "class:setup-sha256:4d20dbde0a571a8f470221453b018f2a4c168191f12ba6fb2625cd39e9bd15a3"
+      ],
+      "skipSites": []
+    },
+    "ComponentTargetTests.test_original_numeric_kit_requires_its_original_provider_composer_and_profile": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:e442c51d7fb9be016fe3b13cd9339accd52dec43919e34254cbd82449c74ad07",
+        "class:setup-sha256:4d20dbde0a571a8f470221453b018f2a4c168191f12ba6fb2625cd39e9bd15a3"
+      ],
+      "skipSites": []
+    },
+    "ComponentTargetTests.test_owned_thread_project_records_its_target_and_preserves_older_manifests": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:e442c51d7fb9be016fe3b13cd9339accd52dec43919e34254cbd82449c74ad07",
+        "class:setup-sha256:4d20dbde0a571a8f470221453b018f2a4c168191f12ba6fb2625cd39e9bd15a3"
+      ],
+      "skipSites": []
+    },
+    "ComponentTargetTests.test_project_and_captured_graph_reject_host_and_unqualified_component_targets": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:e442c51d7fb9be016fe3b13cd9339accd52dec43919e34254cbd82449c74ad07",
+        "class:setup-sha256:4d20dbde0a571a8f470221453b018f2a4c168191f12ba6fb2625cd39e9bd15a3"
+      ],
+      "skipSites": []
+    },
+    "ComponentTargetTests.test_wall_clock_and_system_entropy_are_a_separate_wasi_selection": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:e442c51d7fb9be016fe3b13cd9339accd52dec43919e34254cbd82449c74ad07",
+        "class:setup-sha256:4d20dbde0a571a8f470221453b018f2a4c168191f12ba6fb2625cd39e9bd15a3"
+      ],
+      "skipSites": []
+    },
+    "ComponentTargetTests.test_wasi_socket_selects_the_shipped_target_and_declares_its_host_interfaces": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:e442c51d7fb9be016fe3b13cd9339accd52dec43919e34254cbd82449c74ad07",
+        "class:setup-sha256:4d20dbde0a571a8f470221453b018f2a4c168191f12ba6fb2625cd39e9bd15a3"
+      ],
+      "skipSites": []
+    }
+  },
+  "kind": "python",
+  "module": "tools/tests/test_rust_component_target.py",
+  "reviewReason": "Exercise opt-in WASI wall-clock and secure entropy and preserve the original numeric provider identity.",
+  "schemaVersion": "latent.ci.contracts.v1"
+}

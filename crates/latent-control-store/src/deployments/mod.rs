@@ -1,5 +1,7 @@
 //! Embedded, tenant-safe deployment catalog and immutable route publication.
 
+mod publication_deletion;
+
 mod admission_fence;
 pub mod bindings;
 mod compiler;
@@ -12,7 +14,11 @@ mod persistence;
 mod publication;
 mod recovery_admission;
 pub(crate) mod rollouts;
+mod schema_apply;
 mod scoped_routes;
+mod transaction_selection;
+pub use transaction_selection::{CapturedTransactionSelection, InstalledTransactionSelection};
+pub mod target_inspection;
 #[cfg(test)]
 mod tests;
 
@@ -21,7 +27,7 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, TryLockError};
+use std::sync::{Arc, Mutex, OnceLock, RwLock, RwLockReadGuard, TryLockError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use latent_artifacts::{AdmissionAuthority, ArtifactRepository, ReleaseUseRecheck};
@@ -30,8 +36,8 @@ use latent_core::{
     RouteGeneration,
 };
 use latent_manifest::{
-    DeploymentManifest, JsonManifestCodec, ManifestCodec, ManifestValidator, ManifestViolation,
-    Phase1ManifestValidator,
+    DeploymentManifest, JsonManifestCodec, ManifestCodec, ManifestValidationProfile,
+    ManifestValidator, ManifestViolation,
 };
 use latent_routing::{
     InvocationTarget, ResolvedBinding, ResolvedRevision, RouteCompiler, RouteResolver,
@@ -49,6 +55,7 @@ pub use observation::{
 };
 pub use pagination::{DeploymentPage, DeploymentPageRequest};
 use publication::{PublicationView, PublishedCatalog};
+use schema_apply::PreparedSchemas;
 
 fn next_rollout_cursor_epoch() -> Result<u64, PlatformError> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -72,6 +79,8 @@ impl latent_routing::ActivationCatalogSource for DirectoryDeploymentRepository {
 /// Bounds retained desired state, serialized state, and weighted index entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DirectoryDeploymentRepositoryConfig {
+    /// Trusted host selection; current runtime and publication checks still apply.
+    pub manifest_profile: latent_manifest::ManifestValidationProfile,
     pub max_deployments: usize,
     pub max_state_bytes: usize,
     pub max_route_entries: usize,
@@ -84,6 +93,7 @@ pub struct DirectoryDeploymentRepositoryConfig {
 impl Default for DirectoryDeploymentRepositoryConfig {
     fn default() -> Self {
         Self {
+            manifest_profile: latent_manifest::ManifestValidationProfile::default(),
             max_deployments: 100_000,
             max_state_bytes: 64 * 1024 * 1024,
             max_route_entries: 1_000_000,
@@ -122,6 +132,7 @@ pub struct DirectoryDeploymentRepository {
     admission: Option<Arc<dyn AdmissionAuthority>>,
     runtime_profile: Option<Arc<latent_manifest::RuntimeCompatibilityProfile>>,
     lifecycle: Option<latent_artifacts::LifecycleAuthorityHandle>,
+    schema_owner: OnceLock<schema_apply::Owner>,
     current: Arc<RwLock<PublishedCatalog>>,
     binding_generations: bindings::Generations,
     rollout_limits: crate::rollouts::RolloutLimits,
@@ -516,6 +527,7 @@ impl DirectoryDeploymentRepository {
                 }
                 None => http::table::HttpTable::empty(&http_budget)?,
             };
+            http.validate_retained_web_publications(artifacts.as_ref())?;
             let operations = if let Some(mut data) = control
                 .as_mut()
                 .and_then(|value| value.deployment_operations.take())
@@ -552,6 +564,7 @@ impl DirectoryDeploymentRepository {
                 admission,
                 runtime_profile,
                 lifecycle,
+                schema_owner: OnceLock::new(),
                 generation: AtomicU64::new(generation.0),
                 current: Arc::new(RwLock::new(PublishedCatalog {
                     transaction,
@@ -666,7 +679,7 @@ impl DirectoryDeploymentRepository {
         next: impl Into<persistence::PublicationCandidate>,
         work: &mut Work,
     ) -> Result<(), PlatformError> {
-        self.commit_checked(expected, transaction, next, None, work)?
+        self.commit_checked(expected, transaction, next, None, None, work)?
             .durability
     }
     #[cfg(test)]
@@ -685,6 +698,7 @@ impl DirectoryDeploymentRepository {
         expected_transaction: u64,
         next: impl Into<persistence::PublicationCandidate>,
         precondition: Option<&ObjectPrecondition>,
+        schemas: Option<&PreparedSchemas>,
         work: &mut Work,
     ) -> Result<CommitOutcome, PlatformError> {
         let (next, encoded_bytes) = next.into().into_parts();
@@ -737,6 +751,7 @@ impl DirectoryDeploymentRepository {
                 Arc::clone(&next),
                 &bytes,
                 precondition,
+                schemas,
                 work,
                 checker,
             )?);
@@ -763,6 +778,7 @@ impl DirectoryDeploymentRepository {
         next: Arc<CompiledCatalog>,
         bytes: &[u8],
         precondition: Option<&ObjectPrecondition>,
+        schemas: Option<&PreparedSchemas>,
         work: &mut Work,
         checker: Option<&dyn ReleaseUseRecheck>,
     ) -> Result<CommitOutcome, PlatformError> {
@@ -799,7 +815,7 @@ impl DirectoryDeploymentRepository {
         if let Some(checker) = checker {
             checker.check()?;
         }
-        persistence::replace(&self.root)?;
+        PreparedSchemas::replace(schemas, || persistence::replace(&self.root))?;
         // Rename is the visibility commit point. Even an uncertain directory fsync must
         // install the same complete state in memory, rather than continuing on the old state.
         let durable = self.sync_parent();
@@ -1066,14 +1082,24 @@ impl RouteResolver for PinnedRouteResolver {
 pub fn deployment_revision_id(
     deployment: &DeploymentManifest,
 ) -> Result<RevisionId, PlatformError> {
-    deployment_revision_id_observed(deployment, &mut Work::default())
+    deployment_revision_id_with_profile(deployment, ManifestValidationProfile::default())
+}
+
+/// Descriptive revision hashing under an explicit trusted compatibility profile.
+/// The original deployment bytes and every identity/precondition remain bound.
+pub fn deployment_revision_id_with_profile(
+    deployment: &DeploymentManifest,
+    profile: ManifestValidationProfile,
+) -> Result<RevisionId, PlatformError> {
+    deployment_revision_id_observed(deployment, &mut Work::default(), profile)
 }
 
 fn deployment_revision_id_observed(
     deployment: &DeploymentManifest,
     work: &mut Work,
+    profile: ManifestValidationProfile,
 ) -> Result<RevisionId, PlatformError> {
-    Phase1ManifestValidator
+    profile
         .validate_deployment(deployment)
         .map_err(manifest_error)?;
     let mut identity = deployment.clone();

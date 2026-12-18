@@ -68,6 +68,10 @@ jobs:
           ref: ${{ matrix.ref }}
           path: source
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
       - name: Inventory all manifests and query current OSV data without builds or installs
         run: python3 controls/tools/security_scan.py dependencies --repo source --tools "$RUNNER_TEMP/security-tools" --scratch "$RUNNER_TEMP/security-scan"
 
@@ -121,13 +125,15 @@ jobs:
           ref: ${{ matrix.ref }}
           path: source
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Install only the reviewed parser wheel
         run: |
           python3 -m pip install --only-binary=:all: --no-deps --require-hashes --requirement controls/.github/security/requirements.txt
       - name: Install digest-pinned offline workflow scanner
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' && github.token || '' }}
         run: python3 controls/tools/security_install.py --tool zizmor --destination "$RUNNER_TEMP/security-tools"
       - name: Apply reviewed source, workflow and action-pin rules
         run: python3 controls/tools/security_scan.py static --repo source --tools "$RUNNER_TEMP/security-tools" --scratch "$RUNNER_TEMP/security-scan"
@@ -142,19 +148,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Install only the reviewed parser wheel
         run: |
           python3 -m pip install --only-binary=:all: --no-deps --require-hashes --requirement .github/security/requirements.txt
       - name: Test expiry, unknown data, fork permissions, docs profiles and the aggregate
         run: python3 -m unittest discover -s tools/tests -p 'test_security*.py'
-      - name: Install reviewed canary scanners
-        run: |
-          python3 tools/security_install.py --tool cargo-audit --destination "$RUNNER_TEMP/security-tools"
-          python3 tools/security_install.py --tool gitleaks --destination "$RUNNER_TEMP/security-tools"
-          python3 tools/security_install.py --tool zizmor --destination "$RUNNER_TEMP/security-tools"
+      - name: Install reviewed cargo-audit canary scanner
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' && github.token || '' }}
+        run: python3 tools/security_install.py --tool cargo-audit --destination "$RUNNER_TEMP/security-tools"
+      - name: Install reviewed gitleaks canary scanner
+        run: python3 tools/security_install.py --tool gitleaks --destination "$RUNNER_TEMP/security-tools"
+      - name: Install reviewed zizmor canary scanner
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' && github.token || '' }}
+        run: python3 tools/security_install.py --tool zizmor --destination "$RUNNER_TEMP/security-tools"
       - name: Prove harmless real-scanner pass and fail behavior
         run: python3 tools/security_selftest.py --tools "$RUNNER_TEMP/security-tools" --scratch "$RUNNER_TEMP/security-canaries"
 

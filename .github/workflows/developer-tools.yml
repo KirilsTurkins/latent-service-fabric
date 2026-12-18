@@ -13,20 +13,37 @@ on:
       - tools/tests/test_dev_packaged_probe.py
       - packaging/dev/qualification-trusted-root.jsonl
       - packaging/dev/qualification.Dockerfile
-      - tools/ci/commands.json
+      - tools/ci/contracts/**
       - docs/**
   pull_request:
     paths:
       - .cargo/managed-guest.toml
       - .github/workflows/developer-tools.yml
+      - tools/ci_docker_mirror.py
       - tools/dev_workflow/**
       - tools/latent_dev.py
       - tools/build_dev_frontend.py
+      - tools/build_dev_candidate.py
+      - tools/dev_candidate.py
+      - tools/prepare_dev_release.py
+      - tools/tests/test_dev_release.py
+      - LICENSE
+      - NOTICE
+      - tools/native_runtime/verify.py
+      - tools/prepare_dev_packaged_probe.py
       - tools/dev_frontend_linux.py
       - tools/build_dev_bundle.py
+      - tools/build_dev_clients.py
+      - tools/run_dev_client_examples.py
+      - tools/tests/test_dev_clients.py
+      - packaging/dev/clients/**
       - tools/build_dev_rootfs.py
       - tools/build_dev_guest_tools.py
       - tools/dev_tool_distribution.py
+      - tools/dev_rust_thread_runtime.py
+      - tools/dev_rust_socket_runtime.py
+      - tools/rust_wasi_socket*.py
+      - tools/rust_standard_*.py
       - tools/dev_guest_recipe.py
       - tools/dev_guest_tools.py
       - tools/dev_managed_*.py
@@ -34,10 +51,19 @@ on:
       - tools/dev_typescript_distribution.py
       - tools/guest_runtime_profiles.py
       - tools/run_dev_guest_tools_tests.py
+      - tools/run_rust_dependency_watch_ci.py
+      - tools/qualify_rust_dependency_watch.py
+      - tools/rust_dependency_watch_fixture.py
+      - tools/tests/test_rust_dependency_watch.py
       - tools/static_api_build.py
       - tools/static_api/**
+      - tools/tests/test_static_api_startup_observation.py
       - examples/static-api/**
       - tools/dev_node_application_probe.py
+      - tools/qualify_typescript_dependency_watch.py
+      - tools/run_typescript_dependency_watch_ci.py
+      - tools/typescript_dependency_watch_fixture.py
+      - tools/tests/test_typescript_dependency_watch.py
       - tools/dev_clock_fixture_probe.py
       - tools/run_dev_clock_portable.py
       - tools/dev_failure_fixture_probe.py
@@ -64,18 +90,40 @@ on:
       - tools/run_portable_guest_tests.py
       - tools/compare_portable_guest_tests.py
       - tools/c_capsule*.py
+      - tools/c_dependency_watch_fixture.py
+      - tools/qualify_c_dependency_watch.py
+      - tools/run_c_dependency_watch_ci.py
+      - tools/tests/test_c_dependency_watch_fixture.py
       - tools/c_guest/**
+      - tools/run_java_dependency_watch_ci.py
+      - tools/qualify_java_dependency_watch.py
       - tools/java_capsule*.py
+      - tools/java_dependency*.py
+      - tools/java_application_dependencies.py
+      - tools/java_resource_artifacts.py
+      - tools/java_registry_tls.py
+      - tools/tests/test_java_dependency_authoring.py
+      - tools/tests/test_java_resource_runtime.py
+      - tools/tests/test_java_private_resolution.py
       - tools/java_guest/**
+      - tools/run_dotnet_dependency_watch_ci.py
+      - tools/qualify_dotnet_dependency_watch.py
+      - tools/dotnet_dependency_watch_fixture.py
+      - tools/tests/test_dotnet_dependency_watch.py
       - tools/dotnet_capsule.py
       - tools/dotnet_guest/**
       - tools/dotnet_guest_bindings.py
+      - tools/run_go_dependency_watch_ci.py
+      - tools/qualify_go_dependency_watch.py
+      - tools/go_dependency_watch_fixture.py
+      - tools/tests/test_go_dependency_watch.py
       - tools/go_capsule*.py
       - tools/go_guest/**
       - tools/typescript_capsule.py
       - tools/typescript_guest/**
       - tools/rust_capsule*.py
       - tools/rust_capsule.lock
+      - tools/rust_worker_registry.lock
       - tools/build_observation.py
       - tools/toolchain.toml
       - tools/install_guest_bindgen.py
@@ -96,6 +144,9 @@ on:
       - tools/run_portable_c_tests.py
       - tools/build_guest_capsules.py
       - sdk/rust-guest/**
+      - sdk/rust-wasi-socket/**
+      - sdk/rust-standard-network/**
+      - sdk/rust-standard-runtime/**
       - sdk/c-guest/**
       - sdk/java-guest/**
       - sdk/dotnet-guest/**
@@ -107,6 +158,19 @@ on:
       - tools/toolchain-smoke/**
       - wit/**
   workflow_dispatch:
+    inputs:
+      typescript_runtime_run:
+        description: Optional successful TypeScript guest workflow run for this exact commit with the Promise runtime
+        type: string
+        required: false
+      java_compiler_product:
+        description: Verify only the sealed Java compiler product using existing pack and installer
+        type: boolean
+        default: false
+      java_compiler_custody:
+        description: With java_compiler_product, recover the fixed sealed compiler product without executing it
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -119,29 +183,151 @@ jobs:
   contracts:
     # This branch also produces exact-source candidates on push. Its PR must
     # consume those checks without duplicating six compiler bundles and hosts.
-    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'feat/559-') || github.event.pull_request.head.repo.full_name != github.repository
+    if: ${{ !inputs.java_compiler_product && (github.event_name != 'pull_request' || !startsWith(github.head_ref, 'feat/559-') || github.event.pull_request.head.repo.full_name != github.repository) }}
     name: Developer controller contracts (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: ${{ matrix.os == 'windows-2025' && 30 || 10 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Exercise controller boundaries and actual owned subprocesses
-        run: python -m unittest tools.tests.test_dev_workflow tools.tests.test_dev_contracts tools.tests.test_dev_build_cache tools.tests.test_dev_watch tools.tests.test_dev_tools tools.tests.test_dev_tool_install tools.tests.test_dev_node_policies tools.tests.test_dev_http_fixture tools.tests.test_dev_blob_fixture tools.tests.test_dev_secret_fixture tools.tests.test_dev_metric_fixture tools.tests.test_dev_local_service_fixture tools.tests.test_dev_event_fixture tools.tests.test_dev_fixture_cleanup tools.tests.test_build_process
+        run: python -m unittest tools.tests.test_dev_workflow tools.tests.test_dev_contracts tools.tests.test_dev_build_cache tools.tests.test_dev_watch tools.tests.test_dev_tools tools.tests.test_transaction_guest_workflow tools.tests.test_dev_transaction_status tools.tests.test_dev_tool_install tools.tests.test_dev_node_policies tools.tests.test_dev_http_fixture tools.tests.test_dev_blob_fixture tools.tests.test_dev_secret_fixture tools.tests.test_dev_metric_fixture tools.tests.test_dev_local_service_fixture tools.tests.test_dev_event_fixture tools.tests.test_dev_fixture_cleanup tools.tests.test_build_process tools.tests.test_dev_executable_approval
+      - name: Exercise signed transaction candidate setup and backend selection
+        run: python -m unittest tools.tests.test_dev_candidate tools.tests.test_dev_aggregate
+      - name: Check the release selection and offline toolkit handoff
+        run: python -m unittest tools.tests.test_dev_release tools.tests.test_dev_clients
+      - name: Exercise library authoring frontend and Java dependency boundaries
+        run: python -m unittest tools.tests.test_guest_authoring_frontend tools.tests.test_java_dependency_authoring tools.tests.test_java_resource_runtime tools.tests.test_java_private_resolution
+      - name: Exercise owned .NET dependency watch fixture boundaries
+        run: python -m unittest tools.tests.test_dotnet_dependency_watch
+      - name: Exercise explicit bounded random fixture and denied consent
+        run: python -m unittest tools.tests.test_dev_random_fixture
+      - name: Exercise activation runtime fixture installation and explicit grants
+        run: python -m unittest tools.tests.test_dev_activation_fixture tools.tests.test_dev_runtime_measurement
+      - name: Exercise owned Rust dependency watch fixture boundaries
+        run: python -m unittest tools.tests.test_rust_dependency_watch
+      - name: Exercise owned Go dependency watch fixture boundaries
+        run: python -m unittest tools.tests.test_go_dependency_watch
+      - name: Exercise explicit captured Java processor boundaries
+        run: python -m unittest tools.tests.test_java_annotation_processors
+
+  client-sdks:
+    name: External transaction client libraries and standalone examples
+    if: ${{ !inputs.java_compiler_product }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      GOTOOLCHAIN: local
+      GOWORK: "off"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.17
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.5
+          cache: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25.0.5+100000002.0.LTS"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.428
+      - name: Install the verified Buf release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/lsf-buf-1.75.0.tar.gz"
+          destination="$RUNNER_TEMP/lsf-buf-1.75.0"
+          mkdir "$destination"
+          timeout 120s gh api -H 'Accept: application/octet-stream' repos/bufbuild/buf/releases/assets/664187730 | head -c 32801982 > "$archive"
+          unset GH_TOKEN
+          test "$(stat --format=%s "$archive")" = 32801981
+          printf '%s  %s\n' 7168a06e29bd5eb8d1530848f242264f7a86b9b8af3b2e811570fbea0c929a30 "$archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$destination" buf/bin/buf buf/bin/protoc-gen-buf-breaking buf/bin/protoc-gen-buf-lint
+          bindir="$destination/buf/bin"
+          test "$(stat --format=%s "$bindir/buf")" = 46764192
+          test "$(stat --format=%s "$bindir/protoc-gen-buf-breaking")" = 28741792
+          test "$(stat --format=%s "$bindir/protoc-gen-buf-lint")" = 21487776
+          printf '%s  %s\n' \
+            fad1e38d6909bbb583a4da81d8c02a01046e2cd663bde7e337dd24277393764b "$bindir/buf" \
+            369ea71da6054161c53f0d447099e4b87652f6593dc7df44778e71f85423cdce "$bindir/protoc-gen-buf-breaking" \
+            162b91d73cfd99cd39bd2d740f1b99b2afe9309f2cfb568a15e53f7837604250 "$bindir/protoc-gen-buf-lint" | sha256sum --check --strict
+          chmod 755 "$bindir/buf" "$bindir/protoc-gen-buf-breaking" "$bindir/protoc-gen-buf-lint"
+          test "$("$bindir/buf" --version)" = 1.75.0
+          printf '%s\n' "$bindir" >> "$GITHUB_PATH"
+      - name: Build the six external client products with locked inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p latent-sdk --example order_draft_recovery
+          python3 -B sdk/c/tools/validate.py --build-dir target/client-c
+          python3 -B sdk/go/dependencies.py --check
+          python3 -B sdk/go/generate.py
+          python3 -B sdk/go/generate.py --check
+          python3 -B sdk/java-client/tools/build.py build
+          npm ci --prefix sdk/typescript-client --ignore-scripts --no-audit --no-fund
+          npm --prefix sdk/typescript-client run build
+          dotnet restore sdk/dotnet/Latent.Sdk.Transport --locked-mode --configfile sdk/dotnet/nuget.transport.config
+          dotnet build sdk/dotnet/Latent.Sdk.Transport --no-restore --disable-build-servers
+      - name: Assemble the separate client candidate and compile examples outside the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B tools/build_dev_clients.py --output target/dev-clients --c-build target/client-c --dotnet-build sdk/dotnet/Latent.Sdk.Transport/bin/Debug/net8.0
+          python3 -B tools/run_dev_client_examples.py --candidate target/dev-clients/candidate --output "$RUNNER_TEMP/external-clients"
+      - name: Attest the external client candidate
+        if: github.event_name != 'pull_request'
+        id: attest-clients
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: target/dev-clients/candidate/SHA256SUMS
+      - name: Attach the offline client attestation
+        if: github.event_name != 'pull_request'
+        env:
+          BUNDLE_PATH: ${{ steps.attest-clients.outputs.bundle-path }}
+        run: install -m 0644 "$BUNDLE_PATH" target/dev-clients/candidate/attestation.json
+      - name: Retain the authenticated external client candidate
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: developer-external-clients-candidate-${{ github.sha }}
+          path: target/dev-clients/candidate/
+          if-no-files-found: error
+          retention-days: 7
 
   guest-tools:
-    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'feat/559-') || github.event.pull_request.head.repo.full_name != github.repository
+    if: ${{ !inputs.java_compiler_product && (github.event_name != 'pull_request' || !startsWith(github.head_ref, 'feat/559-') || github.event.pull_request.head.repo.full_name != github.repository) }}
     name: Guest tool bundle and maintained application builds (${{ matrix.language }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -150,63 +336,358 @@ jobs:
       LSF_DEV_LANGUAGE: ${{ matrix.language }}
     permissions:
       contents: read
+      actions: read
       id-token: write
       attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - name: Configure the public cache for pinned Docker Hub images
+        run: python3 -I -B tools/ci_docker_mirror.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python-setup
+        continue-on-error: true
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
+      - name: Recover the pinned Python release after setup download failure
+        if: steps.python-setup.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/guest-python.tar.gz"
+          python_root="$RUNNER_TEMP/guest-python"
+          timeout 180s gh api -H 'Accept: application/octet-stream' repos/actions/python-versions/releases/assets/664486433 | head -c 102741464 > "$archive"
+          unset GH_TOKEN
+          test "$(stat --format=%s "$archive")" = 102741463
+          printf '%s  %s\n' f0b66c1cb0614c6ab2b8ff7500e93c3b34bf3691eb5073050f9e4e56a513e932 "$archive" | sha256sum --check --strict
+          mkdir "$python_root"
+          tar -xzf "$archive" -C "$python_root" --no-same-owner
+          ln -s python3.13 "$python_root/bin/python"
+          export LD_LIBRARY_PATH="$python_root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          test "$("$python_root/bin/python" --version)" = 'Python 3.13.17'
+          "$python_root/bin/python" -m pip --version
+          printf '%s\n' "$python_root/bin" >> "$GITHUB_PATH"
+          printf 'LD_LIBRARY_PATH=%s\n' "$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+          printf 'pythonLocation=%s\nPython_ROOT_DIR=%s\nPython2_ROOT_DIR=%s\nPython3_ROOT_DIR=%s\n' "$python_root" "$python_root" "$python_root" "$python_root" >> "$GITHUB_ENV"
+          printf 'PKG_CONFIG_PATH=%s\n' "$python_root/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
         with:
           targets: wasm32-unknown-unknown
-      - uses: bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1
+      - name: Install the verified wasm-tools release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/sdk-wasm-tools.tar.gz"
+          bindir="$RUNNER_TEMP/sdk-wasm-tools-bin"
+          mkdir "$bindir"
+          timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > "$archive"
+          unset GH_TOKEN
+          test "$(stat --format=%s "$archive")" = 5872407
+          printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict
+          tar -xOzf "$archive" wasm-tools-1.256.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
+          test "$(stat --format=%s "$bindir/wasm-tools")" = 20266752
+          printf '%s  %s\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 "$bindir/wasm-tools" | sha256sum --check --strict
+          chmod 755 "$bindir/wasm-tools"
+          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'
+          printf '%s\n' "$bindir" >> "$GITHUB_PATH"
+      - name: Reclaim unused Android SDK space for Java assembly
+        if: matrix.language == 'java'
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          unused_android=/usr/local/lib/android
+          if [[ -d "$unused_android" && ! -L "$unused_android" && "$(realpath -e -- "$unused_android")" == "$unused_android" ]]; then
+            sudo rm -rf --one-file-system -- "$unused_android"
+          fi
+          df -h "$RUNNER_TEMP"
+      - name: Select the runner-owned compiler archive cache
+        run: printf 'LSF_DEV_COMPILER_CACHE=%s\n' "$RUNNER_TEMP/compiler-archives" >> "$GITHUB_ENV"
+      - name: Restore untrusted pinned compiler archives
+        id: compiler-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          version: 1.254.0
+          path: ${{ runner.temp }}/compiler-archives
+          key: compiler-archives-v1-${{ runner.os }}-${{ matrix.language }}-${{ hashFiles('tools/build_dev_guest_tools.py', 'tools/dev_guest_tools.py', 'tools/dev_tool_distribution.py', 'tools/install_guest_bindgen.py', 'tools/dev_managed_distribution.py', 'tools/dev_go_distribution.py', 'tools/dev_typescript_distribution.py') }}
+      - name: Reuse the already verified wasm-tools release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -L "$LSF_DEV_COMPILER_CACHE"
+          mkdir -p "$LSF_DEV_COMPILER_CACHE"
+          digest=$(sha256sum "$RUNNER_TEMP/sdk-wasm-tools.tar.gz" | cut -d ' ' -f 1)
+          entry="$LSF_DEV_COMPILER_CACHE/$digest.archive"
+          if [[ ! -e "$entry" && ! -L "$entry" ]]; then
+            cp --no-clobber "$RUNNER_TEMP/sdk-wasm-tools.tar.gz" "$entry"
+          fi
+      - name: Fill a cold wit-bindgen archive cache from the pinned release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=3e81cc6523729f7532b4aa7968648a04abf0c711b7d1677150e9121f4e6458fe
+          entry="$LSF_DEV_COMPILER_CACHE/$digest.archive"
+          if [[ ! -e "$entry" && ! -L "$entry" ]]; then
+            archive=$(mktemp "$RUNNER_TEMP/sdk-wit-bindgen.XXXXXXXX")
+            timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wit-bindgen/releases/assets/555672356 | head -c 6007230 > "$archive"
+            unset GH_TOKEN
+            test "$(stat --format=%s "$archive")" = 6007229
+            printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --strict
+            cp --no-clobber "$archive" "$entry"
+          fi
       - name: Stage the pinned relocatable Python prefix
         run: |
-          image='python@sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419'
-          container=$(docker create "$image")
-          trap 'docker rm "$container"' EXIT
+          image='python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530'
           prefix="$RUNNER_TEMP/guest-tools-cpython"
           mkdir "$prefix"
-          docker cp "$container:/usr/local/." "$prefix"
+          # Export only the pinned prefix through the same builder as the WSL image.
+          printf 'FROM %s AS python\nFROM scratch\nCOPY --from=python /usr/local/ /\n' "$image" |
+            docker build --platform linux/amd64 --output "type=local,dest=$prefix" -
           printf 'LSF_DEV_PYTHON_PREFIX=%s\n' "$prefix" >> "$GITHUB_ENV"
+      - name: Restore untrusted source-pinned Java prepared inputs
+        id: java-compiler-cache
+        if: matrix.language == 'java'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/compiler-archives/java-prepared
+          key: java-prepared-compiler-v1-${{ runner.os }}-${{ hashFiles('tools/data/java-compiler-profile.json') }}
+      - name: Acquire the source-pinned Java compiler build inputs
+        if: matrix.language == 'java'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          input=$(mktemp -d /tmp/latent-java-input.XXXXXXXX)
+          rmdir "$input"
+          python -B tools/java_guest/compiler_profile_distribution.py acquire --output "$input"
+          printf 'LSF_DEV_JAVA_COMPILER_INPUT=%s\n' "$input" >> "$GITHUB_ENV"
+      - name: Save only reverified Java prepared input bytes
+        if: matrix.language == 'java' && steps.java-compiler-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/compiler-archives/java-prepared
+          key: ${{ steps.java-compiler-cache.outputs.cache-primary-key }}
+      - name: Verify the selected TypeScript runtime producer and checkout
+        if: matrix.language == 'typescript' && inputs.typescript_runtime_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCER: ${{ inputs.typescript_runtime_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PRODUCER" =~ ^[1-9][0-9]{0,17}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRODUCER" |
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .path == ".github/workflows/typescript-guest.yml" and
+              .head_repository.full_name == $repo and .head_sha == $sha and
+              (.event == "workflow_dispatch" or .event == "push") and
+              .status == "completed" and .conclusion == "success"'
+      - name: Fetch the paired SpiderMonkey engine and source splicer
+        if: matrix.language == 'typescript' && inputs.typescript_runtime_run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.typescript_runtime_run }}
+          name: typescript-runtime-inputs-${{ github.sha }}
+          path: ${{ runner.temp }}/typescript-runtime
       - name: Assemble pinned compiler tools and maintained templates
-        run: python tools/build_dev_guest_tools.py --language "$LSF_DEV_LANGUAGE" --output target/dev-tools --python-prefix "$LSF_DEV_PYTHON_PREFIX" --node-tests
+        env:
+          LSF_DEV_COMPILER_CACHE: ${{ runner.temp }}/compiler-archives
+          TYPESCRIPT_RUNTIME_RUN: ${{ inputs.typescript_runtime_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          options=()
+          if [[ "$LSF_DEV_LANGUAGE" == rust ]]
+          then
+            rustup target add wasm32-wasip2
+            export RUST_SOURCE="$RUNNER_TEMP/rust-thread-source.tar.xz"
+            python -B -c 'from pathlib import Path; import os; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(os.environ["RUST_SOURCE"]))'
+            options+=(--rust-thread-source "$RUST_SOURCE" --build-rust-socket-runtimes)
+          elif [[ "$LSF_DEV_LANGUAGE" == typescript && -n "$TYPESCRIPT_RUNTIME_RUN" ]]
+          then
+            options+=(--typescript-runtime-inputs "$RUNNER_TEMP/typescript-runtime")
+          fi
+          python tools/build_dev_guest_tools.py --language "$LSF_DEV_LANGUAGE" --output target/dev-tools --python-prefix "$LSF_DEV_PYTHON_PREFIX" --node-tests --transaction-projects "$RUNNER_TEMP/dev-transaction-projects" "${options[@]}"
+      - name: Save independently verified compiler archive bytes
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/development' && steps.compiler-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/compiler-archives
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
+      - name: Provide clangd for offline C editor checks
+        if: matrix.language == 'c'
+        run: |
+          if ! command -v clangd-18 >/dev/null; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install --yes --no-install-recommends clangd-18
+          fi
       - name: Compile actual projects with isolated tools and separate operator packaging
         run: python tools/run_dev_guest_tools_tests.py --language "$LSF_DEV_LANGUAGE" --payload target/dev-tools/payload --packager target/dev-tools/latent-test --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-projects"
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - name: Package the Linux controller for installed dependency workflows
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/watch-packager"
+          "$RUNNER_TEMP/watch-packager/bin/python" -m pip install --require-hashes -r tools/dev-frontend-linux.lock
+          "$RUNNER_TEMP/watch-packager/bin/python" tools/build_dev_frontend.py --output target/watch-frontend
+          mkdir target/dev-tools/source-node/frontend
+          cp -R target/watch-frontend/{dist,build.json} target/dev-tools/source-node/frontend/
+      - name: Prepare the captured watch compiler namespace
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo sh packaging/dev/install-watch-bubblewrap.sh
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          /usr/bin/bwrap --unshare-all --ro-bind / / -- /usr/bin/true
+      - name: Exercise delivered TypeScript dependency review and signed watch
+        if: matrix.language == 'typescript'
+        env:
+          TYPESCRIPT_RUNTIME_RUN: ${{ inputs.typescript_runtime_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest tools.tests.test_typescript_dependency_watch
+          options=()
+          if [[ -n "$TYPESCRIPT_RUNTIME_RUN" ]]
+          then
+            options+=(--promises)
+          fi
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_typescript_dependency_watch_ci.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/typescript-dependency-watch" --qualifier tools/qualify_typescript_dependency_watch.py --fixture tools/typescript_dependency_watch_fixture.py --node-probe tools/dev_node_application_probe.py "${options[@]}"
+      - name: Retain public TypeScript dependency watch receipts
+        if: always() && matrix.language == 'typescript'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: typescript-dependency-watch-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/typescript-dependency-watch/public-qualification.json
+            ${{ runner.temp }}/typescript-dependency-watch/ci-account.json
+            ${{ runner.temp }}/typescript-dependency-watch/initial-build.stdout
+            ${{ runner.temp }}/typescript-dependency-watch/initial-build.stderr
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Qualify delivered C dependency updates through the actual signed watcher
+        if: matrix.language == 'c'
+        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_c_dependency_watch_ci.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --qualifier tools/qualify_c_dependency_watch.py --fixture tools/c_dependency_watch_fixture.py --node-probe tools/dev_node_application_probe.py --output "$RUNNER_TEMP/c-dependency-watch"
+      - name: Retain bounded C dependency watch and normal shutdown observations
+        if: always() && matrix.language == 'c'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: c-dependency-watch-${{ github.sha }}
+          path: ${{ runner.temp }}/c-dependency-watch/
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.language == 'typescript'
         with:
-          node-version: 24.19.0
+          node-version: 24.22.3
+      - name: Qualify normal Go dependency watch through three reviewed signed builds
+        if: matrix.language == 'go'
+        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_go_dependency_watch_ci.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --qualifier tools/qualify_go_dependency_watch.py --fixture tools/go_dependency_watch_fixture.py --node-probe tools/dev_node_application_probe.py --output "$RUNNER_TEMP/go-dependency-watch"
+      - name: Retain bounded Go dependency watch and normal shutdown observations
+        if: always() && matrix.language == 'go'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-dependency-watch-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/go-dependency-watch/public-qualification.json
+            ${{ runner.temp }}/go-dependency-watch/ci-account.json
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Qualify normal .NET dependency watch through three reviewed signed builds
+        if: matrix.language == 'dotnet'
+        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_dotnet_dependency_watch_ci.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --qualifier tools/qualify_dotnet_dependency_watch.py --fixture tools/dotnet_dependency_watch_fixture.py --node-probe tools/dev_node_application_probe.py --output "$RUNNER_TEMP/dotnet-dependency-watch"
+      - name: Retain bounded .NET dependency watch and normal shutdown observations
+        if: always() && matrix.language == 'dotnet'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dotnet-dependency-watch-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/dotnet-dependency-watch/public-qualification.json
+            ${{ runner.temp }}/dotnet-dependency-watch/ci-account.json
+            ${{ runner.temp }}/dotnet-dependency-watch/initial-build.stdout
+            ${{ runner.temp }}/dotnet-dependency-watch/initial-build.stderr
+            ${{ runner.temp }}/dotnet-dependency-watch/prepare-reviewed-external-libraries.stdout
+            ${{ runner.temp }}/dotnet-dependency-watch/prepare-reviewed-external-libraries.stderr
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Qualify normal Java dependency watch through three reviewed signed builds
+        if: matrix.language == 'java'
+        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_java_dependency_watch_ci.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --qualifier tools/qualify_java_dependency_watch.py --node-probe tools/dev_node_application_probe.py --output "$RUNNER_TEMP/java-dependency-watch"
+      - name: Retain bounded Java dependency watch and normal shutdown observations
+        if: always() && matrix.language == 'java'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java-dependency-watch-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/java-dependency-watch/public-qualification.json
+            ${{ runner.temp }}/java-dependency-watch/ci-account.json
+            ${{ runner.temp }}/java-dependency-watch/initial-build.stdout
+            ${{ runner.temp }}/java-dependency-watch/initial-build.stderr
+          if-no-files-found: warn
+          retention-days: 3
       - name: Qualify the static site and TypeScript API in Chromium
         if: matrix.language == 'typescript'
         run: |
+          python -B -m unittest tools.tests.test_static_api_startup_observation
           npm ci --ignore-scripts --no-audit --no-fund --prefix tools/static_api
           node tools/static_api/node_modules/playwright-core/cli.js install --with-deps chromium
           python tools/static_api/ci.py --bin target/dev-tools/source-node/bin --signer target/dev-tools/payload/sdk/bin/capsule-test-signer --build "$RUNNER_TEMP/dev-projects/static-api/build" --browser-tools tools/static_api --output "$RUNNER_TEMP/dev-projects/static-api"
       - name: Compare explicit clock fixtures on signed nodes and the Linux portable host
         if: matrix.language == 'rust'
+        shell: bash
         run: |
           cargo --config .cargo/managed-guest.toml build --locked -p latent-portable-test-host
           python -c "import shutil; shutil.copy2('target/debug/latent-portable-test-host','target/dev-tools/clock-host')"
           python tools/dev_clock_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --portable-host target/dev-tools/clock-host --output "$RUNNER_TEMP/dev-clock-fixtures"
-          python tools/dev_failure_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --portable-host target/dev-tools/clock-host --output "$RUNNER_TEMP/dev-failure-fixtures"
-          python tools/dev_http_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --portable-host target/dev-tools/clock-host --output "$RUNNER_TEMP/dev-http-fixtures"
-          python tools/dev_blob_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-blob-fixtures"
-          python tools/dev_secret_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-secret-fixtures"
-          python tools/dev_metric_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --portable-host target/dev-tools/clock-host --output "$RUNNER_TEMP/dev-metric-fixtures"
-          python tools/dev_local_service_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-local-service-fixtures"
-          python tools/dev_event_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-event-fixtures"
-          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_dev_recovery_ci.py --probe isolation --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-workspace-isolation"
-          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_dev_recovery_ci.py --probe watch --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-watch-fixtures"
-          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_dev_recovery_ci.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-recovery-fixtures"
+      - name: Qualify normal Rust dependency watch through three reviewed signed builds
+        if: matrix.language == 'rust'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Keep the signed watch in its private CI account. Both lanes copy the
+          # frozen inputs and keep their original compiler, node and output owners.
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_rust_dependency_watch_ci.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --qualifier tools/qualify_rust_dependency_watch.py --fixture tools/rust_dependency_watch_fixture.py --node-probe tools/dev_node_application_probe.py --output "$RUNNER_TEMP/rust-dependency-watch" &
+          watch_pid=$!
+          (
+            set -e
+            python tools/dev_failure_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --portable-host target/dev-tools/clock-host --output "$RUNNER_TEMP/dev-failure-fixtures"
+            python tools/dev_http_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --portable-host target/dev-tools/clock-host --output "$RUNNER_TEMP/dev-http-fixtures"
+            python tools/dev_blob_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-blob-fixtures"
+            python tools/dev_secret_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-secret-fixtures"
+            python tools/dev_metric_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --portable-host target/dev-tools/clock-host --output "$RUNNER_TEMP/dev-metric-fixtures"
+            python tools/dev_local_service_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-local-service-fixtures"
+            python tools/dev_event_fixture_probe.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-event-fixtures"
+            sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_dev_recovery_ci.py --probe isolation --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-workspace-isolation"
+            sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_dev_recovery_ci.py --probe watch --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-watch-fixtures"
+            sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_dev_recovery_ci.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-recovery-fixtures"
+          ) &
+          fixtures_pid=$!
+          status=0
+          wait "$watch_pid" || status=$?
+          wait "$fixtures_pid" || status=$?
+          exit "$status"
+      - name: Retain bounded Rust dependency watch and normal shutdown observations
+        if: always() && matrix.language == 'rust'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-dependency-watch-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/rust-dependency-watch/public-qualification.json
+            ${{ runner.temp }}/rust-dependency-watch/ci-account.json
+          if-no-files-found: warn
+          retention-days: 3
       - name: Retain actual watch failure, revision and revocation observations
         if: always() && matrix.language == 'rust'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-watch-fixtures-${{ github.sha }}
           path: ${{ runner.temp }}/dev-watch-fixtures/
@@ -214,7 +695,7 @@ jobs:
           retention-days: 7
       - name: Retain actual workspace isolation and expired original receipt observations
         if: always() && matrix.language == 'rust'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-workspace-isolation-${{ github.sha }}
           path: ${{ runner.temp }}/dev-workspace-isolation/
@@ -222,7 +703,7 @@ jobs:
           retention-days: 7
       - name: Retain authenticated immediate-event protocol and cleanup receipts
         if: always() && matrix.language == 'rust'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-event-fixtures-${{ github.sha }}
           path: ${{ runner.temp }}/dev-event-fixtures/
@@ -230,7 +711,7 @@ jobs:
           retention-days: 7
       - name: Retain actual clock fixtures and node comparison receipts
         if: always() && matrix.language == 'rust'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-clock-fixtures-${{ github.sha }}
           path: ${{ runner.temp }}/dev-clock-fixtures/
@@ -238,14 +719,14 @@ jobs:
           retention-days: 7
       - name: Retain authored failures and actual running cancellation
         if: always() && matrix.language == 'rust'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-failure-fixtures-${{ github.sha }}
           path: ${{ runner.temp }}/dev-failure-fixtures/
           if-no-files-found: warn
           retention-days: 7
       - name: Retain original-operation recovery and authority receipts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && matrix.language == 'rust'
         with:
           name: developer-recovery-fixtures-${{ github.sha }}
@@ -253,7 +734,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Retain authenticated HTTP fixture and comparison receipts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && matrix.language == 'rust'
         with:
           name: developer-http-fixtures-${{ github.sha }}
@@ -261,7 +742,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Retain actual immutable-blob ownership and restart receipts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && matrix.language == 'rust'
         with:
           name: developer-blob-fixtures-${{ github.sha }}
@@ -269,7 +750,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Retain actual scoped secret disclosure and cleanup receipts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && matrix.language == 'rust'
         with:
           name: developer-secret-fixtures-${{ github.sha }}
@@ -277,7 +758,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Retain actual metric exports and joined-owner cleanup receipts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && matrix.language == 'rust'
         with:
           name: developer-metric-fixtures-${{ github.sha }}
@@ -285,7 +766,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Retain actual local caller and callee receipts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && matrix.language == 'rust'
         with:
           name: developer-local-service-fixtures-${{ github.sha }}
@@ -293,7 +774,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Retain identical applications for both native execution hosts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-${{ matrix.language }}-applications-${{ github.sha }}
           path: ${{ runner.temp }}/dev-projects/
@@ -306,7 +787,7 @@ jobs:
           python -c "from pathlib import Path; import os,shutil; shutil.copytree(Path(os.environ['RUNNER_TEMP'])/'dev-projects', 'target/dev-c-portable/applications')"
       - name: Retain exact C components and shared scenarios
         if: matrix.language == 'c'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-c-portable-inputs-${{ github.sha }}
           path: target/dev-c-portable/
@@ -323,15 +804,43 @@ jobs:
         env:
           BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
         run: install -m 0644 "$BUNDLE_PATH" target/dev-tools/candidate/attestation.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-${{ matrix.language }}-tools-candidate-${{ github.sha }}
           path: target/dev-tools/candidate/
           if-no-files-found: error
           retention-days: 7
+      - name: Attest the separate transaction guest bundle
+        if: github.event_name != 'pull_request'
+        id: attest-transaction
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: target/dev-tools/transaction/candidate/SHA256SUMS
+      - name: Retain the transaction guest attestation
+        if: github.event_name != 'pull_request'
+        env:
+          BUNDLE_PATH: ${{ steps.attest-transaction.outputs.bundle-path }}
+        run: install -m 0644 "$BUNDLE_PATH" target/dev-tools/transaction/candidate/attestation.json
+      - name: Retain the transaction guest candidate
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: developer-${{ matrix.language }}-transaction-tools-candidate-${{ github.sha }}
+          path: target/dev-tools/transaction/candidate/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain transaction template compile and sign observations
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: developer-${{ matrix.language }}-transaction-build-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/dev-transaction-projects/receipt.json
+            ${{ runner.temp }}/dev-transaction-projects/candidate-archive.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Retain compiler and application evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-${{ matrix.language }}-builds-${{ github.sha }}
           path: |
@@ -352,9 +861,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Install exact hashed frontend build inputs
         run: python -m pip install --require-hashes -r tools/dev-frontend-windows.lock
       - name: Build native frontend and isolated Linux helper
@@ -362,9 +871,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
         with:
           targets: wasm32-wasip2,wasm32-unknown-unknown
-      - uses: bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1
+          components: clippy,rustfmt
+      - uses: bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
         with:
-          version: 1.254.0
+          version: 1.256.0
       - name: Install pinned component manifest validator
         run: python -m pip install jsonschema==4.26.0
       - name: Build native portable host and maintained compiled Rust guests
@@ -382,42 +892,42 @@ jobs:
       - name: Exercise native production Wasmtime and shared scenario assertions outside checkout
         run: python tools/run_portable_dev_tests.py --host target/release/latent-portable-test-host.exe --echo target/dev-echo --generic target/dev-generic.wasm --providers target/dev-providers --output target/dev-portable-smoke.json
       - name: Retrieve identical deterministic clock capsules and real node receipts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: developer-clock-fixtures-${{ github.sha }}
           path: target/dev-clock-fixtures/
       - name: Compare actual native Windows clocks and denial with the signed Linux node
         run: python tools/run_dev_clock_portable.py --host target/release/latent-portable-test-host.exe --inputs target/dev-clock-fixtures --output target/dev-portable-clock-comparison.json
       - name: Retrieve identical failure capsules and real node receipts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: developer-failure-fixtures-${{ github.sha }}
           path: target/dev-failure-fixtures/
       - name: Compare native Windows failures and fresh state with the signed Linux node
         run: python tools/run_dev_failure_portable.py --host target/release/latent-portable-test-host.exe --inputs target/dev-failure-fixtures --output target/dev-portable-failure-comparison.json
       - name: Retrieve identical HTTP capsules and real node receipts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: developer-http-fixtures-${{ github.sha }}
           path: target/dev-http-fixtures/
       - name: Compare authenticated native Windows HTTP with the signed Linux node
         run: python tools/run_dev_http_portable.py --host target/release/latent-portable-test-host.exe --inputs target/dev-http-fixtures --output target/dev-portable-http-comparison.json
       - name: Retrieve identical metric capsules and real node exports
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: developer-metric-fixtures-${{ github.sha }}
           path: target/dev-metric-fixtures/
       - name: Compare native Windows metric exports with the signed Linux node
         run: python tools/run_dev_metric_portable.py --host target/release/latent-portable-test-host.exe --inputs target/dev-metric-fixtures --output target/dev-portable-metric-comparison.json
       - name: Retrieve exact C components compiled by the maintained guest tool recipe
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: developer-c-portable-inputs-${{ github.sha }}
           path: target/dev-c-portable/
       - name: Execute actual C applications and SDK providers natively
         run: python tools/run_portable_c_tests.py --host target/release/latent-portable-test-host.exe --providers target/dev-c-portable/providers --applications target/dev-c-portable/applications --output target/dev-portable-c-smoke.json
       - name: Retrieve identical maintained applications
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: developer-*-applications-${{ github.sha }}
           path: target/dev-applications/
@@ -431,7 +941,7 @@ jobs:
         run: |
           python -c "from pathlib import Path; import shutil,subprocess; from tools.dev_distribution import file_digest; from tools.dev_workflow.common import encode; d=Path('target/dev-candidate/portable'); d.mkdir(); p=d/'latent-portable-test-host.exe'; shutil.copyfile('target/release/latent-portable-test-host.exe',p); p.with_suffix('.json').write_bytes(encode({'sourceCommit':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),'sha256':file_digest(p)[0],'target':'windows-x86_64','profile':'release'}))"
       - name: Retain exact Windows distribution inputs
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-windows-inputs-${{ github.sha }}
           path: |
@@ -445,7 +955,7 @@ jobs:
           retention-days: 7
       - name: Retain actual native subset receipt
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-portable-subset-${{ github.sha }}
           path: |
@@ -472,15 +982,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
+      # Do not extend a partially installed toolchain from the hosted image at
+      # the first cargo invocation. Own the installation for this job instead.
+      - name: Isolate the Linux portable Rust toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          isolated="$(mktemp -d "$RUNNER_TEMP/lsf-linux-portable-rustup.XXXXXX")"
+          printf 'RUSTUP_HOME=%s\n' "$isolated" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+        with:
+          components: clippy,rustfmt
+          targets: wasm32-wasip2,wasm32-unknown-unknown
       - name: Install exact hashed Linux frontend build inputs
         run: python -m pip install --require-hashes -r tools/dev-frontend-linux.lock
       - name: Build native Linux frontend and observe redistributed libraries
         run: python tools/build_dev_frontend.py --output target/dev-linux-frontend
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: developer-*-applications-${{ github.sha }}
           path: target/dev-applications/
@@ -496,6 +1017,31 @@ jobs:
           for language in rust c java dotnet go typescript; do
             python tools/run_portable_guest_tests.py --host target/release/latent-portable-test-host --language "$language" --applications "target/dev-applications/developer-$language-applications-$GITHUB_SHA" --output "target/dev-portable-$language-applications.json"
           done
+      - name: Build the checkout-free Development candidate downloader
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B tools/build_dev_candidate.py --commit "$GITHUB_SHA" --output target/dev-setup/get-lsf-candidate.pyz
+          python -I -B target/dev-setup/get-lsf-candidate.pyz --help
+      - name: Attest the Development candidate downloader
+        if: github.event_name != 'pull_request'
+        id: attest-setup
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: target/dev-setup/get-lsf-candidate.pyz
+      - name: Retain the offline downloader attestation
+        if: github.event_name != 'pull_request'
+        env:
+          BUNDLE_PATH: ${{ steps.attest-setup.outputs.bundle-path }}
+        run: install -m 0644 "$BUNDLE_PATH" target/dev-setup/attestation.json
+      - name: Retain the signed Development candidate downloader
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: developer-setup-candidate-${{ github.sha }}
+          path: target/dev-setup/
+          if-no-files-found: error
+          retention-days: 7
       - name: Attest Linux developer candidate without release authority
         if: github.event_name != 'pull_request'
         id: attest
@@ -508,13 +1054,13 @@ jobs:
           BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
         run: install -m 0644 "$BUNDLE_PATH" target/dev-linux/candidate/attestation.json
       - name: Retain Linux developer distribution
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-linux-candidate-${{ github.sha }}
           path: target/dev-linux/candidate/
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-portable-subset-${{ github.sha }}
           path: target/dev-portable-*-applications.json
@@ -530,14 +1076,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+          python-version: 3.13.17
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-portable-subset-${{ github.sha }}
           path: target/windows/
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: linux-portable-subset-${{ github.sha }}
           path: target/linux/
@@ -547,7 +1093,7 @@ jobs:
           for language in rust c java dotnet go typescript; do
             python tools/compare_portable_guest_tests.py --windows "target/windows/dev-portable-$language-applications.json" --linux "target/linux/dev-portable-$language-applications.json" --output "target/$language-differential.json"
           done
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: portable-differential-${{ github.sha }}
           path: target/*-differential.json
@@ -555,7 +1101,7 @@ jobs:
           retention-days: 7
 
   wsl-image:
-    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'feat/559-') || github.event.pull_request.head.repo.full_name != github.repository
+    if: ${{ !inputs.java_compiler_product && (github.event_name != 'pull_request' || !startsWith(github.head_ref, 'feat/559-') || github.event.pull_request.head.repo.full_name != github.repository) }}
     name: Pinned WSL image candidate
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -567,9 +1113,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - name: Configure the public cache for pinned Docker Hub images
+        run: python3 -I -B tools/ci_docker_mirror.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Build reviewed image and observed package license inventory
         run: python tools/build_dev_rootfs.py --output target/dev-wsl
       - name: Attest image candidate without release authority
@@ -583,7 +1131,7 @@ jobs:
         env:
           BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
         run: install -m 0644 "$BUNDLE_PATH" target/dev-wsl/candidate/attestation.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-wsl-candidate-${{ github.sha }}
           path: target/dev-wsl/candidate/
@@ -603,11 +1151,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: developer-windows-inputs-${{ github.sha }}
           path: target/windows-input
@@ -624,7 +1172,7 @@ jobs:
         env:
           BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
         run: install -m 0644 "$BUNDLE_PATH" target/dev-windows/candidate/attestation.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-windows-candidate-${{ github.sha }}
           path: target/dev-windows/candidate/
@@ -633,3 +1181,80 @@ jobs:
 
 # These hosted checks prove contracts and native executable startup. They do not
 # authorize publication or count as full managed-WSL2/portable clean-host qualification.
+
+  java-compiler-product:
+    if: github.event_name == 'workflow_dispatch' && inputs.java_compiler_product
+    name: Sealed normal Java compiler product (data only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.17
+      - name: Install the maintained recipe reader dependencies
+        run: python -m pip install --requirement tools/requirements.lock
+      - name: Select the runner-owned compiler archive cache
+        run: printf 'LSF_DEV_COMPILER_CACHE=%s\n' "$RUNNER_TEMP/compiler-archives" >> "$GITHUB_ENV"
+      - name: Restore untrusted source-pinned Java prepared inputs
+        id: java-compiler-cache
+        if: ${{ !inputs.java_compiler_custody }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/compiler-archives/java-prepared
+          key: java-prepared-compiler-v1-${{ runner.os }}-${{ hashFiles('tools/data/java-compiler-profile.json') }}
+      - name: Verify fixed compiler inputs, existing pack and installer, and normal admission
+        if: ${{ !inputs.java_compiler_custody }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root=$(mktemp -d /tmp/latent-java-product.XXXXXXXX)
+          trap 'rm -rf -- "$root"' EXIT
+          mkdir -p target/java-compiler-product
+          timeout --signal=TERM --kill-after=5 1195 \
+            python -B tools/java_guest/compiler_profile_distribution.py stage \
+              --root "$root" \
+              --output target/java-compiler-product/result.json
+      - name: Save only reverified Java prepared input bytes
+        if: ${{ !inputs.java_compiler_custody && steps.java-compiler-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/compiler-archives/java-prepared
+          key: ${{ steps.java-compiler-cache.outputs.cache-primary-key }}
+      - if: ${{ !inputs.java_compiler_custody }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java-compiler-product-${{ github.sha }}
+          path: target/java-compiler-product/result.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Recover the fixed retained compiler product as data only
+        if: inputs.java_compiler_custody
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root=$(mktemp -d /tmp/latent-java-custody.XXXXXXXX)
+          trap 'timeout --signal=TERM --kill-after=1 5 rm -rf -- "$root"' EXIT
+          mkdir -p target
+          timeout --signal=TERM --kill-after=5 1195 \
+            python -B tools/java_guest/compiler_profile_distribution.py recover-custody \
+              --root "$root" \
+              --output "$GITHUB_WORKSPACE/target/java-compiler-custody"
+      - if: inputs.java_compiler_custody
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java-compiler-custody-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            target/java-compiler-custody/managed.zip
+            target/java-compiler-custody/managed-inputs.json
+            target/java-compiler-custody/source-managed-inputs.json
+            target/java-compiler-custody/custody.json
+          if-no-files-found: error
+          retention-days: 90

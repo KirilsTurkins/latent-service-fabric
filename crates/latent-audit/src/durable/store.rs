@@ -1,4 +1,5 @@
 mod io;
+pub(super) mod lifecycle;
 mod query;
 use super::{
     capacity, codec, corrupt,
@@ -7,8 +8,10 @@ use super::{
         AuditPendingAttempt, AuditQueryRequest, AuditRecordData, AuditScope, AuditStoredRecord,
         DurableAuditAck,
     },
+    overlap::{Operation, MAX_PENDING},
     AuditLimits, Result,
 };
+use latent_core::node_metadata::NodeMetadataLease;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
@@ -22,7 +25,7 @@ struct Head {
     bytes: usize,
     last_digest: String,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Mode {
     format_version: u32,
@@ -30,6 +33,12 @@ struct Mode {
     retention: String,
     initialized: bool,
     sessions: u64,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "codec::present"
+    )]
+    lineage: Option<lifecycle::EpochLink>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -43,28 +52,54 @@ pub(super) struct Entry {
     sequence: u64,
     bytes: usize,
     digest: String,
-    scope: AuditScope,
-    actor: String,
+    tenant_digest: Option<String>,
+    actor_digest: String,
     kind: Option<crate::Phase2AuditEventKind>,
     time: u64,
 }
+// A negative filter only. The original, verified record supplies the
+// authoritative tenant and actor before a query returns any data.
+fn tenant_digest(scope: &AuditScope) -> Option<String> {
+    match scope {
+        AuditScope::Node => None,
+        AuditScope::Tenant(tenant) => Some(codec::digest(tenant.0.as_bytes())),
+    }
+}
+
 pub(super) struct Store {
     root: io::Root,
     head: Head,
+    first_sequence: u64,
+    seed_digest: String,
     entries: Vec<Entry>,
     pub limits: AuditLimits,
-    pub pending: Option<AuditPendingAttempt>,
+    pending: [Option<(u64, Operation)>; MAX_PENDING],
+    // The usual consecutive attempt/outcome pair needs no extra disk read.
+    // Other open attempts retain only an index into the verified record chain.
+    cached_attempt: Option<AuditPendingAttempt>,
     pub unknown: u64,
     pub unhealthy: bool,
     pub previous_session_loss_unknown: bool,
+    // Actual entries, captured pending record, path and filesystem owner drop first.
+    _native: NodeMetadataLease,
 }
 impl Store {
+    #[cfg(test)]
     pub fn open(path: &Path, limits: AuditLimits) -> Result<Self> {
+        Self::open_with_metadata(path, limits, NodeMetadataLease::default(), false)
+    }
+    pub(super) fn open_with_metadata(
+        path: &Path,
+        limits: AuditLimits,
+        native: NodeMetadataLease,
+        funded: bool,
+    ) -> Result<Self> {
         let limits = limits.validate()?;
         if limits.maximum_metadata_bytes < 128 * 1024 + limits.maximum_records * 1536 {
             return Err(capacity());
         }
         let root = io::root(path)?;
+        lifecycle::guard_open(&root)?;
         let allowed = [
             ".audit.lock",
             "MODE",
@@ -74,9 +109,11 @@ impl Store {
             "INTENT",
             "INTENT.next",
             "record.next",
+            "ROLLOVER.next",
+            "TRANSFER.next",
             "records",
         ];
-        let names = io::names(&root.path, 10)?;
+        let names = io::names(&root.path, 12)?;
         if names.iter().any(|s| !allowed.contains(&s.as_str())) {
             return Err(corrupt());
         }
@@ -102,16 +139,12 @@ impl Store {
                 retention: "reject-new".into(),
                 initialized: false,
                 sessions: 0,
+                lineage: None,
             };
             io::atomic(&mode_path, &codec::encode(&mode, 1024)?)?;
             mode
         };
-        if mode.format_version != 1
-            || mode.retention != "reject-new"
-            || !codec::hex(&mode.epoch, 32)
-        {
-            return Err(corrupt());
-        }
+        let (first_sequence, seed_digest, unknown) = lifecycle::epoch_state(&mode)?;
         let initial = Head {
             format_version: 1,
             epoch: mode.epoch.clone(),
@@ -147,14 +180,24 @@ impl Store {
         let mut store = Self {
             root,
             head,
-            entries: Vec::new(),
+            first_sequence,
+            seed_digest,
+            entries: if funded {
+                Vec::with_capacity(limits.maximum_records)
+            } else {
+                Vec::new()
+            },
             limits,
-            pending: None,
-            unknown: 0,
+            pending: [None; MAX_PENDING],
+            cached_attempt: None,
+            unknown,
             unhealthy: false,
-            previous_session_loss_unknown: mode.sessions > 0,
+            previous_session_loss_unknown: mode.sessions > 0 || mode.lineage.is_some(),
+            _native: native,
         };
         store.scan()?;
+        io::remove(&store.root.path.join("ROLLOVER.next"), 16384)?;
+        io::remove(&store.root.path.join("TRANSFER.next"), 16384)?;
         mode.initialized = true;
         mode.sessions = mode.sessions.checked_add(1).ok_or_else(corrupt)?;
         io::atomic(&mode_path, &codec::encode(&mode, 1024)?)?;
@@ -164,20 +207,29 @@ impl Store {
         (self.head.records, self.head.bytes, self.head.next_sequence)
     }
     fn scan(&mut self) -> Result<()> {
+        self.scan_with_deadline(None)
+    }
+    fn scan_with_deadline(&mut self, deadline: Option<std::time::Instant>) -> Result<()> {
+        check_scan_deadline(deadline)?;
         let names = io::names(&self.root.path.join("records"), self.limits.maximum_records)?;
         if names.len() != self.head.records
-            || self.head.next_sequence != names.len() as u64 + 1
+            || self.first_sequence.checked_add(names.len() as u64) != Some(self.head.next_sequence)
             || self.head.bytes > self.limits.maximum_disk_bytes
         {
             return Err(corrupt());
         }
-        let mut previous = "0".repeat(64);
+        let mut previous = self.seed_digest.clone();
         let mut total = 0usize;
         self.entries
             .try_reserve_exact(names.len())
             .map_err(|_| capacity())?;
         for (i, name) in names.iter().enumerate() {
-            if name != &filename(i as u64 + 1) {
+            check_scan_deadline(deadline)?;
+            let sequence = self
+                .first_sequence
+                .checked_add(i as u64)
+                .ok_or_else(corrupt)?;
+            if name != &filename(sequence) {
                 return Err(corrupt());
             }
             let bytes = io::read(
@@ -192,7 +244,7 @@ impl Store {
                 codec::decode(&bytes, self.limits.maximum_record_bytes)?;
             codec::record(&record)?;
             if record.epoch != self.head.epoch
-                || record.sequence != i as u64 + 1
+                || record.sequence != sequence
                 || record.previous_digest != previous
                 || codec::encode(&record, self.limits.maximum_record_bytes)?.as_slice() != bytes
             {
@@ -201,18 +253,73 @@ impl Store {
             previous = codec::digest(&bytes);
             self.adopt(&record, bytes.len(), previous.clone())?;
         }
+        check_scan_deadline(deadline)?;
         if total != self.head.bytes || previous != self.head.last_digest {
             return Err(corrupt());
         }
         Ok(())
     }
+    pub(super) fn pending_sequences(&self) -> impl Iterator<Item = u64> + '_ {
+        self.pending.iter().flatten().map(|(sequence, _)| *sequence)
+    }
+
+    pub(super) fn pending_count(&self) -> usize {
+        self.pending_sequences().count()
+    }
+
+    pub(super) fn load_attempt(&mut self, sequence: u64) -> Result<AuditPendingAttempt> {
+        if let Some(cached) = self
+            .cached_attempt
+            .take()
+            .filter(|row| row.sequence == sequence)
+        {
+            return Ok(cached);
+        }
+        let index = sequence
+            .checked_sub(self.first_sequence)
+            .and_then(|i| usize::try_from(i).ok())
+            .ok_or_else(corrupt)?;
+        let entry = self
+            .entries
+            .get(index)
+            .filter(|e| e.sequence == sequence)
+            .ok_or_else(corrupt)?;
+        let bytes = io::read(
+            &self.root.path.join("records").join(filename(sequence)),
+            self.limits.maximum_record_bytes,
+        )?;
+        if bytes.len() != entry.bytes || codec::digest(&bytes) != entry.digest {
+            return Err(corrupt());
+        }
+        // The original scan/append validated the canonical bytes before indexing.
+        let record: AuditStoredRecord = codec::decode(&bytes, self.limits.maximum_record_bytes)?;
+        match record.data {
+            AuditRecordData::Attempt(attempt) if record.sequence == sequence => {
+                Ok(AuditPendingAttempt { sequence, attempt })
+            }
+            _ => Err(corrupt()),
+        }
+    }
+
     fn adopt(&mut self, r: &AuditStoredRecord, bytes: usize, digest: String) -> Result<()> {
         let kind = match &r.data {
             AuditRecordData::Attempt(a) => {
-                if self.pending.is_some() {
+                let operation = Operation::of(a);
+                if self
+                    .pending
+                    .iter()
+                    .flatten()
+                    .any(|(_, other)| !operation.can_overlap(*other))
+                {
                     return Err(corrupt());
                 }
-                self.pending = Some(AuditPendingAttempt {
+                let row = self
+                    .pending
+                    .iter_mut()
+                    .find(|row| row.is_none())
+                    .ok_or_else(corrupt)?;
+                *row = Some((r.sequence, operation));
+                self.cached_attempt = Some(AuditPendingAttempt {
                     sequence: r.sequence,
                     attempt: a.clone(),
                 });
@@ -222,17 +329,20 @@ impl Store {
                 attempt_sequence,
                 conclusion,
             } => {
-                let p = self.pending.take().ok_or_else(corrupt)?;
-                if p.sequence != *attempt_sequence
-                    || p.attempt.scope != r.scope
-                    || p.attempt.actor != r.actor
-                {
+                let slot = self
+                    .pending
+                    .iter()
+                    .position(|row| row.is_some_and(|(sequence, _)| sequence == *attempt_sequence))
+                    .ok_or_else(corrupt)?;
+                let p = self.load_attempt(*attempt_sequence)?;
+                if p.attempt.scope != r.scope || p.attempt.actor != r.actor {
                     return Err(corrupt());
                 }
+                codec::capability_pair(&p.attempt, conclusion).map_err(|_| corrupt())?;
+                self.pending[slot] = None;
                 if conclusion.result == AuditOperationResult::Unknown {
                     self.unknown = self.unknown.saturating_add(1);
                 }
-                codec::capability_pair(&p.attempt, conclusion).map_err(|_| corrupt())?;
                 None
             }
             AuditRecordData::Observation(o) => Some(o.kind),
@@ -241,8 +351,8 @@ impl Store {
             sequence: r.sequence,
             bytes,
             digest,
-            scope: r.scope.clone(),
-            actor: r.actor.subject.clone(),
+            tenant_digest: tenant_digest(&r.scope),
+            actor_digest: codec::digest(r.actor.subject.as_bytes()),
             kind,
             time: r.accepted_at_unix_millis,
         });
@@ -312,9 +422,20 @@ impl Store {
         Ok(DurableAuditAck {
             epoch: self.head.epoch.clone(),
             sequence,
-            digest: codec::blob(&bytes),
+            // The committed head already contains this exact record's digest.
+            // Promotion independently verified the staged bytes before rename.
+            digest: codec::blob(&self.head.last_digest),
         })
     }
+}
+fn check_scan_deadline(deadline: Option<std::time::Instant>) -> Result<()> {
+    if deadline.is_some_and(|value| std::time::Instant::now() >= value) {
+        return Err(super::error(
+            latent_core::PlatformErrorCode::DeadlineExceeded,
+            "audit-maintenance-deadline",
+        ));
+    }
+    Ok(())
 }
 fn filename(sequence: u64) -> String {
     format!("r-{sequence:016x}")
@@ -439,3 +560,30 @@ fn cut(point: u8) -> Result<()> {
 }
 #[cfg(test)]
 thread_local! {pub(super) static FAIL:std::cell::Cell<u8>=const{std::cell::Cell::new(0)};}
+
+// Closed Store scratch bound: at most three typed record images (including
+// retained pending + validation clone), three16KiB serialized/read buffers,
+// eight bounded4096-byte paths, and8KiB small HEAD/INTENT/codec bookkeeping.
+// Names/Entry rows are separately charged below; worker operations are serial.
+const _: () = assert!(std::mem::size_of::<AuditStoredRecord>() <= 4096);
+const _: () =
+    assert!(3 * (16384 + 256 * 128 + 4096) + 3 * 16384 + 8 * (4096 + 64) + 8192 <= 256 * 1024);
+
+/// Preflight the exact fixed backing and conservative bounded row payloads
+/// before opening/reloading the journal. No actor/tenant name supplies a grant.
+pub(super) fn native_memory_bytes(limits: AuditLimits) -> Result<usize> {
+    let row = std::mem::size_of::<Entry>()
+        .checked_add(2 * std::mem::size_of::<String>())
+        // Tenant, actor and record SHA-256 hex strings, plus filename.
+        // Include the 64-byte allocation allowance for each string.
+        .and_then(|bytes| bytes.checked_add(4 * (64 + 64)))
+        .ok_or_else(capacity)?;
+    row.checked_mul(limits.maximum_records)
+        // Serial Store startup/append scratch: three decoded bounded record
+        // images, input/output buffers, filesystem paths and HEAD/INTENT copies.
+        // The decoder separately limits256 nodes/8levels/32-element arrays.
+        .and_then(|bytes| bytes.checked_add(256 * 1024))
+        .and_then(|bytes| bytes.checked_add(std::mem::size_of::<[Option<(u64, Operation)>; MAX_PENDING]>()))
+        .and_then(|bytes| bytes.checked_add(4 * 64))
+        .ok_or_else(capacity)
+}

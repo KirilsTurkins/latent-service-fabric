@@ -1,0 +1,4956 @@
+{
+  "schemaVersion": "latent.c.http-stat.qualification.v1",
+  "status": "passed",
+  "full690Qualified": false,
+  "fullCCostModelQualified": false,
+  "publisherAuthenticated": false,
+  "releasePublished": false,
+  "limits": {
+    "parentSeconds": 1320,
+    "commandSeconds": 900,
+    "cleanupReserveSeconds": 5,
+    "jobs": 2,
+    "components": 1,
+    "cells": 25,
+    "clientCalls": 384,
+    "invocationProcesses": 25
+  },
+  "source": {
+    "head": "c574effffc0393181585218600cac669bd218265",
+    "tree": "db2a1bda735ac74602f72c8f45737b7f3c4712da",
+    "native": {
+      "sha256": "sha256:36200be743fd577382d8944145e53b7d5da675e2d5bb4589f30fe10219d70791",
+      "files": 4065,
+      "bytes": 50389621,
+      "scope": "explicit-apps-crates-rust-sdk-workloads-and-workspace-inputs",
+      "hermetic": false,
+      "implicitCompilerInputs": "not-attested"
+    },
+    "helpers": {
+      ".github/workflows/c-guest-authoring.yml": {
+        "sha256": "sha256:137d3692c084e443638dc2c94c12681f9f072db065beeebf1c3140584c1677c3",
+        "bytes": 40012
+      },
+      ".github/workflows/c-thread-runtime.yml": {
+        "sha256": "sha256:463606a2dca3bc1b45b8cdec9fc2cb37a5f0b2fd68e59cb9de6a4a38bbabc0cd",
+        "bytes": 8776
+      },
+      "examples/echo-contract/capsule.json": {
+        "sha256": "sha256:92a55f1185902458d3e5418ab464ce651a12779fc90bf5ab3433e2eb2a5ca85d",
+        "bytes": 1294
+      },
+      "examples/echo-contract/deployment.json": {
+        "sha256": "sha256:2f14e5feb3eabfb56c4ec5e445f5fa02c42aa8f201828b78812ea399b36f9f3a",
+        "bytes": 1104
+      },
+      "sdk/c-guest/runtime-fixtures/libfetch/probe.c": {
+        "sha256": "sha256:1bcaf1f54e54dee5f48f6bbc3b049bb5160b4c4bb22211db8d0097aade968d29",
+        "bytes": 6100
+      },
+      "sdk/c-guest/runtime-fixtures/libfetch/world.wit": {
+        "sha256": "sha256:e70d9a5a34b4a703803c2eeb137cd5aa20abaefa17ca9fa50bba808faae0e79e",
+        "bytes": 137
+      },
+      "sdk/profile/transaction-requirements-v1.json": {
+        "sha256": "sha256:00e3d1bd3c1bee3e706a2291a7512fb7541a7b3af4b37cea540106681a1434eb",
+        "bytes": 9418
+      },
+      "tools/application_dependencies.py": {
+        "sha256": "sha256:20994a8bc8a82ef737de87688f7e3b063575fc8455d08bd2ae257d767dcc4944",
+        "bytes": 30008
+      },
+      "tools/application_dependency_approval.py": {
+        "sha256": "sha256:26e940ba1ddcc730e1e00150a7275ef97d2703c1c8875ce6772624ac1895982e",
+        "bytes": 2155
+      },
+      "tools/application_dependency_store.py": {
+        "sha256": "sha256:4183edbdd9d924b08fd5aea71770f50fe2c28f3786b4e9d357a5bf4d1cb009e8",
+        "bytes": 14140
+      },
+      "tools/application_dependency_tools.py": {
+        "sha256": "sha256:4b4b26044e185269feed5344cd333a0dbffec76927b7ca9ad779fefb33aa94f9",
+        "bytes": 5192
+      },
+      "tools/build_observation.py": {
+        "sha256": "sha256:49ed72767a609870ac9166b9466b94c38347efe1fc66d6a3176087c988da661c",
+        "bytes": 8696
+      },
+      "tools/build_process.py": {
+        "sha256": "sha256:347799bcc908b3a772fdf9bac6f32883ba0e3464983087513f0de16e3b37fd2c",
+        "bytes": 11965
+      },
+      "tools/build_process_linux.py": {
+        "sha256": "sha256:e3d45b83b7dfe213135491b8a094925179b884df11615ea0dcb64af6451d08ce",
+        "bytes": 3853
+      },
+      "tools/build_process_signals.py": {
+        "sha256": "sha256:96dddca07cc20b77b0b6b93a3524c047877a4fcdd7442fe8c635024ade13cdb2",
+        "bytes": 3012
+      },
+      "tools/build_process_windows.py": {
+        "sha256": "sha256:3de6d1a259112579d0da53b90614233fd27d57daf3cf75582d9ac774f13b31fd",
+        "bytes": 7409
+      },
+      "tools/build_snapshot.py": {
+        "sha256": "sha256:8d5d3bfa3242384b0dd89670c428b65e2c20f9093e60fa3f9245774df984bc6b",
+        "bytes": 27079
+      },
+      "tools/c_application_dependencies.py": {
+        "sha256": "sha256:eb4d256881c78a8f5372c275532091df244b5c7b890f046e3306cc9b94b55a7f",
+        "bytes": 13835
+      },
+      "tools/c_capsule.py": {
+        "sha256": "sha256:44b064ff043bdd3f51bcfcb70c3a543a6e0d6840736fb5c3b19e51e9d67d25c5",
+        "bytes": 13320
+      },
+      "tools/c_capsule_build.py": {
+        "sha256": "sha256:2ce87e5fdac77d1bad968e89ff4c766444e61c9c135ce3dd80dc436f96e6edb9",
+        "bytes": 22266
+      },
+      "tools/c_capsule_project.py": {
+        "sha256": "sha256:2cbb080ac591c1a151c3857c2f1d2e00cd5adf770b8dd8ae352b6c1260e28f6b",
+        "bytes": 12617
+      },
+      "tools/c_catalogue_free_build.py": {
+        "sha256": "sha256:1bf14ba9f105fdc251d37ab41e5be8f1bb765adb6b54649b35bf7826a657e377",
+        "bytes": 9229
+      },
+      "tools/c_compiled_resource_fixture.py": {
+        "sha256": "sha256:b20da4f2e9b5c15518ca0ebbb97d2e9f024d9b0a4981afc9a508be8589b3dbba",
+        "bytes": 8731
+      },
+      "tools/c_dependency_authoring.py": {
+        "sha256": "sha256:05d91141fe5c1cbab3da538be6a6144f1e7600b59effacbfe96d349c722281e1",
+        "bytes": 16467
+      },
+      "tools/c_generator_authoring.py": {
+        "sha256": "sha256:046bc3eff1a92c1e7f952680f68503080feba6373c528a8d6b83e4fa8a0e5253",
+        "bytes": 15621
+      },
+      "tools/c_guest/__init__.py": {
+        "sha256": "sha256:b6d8a2ed0807b37c3f3e28dae6b9ee806bbe0e8bf1024935f0abbab8e818a5a4",
+        "bytes": 82
+      },
+      "tools/c_guest/bindings.py": {
+        "sha256": "sha256:8bf559513a2b8af2e241250aa1fbbc14635b6dfcd705ab66800f160db96240f1",
+        "bytes": 4520
+      },
+      "tools/c_guest/closed_filesystem.py": {
+        "sha256": "sha256:c97d48ab608a1b56e6c6884d8c26deecf6908b0dc72521e314351f80f701d6dc",
+        "bytes": 2222
+      },
+      "tools/c_guest/closed_headers.py": {
+        "sha256": "sha256:1f4808923b20282b1807b4346cd1ee3d41ab782f2728a2c8c820c58b654dfccb",
+        "bytes": 6438
+      },
+      "tools/c_guest/compiler.py": {
+        "sha256": "sha256:24ce8ee60f711efefe92d19995c187e54b765f2922521da13c0967bbf7354b47",
+        "bytes": 45249
+      },
+      "tools/c_guest/cooperative_feature_compile.cmake": {
+        "sha256": "sha256:c51f20c8784162dd7bb83384a04b6ed3c7ef442734827e7020b23c9748d1e2d9",
+        "bytes": 471
+      },
+      "tools/c_guest/cooperative_toolchain.cmake": {
+        "sha256": "sha256:2ae54c9eed5342c1fbc04329224680db72bc97a6da1ed80b9953683d86cafb96",
+        "bytes": 326
+      },
+      "tools/c_guest/feature_detection.py": {
+        "sha256": "sha256:219ee95958b5f9807b3b69487a3bd04fbf6acf399f51f2490cbd60aa7694fd2c",
+        "bytes": 19271
+      },
+      "tools/c_guest/feature_loader.cmake": {
+        "sha256": "sha256:f115db9011ac6414ae32b8b8181fe99308cdda1c4b458ea08869fac7b589651b",
+        "bytes": 5074
+      },
+      "tools/c_guest/language.py": {
+        "sha256": "sha256:b8b53436311e8e9891b9ce1f7e7bcbf4c5fd97ac02b703d8ffcb1b92d6d0ac9c",
+        "bytes": 656
+      },
+      "tools/c_guest/standard_facilities.py": {
+        "sha256": "sha256:e036d38c591cbc22dfe4875be6a75339624d7f1af1fcadf8425a72970ecc3ed8",
+        "bytes": 10799
+      },
+      "tools/c_guest/threading.py": {
+        "sha256": "sha256:49e14a61981e9f988c976eb758d996aad8e735e44ec550350f0b0508ecb9a026",
+        "bytes": 18438
+      },
+      "tools/c_guest/threading_compatibility.py": {
+        "sha256": "sha256:a122371cb781079f160698f38ae7818393eb3ce8af5f495f7e7277923069d7ac",
+        "bytes": 7113
+      },
+      "tools/c_resource_inputs.py": {
+        "sha256": "sha256:25619af0548fb5c88793ceef11aa4562df61124c9fbe171709dcf9cbe136932f",
+        "bytes": 4570
+      },
+      "tools/c_standard_combined_probe.py": {
+        "sha256": "sha256:c1daffa82379e55848262896b8ab4bf318fce466c0e6154880e80c7afede6207",
+        "bytes": 8468
+      },
+      "tools/c_standard_facilities_probe.py": {
+        "sha256": "sha256:574cf12955b4efcf006b24b28eac00fac29029417230295a15a1ff124aa02d48",
+        "bytes": 8819
+      },
+      "tools/c_standard_logging_probe.py": {
+        "sha256": "sha256:115647de141a44d25d6f91b0d7ea2393a8c2356c4d740e4bc6987c460094cc93",
+        "bytes": 10344
+      },
+      "tools/c_static_archive_build.py": {
+        "sha256": "sha256:b48f61979abf29b8675d7c2ec461f31a81b175b21f34d19770d62143c8b41702",
+        "bytes": 5629
+      },
+      "tools/c_static_symbols.py": {
+        "sha256": "sha256:60522ef9cdbc84decc2c01194495ab44748a45d501e4d2e7cd67c8a91d015cf8",
+        "bytes": 5509
+      },
+      "tools/c_thread_linear_memory_native_source.py": {
+        "sha256": "sha256:a00639fa2d93e8d71a190514727a84b77498038e5d9db7d812d4bbf43b4d476e",
+        "bytes": 3277
+      },
+      "tools/c_thread_runtime_fixture.py": {
+        "sha256": "sha256:56f2936a1d86dd5270655003b1163427e74547c84eb80230bf77b0726b51abf5",
+        "bytes": 19486
+      },
+      "tools/c_thread_runtime_node.py": {
+        "sha256": "sha256:6dc99ea97b39000cb0913b50e94195d66ecda9bd6471aa701ad511b0c9ff1542",
+        "bytes": 58810
+      },
+      "tools/captured_compiler_isolation.py": {
+        "sha256": "sha256:d653599333a5b7b644231fc163ac12dd29165ce1e175955995ed96d65a494a03",
+        "bytes": 19919
+      },
+      "tools/dev_tool_distribution.py": {
+        "sha256": "sha256:caaa8a8f5a73fb653e642d0b205799e0098ed843a610ddc5363ba124110c0975",
+        "bytes": 17353
+      },
+      "tools/dev_workflow/__init__.py": {
+        "sha256": "sha256:83994d5549a6b1de4ef471c2e8fa9db700b731807f8e9b806c71b9bcf594eaf2",
+        "bytes": 98
+      },
+      "tools/dev_workflow/client.py": {
+        "sha256": "sha256:46199ef819881676552419b1f94ab15050cf21dd4ab2b4a00db41c6cf21a65eb",
+        "bytes": 7814
+      },
+      "tools/dev_workflow/common.py": {
+        "sha256": "sha256:031d1b0ac7c72ba037368e3cc47a83817a7c4621a31699e351e05e572df33ff6",
+        "bytes": 4224
+      },
+      "tools/dev_workflow/dependencies.py": {
+        "sha256": "sha256:6c2b1e343e05d10b43fead70d017193dedd6d0a7bde7db0a4c110d3d51a67b7b",
+        "bytes": 6022
+      },
+      "tools/dev_workflow/paths.py": {
+        "sha256": "sha256:970846211d9b917f581f8ba66a30e187eabae4f08e7eb99a932711d5045be638",
+        "bytes": 7099
+      },
+      "tools/dev_workflow/process.py": {
+        "sha256": "sha256:d57b68d2ef9d82ec7c4307215c0984228823bed9eef25746a2a4a8c5d137d97d",
+        "bytes": 4755
+      },
+      "tools/dev_workflow/project.py": {
+        "sha256": "sha256:b798b410b50d8a706eed827134ddb91269363582d093cc81d81a00951f23d324",
+        "bytes": 7570
+      },
+      "tools/dev_workflow/resource_inputs.py": {
+        "sha256": "sha256:aa847812a09cd13558277a8d4a07888f96ee70375651a7f7802b7102c9090aaf",
+        "bytes": 2645
+      },
+      "tools/dev_workflow/snapshot.py": {
+        "sha256": "sha256:67ab98c3bc2830e2350fde5f4f7e713bff6536facff10a896ecb4a69ffb8cf53",
+        "bytes": 7586
+      },
+      "tools/dev_workflow/state.py": {
+        "sha256": "sha256:19ae59fbd3b94e9ddff4565a4da98ff04308448e7f660ecadb20f123d2f3626e",
+        "bytes": 3683
+      },
+      "tools/dev_workflow/transaction_binding.py": {
+        "sha256": "sha256:d758bd2b904f9ff53d61398afe4910230d457afc1f14748080a3930f06cf38aa",
+        "bytes": 3588
+      },
+      "tools/dev_workflow/windows.py": {
+        "sha256": "sha256:a1c6611f5628dc817b3dd820927dd4fd02b17f2c46c9931aa616ba10049d5509",
+        "bytes": 6550
+      },
+      "tools/fixtures/c-thread-runtime/main.c": {
+        "sha256": "sha256:952ea08c07bee537511a0746c572367879029e2c2576a65b43af00b764453edc",
+        "bytes": 10625
+      },
+      "tools/fixtures/c-thread-runtime/synchronization.h": {
+        "sha256": "sha256:d289bc2d3e74e6ea4e28672d64eeef89a08673eed503b64661e60181353b20cb",
+        "bytes": 6703
+      },
+      "tools/fixtures/c-thread-runtime/world.wit": {
+        "sha256": "sha256:3d5b485dba2509a66cd9cc419afe64315348e2a0ca097faa0aa0fac45c9ec5ef",
+        "bytes": 149
+      },
+      "tools/go_standard_http_node.py": {
+        "sha256": "sha256:87764c9767bcade70224f597d5ddfdcf17633428a090e88a279c4ff696d2e2b8",
+        "bytes": 31589
+      },
+      "tools/guest_api_analysis.py": {
+        "sha256": "sha256:ae9f6636d7a03abe43fdc82ce830392453b93705c3852b38e15d453ba978e215",
+        "bytes": 71586
+      },
+      "tools/guest_authoring_frontend.py": {
+        "sha256": "sha256:50fb4567e172a9a8b8b72ce4b964912f980d1406979267b5d59e3545fad869c7",
+        "bytes": 9578
+      },
+      "tools/guest_compatibility.py": {
+        "sha256": "sha256:b73d27e9576d4ffdeb40e12a9b47761114ea0e768efe19643b847fc4d2a5d7f4",
+        "bytes": 17575
+      },
+      "tools/guest_compatibility_build.py": {
+        "sha256": "sha256:27a026889622df4eb9c218ac2ef62797562ba13383f02fdc6d3acc0898191145",
+        "bytes": 24136
+      },
+      "tools/guest_compatibility_context.py": {
+        "sha256": "sha256:c2548301abccdf55e08e44ed08b7c1d43f95cf4fa3ffdf02f5fe6be015d94da5",
+        "bytes": 12830
+      },
+      "tools/guest_compatibility_context_build.py": {
+        "sha256": "sha256:af0ac2c0ce48d1d8dce99777068027ae16acc4a7f9f72722ba6bed0453cce302",
+        "bytes": 19569
+      },
+      "tools/guest_compiler_capture.py": {
+        "sha256": "sha256:882e2296a87e1d5cb4c11d72047be2264f1ab866e0f6421e43e91f20003b1c16",
+        "bytes": 23782
+      },
+      "tools/guest_compiler_edges.py": {
+        "sha256": "sha256:167de6a71b90f4c2de95440d0578160b3cd5eccce6163ee087c461f0ad436ed8",
+        "bytes": 19180
+      },
+      "tools/guest_dependency_inputs.py": {
+        "sha256": "sha256:0d12177e8343aaa7a051d8baa19e15b0fa122b7ea26cb7aa92dead89e980baca",
+        "bytes": 10044
+      },
+      "tools/guest_emitted_code.py": {
+        "sha256": "sha256:d647d9512d3405666b1d896e67c8e3cc74c35f12d0682d73529e0f6327fbcaae",
+        "bytes": 22393
+      },
+      "tools/guest_resources.py": {
+        "sha256": "sha256:558e9c937b9b7113fe5f51d035c4f56695cc8a3db30b0f378c7d926e76111814",
+        "bytes": 18098
+      },
+      "tools/guest_runtime_grants.py": {
+        "sha256": "sha256:fe45d57a1dbcf89f06154c6aab6e4bf81e6305602e34a6e2650f41a42760f9d9",
+        "bytes": 3443
+      },
+      "tools/guest_runtime_profiles.py": {
+        "sha256": "sha256:97fd5b5d1b6b3f9edff10f276ec3453364e6d2642d9497a320538584a8c8080a",
+        "bytes": 822
+      },
+      "tools/guest_runtime_receipts.py": {
+        "sha256": "sha256:a6010a4c1a767779eec5a6bef7907cd12f6f95ce91dc9c32d18283f08436672e",
+        "bytes": 12540
+      },
+      "tools/host_codec_linear_memory_native_products.py": {
+        "sha256": "sha256:30d65c10fb6d51a4bcbd5ae8298b8afa5ccfa5f1e47c563e8a3097202de565ac",
+        "bytes": 1311
+      },
+      "tools/host_codec_linear_memory_native_products_reader.py": {
+        "sha256": "sha256:1c5865b052f36d817d65297bcff7b86211bfaee0caeb6a11c7ed9047f510e307",
+        "bytes": 1469
+      },
+      "tools/host_codec_native_products.py": {
+        "sha256": "sha256:688c4eb96ce9c017cfff0f10fee31ed1ff6240aab52c15cad81c9132016a1569",
+        "bytes": 1269
+      },
+      "tools/host_codec_native_products_reader.py": {
+        "sha256": "sha256:02762abbe8e0f151408aac9df6a674f05437e6ea20b821e27a772c3c1a2de3f0",
+        "bytes": 9479
+      },
+      "tools/host_codec_owned_reply_native_products.py": {
+        "sha256": "sha256:f7f57eba70f48c1682f1ffc41819630ba32f13e49cc141c163bfb20a86b0a4d7",
+        "bytes": 1306
+      },
+      "tools/host_codec_owned_reply_native_products_reader.py": {
+        "sha256": "sha256:1d4c18d78ba406ed7a6b52c4651815f178d6b916ee234c01d2118befa4f7756b",
+        "bytes": 2098
+      },
+      "tools/install_guest_bindgen.py": {
+        "sha256": "sha256:a7928d3354792ea7530141834ade307a242a894a24bed94ae959a7daf1314a17",
+        "bytes": 4539
+      },
+      "tools/java_control_refusal_diagnostic.py": {
+        "sha256": "sha256:2ae0d67c5f987e6a2515fcf81c31bf993b6221f3effe4001ef021289ab114133",
+        "bytes": 2382
+      },
+      "tools/java_replay_materials.py": {
+        "sha256": "sha256:155092d73c3f847d2250076bed86f6694c738d011fab30d7269fb27c5a1e63e3",
+        "bytes": 15714
+      },
+      "tools/java_server_lifecycle.py": {
+        "sha256": "sha256:4a65a878c0a94b0a8278100993acb16787676a9eb33c8e17d2f92fcd44ccde1c",
+        "bytes": 34904
+      },
+      "tools/java_server_lifecycle_peer.py": {
+        "sha256": "sha256:5889ff37f4cefaa10767a4447c92217e9016a83ad176c196ef7c1cac6feb68cc",
+        "bytes": 5019
+      },
+      "tools/java_server_node.py": {
+        "sha256": "sha256:64c6d1ca652d5afc48fe1d15d1fe774fb31c658673a0b5b516898421e3e11cae",
+        "bytes": 30685
+      },
+      "tools/java_server_tenants.py": {
+        "sha256": "sha256:f53f7265d33a43b4e0c3cdee5a71ec316695c4e2fba24eb01222d3260990e5a8",
+        "bytes": 18967
+      },
+      "tools/native_runtime/__init__.py": {
+        "sha256": "sha256:741aa3c6636e2a8890abbca5a65802c44526a0ad6aee31791ab8b6d9f20c505b",
+        "bytes": 79
+      },
+      "tools/native_runtime/common.py": {
+        "sha256": "sha256:b6d6fc672370c17056b8c5810804d5a74b32aaa0c496ffaf2aa9fa496ccfbc0f",
+        "bytes": 3468
+      },
+      "tools/native_runtime/files.py": {
+        "sha256": "sha256:b382a26a43c780a9b622262639d66ce703265da3d64a6fb6fcf8d4e05431d6ae",
+        "bytes": 11048
+      },
+      "tools/native_runtime/verify.py": {
+        "sha256": "sha256:e639a8a6df5b9e9985032374a4f9891b2cb596150016d330942ce2e929acafdd",
+        "bytes": 16310
+      },
+      "tools/phase2_operator_canary.py": {
+        "sha256": "sha256:6cfcb4ccd6fbc9ac780703c466faa18bc7b4b850260a3b862336332b25319f68",
+        "bytes": 7921
+      },
+      "tools/phase2_operator_process.py": {
+        "sha256": "sha256:ea7951f5005a39c98991070b9a62e3debba05855b95a7845af9977293849b857",
+        "bytes": 15212
+      },
+      "tools/phase2_operator_scenario.py": {
+        "sha256": "sha256:eb024da258700494ebee27fa84de2a17ae2d5f84354641ca126222d677ec6a35",
+        "bytes": 21456
+      },
+      "tools/phase3_management_scenario.py": {
+        "sha256": "sha256:b5c46c851cc9b3a832e0e3c4a7bce0c0fd7ba883fb4e26f90f569300c436b365",
+        "bytes": 12132
+      },
+      "tools/phase3_resource_identity.py": {
+        "sha256": "sha256:ca979a245b623bd588fe6ce32aec1de3a45a00e8bb0d6e49c6554417051327b0",
+        "bytes": 3354
+      },
+      "tools/phase3_resource_os.py": {
+        "sha256": "sha256:2d3a7b610bb2ceece7116d0a6ad824dcefbb9113042bb019a9c3407e73858140",
+        "bytes": 8840
+      },
+      "tools/phase3_resource_profile.py": {
+        "sha256": "sha256:633a3eb3e639014ef221cf5180a533ea595cca32a761d53fe2d4e305d658a818",
+        "bytes": 9743
+      },
+      "tools/qualify_c_standard_facilities.py": {
+        "sha256": "sha256:13212b0705ab7e083a7db94883215e4bbb8076c5899f6b71566139b507e6f6ad",
+        "bytes": 44677
+      },
+      "tools/qualify_c_thread_runtime.py": {
+        "sha256": "sha256:361b3163c794a811cdb26235c0f712d0c887ffd9a2b4bd192f3fa3ac2aa653a4",
+        "bytes": 14740
+      },
+      "tools/qualify_java_server_lifecycle.py": {
+        "sha256": "sha256:bb282bcbe00cc869de789cb2288ae49791159e47b43a844efbf24aa1556055ac",
+        "bytes": 5444
+      },
+      "tools/qualify_java_server_lifecycle_suite.py": {
+        "sha256": "sha256:4df705c65f702b42052682dbec5bb5b2d18e0afa229f668c88e5b125790de240",
+        "bytes": 9475
+      },
+      "tools/qualify_resource_tenants.py": {
+        "sha256": "sha256:805c5f634ae5a3197b4de5f434eca78a88b01e354d63ee9d2c55288e4a539fc2",
+        "bytes": 16957
+      },
+      "tools/qualify_sdk_scratch.py": {
+        "sha256": "sha256:037b59b85d186442f7bafca7ee6292cf00cb1154cd4f8d5774822e2708aed98d",
+        "bytes": 16948
+      },
+      "tools/resource_tenant_inputs.py": {
+        "sha256": "sha256:ad3c9bf7a0564151b203e28077f1ed899144f6eaaa5055675896ff457913982d",
+        "bytes": 7175
+      },
+      "tools/resource_tenant_node.py": {
+        "sha256": "sha256:d3e1a731cb52bab10a9787a6d2d7a1c94b5a8826cd84351ea8981f0831d83ec4",
+        "bytes": 13546
+      },
+      "tools/run_rust_capsule_workflow.py": {
+        "sha256": "sha256:974ce712ed0a9ef5ef10c40561bb6916771d457096a87c545b098c7cd2751563",
+        "bytes": 34970
+      },
+      "tools/rust_capsule_build.py": {
+        "sha256": "sha256:9ce81b094e544eba508f7cbf31b5358affd01919c7588d5307e01f6114ccdae3",
+        "bytes": 54760
+      },
+      "tools/rust_capsule_cases.py": {
+        "sha256": "sha256:28434e0656d0f3bcdab585b3e3a73ac3d3143fff110388c182cb8dda293d68fd",
+        "bytes": 11001
+      },
+      "tools/rust_capsule_node.py": {
+        "sha256": "sha256:9ec9c7393806b2071c721f30a142c7e8fbcb9e99a4a85298f56c5932e9995801",
+        "bytes": 19059
+      },
+      "tools/rust_capsule_project.py": {
+        "sha256": "sha256:8e70e0ec98b1ec8bf8361530466084bbd1df30e232a40af16613f0b22956d8c1",
+        "bytes": 21927
+      },
+      "tools/sdk_native_products_reader.py": {
+        "sha256": "sha256:c5611e8d8a2f0df438141b9d5de37e9871d565c9e55b4376d35a3f35391fa07c",
+        "bytes": 17718
+      },
+      "tools/sdk_provider_http_fixture.py": {
+        "sha256": "sha256:9051cfed8bfd7fe8302b20668ad302e08eeb5760d8e5bf7b7a58ab19e159f5fc",
+        "bytes": 11902
+      },
+      "tools/sdk_provider_scenario.py": {
+        "sha256": "sha256:54c213bb7e3261e10adbf83434cf47852217fc0249df3f011decf69db781c3eb",
+        "bytes": 10998
+      },
+      "tools/sdk_scratch_fixture.py": {
+        "sha256": "sha256:d7beaedfd012af394669cc559d8a6522172648efe8ca814e93197d6eaef1118e",
+        "bytes": 17728
+      },
+      "tools/server_routes.py": {
+        "sha256": "sha256:e804380cb21a799b9acc07fdb0c1a60b570ff78e8ca83aa59431df68c399f6cf",
+        "bytes": 18059
+      },
+      "tools/server_source.py": {
+        "sha256": "sha256:4f9c5aceaab9bd8bf55dc1cc8b689fba4b8700656f22be80476532e696b4fd95",
+        "bytes": 15320
+      },
+      "tools/stage_runtime_wit.py": {
+        "sha256": "sha256:a44bcfc7054c8a63a43e3b9ad6428e7d4ac1bb551420020bc29015c9333b9828",
+        "bytes": 4194
+      },
+      "tools/standard_http/__init__.py": {
+        "sha256": "sha256:6f74965bdd24a1852f939fc8cdde1073b2973da1437c9676d4033b64dcf24523",
+        "bytes": 352
+      },
+      "tools/standard_http/observations.py": {
+        "sha256": "sha256:701478e4b994453e95dd9d9e92dee685493fd3ddec9eb347d939298b13543c20",
+        "bytes": 8185
+      },
+      "tools/standard_http/peer.py": {
+        "sha256": "sha256:8fa65529659ef2e53166e821da4a86c1622bec1bcec080b050d7e4e4bd04db1f",
+        "bytes": 18941
+      },
+      "tools/standard_http/protocol.py": {
+        "sha256": "sha256:495fb9756c377ba086627f51a69f5e1721fe21b83a5c16b4b97344f3d049b5c7",
+        "bytes": 6517
+      },
+      "tools/standard_http/vectors.py": {
+        "sha256": "sha256:1f5ac1374d9c008c789312a26d5e306aabdb6bbfde4f64d1863d02e8dd7b22f9",
+        "bytes": 5848
+      },
+      "tools/static_api/node.py": {
+        "sha256": "sha256:4d71864114f7650daa046a9eb3f4d85d77c400d5ee5f78ed353b30a5829732f5",
+        "bytes": 8285
+      },
+      "tools/transaction_guest_project.py": {
+        "sha256": "sha256:701f17ec0509f8d3f1b4b594265cd52eb544366e1cc53850a8e6f026ab379a70",
+        "bytes": 17669
+      },
+      "wit/host-abi-phase3-v4.json": {
+        "sha256": "sha256:3cfbd9bf55248f972d53598cc71ceccf068aa9234de4e1fce488d458271a937d",
+        "bytes": 4523
+      },
+      "wit/host-abi-phase3-v5.json": {
+        "sha256": "sha256:b193d160c807dc08a0be717ae8d549ec15d9a501b7d5bf30799a47c58ffaf4e7",
+        "bytes": 5198
+      },
+      "wit/host-abi-phase4-v1.json": {
+        "sha256": "sha256:77acb3608873881bef3111e22b36e1bba5de28b0494a0e98d6737ef13ec93c57",
+        "bytes": 2560
+      },
+      "wit/platform/native-runtime/package.wit": {
+        "sha256": "sha256:2433ec06c033be01474fd5bf3275c921622eb6720aac344f1307736d09325eb6",
+        "bytes": 633
+      },
+      "tools/c_http_stat_qualification.py": {
+        "sha256": "sha256:a7d6e807cb8ea29405ad7ca1caa90ecbc832677e2f6cd7f2ef7d156b5cfb2dc4",
+        "bytes": 43245
+      },
+      "sdk/c-guest/runtime-fixtures/libfetch/stat-probe.c": {
+        "sha256": "sha256:419dddbd007e397b086e6eddbba41a4cb7dc153f5f7d3e47208ad0d7ef9f2088",
+        "bytes": 8848
+      },
+      ".github/workflows/c-http-stat-qualification.yml": {
+        "sha256": "sha256:ad63311dc5fa3e700cd762bfe4600c5302d496aacee0c9262f31c85728e8d557",
+        "bytes": 7191
+      }
+    }
+  },
+  "nativeTuple": {
+    "receipt": {
+      "sha256": "sha256:75d60dfc36ebf10d46167ddd5b3397dad9c0a7f8ff779d7064db011a104f4347",
+      "bytes": 1496
+    },
+    "sourceHead": "c574effffc0393181585218600cac669bd218265",
+    "sourceTree": "db2a1bda735ac74602f72c8f45737b7f3c4712da",
+    "tupleRole": "ordinary-defaults",
+    "hostAbiProfile": "lsf-host-abi-phase3-v5",
+    "wasmtimeVersion": "48.0.10",
+    "binaries": {
+      "latent": {
+        "sha256": "sha256:66972903f56a7c68c748290dee6772cc251e73e128ef9c8e39b4225803c2871d",
+        "bytes": 79460256,
+        "actualFeatures": []
+      },
+      "latentd": {
+        "sha256": "sha256:00a32d9812f379881062e1b5796babde478a1863b81c73dbba57b394a4209928",
+        "bytes": 216400048,
+        "actualFeatures": []
+      },
+      "package": {
+        "sha256": "sha256:2499b6457c3feb4f54fe6d2a23d248cf67f7beb29a7b27a9b8a32ecd4739ad37",
+        "bytes": 22329176,
+        "actualFeatures": []
+      },
+      "capsule_contracts": {
+        "sha256": "sha256:dea0ed1636fa7c574f43df6b28d80a232ebfcf61704ff6a5b0707d18ddc1c4ac",
+        "bytes": 18342904,
+        "actualFeatures": []
+      },
+      "capsule_authoring": {
+        "sha256": "sha256:ba22c2dcd873ec94506599ad7949d1507b7d607fe0c48fa9e9b1e60a9658f6c8",
+        "bytes": 29356344,
+        "actualFeatures": []
+      }
+    }
+  },
+  "build": {
+    "component": {
+      "sha256": "sha256:85d91da3bbc25801a6f2c6a90e28c5811bc0ef8de190adf75f6a117e338c364f",
+      "bytes": 133781
+    },
+    "derivation": {
+      "canonicalComponentAuthenticated": false,
+      "derivedCoreDigest": "sha256:1c021de3171cc01a313aa2cc86f16e8785ebad5ba948cb31054d6e4323a14da8",
+      "formatVersion": 1,
+      "originalCoreDigest": "sha256:d6ac5aa3f8ff4a0f6d01dd13e28957d7d974a2cde407a66ccf2a9df9658d2737",
+      "profile": "c-context144-sync-cooperative-v1",
+      "publicExport": "examples:libfetch/api@0.1.0#run",
+      "rootRecordBytes": 144,
+      "standardRuntimeQualified": false
+    },
+    "compatibilityAssets": {
+      "c-threading-compatibility.json": {
+        "sha256": "sha256:94b6a0aa255c3c729b091eea3f27a34fd38dc390712e631119e66d07a0b074f8",
+        "bytes": 1719
+      },
+      "compatibility-inspection.json": {
+        "sha256": "sha256:4c782ca4a13922ff251369c2059f3e01d0bd810bb4ce60e8d6bfeb836d19b526",
+        "bytes": 690
+      },
+      "compatibility-report.json": {
+        "sha256": "sha256:712289b0ec627c9dccc34653c062283b8834b70a1bf36444920044c68a677c5d",
+        "bytes": 1418
+      }
+    }
+  },
+  "node": {
+    "schemaVersion": "latent.c.http-stat.node.v1",
+    "status": "passed",
+    "component": {
+      "sha256": "sha256:85d91da3bbc25801a6f2c6a90e28c5811bc0ef8de190adf75f6a117e338c364f",
+      "bytes": 133781
+    },
+    "native": {
+      "latent": {
+        "sha256": "sha256:66972903f56a7c68c748290dee6772cc251e73e128ef9c8e39b4225803c2871d",
+        "bytes": 79460256
+      },
+      "latentd": {
+        "sha256": "sha256:00a32d9812f379881062e1b5796babde478a1863b81c73dbba57b394a4209928",
+        "bytes": 216400048
+      },
+      "package": {
+        "sha256": "sha256:2499b6457c3feb4f54fe6d2a23d248cf67f7beb29a7b27a9b8a32ecd4739ad37",
+        "bytes": 22329176
+      },
+      "capsule_contracts": {
+        "sha256": "sha256:dea0ed1636fa7c574f43df6b28d80a232ebfcf61704ff6a5b0707d18ddc1c4ac",
+        "bytes": 18342904
+      },
+      "capsule_authoring": {
+        "sha256": "sha256:ba22c2dcd873ec94506599ad7949d1507b7d607fe0c48fa9e9b1e60a9658f6c8",
+        "bytes": 29356344
+      }
+    },
+    "full690Qualified": false,
+    "startup": {
+      "schemaVersion": "latent.standalone.status.v1",
+      "event": "ready",
+      "nodeId": "operator-workflow-test",
+      "endpoint": "127.0.0.1:40263",
+      "ready": true,
+      "providers": [
+        {
+          "id": "c-activation",
+          "tenant": "examples",
+          "service": "c-runtime-host",
+          "capability": "latent:runtime/activation@0.1.0",
+          "profile": "activation-owned-v1",
+          "configurationDigest": "sha256:4e3c3fb589e1e42453fbb09cdfacf5680c31b35c9b4be98138badfefa6a3d32b",
+          "configurationEpoch": "1"
+        },
+        {
+          "id": "c-activation",
+          "tenant": "examples",
+          "service": "c-runtime-host",
+          "capability": "latent:runtime-native/threads@0.1.0",
+          "profile": "conservative-native-total-starts-v1",
+          "configurationDigest": "sha256:9cd287be59345092116d33900d0bf56749f1c56b1a01b68616bb596d77d1c815",
+          "configurationEpoch": "1"
+        },
+        {
+          "id": "http-standard",
+          "tenant": "examples",
+          "service": "http-host",
+          "capability": "latent:http/streaming@0.3.0",
+          "profile": "bounded-streaming-http-identity-v1",
+          "configurationDigest": "sha256:1e5e71e171ddf2cd96426028d18b3eef9e51a815ccca1e1217570456bdb3598f",
+          "configurationEpoch": "1"
+        }
+      ]
+    },
+    "cases": [
+      {
+        "case": "missing-grant",
+        "activation": "c-stat-missing-grant",
+        "exitCode": 4,
+        "peerDelta": {
+          "acceptedConnections": 0,
+          "startedRequests": 0,
+          "completedResponseWrites": 0,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 0,
+          "requests": [],
+          "events": []
+        },
+        "retirement": {
+          "activation": "c-stat-missing-grant",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "normal",
+        "activation": "c-stat-normal",
+        "exitCode": 0,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 231,
+          "requests": [
+            {
+              "request": 1,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 110,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "domain-json",
+              "method": "HEAD",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 1,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 1
+            },
+            {
+              "sequence": 2,
+              "kind": "request-started",
+              "vector": "domain-json",
+              "request": 1
+            },
+            {
+              "sequence": 3,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 1
+            },
+            {
+              "sequence": 4,
+              "kind": "response-write-complete",
+              "request": 1
+            },
+            {
+              "sequence": 5,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 1
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-normal",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "denied",
+        "activation": "c-stat-denied",
+        "exitCode": 3,
+        "peerDelta": {
+          "acceptedConnections": 0,
+          "startedRequests": 0,
+          "completedResponseWrites": 0,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 0,
+          "requests": [],
+          "events": []
+        },
+        "retirement": {
+          "activation": "c-stat-denied",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "not-found",
+        "activation": "c-stat-not-found",
+        "exitCode": 3,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 237,
+          "requests": [
+            {
+              "request": 2,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 80,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "http-404",
+              "method": "HEAD",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 6,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 2
+            },
+            {
+              "sequence": 7,
+              "kind": "request-started",
+              "vector": "http-404",
+              "request": 2
+            },
+            {
+              "sequence": 8,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 2
+            },
+            {
+              "sequence": 9,
+              "kind": "response-write-complete",
+              "request": 2
+            },
+            {
+              "sequence": 10,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 2
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-not-found",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "redirect",
+        "activation": "c-stat-redirect",
+        "exitCode": 3,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 235,
+          "requests": [
+            {
+              "request": 3,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 124,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "redirect",
+              "method": "HEAD",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 11,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 3
+            },
+            {
+              "sequence": 12,
+              "kind": "request-started",
+              "vector": "redirect",
+              "request": 3
+            },
+            {
+              "sequence": 13,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 3
+            },
+            {
+              "sequence": 14,
+              "kind": "response-write-complete",
+              "request": 3
+            },
+            {
+              "sequence": 15,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 3
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-redirect",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "oversized",
+        "activation": "c-stat-oversized",
+        "exitCode": 3,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 0,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 240,
+          "requests": [
+            {
+              "request": 4,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 28672,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "oversized-body",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "connection-lost"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 16,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 4
+            },
+            {
+              "sequence": 17,
+              "kind": "request-started",
+              "vector": "oversized-body",
+              "request": 4
+            },
+            {
+              "sequence": 18,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 4
+            },
+            {
+              "sequence": 19,
+              "kind": "connection-lost",
+              "request": 4
+            },
+            {
+              "sequence": 20,
+              "kind": "peer-connection-closed",
+              "reason": "connection-lost",
+              "request": 4
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-oversized",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "fresh",
+        "activation": "c-stat-fresh",
+        "exitCode": 0,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 231,
+          "requests": [
+            {
+              "request": 5,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 110,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "domain-json",
+              "method": "HEAD",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 21,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 5
+            },
+            {
+              "sequence": 22,
+              "kind": "request-started",
+              "vector": "domain-json",
+              "request": 5
+            },
+            {
+              "sequence": 23,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 5
+            },
+            {
+              "sequence": 24,
+              "kind": "response-write-complete",
+              "request": 5
+            },
+            {
+              "sequence": 25,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 5
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-fresh",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "range",
+        "activation": "c-stat-range",
+        "exitCode": 0,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 247,
+          "requests": [
+            {
+              "request": 6,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 145,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "domain-json",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 26,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 6
+            },
+            {
+              "sequence": 27,
+              "kind": "request-started",
+              "vector": "domain-json",
+              "request": 6
+            },
+            {
+              "sequence": 28,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 6
+            },
+            {
+              "sequence": 29,
+              "kind": "response-write-complete",
+              "request": 6
+            },
+            {
+              "sequence": 30,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 6
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-range",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "range-ignored",
+        "activation": "c-stat-range-ignored",
+        "exitCode": 0,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 256,
+          "requests": [
+            {
+              "request": 7,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 8297,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "response-boundary",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 31,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 7
+            },
+            {
+              "sequence": 32,
+              "kind": "request-started",
+              "vector": "response-boundary",
+              "request": 7
+            },
+            {
+              "sequence": 33,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 7
+            },
+            {
+              "sequence": 34,
+              "kind": "response-write-complete",
+              "request": 7
+            },
+            {
+              "sequence": 35,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 7
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-range-ignored",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "range-denied",
+        "activation": "c-stat-range-denied",
+        "exitCode": 3,
+        "peerDelta": {
+          "acceptedConnections": 0,
+          "startedRequests": 0,
+          "completedResponseWrites": 0,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 0,
+          "requests": [],
+          "events": []
+        },
+        "retirement": {
+          "activation": "c-stat-range-denied",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "range-unsolicited",
+        "activation": "c-stat-range-unsolicited",
+        "exitCode": 3,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 230,
+          "requests": [
+            {
+              "request": 8,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 94,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "domain-json",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 36,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 8
+            },
+            {
+              "sequence": 37,
+              "kind": "request-started",
+              "vector": "domain-json",
+              "request": 8
+            },
+            {
+              "sequence": 38,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 8
+            },
+            {
+              "sequence": 39,
+              "kind": "response-write-complete",
+              "request": 8
+            },
+            {
+              "sequence": 40,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 8
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-range-unsolicited",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "range-before",
+        "activation": "c-stat-range-before",
+        "exitCode": 3,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 247,
+          "requests": [
+            {
+              "request": 9,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 94,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "method-bytes",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 41,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 9
+            },
+            {
+              "sequence": 42,
+              "kind": "request-started",
+              "vector": "method-bytes",
+              "request": 9
+            },
+            {
+              "sequence": 43,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 9
+            },
+            {
+              "sequence": 44,
+              "kind": "response-write-complete",
+              "request": 9
+            },
+            {
+              "sequence": 45,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 9
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-range-before",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "range-chunked",
+        "activation": "c-stat-range-chunked",
+        "exitCode": 0,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 247,
+          "requests": [
+            {
+              "request": 10,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 177,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "domain-json",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 46,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 10
+            },
+            {
+              "sequence": 47,
+              "kind": "request-started",
+              "vector": "domain-json",
+              "request": 10
+            },
+            {
+              "sequence": 48,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 10
+            },
+            {
+              "sequence": 49,
+              "kind": "response-write-complete",
+              "request": 10
+            },
+            {
+              "sequence": 50,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 10
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-range-chunked",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "range-short-body",
+        "activation": "c-stat-range-short-body",
+        "exitCode": 3,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 247,
+          "requests": [
+            {
+              "request": 11,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 175,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "domain-json",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 51,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 11
+            },
+            {
+              "sequence": 52,
+              "kind": "request-started",
+              "vector": "domain-json",
+              "request": 11
+            },
+            {
+              "sequence": 53,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 11
+            },
+            {
+              "sequence": 54,
+              "kind": "response-write-complete",
+              "request": 11
+            },
+            {
+              "sequence": 55,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 11
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-range-short-body",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "range-long-body",
+        "activation": "c-stat-range-long-body",
+        "exitCode": 3,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 247,
+          "requests": [
+            {
+              "request": 12,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 176,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "domain-json",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 56,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 12
+            },
+            {
+              "sequence": 57,
+              "kind": "request-started",
+              "vector": "domain-json",
+              "request": 12
+            },
+            {
+              "sequence": 58,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 12
+            },
+            {
+              "sequence": 59,
+              "kind": "response-write-complete",
+              "request": 12
+            },
+            {
+              "sequence": 60,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 12
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-range-long-body",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "modified",
+        "activation": "c-stat-modified",
+        "exitCode": 0,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 240,
+          "requests": [
+            {
+              "request": 13,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 111,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "response-boundary",
+              "method": "HEAD",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 61,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 13
+            },
+            {
+              "sequence": 62,
+              "kind": "request-started",
+              "vector": "response-boundary",
+              "request": 13
+            },
+            {
+              "sequence": 63,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 13
+            },
+            {
+              "sequence": 64,
+              "kind": "response-write-complete",
+              "request": 13
+            },
+            {
+              "sequence": 65,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 13
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-modified",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "conditional-get",
+        "activation": "c-stat-conditional-get",
+        "exitCode": 0,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 280,
+          "requests": [
+            {
+              "request": 14,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 63,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "domain-json",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 66,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 14
+            },
+            {
+              "sequence": 67,
+              "kind": "request-started",
+              "vector": "domain-json",
+              "request": 14
+            },
+            {
+              "sequence": 68,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 14
+            },
+            {
+              "sequence": 69,
+              "kind": "response-write-complete",
+              "request": 14
+            },
+            {
+              "sequence": 70,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 14
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-conditional-get",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "conditional-head",
+        "activation": "c-stat-conditional-head",
+        "exitCode": 0,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 281,
+          "requests": [
+            {
+              "request": 15,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 63,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "domain-json",
+              "method": "HEAD",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 71,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 15
+            },
+            {
+              "sequence": 72,
+              "kind": "request-started",
+              "vector": "domain-json",
+              "request": 15
+            },
+            {
+              "sequence": 73,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 15
+            },
+            {
+              "sequence": 74,
+              "kind": "response-write-complete",
+              "request": 15
+            },
+            {
+              "sequence": 75,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 15
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-conditional-head",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "conditional-changed",
+        "activation": "c-stat-conditional-changed",
+        "exitCode": 0,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 280,
+          "requests": [
+            {
+              "request": 16,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 64,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "domain-json",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 76,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 16
+            },
+            {
+              "sequence": 77,
+              "kind": "request-started",
+              "vector": "domain-json",
+              "request": 16
+            },
+            {
+              "sequence": 78,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 16
+            },
+            {
+              "sequence": 79,
+              "kind": "response-write-complete",
+              "request": 16
+            },
+            {
+              "sequence": 80,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 16
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-conditional-changed",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "conditional-denied",
+        "activation": "c-stat-conditional-denied",
+        "exitCode": 3,
+        "peerDelta": {
+          "acceptedConnections": 0,
+          "startedRequests": 0,
+          "completedResponseWrites": 0,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 0,
+          "requests": [],
+          "events": []
+        },
+        "retirement": {
+          "activation": "c-stat-conditional-denied",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      },
+      {
+        "case": "request-timeout",
+        "activation": "c-stat-request-timeout",
+        "exitCode": 3,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 0,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 238,
+          "requests": [
+            {
+              "request": 17,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 0,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "pending-headers",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "remote-write-half-ended"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 81,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 17
+            },
+            {
+              "sequence": 82,
+              "kind": "request-started",
+              "vector": "pending-headers",
+              "request": 17
+            },
+            {
+              "sequence": 83,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 17
+            },
+            {
+              "sequence": 84,
+              "kind": "gate-pending",
+              "phase": "headers",
+              "request": 17
+            },
+            {
+              "sequence": 85,
+              "kind": "remote-write-half-ended",
+              "request": 17
+            },
+            {
+              "sequence": 86,
+              "kind": "peer-connection-closed",
+              "reason": "remote-write-half-ended",
+              "request": 17
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-request-timeout",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        "deadline": {
+          "requestedMillis": 1000,
+          "rootMillis": 5000,
+          "guest": [
+            {
+              "err": "libfetch-response-uncertain"
+            }
+          ],
+          "host": null,
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "43986",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 1,
+            "peakMemoryBytes": "2751051",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "1004949"
+          }
+        }
+      },
+      {
+        "case": "body-timeout",
+        "activation": "c-stat-body-timeout",
+        "exitCode": 3,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 0,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 238,
+          "requests": [
+            {
+              "request": 18,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 110,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "partial-body",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "remote-write-half-ended"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 87,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 18
+            },
+            {
+              "sequence": 88,
+              "kind": "request-started",
+              "vector": "partial-body",
+              "request": 18
+            },
+            {
+              "sequence": 89,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 18
+            },
+            {
+              "sequence": 90,
+              "kind": "gate-pending",
+              "phase": "body",
+              "request": 18
+            },
+            {
+              "sequence": 91,
+              "kind": "remote-write-half-ended",
+              "request": 18
+            },
+            {
+              "sequence": 92,
+              "kind": "peer-connection-closed",
+              "reason": "remote-write-half-ended",
+              "request": 18
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-body-timeout",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        "deadline": {
+          "requestedMillis": 1000,
+          "rootMillis": 5000,
+          "guest": [
+            {
+              "err": "libfetch-body-timeout:first"
+            }
+          ],
+          "host": null,
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "49580",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 1,
+            "peakMemoryBytes": "2834883",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "1006342"
+          }
+        }
+      },
+      {
+        "case": "root-timeout",
+        "activation": "c-stat-root-timeout",
+        "exitCode": 4,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 0,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 238,
+          "requests": [
+            {
+              "request": 19,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 0,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "pending-headers",
+              "method": "GET",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "remote-write-half-ended"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 93,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 19
+            },
+            {
+              "sequence": 94,
+              "kind": "request-started",
+              "vector": "pending-headers",
+              "request": 19
+            },
+            {
+              "sequence": 95,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 19
+            },
+            {
+              "sequence": 96,
+              "kind": "gate-pending",
+              "phase": "headers",
+              "request": 19
+            },
+            {
+              "sequence": 97,
+              "kind": "remote-write-half-ended",
+              "request": 19
+            },
+            {
+              "sequence": 98,
+              "kind": "peer-connection-closed",
+              "reason": "remote-write-half-ended",
+              "request": 19
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-root-timeout",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        "deadline": {
+          "requestedMillis": 4000,
+          "rootMillis": 1500,
+          "guest": null,
+          "host": "deadline-exceeded",
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "33801",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 1,
+            "peakMemoryBytes": "2702436",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "1502143"
+          }
+        }
+      },
+      {
+        "case": "fresh-after-timeout",
+        "activation": "c-stat-fresh-after-timeout",
+        "exitCode": 0,
+        "peerDelta": {
+          "acceptedConnections": 1,
+          "startedRequests": 1,
+          "completedResponseWrites": 1,
+          "committedMutations": 0,
+          "rejectedRequests": 0,
+          "connectionBoundRejections": 0,
+          "receivedBytes": 231,
+          "requests": [
+            {
+              "request": 20,
+              "role": "primary",
+              "state": "closed",
+              "responseBytesWritten": 110,
+              "receiveBufferBytes": 8192,
+              "sendBufferBytes": 8192,
+              "authorizationPresent": true,
+              "cookiePresent": false,
+              "proxyAuthorizationPresent": false,
+              "userAgent": {
+                "present": true,
+                "bytes": 12,
+                "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+              },
+              "vector": "domain-json",
+              "method": "HEAD",
+              "requestFraming": "length",
+              "bodyBytes": 0,
+              "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "closeReason": "response-write-complete"
+            }
+          ],
+          "events": [
+            {
+              "sequence": 99,
+              "kind": "connection-accepted",
+              "role": "primary",
+              "request": 20
+            },
+            {
+              "sequence": 100,
+              "kind": "request-started",
+              "vector": "domain-json",
+              "request": 20
+            },
+            {
+              "sequence": 101,
+              "kind": "request-complete",
+              "bodyBytes": 0,
+              "request": 20
+            },
+            {
+              "sequence": 102,
+              "kind": "response-write-complete",
+              "request": 20
+            },
+            {
+              "sequence": 103,
+              "kind": "peer-connection-closed",
+              "reason": "response-write-complete",
+              "request": 20
+            }
+          ]
+        },
+        "retirement": {
+          "activation": "c-stat-fresh-after-timeout",
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      }
+    ],
+    "chunkedRangeRequests": {
+      "6": 1,
+      "7": 1,
+      "8": 1
+    },
+    "conditionalRequests": [
+      [
+        "GET",
+        "Fri, 01 Jan 2100 00:00:00 GMT"
+      ],
+      [
+        "HEAD",
+        "Fri, 01 Jan 2100 00:00:00 GMT"
+      ],
+      [
+        "GET",
+        "Sun, 06 Nov 1994 08:49:37 GMT"
+      ]
+    ],
+    "exactRangeRequests": 3,
+    "unsolicitedRequests": 1,
+    "earlyRangeRequests": 1,
+    "oversizedRequests": 1,
+    "wideErrorResponses": 1,
+    "afterDeletes": {
+      "phase": "c-stat-after-deletes",
+      "dormantDeployments": 0,
+      "settlingObservations": 1,
+      "inventory": {
+        "cacheEntries": [],
+        "cacheSummary": {
+          "available": true,
+          "compiledImageBytes": "285304",
+          "entries": "1",
+          "evictions": "0",
+          "hits": "23",
+          "invalidations": "0",
+          "maximumCompiledImageBytes": "134217728",
+          "maximumConcurrentPreparations": "1",
+          "maximumEntries": "2",
+          "maximumMetadataBytes": "8388608",
+          "maximumSourceBytes": "67108864",
+          "metadataBytes": "29109",
+          "misses": "1",
+          "preparing": "0",
+          "preparingMetadataBytes": "0",
+          "preparingSourceBytes": "0",
+          "sourceBytes": "133781"
+        },
+        "cellCapacity": [
+          {
+            "accepting": true,
+            "active": 0,
+            "available": 1,
+            "cancellations": "0",
+            "class": "standard",
+            "expired": "0",
+            "granted": "24",
+            "maxWaitMicros": "132",
+            "observationAvailable": true,
+            "oldestLeaseAgeMicros": "0",
+            "quarantined": 0,
+            "queueCapacity": 2,
+            "queueDepth": 0,
+            "queuedTenants": 0,
+            "rejected": "0",
+            "total": 1,
+            "totalWaitMicros": "2020"
+          }
+        ],
+        "health": {
+          "healthy": true,
+          "observedAtUnixMillis": "1796416361441",
+          "ready": true,
+          "reasons": [],
+          "status": "healthy"
+        },
+        "memoryPressureMilli": 0,
+        "node": {
+          "architecture": "x86_64",
+          "attributes": {
+            "lsf.activation-stack-accounting": "activation-owned-v1",
+            "lsf.host-abi": "lsf-host-abi-phase3-v5",
+            "lsf.native-thread-profile": "c-context144-sync-cooperative-v1",
+            "lsf.security.admission": "enforced",
+            "lsf.security.compiler": "in-process",
+            "lsf.security.guest-boundary": "in-process-wasmtime",
+            "lsf.security.profile": "local-experimental-v1"
+          },
+          "cpuFeatures": [
+            "x86_64.avx",
+            "x86_64.avx2",
+            "x86_64.avx512bitalg",
+            "x86_64.avx512dq",
+            "x86_64.avx512f",
+            "x86_64.avx512vbmi",
+            "x86_64.avx512vl",
+            "x86_64.bmi1",
+            "x86_64.bmi2",
+            "x86_64.cmpxchg16b",
+            "x86_64.fma",
+            "x86_64.lzcnt",
+            "x86_64.popcnt",
+            "x86_64.sse2",
+            "x86_64.sse3",
+            "x86_64.sse4.1",
+            "x86_64.sse4.2",
+            "x86_64.ssse3"
+          ],
+          "endpoint": "http://127.0.0.1:40263",
+          "id": "operator-workflow-test",
+          "identity": "operator-workflow-test",
+          "operatingSystem": "linux",
+          "region": null,
+          "trustClasses": [
+            "internal"
+          ],
+          "zone": null
+        },
+        "observedAtUnixMillis": "1796416361441",
+        "pressure": {
+          "cachePressureMilli": 500,
+          "cpuPressureMilli": 1,
+          "loadAvailable": true,
+          "loadSampleAgeMillis": "76",
+          "memoryPressureMilli": 0,
+          "queuePressureMilli": 0
+        },
+        "queueDepth": "0",
+        "quotas": {
+          "limits": {
+            "maximumConcurrentActivations": 3,
+            "maximumQueuedActivations": 3,
+            "maximumReservedCpuFuel": "30000000000",
+            "maximumReservedMemoryBytes": "201326592"
+          },
+          "retainedTenants": "0",
+          "usage": {
+            "activeActivations": 0,
+            "queuedActivations": 0,
+            "reservedCpuFuel": "0",
+            "reservedMemoryBytes": "0"
+          }
+        },
+        "retainedBytes": "102418",
+        "routeGeneration": "5",
+        "topology": {
+          "available": true,
+          "complete": true,
+          "entries": [
+            {
+              "activeCount": "1",
+              "attributes": {
+                "chargedStorageBytes": "357305",
+                "contentIndexBytes": "56995",
+                "incompleteFileBytes": "0",
+                "indexedPublications": "1",
+                "maximumContentIndexBytes": "67108864",
+                "maximumFilesPerPublication": "1024",
+                "maximumPublications": "8",
+                "maximumRecoveryDirectories": "24",
+                "maximumReleaseIndexBytes": "67108864",
+                "maximumSharedBlobs": "1000000",
+                "maximumStorageBytes": "4294967296",
+                "measurementStatus": "available",
+                "publicationLinkBytes": "179152",
+                "releaseDirectories": "1",
+                "releaseIndexBytes": "41454",
+                "sharedBlobBytes": "178153",
+                "sharedBlobs": "24",
+                "webControlBytes": "0"
+              },
+              "configuredCount": "1",
+              "kind": "store",
+              "name": "publication-catalog",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": null,
+              "attributes": {
+                "audit_closed": "0",
+                "audit_dropped_observations": "0",
+                "audit_next_sequence": "55",
+                "audit_node_metadata_maximum_bytes": "8388608",
+                "audit_node_metadata_quarantined_reserved_bytes": "0",
+                "audit_node_metadata_reserved_bytes": "1965120",
+                "audit_pending_attempts": "0",
+                "audit_previous_session_loss_unknown": "0",
+                "audit_query_bytes": "0",
+                "audit_query_owners": "0",
+                "audit_queued_bytes": "0",
+                "audit_queued_operations": "0",
+                "audit_recovery_pending": "0",
+                "audit_reserved_bytes": "0",
+                "audit_reserved_records": "0",
+                "audit_retained_bytes": "95816",
+                "audit_retained_records": "54",
+                "audit_stage_bytes": "0",
+                "audit_unavailable_events": "0",
+                "audit_unknown_outcomes": "0",
+                "maximumDiskBytes": "16777216",
+                "maximumQueryOwners": "2",
+                "maximumQueuedBytes": "299008",
+                "maximumQueuedOperations": "73",
+                "maximumRecordBytes": "16384",
+                "maximumRecords": "1024",
+                "measurementStatus": "available",
+                "profile": "audit-capacity-v1"
+              },
+              "configuredCount": "1",
+              "kind": "store",
+              "name": "audit-journal",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "1",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "process",
+              "name": "standalone-node",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "1",
+              "attributes": {},
+              "configuredCount": "2",
+              "kind": "thread",
+              "name": "invocation-runtime",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "3",
+              "attributes": {},
+              "configuredCount": "3",
+              "kind": "thread",
+              "name": "control-runtime",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "2162688",
+              "attributes": {},
+              "configuredCount": "4325376",
+              "kind": "byte",
+              "name": "invocation-runtime-stack",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "6488064",
+              "attributes": {},
+              "configuredCount": "6488064",
+              "kind": "byte",
+              "name": "control-runtime-stack",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": null,
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "thread",
+              "name": "wasmtime-epoch",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "1",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "thread",
+              "name": "wasmtime-compiler",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": null,
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "listener",
+              "name": "grpc-listener",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "1",
+              "attributes": {},
+              "configuredCount": "32",
+              "kind": "connection",
+              "name": "accepted-connections",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "1",
+              "attributes": {},
+              "configuredCount": "8",
+              "kind": "rpc",
+              "name": "in-flight-rpcs",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "1",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "job",
+              "name": "control-jobs",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "1",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "task",
+              "name": "invocation-cleanup-driver",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "4",
+              "kind": "continuation",
+              "name": "invocation-cleanup-slots",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "cell",
+              "name": "execution-cell-leases",
+              "ownership": "activation-scoped"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "reservation",
+              "name": "prepared-instance-reservations",
+              "ownership": "activation-scoped"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "invocation",
+              "name": "guest-invocations",
+              "ownership": "activation-scoped"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "store",
+              "name": "guest-stores",
+              "ownership": "activation-scoped"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "host-state",
+              "name": "guest-host-states",
+              "ownership": "activation-scoped"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "component-instance",
+              "name": "guest-component-instances",
+              "ownership": "activation-scoped"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "buffer-group",
+              "name": "guest-value-buffers",
+              "ownership": "activation-scoped"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "probe",
+              "name": "guest-cancellation-probes",
+              "ownership": "activation-scoped"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "0",
+              "kind": "process",
+              "name": "resident-service-processes",
+              "ownership": "service-resident"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "0",
+              "kind": "thread",
+              "name": "resident-service-threads",
+              "ownership": "service-resident"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "0",
+              "kind": "listener",
+              "name": "resident-service-listeners",
+              "ownership": "service-resident"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "2",
+              "kind": "command",
+              "name": "capability-policy-control-jobs",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "68",
+              "kind": "response-or-snapshot",
+              "name": "capability-policy-read-owners",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "1",
+              "attributes": {},
+              "configuredCount": "1",
+              "kind": "blocking-task",
+              "name": "rollout-coordinator",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "3",
+              "kind": "command",
+              "name": "rollout-control-commands",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "4",
+              "kind": "window",
+              "name": "canary-observation-windows",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "128",
+              "kind": "sample",
+              "name": "canary-retained-samples",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "8",
+              "kind": "sample",
+              "name": "canary-live-samples",
+              "ownership": "node-fixed"
+            },
+            {
+              "activeCount": "0",
+              "attributes": {},
+              "configuredCount": "4",
+              "kind": "snapshot",
+              "name": "canary-snapshot-owners",
+              "ownership": "node-fixed"
+            }
+          ]
+        }
+      },
+      "os": {
+        "identity": {
+          "processId": 5815,
+          "startTimeTicks": "38652",
+          "executableSha256": "sha256:00a32d9812f379881062e1b5796babde478a1863b81c73dbba57b394a4209928"
+        },
+        "beganMonotonicNanos": "393370586121",
+        "finishedMonotonicNanos": "393371750666",
+        "metrics": {
+          "threads": 8,
+          "tasks": 8,
+          "handles": 25,
+          "sockets": 3,
+          "listeners": 1,
+          "tcpConnections": 0,
+          "udpSockets": 0,
+          "rssBytes": 115167232,
+          "highWaterRssBytes": 115220480,
+          "disappearedDescriptors": 0,
+          "processes": 1
+        },
+        "processTree": [
+          {
+            "processId": 5815,
+            "startTimeTicks": "38652",
+            "threads": 8,
+            "tasks": 8,
+            "handles": 25,
+            "sockets": 3,
+            "disappearedDescriptors": 0,
+            "unavailable": {},
+            "listeners": 1,
+            "tcpConnections": 0,
+            "udpSockets": 0,
+            "rssBytes": 115167232,
+            "highWaterRssBytes": 115220480
+          }
+        ],
+        "treeComplete": true,
+        "observedProcesses": 1,
+        "disappearedProcesses": [],
+        "procBytesRead": 25762,
+        "consistency": "non-atomic-finite-scan",
+        "unavailable": {
+          "rendererHeapBytes": "guest-JS-allocator-not-exported",
+          "allocatorRetainedBytes": "RSS-is-not-an-allocator-retention-counter"
+        }
+      }
+    },
+    "nodeShutdown": {
+      "processId": 5815,
+      "reaped": true,
+      "record": {
+        "schemaVersion": "latent.standalone.status.v1",
+        "event": "stopped",
+        "clean": true,
+        "report": {
+          "audit": {
+            "workerJoined": true,
+            "queuedOperations": 0,
+            "queryOwners": 0,
+            "queryBytes": 0,
+            "pendingAttempts": 0,
+            "reservedRecords": 0,
+            "stageBytes": 0,
+            "recoveryPending": false,
+            "unknownOutcomes": 0,
+            "previousSessionLossUnknown": false
+          },
+          "rollouts": {
+            "workerJoined": true,
+            "workerLive": false,
+            "queuedCommands": 0,
+            "activeCommands": 0,
+            "retainedRequestBytes": 0,
+            "responseOwners": 0,
+            "responseBytes": 0,
+            "failed": false,
+            "canary": {
+              "retainedWindows": 0,
+              "retainedSamples": 0,
+              "liveSamples": 0,
+              "snapshotOwners": 0
+            }
+          },
+          "policies": {
+            "workCompleted": true,
+            "activeJobs": 0,
+            "retainedReadOwners": 0
+          },
+          "providers": {
+            "clean": true,
+            "controlOwners": 0,
+            "connections": 0,
+            "pendingRequests": 0,
+            "runningRequests": 0,
+            "workers": 0,
+            "cleanupJobs": 0,
+            "failedCleanup": 0,
+            "sessions": 0,
+            "handles": 0,
+            "calls": 0,
+            "results": 0,
+            "ioCalls": 0,
+            "ioRetainedBytes": 0,
+            "blobStages": 0,
+            "blobHandles": 0,
+            "blobWork": 0,
+            "secretGenerations": 0,
+            "secretReferences": 0,
+            "streamOwners": 0,
+            "streamConnections": 0,
+            "streamPendingOperations": 0,
+            "streamRetainedChunks": 0,
+            "streamMaintenanceOwners": 0
+          },
+          "clean": true,
+          "activeConnections": 0,
+          "activeRpcs": 0,
+          "activeControlJobs": 0,
+          "activeActivations": 0,
+          "cancellationRegistrations": 0,
+          "observerCorrelations": 0,
+          "quotaReservations": 0,
+          "queuedReservations": 0,
+          "reservedCpuFuel": 0,
+          "reservedMemoryBytes": 0,
+          "activeLeases": 0,
+          "queuedActivations": 0,
+          "quarantinedCells": 0,
+          "activeBackendInvocations": 0,
+          "instanceReservations": 0,
+          "preparingComponents": 0,
+          "preparingSourceBytes": 0,
+          "preparingMetadataBytes": 0,
+          "liveStores": 0,
+          "liveHostStates": 0,
+          "liveInstances": 0,
+          "liveTemporaryBuffers": 0,
+          "liveCancellationProbes": 0,
+          "telemetryRetainedEntries": 839,
+          "telemetryFlushed": true,
+          "epochHelperJoined": true,
+          "compiler": {
+            "maximum_jobs": 1,
+            "maximum_workers": 1,
+            "maximum_queued_jobs": 0,
+            "maximum_waiters": 3,
+            "maximum_waiters_per_job": 3,
+            "maximum_ready_preparations": 3,
+            "maximum_document_bytes": 5308416,
+            "assigned_jobs": 0,
+            "running_jobs": 0,
+            "queued_jobs": 0,
+            "waiting_callers": 0,
+            "ready_preparations": 0,
+            "ready_metadata_bytes": 0,
+            "ready_compiled_image_bytes": 0,
+            "reserved_document_bytes": 0,
+            "workers_live": 0,
+            "workers_quiescent": 1,
+            "workers_joined": 1,
+            "accepting": false,
+            "failed": false,
+            "jobs_started": 1,
+            "jobs_completed": 1,
+            "jobs_failed": 0,
+            "jobs_abandoned": 0,
+            "coalesced_waiters": 0,
+            "queue_rejected": 0,
+            "waiter_rejected": 0,
+            "ready_rejected": 0,
+            "cancelled_waiters": 0,
+            "discarded_results": 0
+          },
+          "cleanup": {
+            "capacity": 4,
+            "accepting": false,
+            "driverAlive": false,
+            "driverJoined": true,
+            "reserved": 0,
+            "queued": 0,
+            "running": 0,
+            "handoffs": 0,
+            "completed": 0,
+            "timedOut": 0,
+            "panicked": 0,
+            "fallbacks": 0,
+            "failed": false
+          }
+        }
+      }
+    },
+    "peerShutdown": {
+      "schemaVersion": "latent.standard-http.conformance.v1",
+      "kind": "controlled-peer-observation",
+      "evidenceScope": "peer-protocol-only",
+      "generation": "259cfb9ae2ac466b957635545e2a5ec3",
+      "state": "stopped",
+      "failure": null,
+      "origins": {
+        "primary": {
+          "scheme": "http",
+          "host": "127.0.0.1",
+          "port": 38649
+        },
+        "secondary": {
+          "scheme": "http",
+          "host": "127.0.0.1",
+          "port": 45055
+        }
+      },
+      "limits": {
+        "connections": 4,
+        "contacts": 32,
+        "events": 512,
+        "receivedBytes": 2097152,
+        "maximumSeconds": 300
+      },
+      "acceptedConnections": 20,
+      "startedRequests": 20,
+      "listeningOrigins": 0,
+      "completedResponseWrites": 16,
+      "committedMutations": 0,
+      "rejectedRequests": 0,
+      "connectionBoundRejections": 0,
+      "openConnections": 0,
+      "receivedBytes": 4921,
+      "requests": [
+        {
+          "request": 1,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 110,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "domain-json",
+          "method": "HEAD",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 2,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 80,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "http-404",
+          "method": "HEAD",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 3,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 124,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "redirect",
+          "method": "HEAD",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 4,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 28672,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "oversized-body",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "connection-lost"
+        },
+        {
+          "request": 5,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 110,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "domain-json",
+          "method": "HEAD",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 6,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 145,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "domain-json",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 7,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 8297,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "response-boundary",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 8,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 94,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "domain-json",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 9,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 94,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "method-bytes",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 10,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 177,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "domain-json",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 11,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 175,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "domain-json",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 12,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 176,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "domain-json",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 13,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 111,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "response-boundary",
+          "method": "HEAD",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 14,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 63,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "domain-json",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 15,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 63,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "domain-json",
+          "method": "HEAD",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 16,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 64,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "domain-json",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        },
+        {
+          "request": 17,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 0,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "pending-headers",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "remote-write-half-ended"
+        },
+        {
+          "request": 18,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 110,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "partial-body",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "remote-write-half-ended"
+        },
+        {
+          "request": 19,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 0,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "pending-headers",
+          "method": "GET",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "remote-write-half-ended"
+        },
+        {
+          "request": 20,
+          "role": "primary",
+          "state": "closed",
+          "responseBytesWritten": 110,
+          "receiveBufferBytes": 8192,
+          "sendBufferBytes": 8192,
+          "authorizationPresent": true,
+          "cookiePresent": false,
+          "proxyAuthorizationPresent": false,
+          "userAgent": {
+            "present": true,
+            "bytes": 12,
+            "sha256": "sha256:a703c0cc2561b085dd044cd603ce14d5a67b34228cdafb3711dfb33c20453461"
+          },
+          "vector": "domain-json",
+          "method": "HEAD",
+          "requestFraming": "length",
+          "bodyBytes": 0,
+          "bodySha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "closeReason": "response-write-complete"
+        }
+      ],
+      "events": [
+        {
+          "sequence": 1,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 1
+        },
+        {
+          "sequence": 2,
+          "kind": "request-started",
+          "vector": "domain-json",
+          "request": 1
+        },
+        {
+          "sequence": 3,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 1
+        },
+        {
+          "sequence": 4,
+          "kind": "response-write-complete",
+          "request": 1
+        },
+        {
+          "sequence": 5,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 1
+        },
+        {
+          "sequence": 6,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 2
+        },
+        {
+          "sequence": 7,
+          "kind": "request-started",
+          "vector": "http-404",
+          "request": 2
+        },
+        {
+          "sequence": 8,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 2
+        },
+        {
+          "sequence": 9,
+          "kind": "response-write-complete",
+          "request": 2
+        },
+        {
+          "sequence": 10,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 2
+        },
+        {
+          "sequence": 11,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 3
+        },
+        {
+          "sequence": 12,
+          "kind": "request-started",
+          "vector": "redirect",
+          "request": 3
+        },
+        {
+          "sequence": 13,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 3
+        },
+        {
+          "sequence": 14,
+          "kind": "response-write-complete",
+          "request": 3
+        },
+        {
+          "sequence": 15,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 3
+        },
+        {
+          "sequence": 16,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 4
+        },
+        {
+          "sequence": 17,
+          "kind": "request-started",
+          "vector": "oversized-body",
+          "request": 4
+        },
+        {
+          "sequence": 18,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 4
+        },
+        {
+          "sequence": 19,
+          "kind": "connection-lost",
+          "request": 4
+        },
+        {
+          "sequence": 20,
+          "kind": "peer-connection-closed",
+          "reason": "connection-lost",
+          "request": 4
+        },
+        {
+          "sequence": 21,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 5
+        },
+        {
+          "sequence": 22,
+          "kind": "request-started",
+          "vector": "domain-json",
+          "request": 5
+        },
+        {
+          "sequence": 23,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 5
+        },
+        {
+          "sequence": 24,
+          "kind": "response-write-complete",
+          "request": 5
+        },
+        {
+          "sequence": 25,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 5
+        },
+        {
+          "sequence": 26,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 6
+        },
+        {
+          "sequence": 27,
+          "kind": "request-started",
+          "vector": "domain-json",
+          "request": 6
+        },
+        {
+          "sequence": 28,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 6
+        },
+        {
+          "sequence": 29,
+          "kind": "response-write-complete",
+          "request": 6
+        },
+        {
+          "sequence": 30,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 6
+        },
+        {
+          "sequence": 31,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 7
+        },
+        {
+          "sequence": 32,
+          "kind": "request-started",
+          "vector": "response-boundary",
+          "request": 7
+        },
+        {
+          "sequence": 33,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 7
+        },
+        {
+          "sequence": 34,
+          "kind": "response-write-complete",
+          "request": 7
+        },
+        {
+          "sequence": 35,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 7
+        },
+        {
+          "sequence": 36,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 8
+        },
+        {
+          "sequence": 37,
+          "kind": "request-started",
+          "vector": "domain-json",
+          "request": 8
+        },
+        {
+          "sequence": 38,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 8
+        },
+        {
+          "sequence": 39,
+          "kind": "response-write-complete",
+          "request": 8
+        },
+        {
+          "sequence": 40,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 8
+        },
+        {
+          "sequence": 41,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 9
+        },
+        {
+          "sequence": 42,
+          "kind": "request-started",
+          "vector": "method-bytes",
+          "request": 9
+        },
+        {
+          "sequence": 43,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 9
+        },
+        {
+          "sequence": 44,
+          "kind": "response-write-complete",
+          "request": 9
+        },
+        {
+          "sequence": 45,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 9
+        },
+        {
+          "sequence": 46,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 10
+        },
+        {
+          "sequence": 47,
+          "kind": "request-started",
+          "vector": "domain-json",
+          "request": 10
+        },
+        {
+          "sequence": 48,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 10
+        },
+        {
+          "sequence": 49,
+          "kind": "response-write-complete",
+          "request": 10
+        },
+        {
+          "sequence": 50,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 10
+        },
+        {
+          "sequence": 51,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 11
+        },
+        {
+          "sequence": 52,
+          "kind": "request-started",
+          "vector": "domain-json",
+          "request": 11
+        },
+        {
+          "sequence": 53,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 11
+        },
+        {
+          "sequence": 54,
+          "kind": "response-write-complete",
+          "request": 11
+        },
+        {
+          "sequence": 55,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 11
+        },
+        {
+          "sequence": 56,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 12
+        },
+        {
+          "sequence": 57,
+          "kind": "request-started",
+          "vector": "domain-json",
+          "request": 12
+        },
+        {
+          "sequence": 58,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 12
+        },
+        {
+          "sequence": 59,
+          "kind": "response-write-complete",
+          "request": 12
+        },
+        {
+          "sequence": 60,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 12
+        },
+        {
+          "sequence": 61,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 13
+        },
+        {
+          "sequence": 62,
+          "kind": "request-started",
+          "vector": "response-boundary",
+          "request": 13
+        },
+        {
+          "sequence": 63,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 13
+        },
+        {
+          "sequence": 64,
+          "kind": "response-write-complete",
+          "request": 13
+        },
+        {
+          "sequence": 65,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 13
+        },
+        {
+          "sequence": 66,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 14
+        },
+        {
+          "sequence": 67,
+          "kind": "request-started",
+          "vector": "domain-json",
+          "request": 14
+        },
+        {
+          "sequence": 68,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 14
+        },
+        {
+          "sequence": 69,
+          "kind": "response-write-complete",
+          "request": 14
+        },
+        {
+          "sequence": 70,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 14
+        },
+        {
+          "sequence": 71,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 15
+        },
+        {
+          "sequence": 72,
+          "kind": "request-started",
+          "vector": "domain-json",
+          "request": 15
+        },
+        {
+          "sequence": 73,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 15
+        },
+        {
+          "sequence": 74,
+          "kind": "response-write-complete",
+          "request": 15
+        },
+        {
+          "sequence": 75,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 15
+        },
+        {
+          "sequence": 76,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 16
+        },
+        {
+          "sequence": 77,
+          "kind": "request-started",
+          "vector": "domain-json",
+          "request": 16
+        },
+        {
+          "sequence": 78,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 16
+        },
+        {
+          "sequence": 79,
+          "kind": "response-write-complete",
+          "request": 16
+        },
+        {
+          "sequence": 80,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 16
+        },
+        {
+          "sequence": 81,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 17
+        },
+        {
+          "sequence": 82,
+          "kind": "request-started",
+          "vector": "pending-headers",
+          "request": 17
+        },
+        {
+          "sequence": 83,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 17
+        },
+        {
+          "sequence": 84,
+          "kind": "gate-pending",
+          "phase": "headers",
+          "request": 17
+        },
+        {
+          "sequence": 85,
+          "kind": "remote-write-half-ended",
+          "request": 17
+        },
+        {
+          "sequence": 86,
+          "kind": "peer-connection-closed",
+          "reason": "remote-write-half-ended",
+          "request": 17
+        },
+        {
+          "sequence": 87,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 18
+        },
+        {
+          "sequence": 88,
+          "kind": "request-started",
+          "vector": "partial-body",
+          "request": 18
+        },
+        {
+          "sequence": 89,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 18
+        },
+        {
+          "sequence": 90,
+          "kind": "gate-pending",
+          "phase": "body",
+          "request": 18
+        },
+        {
+          "sequence": 91,
+          "kind": "remote-write-half-ended",
+          "request": 18
+        },
+        {
+          "sequence": 92,
+          "kind": "peer-connection-closed",
+          "reason": "remote-write-half-ended",
+          "request": 18
+        },
+        {
+          "sequence": 93,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 19
+        },
+        {
+          "sequence": 94,
+          "kind": "request-started",
+          "vector": "pending-headers",
+          "request": 19
+        },
+        {
+          "sequence": 95,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 19
+        },
+        {
+          "sequence": 96,
+          "kind": "gate-pending",
+          "phase": "headers",
+          "request": 19
+        },
+        {
+          "sequence": 97,
+          "kind": "remote-write-half-ended",
+          "request": 19
+        },
+        {
+          "sequence": 98,
+          "kind": "peer-connection-closed",
+          "reason": "remote-write-half-ended",
+          "request": 19
+        },
+        {
+          "sequence": 99,
+          "kind": "connection-accepted",
+          "role": "primary",
+          "request": 20
+        },
+        {
+          "sequence": 100,
+          "kind": "request-started",
+          "vector": "domain-json",
+          "request": 20
+        },
+        {
+          "sequence": 101,
+          "kind": "request-complete",
+          "bodyBytes": 0,
+          "request": 20
+        },
+        {
+          "sequence": 102,
+          "kind": "response-write-complete",
+          "request": 20
+        },
+        {
+          "sequence": 103,
+          "kind": "peer-connection-closed",
+          "reason": "response-write-complete",
+          "request": 20
+        }
+      ]
+    },
+    "missingProvider": {
+      "status": "passed",
+      "httpProviderInstalled": false,
+      "unavailableCountersCountedAsZero": false,
+      "startup": {
+        "schemaVersion": "latent.standalone.status.v1",
+        "event": "ready",
+        "nodeId": "operator-workflow-test",
+        "endpoint": "127.0.0.1:35541",
+        "ready": true,
+        "providers": [
+          {
+            "id": "c-activation",
+            "tenant": "examples",
+            "service": "c-runtime-host",
+            "capability": "latent:runtime/activation@0.1.0",
+            "profile": "activation-owned-v1",
+            "configurationDigest": "sha256:4e3c3fb589e1e42453fbb09cdfacf5680c31b35c9b4be98138badfefa6a3d32b",
+            "configurationEpoch": "1"
+          },
+          {
+            "id": "c-activation",
+            "tenant": "examples",
+            "service": "c-runtime-host",
+            "capability": "latent:runtime-native/threads@0.1.0",
+            "profile": "conservative-native-total-starts-v1",
+            "configurationDigest": "sha256:9cd287be59345092116d33900d0bf56749f1c56b1a01b68616bb596d77d1c815",
+            "configurationEpoch": "1"
+          }
+        ]
+      },
+      "idleObservation": {
+        "phase": "c-stat-provider-absent-idle",
+        "dormantDeployments": 1,
+        "settlingObservations": 1,
+        "inventory": {
+          "cacheEntries": [],
+          "cacheSummary": {
+            "available": true,
+            "compiledImageBytes": "0",
+            "entries": "0",
+            "evictions": "0",
+            "hits": "0",
+            "invalidations": "0",
+            "maximumCompiledImageBytes": "134217728",
+            "maximumConcurrentPreparations": "1",
+            "maximumEntries": "2",
+            "maximumMetadataBytes": "8388608",
+            "maximumSourceBytes": "67108864",
+            "metadataBytes": "0",
+            "misses": "1",
+            "preparing": "0",
+            "preparingMetadataBytes": "0",
+            "preparingSourceBytes": "0",
+            "sourceBytes": "0"
+          },
+          "cellCapacity": [
+            {
+              "accepting": true,
+              "active": 0,
+              "available": 1,
+              "cancellations": "0",
+              "class": "standard",
+              "expired": "0",
+              "granted": "0",
+              "maxWaitMicros": "0",
+              "observationAvailable": true,
+              "oldestLeaseAgeMicros": "0",
+              "quarantined": 0,
+              "queueCapacity": 2,
+              "queueDepth": 0,
+              "queuedTenants": 0,
+              "rejected": "0",
+              "total": 1,
+              "totalWaitMicros": "0"
+            }
+          ],
+          "health": {
+            "healthy": true,
+            "observedAtUnixMillis": "1796416363901",
+            "ready": true,
+            "reasons": [],
+            "status": "healthy"
+          },
+          "memoryPressureMilli": 0,
+          "node": {
+            "architecture": "x86_64",
+            "attributes": {
+              "lsf.activation-stack-accounting": "activation-owned-v1",
+              "lsf.host-abi": "lsf-host-abi-phase3-v5",
+              "lsf.native-thread-profile": "c-context144-sync-cooperative-v1",
+              "lsf.security.admission": "enforced",
+              "lsf.security.compiler": "in-process",
+              "lsf.security.guest-boundary": "in-process-wasmtime",
+              "lsf.security.profile": "local-experimental-v1"
+            },
+            "cpuFeatures": [
+              "x86_64.avx",
+              "x86_64.avx2",
+              "x86_64.avx512bitalg",
+              "x86_64.avx512dq",
+              "x86_64.avx512f",
+              "x86_64.avx512vbmi",
+              "x86_64.avx512vl",
+              "x86_64.bmi1",
+              "x86_64.bmi2",
+              "x86_64.cmpxchg16b",
+              "x86_64.fma",
+              "x86_64.lzcnt",
+              "x86_64.popcnt",
+              "x86_64.sse2",
+              "x86_64.sse3",
+              "x86_64.sse4.1",
+              "x86_64.sse4.2",
+              "x86_64.ssse3"
+            ],
+            "endpoint": "http://127.0.0.1:35541",
+            "id": "operator-workflow-test",
+            "identity": "operator-workflow-test",
+            "operatingSystem": "linux",
+            "region": null,
+            "trustClasses": [
+              "internal"
+            ],
+            "zone": null
+          },
+          "observedAtUnixMillis": "1796416363901",
+          "pressure": {
+            "cachePressureMilli": 0,
+            "cpuPressureMilli": 3,
+            "loadAvailable": true,
+            "loadSampleAgeMillis": "136",
+            "memoryPressureMilli": 0,
+            "queuePressureMilli": 0
+          },
+          "queueDepth": "0",
+          "quotas": {
+            "limits": {
+              "maximumConcurrentActivations": 3,
+              "maximumQueuedActivations": 3,
+              "maximumReservedCpuFuel": "30000000000",
+              "maximumReservedMemoryBytes": "201326592"
+            },
+            "retainedTenants": "0",
+            "usage": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            }
+          },
+          "retainedBytes": "102415",
+          "routeGeneration": "3",
+          "topology": {
+            "available": true,
+            "complete": true,
+            "entries": [
+              {
+                "activeCount": "1",
+                "attributes": {
+                  "chargedStorageBytes": "357305",
+                  "contentIndexBytes": "56995",
+                  "incompleteFileBytes": "0",
+                  "indexedPublications": "1",
+                  "maximumContentIndexBytes": "67108864",
+                  "maximumFilesPerPublication": "1024",
+                  "maximumPublications": "8",
+                  "maximumRecoveryDirectories": "24",
+                  "maximumReleaseIndexBytes": "67108864",
+                  "maximumSharedBlobs": "1000000",
+                  "maximumStorageBytes": "4294967296",
+                  "measurementStatus": "available",
+                  "publicationLinkBytes": "179152",
+                  "releaseDirectories": "1",
+                  "releaseIndexBytes": "41454",
+                  "sharedBlobBytes": "178153",
+                  "sharedBlobs": "24",
+                  "webControlBytes": "0"
+                },
+                "configuredCount": "1",
+                "kind": "store",
+                "name": "publication-catalog",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": null,
+                "attributes": {
+                  "audit_closed": "0",
+                  "audit_dropped_observations": "0",
+                  "audit_next_sequence": "8",
+                  "audit_node_metadata_maximum_bytes": "8388608",
+                  "audit_node_metadata_quarantined_reserved_bytes": "0",
+                  "audit_node_metadata_reserved_bytes": "1956352",
+                  "audit_pending_attempts": "0",
+                  "audit_previous_session_loss_unknown": "0",
+                  "audit_query_bytes": "0",
+                  "audit_query_owners": "0",
+                  "audit_queued_bytes": "0",
+                  "audit_queued_operations": "0",
+                  "audit_recovery_pending": "0",
+                  "audit_reserved_bytes": "0",
+                  "audit_reserved_records": "0",
+                  "audit_retained_bytes": "7425",
+                  "audit_retained_records": "7",
+                  "audit_stage_bytes": "0",
+                  "audit_unavailable_events": "0",
+                  "audit_unknown_outcomes": "0",
+                  "maximumDiskBytes": "16777216",
+                  "maximumQueryOwners": "2",
+                  "maximumQueuedBytes": "299008",
+                  "maximumQueuedOperations": "73",
+                  "maximumRecordBytes": "16384",
+                  "maximumRecords": "1024",
+                  "measurementStatus": "available",
+                  "profile": "audit-capacity-v1"
+                },
+                "configuredCount": "1",
+                "kind": "store",
+                "name": "audit-journal",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "1",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "process",
+                "name": "standalone-node",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "1",
+                "attributes": {},
+                "configuredCount": "2",
+                "kind": "thread",
+                "name": "invocation-runtime",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "3",
+                "attributes": {},
+                "configuredCount": "3",
+                "kind": "thread",
+                "name": "control-runtime",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "2162688",
+                "attributes": {},
+                "configuredCount": "4325376",
+                "kind": "byte",
+                "name": "invocation-runtime-stack",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "6488064",
+                "attributes": {},
+                "configuredCount": "6488064",
+                "kind": "byte",
+                "name": "control-runtime-stack",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": null,
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "thread",
+                "name": "wasmtime-epoch",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "1",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "thread",
+                "name": "wasmtime-compiler",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": null,
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "listener",
+                "name": "grpc-listener",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "1",
+                "attributes": {},
+                "configuredCount": "32",
+                "kind": "connection",
+                "name": "accepted-connections",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "1",
+                "attributes": {},
+                "configuredCount": "8",
+                "kind": "rpc",
+                "name": "in-flight-rpcs",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "1",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "job",
+                "name": "control-jobs",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "1",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "task",
+                "name": "invocation-cleanup-driver",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "4",
+                "kind": "continuation",
+                "name": "invocation-cleanup-slots",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "cell",
+                "name": "execution-cell-leases",
+                "ownership": "activation-scoped"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "reservation",
+                "name": "prepared-instance-reservations",
+                "ownership": "activation-scoped"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "invocation",
+                "name": "guest-invocations",
+                "ownership": "activation-scoped"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "store",
+                "name": "guest-stores",
+                "ownership": "activation-scoped"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "host-state",
+                "name": "guest-host-states",
+                "ownership": "activation-scoped"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "component-instance",
+                "name": "guest-component-instances",
+                "ownership": "activation-scoped"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "buffer-group",
+                "name": "guest-value-buffers",
+                "ownership": "activation-scoped"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "probe",
+                "name": "guest-cancellation-probes",
+                "ownership": "activation-scoped"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "0",
+                "kind": "process",
+                "name": "resident-service-processes",
+                "ownership": "service-resident"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "0",
+                "kind": "thread",
+                "name": "resident-service-threads",
+                "ownership": "service-resident"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "0",
+                "kind": "listener",
+                "name": "resident-service-listeners",
+                "ownership": "service-resident"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "2",
+                "kind": "command",
+                "name": "capability-policy-control-jobs",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "68",
+                "kind": "response-or-snapshot",
+                "name": "capability-policy-read-owners",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "1",
+                "attributes": {},
+                "configuredCount": "1",
+                "kind": "blocking-task",
+                "name": "rollout-coordinator",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "3",
+                "kind": "command",
+                "name": "rollout-control-commands",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "4",
+                "kind": "window",
+                "name": "canary-observation-windows",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "128",
+                "kind": "sample",
+                "name": "canary-retained-samples",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "8",
+                "kind": "sample",
+                "name": "canary-live-samples",
+                "ownership": "node-fixed"
+              },
+              {
+                "activeCount": "0",
+                "attributes": {},
+                "configuredCount": "4",
+                "kind": "snapshot",
+                "name": "canary-snapshot-owners",
+                "ownership": "node-fixed"
+              }
+            ]
+          }
+        },
+        "os": {
+          "identity": {
+            "processId": 5938,
+            "startTimeTicks": "39338",
+            "executableSha256": "sha256:00a32d9812f379881062e1b5796babde478a1863b81c73dbba57b394a4209928"
+          },
+          "beganMonotonicNanos": "395830574282",
+          "finishedMonotonicNanos": "395831742510",
+          "metrics": {
+            "threads": 8,
+            "tasks": 8,
+            "handles": 20,
+            "sockets": 3,
+            "listeners": 1,
+            "tcpConnections": 0,
+            "udpSockets": 0,
+            "rssBytes": 108101632,
+            "highWaterRssBytes": 108101632,
+            "disappearedDescriptors": 0,
+            "processes": 1
+          },
+          "processTree": [
+            {
+              "processId": 5938,
+              "startTimeTicks": "39338",
+              "threads": 8,
+              "tasks": 8,
+              "handles": 20,
+              "sockets": 3,
+              "disappearedDescriptors": 0,
+              "unavailable": {},
+              "listeners": 1,
+              "tcpConnections": 0,
+              "udpSockets": 0,
+              "rssBytes": 108101632,
+              "highWaterRssBytes": 108101632
+            }
+          ],
+          "treeComplete": true,
+          "observedProcesses": 1,
+          "disappearedProcesses": [],
+          "procBytesRead": 27559,
+          "consistency": "non-atomic-finite-scan",
+          "unavailable": {
+            "rendererHeapBytes": "guest-JS-allocator-not-exported",
+            "allocatorRetainedBytes": "RSS-is-not-an-allocator-retention-counter"
+          }
+        }
+      },
+      "providerObservation": {
+        "counters": {
+          "audit_capture_dropped": "0",
+          "audit_closed": "0",
+          "audit_dropped_observations": "0",
+          "audit_node_metadata_fixed_reserved_bytes": "1939520",
+          "audit_node_metadata_maximum_bytes": "8388608",
+          "audit_node_metadata_quarantined_reserved_bytes": "0",
+          "audit_node_metadata_reserved_bytes": "1956352",
+          "audit_node_metadata_transient_reserved_bytes": "16832",
+          "audit_pending_attempts": "0",
+          "audit_previous_session_loss_unknown": "0",
+          "audit_query_bytes": "0",
+          "audit_query_owners": "0",
+          "audit_queued_bytes": "0",
+          "audit_queued_operations": "0",
+          "audit_recovery_pending": "0",
+          "audit_reserved_bytes": "0",
+          "audit_reserved_records": "0",
+          "audit_retained_bytes": "7425",
+          "audit_retained_records": "7",
+          "audit_stage_bytes": "0",
+          "audit_unavailable_events": "0",
+          "audit_unknown_outcomes": "0",
+          "broker_buffer_bytes": "0",
+          "broker_calls": "0",
+          "broker_handles": "0",
+          "broker_metadata_bytes": "16832",
+          "broker_plans": "0",
+          "broker_providers": "2",
+          "broker_results": "0",
+          "broker_sessions": "0",
+          "io_buffers": "0",
+          "io_calls": "0",
+          "io_metadata_bytes": "0",
+          "io_occupied_running_slots": "0",
+          "io_queued_calls": "0",
+          "io_result_bytes": "0",
+          "io_staged_bytes": "0",
+          "io_streams": "0",
+          "pool_active_connections": "0",
+          "pool_cleanup_jobs": "0",
+          "pool_clients": "0",
+          "pool_closed": "0",
+          "pool_configurations": "0",
+          "pool_connecting_connections": "0",
+          "pool_connections": "0",
+          "pool_control_failed": "0",
+          "pool_control_owners": "1",
+          "pool_failed_cleanup": "0",
+          "pool_idle_connections": "0",
+          "pool_metadata_bytes": "53248",
+          "pool_pending_requests": "0",
+          "pool_retained_configurations": "0",
+          "pool_retired_connections": "0",
+          "pool_running_requests": "0",
+          "pool_workers": "0"
+        },
+        "scope": "node",
+        "unavailable": []
+      },
+      "shutdown": {
+        "processId": 5938,
+        "reaped": true,
+        "record": {
+          "schemaVersion": "latent.standalone.status.v1",
+          "event": "stopped",
+          "clean": true,
+          "report": {
+            "audit": {
+              "workerJoined": true,
+              "queuedOperations": 0,
+              "queryOwners": 0,
+              "queryBytes": 0,
+              "pendingAttempts": 0,
+              "reservedRecords": 0,
+              "stageBytes": 0,
+              "recoveryPending": false,
+              "unknownOutcomes": 0,
+              "previousSessionLossUnknown": false
+            },
+            "rollouts": {
+              "workerJoined": true,
+              "workerLive": false,
+              "queuedCommands": 0,
+              "activeCommands": 0,
+              "retainedRequestBytes": 0,
+              "responseOwners": 0,
+              "responseBytes": 0,
+              "failed": false,
+              "canary": {
+                "retainedWindows": 0,
+                "retainedSamples": 0,
+                "liveSamples": 0,
+                "snapshotOwners": 0
+              }
+            },
+            "policies": {
+              "workCompleted": true,
+              "activeJobs": 0,
+              "retainedReadOwners": 0
+            },
+            "providers": {
+              "clean": true,
+              "controlOwners": 0,
+              "connections": 0,
+              "pendingRequests": 0,
+              "runningRequests": 0,
+              "workers": 0,
+              "cleanupJobs": 0,
+              "failedCleanup": 0,
+              "sessions": 0,
+              "handles": 0,
+              "calls": 0,
+              "results": 0,
+              "ioCalls": 0,
+              "ioRetainedBytes": 0,
+              "blobStages": 0,
+              "blobHandles": 0,
+              "blobWork": 0,
+              "secretGenerations": 0,
+              "secretReferences": 0,
+              "streamOwners": 0,
+              "streamConnections": 0,
+              "streamPendingOperations": 0,
+              "streamRetainedChunks": 0,
+              "streamMaintenanceOwners": 0
+            },
+            "clean": true,
+            "activeConnections": 0,
+            "activeRpcs": 0,
+            "activeControlJobs": 0,
+            "activeActivations": 0,
+            "cancellationRegistrations": 0,
+            "observerCorrelations": 0,
+            "quotaReservations": 0,
+            "queuedReservations": 0,
+            "reservedCpuFuel": 0,
+            "reservedMemoryBytes": 0,
+            "activeLeases": 0,
+            "queuedActivations": 0,
+            "quarantinedCells": 0,
+            "activeBackendInvocations": 0,
+            "instanceReservations": 0,
+            "preparingComponents": 0,
+            "preparingSourceBytes": 0,
+            "preparingMetadataBytes": 0,
+            "liveStores": 0,
+            "liveHostStates": 0,
+            "liveInstances": 0,
+            "liveTemporaryBuffers": 0,
+            "liveCancellationProbes": 0,
+            "telemetryRetainedEntries": 32,
+            "telemetryFlushed": true,
+            "epochHelperJoined": true,
+            "compiler": {
+              "maximum_jobs": 1,
+              "maximum_workers": 1,
+              "maximum_queued_jobs": 0,
+              "maximum_waiters": 3,
+              "maximum_waiters_per_job": 3,
+              "maximum_ready_preparations": 3,
+              "maximum_document_bytes": 5308416,
+              "assigned_jobs": 0,
+              "running_jobs": 0,
+              "queued_jobs": 0,
+              "waiting_callers": 0,
+              "ready_preparations": 0,
+              "ready_metadata_bytes": 0,
+              "ready_compiled_image_bytes": 0,
+              "reserved_document_bytes": 0,
+              "workers_live": 0,
+              "workers_quiescent": 1,
+              "workers_joined": 1,
+              "accepting": false,
+              "failed": false,
+              "jobs_started": 1,
+              "jobs_completed": 0,
+              "jobs_failed": 1,
+              "jobs_abandoned": 0,
+              "coalesced_waiters": 0,
+              "queue_rejected": 0,
+              "waiter_rejected": 0,
+              "ready_rejected": 0,
+              "cancelled_waiters": 0,
+              "discarded_results": 0
+            },
+            "cleanup": {
+              "capacity": 4,
+              "accepting": false,
+              "driverAlive": false,
+              "driverJoined": true,
+              "reserved": 0,
+              "queued": 0,
+              "running": 0,
+              "handoffs": 0,
+              "completed": 0,
+              "timedOut": 0,
+              "panicked": 0,
+              "fallbacks": 0,
+              "failed": false
+            }
+          }
+        }
+      },
+      "invocation": {
+        "activation": "c-stat-missing-provider",
+        "exitCode": 4,
+        "startedAtUnixMillis": "1796416363539",
+        "elapsedNanos": "305332255",
+        "decoded": null,
+        "response": {
+          "category": "platform-failure",
+          "command": "invoke",
+          "data": {
+            "activationId": "c-stat-missing-provider",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "0",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "0",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "282550"
+            },
+            "resolvedRevision": {
+              "publicationId": "publication:sha256:d761630ca22f7bc846b868b65d7b23069272f624345b185afd3b2a0b940a22df",
+              "releaseDigest": "sha256:85d91da3bbc25801a6f2c6a90e28c5811bc0ef8de190adf75f6a117e338c364f",
+              "revisionId": "revision-v1:sha256:f1a5b7bf20d0811590fef7eb4344e59a478a59bc681b087ca249f9fe5642bfd2",
+              "routeGeneration": "3"
+            },
+            "terminalState": "rejected"
+          },
+          "error": {
+            "code": "incompatible-contract",
+            "details": [],
+            "message": "The platform reported a failure.",
+            "retryable": false
+          },
+          "outcomeKnown": true,
+          "requestDispatched": true,
+          "schemaVersion": "latent.cli.result.v1"
+        },
+        "processReaped": true
+      },
+      "cliCalls": 15,
+      "controlAttempts": 15,
+      "invocationAttempts": 1
+    },
+    "cliCalls": 105,
+    "controlAttempts": 105,
+    "invocationProcesses": 25,
+    "commands": [
+      {
+        "stage": "stat-sign",
+        "exitCode": 0,
+        "seconds": 0.155822
+      }
+    ]
+  },
+  "tools": {
+    "zig": {
+      "sha256": "sha256:2317bbb91798556d9d0f38aabdac23db83f0979b25f767259ae474546724087c",
+      "bytes": 172641672
+    },
+    "wit-bindgen": {
+      "sha256": "sha256:aefa50fcbbced25862d2b7c65c3b44b63e63302d8e2533f1aeeab6e8cff4ff72",
+      "bytes": 19856344
+    },
+    "wasm-tools": {
+      "sha256": "sha256:73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623",
+      "bytes": 20266752
+    }
+  },
+  "commands": [
+    {
+      "stage": "source-head",
+      "exitCode": 0,
+      "seconds": 0.014041
+    },
+    {
+      "stage": "source-clean",
+      "exitCode": 0,
+      "seconds": 0.500235
+    },
+    {
+      "stage": "source-head",
+      "exitCode": 0,
+      "seconds": 0.013739
+    },
+    {
+      "stage": "source-tree",
+      "exitCode": 0,
+      "seconds": 0.013192
+    },
+    {
+      "stage": "source-clean",
+      "exitCode": 0,
+      "seconds": 0.500576
+    },
+    {
+      "stage": "default-native-build",
+      "exitCode": 0,
+      "seconds": 138.87403
+    },
+    {
+      "stage": "source-still-clean",
+      "exitCode": 0,
+      "seconds": 0.50005
+    },
+    {
+      "stage": "source-still-clean",
+      "exitCode": 0,
+      "seconds": 0.50093
+    }
+  ]
+}

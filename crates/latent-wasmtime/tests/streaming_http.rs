@@ -6,6 +6,10 @@ mod component;
 mod fixture;
 #[path = "streaming_http/packages.rs"]
 mod packages;
+#[path = "streaming_http/phase_component.rs"]
+mod phase_component;
+#[path = "streaming_http/phases.rs"]
+mod phases;
 #[path = "generic_backend/support.rs"]
 #[allow(dead_code)]
 mod support;
@@ -44,6 +48,7 @@ async fn guest_reads_before_full_body_and_store_drop_closes_the_stream() {
         }
     });
     let f = Fixture::new(port, "/allowed").await;
+    let mut previous: Option<latent_core::ActivationBudget> = None;
     for _ in 0..3 {
         let (request, control) = f.request("same-cell-stream", 0);
         let report = tokio::time::timeout(
@@ -64,6 +69,11 @@ async fn guest_reads_before_full_body_and_store_drop_closes_the_stream() {
             serde_json::from_slice::<serde_json::Value>(&output).unwrap(),
             serde_json::json!([4200])
         );
+        if let Some(previous) = &previous {
+            // The previous invocation was already retired before this fresh one.
+            assert_eq!(previous.host_memory_bytes(), 0);
+            assert_eq!(previous.outstanding_reservations(), 0);
+        }
         let final_budget = control
             .budget
             .finalize_at(Some(&consumption), Instant::now());
@@ -72,6 +82,15 @@ async fn guest_reads_before_full_body_and_store_drop_closes_the_stream() {
         assert_eq!(report.cleanup, ExecutionCleanup::Reusable);
         f.idle();
         assert_eq!(f.io.snapshot(), IoSnapshot::default());
+        // Store/table/provider payloads and registry weak headers have retired.
+        // Only the actual returned payload retains its original reservation.
+        let output_bytes = output.capacity() as u64 + 256;
+        assert_eq!(control.budget.host_memory_bytes(), output_bytes);
+        assert_eq!(control.budget.outstanding_reservations(), 1);
+        drop(output);
+        assert_eq!(control.budget.host_memory_bytes(), 0);
+        assert_eq!(control.budget.outstanding_reservations(), 0);
+        previous = Some(control.budget.clone());
     }
     server.await.unwrap();
     assert!(f
@@ -80,6 +99,10 @@ async fn guest_reads_before_full_body_and_store_drop_closes_the_stream() {
         .await
         .unwrap()
         .is_clean());
+    drop(f);
+    let last = previous.unwrap();
+    assert_eq!(last.host_memory_bytes(), 0);
+    assert_eq!(last.outstanding_reservations(), 0);
 }
 #[tokio::test]
 async fn resource_guest_drains_chunks_and_trailers_then_reclaims_all_owners() {
@@ -103,6 +126,14 @@ async fn resource_guest_drains_chunks_and_trailers_then_reclaims_all_owners() {
     assert_eq!(report.cleanup, ExecutionCleanup::Reusable);
     f.idle();
     assert_eq!(f.io.snapshot(), IoSnapshot::default());
+    assert_eq!(
+        control.budget.host_memory_bytes(),
+        output.capacity() as u64 + 256
+    );
+    assert_eq!(control.budget.outstanding_reservations(), 1);
+    drop(output);
+    assert_eq!(control.budget.host_memory_bytes(), 0);
+    assert_eq!(control.budget.outstanding_reservations(), 0);
     server.await.unwrap();
     assert!(f
         .pools
@@ -112,6 +143,63 @@ async fn resource_guest_drains_chunks_and_trailers_then_reclaims_all_owners() {
         .is_clean());
 }
 
+#[tokio::test]
+async fn bodyless_encoding_metadata_crosses_component_abi_and_reclaims_owners() {
+    for (which, status, length, method) in [
+        (10, 200, "Content-Length: 4096\r\n", b"HEAD"),
+        (2, 204, "", b"GET "),
+        (2, 304, "Content-Length: 4096\r\n", b"GET "),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut prefix = [0; 4];
+            stream.read_exact(&mut prefix).await.unwrap();
+            assert_eq!(&prefix, method);
+            request(&mut stream).await;
+            stream
+                .write_all(format!("HTTP/1.1 {status} Test\r\nContent-Encoding: gzip\r\n{length}Connection: close\r\n\r\n").as_bytes())
+                .await
+                .unwrap();
+        });
+        let f = Fixture::new(port, "/allowed").await;
+        let (request, control) = f.request("bodyless-metadata", which);
+        let report = tokio::time::timeout(
+            Duration::from_secs(2),
+            f.backend.invoke_contained(request, &control),
+        )
+        .await
+        .unwrap();
+        let GuestOutcome::Returned {
+            output,
+            consumption,
+            ..
+        } = report.outcome.unwrap()
+        else {
+            panic!("bodyless response must reach verified EOF")
+        };
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&output).unwrap(),
+            serde_json::json!([status])
+        );
+        let final_budget = control
+            .budget
+            .finalize_at(Some(&consumption), Instant::now());
+        assert!(final_budget.violation().is_none());
+        assert_eq!(final_budget.consumption().outbound_requests, 1);
+        assert_eq!(report.cleanup, ExecutionCleanup::Reusable);
+        f.idle();
+        assert_eq!(f.io.snapshot(), IoSnapshot::default());
+        server.await.unwrap();
+        assert!(f
+            .pools
+            .shutdown(Instant::now() + Duration::from_secs(2))
+            .await
+            .unwrap()
+            .is_clean());
+    }
+}
 #[tokio::test]
 async fn traps_wrong_kind_stale_handles_and_abort_close_real_owners() {
     for which in [1, 3, 5, 6, 7] {

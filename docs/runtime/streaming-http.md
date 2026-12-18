@@ -1,9 +1,9 @@
 # Bounded streaming HTTP
 
-The current security baseline selects **Wasmtime 48.0.3**. References below to
-47.0.4 describe the earlier qualification, not the current supported dependency.
-See the [September security update](../development/wasmtime-security-update.md)
-for the Rust 1.95.0 minimum and prepared-artifact invalidation boundary.
+Use the engine pinned in [the toolchain baseline](../development/toolchain.md#selected-versions)
+and the committed Cargo lock. The [security upgrade record](../development/wasmtime-security-update.md)
+separates that current selection from dated qualification and native-artifact
+identities; an older receipt does not qualify a different engine.
 
 `latent-http::StreamingHttpProvider` implements the canonical async
 `latent:http/streaming@0.3.0` interface. Its installed profile is
@@ -13,9 +13,10 @@ GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS are supported. A 4xx/5xx status 
 a response. No ambient network authority, WebSocket, CONNECT, protocol upgrade,
 automatic replay or automatic redirect is provided.
 
-Install this provider through the trusted Rust embedding API. The current
-[standalone provider configuration](../reference/standalone-providers.md)
-has no streaming HTTP installation field.
+Install this provider through the trusted Rust embedding API or the explicit
+`httpStreaming` entry in the protected
+[standalone provider configuration](../reference/standalone-providers.md#streaming-http-installation).
+Both use the same provider, profile, digest, epoch and exact guest grants.
 
 ```rust,ignore
 let provider = StreamingHttpProvider::install(pools.clone(), "streaming", 1, 0,
@@ -96,6 +97,16 @@ window returns `budget-exhausted` before another transport read; drop a held
 chunk before retrying. TCP backpressure suspends an upload within the same
 original deadline and finite input window.
 
+For native-accounted activations, each queued upload byte owner also reserves
+its actual transport allocation from the original activation and I/O metadata
+limits before publication. On the pinned Linux x86-64 build this is 288 bytes
+(224-byte owner plus 64-byte allocation bookkeeping) per live input owner;
+other targets use their computed layout. The charge remains until the last
+transport clone releases that allocation, and can cause earlier refusal under
+existing limits. The legacy logical-only profile keeps its prior path.
+This control covers the streaming input owner; it does not qualify buffered HTTP
+or all other transport allocations.
+
 Provider, broker, I/O, policy, pool and canonical-lifting limits intersect.
 Increasing a provider setting alone does not increase the others. These are
 logical ownership bounds, not total RSS measurements or an OS scheduling bound.
@@ -146,7 +157,7 @@ implicit future/stream, changed own/borrow, wrong version and wrong async shapes
 are rejected. The V3 digest enters prepared/native identity; rebuild the node and
 AOT compiler together and regenerate incompatible cached artifacts.
 
-The baseline remains Wasmtime 47.0.4. On 2026-09-14 the upstream patched ranges for
+The toolchain baseline determines the current engine. On 2026-09-14 the upstream patched ranges for
 [RUSTSEC-2026-0268](https://rustsec.org/advisories/RUSTSEC-2026-0268.html) and
 [RUSTSEC-2026-0269](https://rustsec.org/advisories/RUSTSEC-2026-0269.html) include
 47.0.4. The actual installed extension uses explicit resources and bounded byte

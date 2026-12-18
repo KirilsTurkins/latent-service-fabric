@@ -49,6 +49,23 @@ impl Comparison<'_> {
                             self.optional(a.ty, b.ty, depth + 1)?;
                         }
                     }
+                    (TypeDefKind::Flags(a), TypeDefKind::Flags(b))
+                        if self.resources.contains(&"connect-attempt") =>
+                    {
+                        let owner = resource_identity(self.left, left_id)?;
+                        if owner.0 != "latent:network-nonblocking/streams@0.2.0"
+                            || !matches!(owner.1, "interest" | "events")
+                            || resource_identity(self.right, right_id)? != owner
+                            || !a
+                                .flags
+                                .iter()
+                                .map(|f| &f.name)
+                                .eq(b.flags.iter().map(|f| &f.name))
+                        {
+                            return Err(incompatible("component-stream-flags-mismatch"));
+                        }
+                        self.width(a.flags.len())?;
+                    }
                     (TypeDefKind::Enum(a), TypeDefKind::Enum(b))
                         if a.cases.len() == b.cases.len() =>
                     {
@@ -81,11 +98,9 @@ impl Comparison<'_> {
                         let actual = resource_identity(self.right, right_id)?;
                         if self.resources.is_empty()
                             || expected != actual
-                            || latent_core::PHASE3_HOST_ABI_CURRENT
-                                .interface(&expected.0)
-                                .is_none_or(|profile| {
-                                    !profile.resource_types().contains(&expected.1)
-                                })
+                            || crate::semantics::host::specification(&expected.0).is_none_or(
+                                |profile| !profile.resource_types().contains(&expected.1),
+                            )
                             || !self.resources.contains(&expected.1)
                         {
                             return Err(incompatible("unsupported-resource-identity"));

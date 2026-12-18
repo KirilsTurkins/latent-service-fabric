@@ -2,27 +2,27 @@
 
 ## Status and decision
 
-Planning/implementation baseline: `development` at
-`50f003dd006e0786494936c49e55dc683cf26fd6`, pinned Rust 1.97.1 and MSRV 1.94.1.
-The reviewed Cargo recipes and opt-in cache configuration are implemented.
-[Issue #432](https://github.com/KirilsTurkins/latent-service-fabric/issues/432)
-continues to track the measured cache/profile comparison and selection of a
-faster default. Passing recipe CI does not complete those performance criteria.
+Use the baseline dependency cache and ordinary dev/test profiles by default.
+The [CI workflow](../../.github/workflows/ci.yml) selects Rust 1.97.1 and tests
+the minimum supported version, Rust 1.95.0, separately. All build, check and
+test commands remain required for the selected profile.
 
-**The existing dependency cache and ordinary dev/test profiles remain the
-selected defaults. No compile/check invocation has been removed.** There are
-no comparable cold/warm measurements for the new candidates yet; choosing a
-faster default or calling an invocation redundant would be unsupported.
+The [six-sample comparison](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/37206419966)
+found no consistent warm-job advantage for the alternative cache. It occupied
+43.9% more space and had a higher observed maximum child RSS. Both the
+recipe key and the correctness profile remain opt-in.
 
 The ordinary CI workflow invokes reviewed recipes instead of duplicating Cargo
 argument lists in shell blocks. Existing job selection, required checks,
 renderer conditionals, qualification steps, artifact consumers, release builds,
 and the unconditional `CI result` remain in place. The opt-in cache changes only
-the Rust correctness job; it does not shard compilation into additional jobs.
+the Rust correctness matrix's cache identity. The required execution lanes are
+described in [CI lanes](ci-lanes.md); each runtime variant retains its own complete
+fresh Cargo producer without transferring native inventories between jobs.
 Integration with the current shared suite inventory retains exact workspace
 discovery, separate execution logs for ordinary tests, doctests and signing
 compatibility, and authenticated AOT preparation before execution. All recipe
-commands and delegated owners are registered in `tools/ci/commands.json`.
+commands and delegated owners are registered in `tools/ci/contracts/`.
 
 ## Coverage map
 
@@ -86,23 +86,24 @@ or silent retry that can mask a failed test.
 ## Bounded cache alternatives
 
 There are two dependency-cache variants, using the same pinned
-`Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6` action:
+`Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0` action:
 
 | Variant | Selection | Difference |
 | --- | --- | --- |
 | Baseline | Default for PR, push and manual CI | Existing prefix/key and dependency-only paths |
 | Recipe identity | Manual CI input `cargo_dependency_cache=recipe` | Observed build-compatibility digest in the non-fallback prefix and a compatible shared key, without hashing workflow layout |
 
-The baseline already requests `.fingerprint`, `build` and `deps` directories.
-`cache-targets: false` is **not** evidence that compiled dependencies are absent:
-those are explicit cache directories. The pinned action's save implementation
+Current CI selects `cache-targets: true`; its earlier explicit `.fingerprint`,
+`build` and `deps` configuration also cached compiled dependencies. Neither
+configuration is a compilation-cache absence baseline. The pinned action's save implementation
 prunes workspace artifacts while retaining dependency material. The candidate
 preserves `cache-workspace-crates: false`, `cache-bin: false`,
 `cache-all-crates: false`, `cache-on-failure: false` and the same directory scope.
 It does not cache all of `target`, workspace executables, credentials, signing
 keys, fixture state, raw captures or positive/derived proof receipts. The action
-also manages its ordinary dependency-download cache; this change does not add a
-second archive implementation or compiler-cache service.
+also manages its ordinary dependency-download cache. The production cache does
+not gain a second backend or compiler-cache service. Disposable local archives
+used by the manual experiments below never read or write shared caches.
 
 The compatibility digest includes the recipe's package/feature/target/profile
 selection, root and nested manifests/locks/build scripts, toolchain declarations,
@@ -121,14 +122,15 @@ linker or target-directory overrides that it does not observe, missing input
 files, malformed Cargo configuration, unresolved tools and input bounds. It
 currently supports the pinned native runner setup, not arbitrary custom SDKs.
 
-Only a push to `development`, or an explicit manual run on `development` or
-`release`, may save either cache. Pull requests and feature-branch manual runs
-are read-only. A cache identity failure fails the selected candidate step.
+Only successful pushes to `development` in the designated writer lanes may
+save a production cache. Pull requests and all manual runs are read-only.
+A cache identity failure fails the selected candidate step.
 A restore miss can rebuild normally. A corrupt restored dependency may be rebuilt
 by Cargo or cause a nonzero Cargo result; the latter remains a CI failure. The
-unit tests exercise propagation of that failure, not real archive corruption.
-An actual corrupted-archive recovery/failure trial remains required before
-promoting the candidate.
+real-compiler mechanism trial now observes both outcomes: an invalid fingerprint
+rebuilds and a damaged dependency library produces Cargo exit 101. The local
+archive control rejects a damaged digest before extracting anything. These are
+not GitHub cache-service corruption trials or proof of full-suite equivalence.
 
 ## Opt-in correctness profile
 
@@ -139,6 +141,11 @@ overflow checks retained, and two concurrent Cargo build jobs. Cargo jobs bound
 compiler/linker processes, not every internal worker thread or total RSS.
 There is no release-profile override and no benchmark, calibration or historical
 evidence profile change. The helper rejects applying it to the MSRV recipe.
+
+Current ordinary CI already selects debug level 0 and two Cargo jobs. The
+earlier correctness-profile proposal uses debug level 1, so its new service
+trial compares that complete candidate against today's debug-0 baseline; it
+does not describe level 1 as a further reduction from current CI.
 
 Run it only in a separate correctness-experiment checkout; do not reuse that
 checkout's `target/debug` output as ordinary qualification or resource evidence:
@@ -194,22 +201,152 @@ as separate Cargo unit graphs. Do not infer duplication from duration alone or
 sum overlapping process peaks. Account for any cross-lane artifact transfer and
 cold compilation rather than moving that cost out of the reported interval.
 
-| Configuration | Cold | Warm 1 / warm 2 | Complete-suite parity | Decision |
-| --- | --- | --- | --- | --- |
-| Existing cache / ordinary profiles | Not collected for this comparison | Not collected | Not measured | Retain existing default; no speed claim |
-| Recipe cache / ordinary profiles | Not collected | Not collected | Not measured | Opt-in only |
-| Recipe cache / correctness config | Not collected | Not collected | Not measured | Local opt-in only; no qualification reuse |
+| Configuration | Cold job / warm 1 / warm 2 | Complete Rust-recipe parity | Decision |
+| --- | --- | --- | --- |
+| Existing cache / current CI profiles | 1,072 / 668 / 628 s | 21 invocations and 3,184 active case identities in every sample | Retain default |
+| Recipe cache / correctness config | 1,027 / 660 / 647 s | Same 21 invocations and 3,184 active case identities | Opt-in only; no demonstrated consistent warm advantage |
+| Recipe cache / ordinary profiles | Not independently collected | Not independently measured | Opt-in only; no attribution to cache keys alone |
 
-The comparison currently has **zero samples per configuration**. Its uncertainty
-is not quantified; no speedup estimate or confidence interval is claimed.
+These are observed whole-job intervals from the completed October 4 service
+trial, with one cold and two serial warm samples per measured configuration.
+Queue time is excluded. Separate hosted runners and a fixed trial order
+limit the comparison. These samples cannot establish a speedup.
 
 No failed, cancelled, incomplete or differently selected run is eligible as a
 favorable sample. A cache hit with no successful downstream validation is not a
 performance win. Preserve negative and inconclusive observations as well as
 improvements. Promote a default or remove an invocation only after that evidence
 shows equivalent completed coverage and a net benefit including cache overhead.
-Actual corruption/mismatch trials and a complete affected CI run are also still
-required; Python mocks in the regression tests do not satisfy those criteria.
+The retained mechanism corruption/mismatch trials do not establish the complete
+affected-CI/cache-service comparison. Python mocks in the regression tests do
+not satisfy those performance criteria either.
+
+## Actual observations and manual replay
+
+The manual-only `Cargo recipe evaluation` workflow installs the repository's
+existing pinned Rust/MSRV/Python versions. It has read-only repository
+permissions and no cache restore/save action. It is not a required PR build lane
+and does not split or duplicate compilation in normal CI.
+
+`tools/ci_cargo_observe.py` runs the existing immutable recipe vectors through
+`TestRun` and the shared descendant-process owner. It records source/attempt
+identity, Cargo JSON artifact freshness, hashed before/after fingerprint files,
+Cargo timing HTML, bounded redacted logs, GNU time wall/CPU time and maximum
+child RSS. Fresh/compiled **artifact records are not rustc invocation counts**.
+Maximum child RSS is not simultaneous process-tree or job peak memory. Missing
+GNU time data remains unavailable, never zero. Diagnostic export failures cannot
+replace an already-observed failed Cargo exit status. A failed observer removes
+its inventory handoff, and no retained observation is an artifact qualification.
+
+The observer captures Cargo JSON stdout separately from fingerprint/debug stderr.
+`cargo.log` retains redacted stdout for the existing test-execution validators;
+`cargo-diagnostics.log` retains redacted stderr. Both streams share the same
+16 MiB output bound, original deadline, and descendant-process owner. Combining
+their file descriptors can splice a debug write into a JSON record and omit a
+successfully compiled target from discovery. The AOT supervisor writes its
+`LSF_AOT_CASE` records to stderr. Keep both streams for case validation.
+
+The evaluator now supplies both independently captured, redacted streams to
+the original exact-case validator, with a newline separating record boundaries.
+Artifact inventory still comes exclusively from raw stdout. Missing or
+unbounded streams, extra/invalid/duplicate case records and incomplete selections
+remain failures. A native owned-process control verifies actual stderr writes,
+unchanged stdout inventory, redaction and physical cleanup; these collector
+controls are separate from a completed full Rust recipe qualification.
+
+```sh
+python3 tools/ci_cargo_observe.py workspace-check --output "$RUNNER_TEMP/cargo-observations"
+python3 tools/ci_cargo_probe.py --include-msrv --output "$RUNNER_TEMP/cargo-probe"
+```
+
+Output directories must be new; source-tree destinations, traversals and links
+are rejected. The raw stream is bounded to 16 MiB, fingerprint observations to
+20,000 files/16 MiB, and each JSON line to 1 MiB. These bounds fail explicitly,
+not by truncating a successful sample. Evidence stays outside dependency caches.
+
+### Test the archive before a full run
+
+Use the small compiler probe first. Verify cold compilation, warm reuse,
+source and feature changes, and rejection of corrupt or incompatible entries.
+The probe checks the mechanism. Measure real suite duration separately.
+
+Archive creation snapshots each regular product's bytes. Two hardlinked
+local products restore as independent files. Reject archives containing
+hardlink or symlink members, unsafe paths, collisions, invalid digests or
+entries outside the count and byte limits.
+
+### Actual Rust recipe replay
+
+Enable `run_full_recipes` in the manual workflow to replay both configurations
+on separate disposable runners. For a fresh disposable checkout with **no
+existing `target` directory**, the equivalent local command is:
+
+```sh
+python3 tools/ci_cargo_evaluate.py --disposable-checkout \
+  --configuration current --output /absolute/path/outside-the-checkout/cargo-evaluation
+```
+
+The runner executes every entry in `RUST_RECIPES`, including deterministic helper
+checks, host/guest checks, production packages, both Clippy policies, preparation,
+workspace tests, explicit doctests and signing compatibility, cold and twice
+warm. It compares exact discovered case identities, recreates and authenticates
+AOT inputs after every preparation, and invokes the existing custom/doctest/
+signing execution validators. It never equates shared artifact hashes with
+redundant coverage. The former target must not exist, diagnostics must live
+outside the checkout, and only the target newly owned by this invocation is
+reset. Archives are bounded to 16 GiB/100,000 regular files, checked for traversal,
+links, duplicates, workspace products and integrity before extraction.
+
+The output includes per-invocation observations, exact case-identity digests,
+complete selected-suite wall time, discovery/AOT preparation, local prune/save/
+restore costs and bytes. Partial, failed or differently selected samples remain
+failed in `evaluation.json`. Local dependency archive timings are **not** GitHub
+cache download/upload timings. Downstream renderer/provider qualification,
+MSRV, release and calibration jobs are explicitly excluded from this local
+recipe measurement and remain in normal CI. Consequently this runner cannot
+promote a default on its own or replace the shared #426/#342 end-to-end evidence.
+
+## GitHub cache-service comparison
+
+The separate `Cargo cache service evaluation` workflow runs when its two
+workflow files change on a push to `development`. It uses the same pinned
+`Swatinem/rust-cache` GitHub backend and dependency-only writer settings as
+ordinary CI. Production keys are not read, changed or deleted: the experiment
+adds a unique run/attempt prefix to each configuration, producing an actual
+cold service miss followed by two fresh-runner exact-hit observations. The
+baseline retains its ordinary identity shape; the candidate places its whole
+observed build-compatibility digest inside its isolated prefix. No additional
+compiler-cache service is installed.
+
+The two candidates are the current cache/profile and the explicit recipe key
+with the bounded correctness profile. Their cold jobs may save only after all
+reviewed invocations and artifact retention succeed on a development push.
+Both warm jobs are read-only and still execute every reviewed Cargo invocation,
+including both Clippy configurations, exact discovery, authenticated AOT
+handoffs, custom test coverage, doctests and signing compatibility. Ordinary CI
+and its independent MSRV check are unchanged. A missing warm entry or a cold
+restore is a failed comparison, never a relabeled successful warm sample.
+
+`tools/ci_cargo_service.py collect` reads completed job steps and cache entries
+through the read-only GitHub API. It requires all six successful observations
+on the same source and attempt, complete invocation coverage, unchanged build
+identity within each candidate, identical active-case digests, observed cache
+sizes and native maximum-child RSS. Cache-action time includes lookup and
+compression/pruning or extraction together with service transfer. The report
+keeps separate network and extraction times unset because the action API does
+not measure them independently. Maximum child RSS is not simultaneous process
+tree memory. Failed attempts and original recipe observations remain separate
+artifacts outside the dependency caches.
+
+When reviewing a comparison, use all six successful samples and include
+restore, compilation, tests and cache upload costs. The baseline and
+candidate warm whole-job means in the linked comparison were 648.0 s and
+653.5 s respectively. Two warm samples per configuration on separate
+runners are too few to establish a stable speedup. The collector leaves
+promotion to the reviewer.
+
+Keep independent MSRV, renderer, provider, release and resource calibration
+checks in their own workflows. Those costs fall outside the Cargo comparison.
 
 ## Rollback
 
@@ -219,21 +356,24 @@ the existing cache without changing build/test selection. Stop passing
 checkout before collecting qualification evidence. No release setting, product
 state or evidence schema requires migration.
 
-To roll back the recipe refactor itself, revert this change's commit; the
-pre-change Cargo commands and baseline cache declarations are restored together.
-Do not restore an old namespace across incompatible recipe/profile changes or
-remove the independent checks while rolling back. A future compatibility change
-must update its represented inputs or namespace, never broaden restore fallback.
-Do not delete unrelated shared caches to force an experimental cold run.
+When changing a recipe or profile, update the represented inputs or the
+cache namespace. Keep the independent checks and avoid restore fallback to
+incompatible artifacts. Use an isolated namespace for a cold test so other
+jobs can still use their caches.
 
 ## Fast regression checks
 
 ```sh
-python3 -m unittest tools.tests.test_ci_cargo tools.tests.test_ci_cargo_cache
+python3 -m pip install --requirement tools/requirements.lock
+python3 -m unittest tools.tests.test_ci_cargo tools.tests.test_ci_cargo_cache \
+  tools.tests.test_ci_cargo_observe tools.tests.test_ci_cargo_evaluate
 ```
 
-These standard-library tests require no Rust compiler. They validate argument
+These regression tests require no Rust compiler. Existing foundation validators
+use the pinned Python dependencies. They validate argument
 and coverage retention, failure and inventory handoff behavior, compatibility
 invalidation, secret exclusion, candidate configuration limits and the existing
 workflow's writer/scope/default invariants. They also run in the existing docs
-job and repository-contract test discovery; no new permanent workflow is added.
+job and repository-contract test discovery. Native process tests are required on
+CI Linux; an unsupported local environment reports a skip, not passing native
+coverage. Real compilation/fault probes live in the manual-only workflow.

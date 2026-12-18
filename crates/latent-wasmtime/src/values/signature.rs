@@ -13,6 +13,7 @@ pub(crate) struct SignaturePlan {
     pub static_lift_bytes: usize,
     pub per_fuel_lift_multiplier: usize,
     pub maximum_lift_bytes: usize,
+    pub has_dynamic_values: bool,
 }
 
 pub(crate) fn validate_signature(
@@ -37,27 +38,45 @@ pub(crate) fn validate_host_signature(
         remaining: limits.max_type_nodes,
         largest_element: NODE_BYTES,
         resources,
+        has_dynamic_values: false,
     };
     let mut fixed = NODE_BYTES;
     for ty in types {
         fixed = fixed.checked_add(state.inline(ty, 1)?).ok_or_else(limit)?;
     }
     // UTF-16/Latin-1 lifting and String growth need at most a conservative 4x
-    // source-byte allowance. Retain an independent conservative allowance for
-    // nested inline values even though Wasmtime 48.0.3 now meters those allocations.
+    // source-byte allowance. Lists charge only size_of::<Val>() per element:
+    // their uncharged inline records, tuples, boxes and names need amplification.
     let multiplier = state.largest_element.div_ceil(size_of::<Val>()).max(4);
     let maximum = hostcall_fuel
         .checked_mul(multiplier)
         .and_then(|dynamic| fixed.checked_add(dynamic))
         .ok_or_else(limit)?;
     if maximum > limits.max_lifted_bytes {
-        return Err(limit());
+        use latent_core::diagnostic::{ActivationDiagnostic, DiagnosticReason, DiagnosticStage};
+        let mut observation = ActivationDiagnostic::new(
+            DiagnosticStage::Preparation,
+            DiagnosticReason::SignatureAllocationLimit,
+        );
+        observation.configured_bound = u64::try_from(limits.max_lifted_bytes).ok();
+        observation.calculated_requirement = u64::try_from(maximum).ok();
+        observation.fixed_bytes = u64::try_from(fixed).ok();
+        observation.lifting_fuel = u64::try_from(hostcall_fuel).ok();
+        observation.lift_multiplier = u64::try_from(multiplier).ok();
+        // This producer owns preparation's exact allocation proof. The
+        // execution codec's generic limit already carries a diagnosis, which
+        // must not mask this more specific observation via attach().
+        return Err(observation.attach(super::failure(
+            latent_core::PlatformErrorCode::ResourceExhausted,
+            "invocation-value-limit",
+        )));
     }
     Ok(SignaturePlan {
         examined_type_nodes: limits.max_type_nodes - state.remaining,
         static_lift_bytes: fixed,
         per_fuel_lift_multiplier: multiplier,
         maximum_lift_bytes: maximum,
+        has_dynamic_values: state.has_dynamic_values,
     })
 }
 
@@ -66,6 +85,7 @@ struct SchemaBudget<'a> {
     limits: ValueCodecLimits,
     remaining: usize,
     largest_element: usize,
+    has_dynamic_values: bool,
 }
 
 impl SchemaBudget<'_> {
@@ -108,9 +128,12 @@ impl SchemaBudget<'_> {
             | Type::U64
             | Type::Float32
             | Type::Float64
-            | Type::Char
-            | Type::String => {}
+            | Type::Char => {}
+            Type::String => {
+                self.has_dynamic_values = true;
+            }
             Type::List(list) => {
+                self.has_dynamic_values = true;
                 let element = self.inline(&list.ty(), depth + 1)?;
                 self.largest_element = self.largest_element.max(element);
             }
@@ -176,8 +199,8 @@ impl SchemaBudget<'_> {
                 bytes = bytes.checked_add(largest).ok_or_else(limit)?;
             }
             Type::Own(resource) | Type::Borrow(resource) if self.resources.contains(resource) => {}
-            Type::Map(_)
-            | Type::FixedLengthList(_)
+            Type::FixedLengthList(_)
+            | Type::Map(_)
             | Type::Own(_)
             | Type::Borrow(_)
             | Type::Future(_)

@@ -15,6 +15,7 @@ if __package__:
     from .dev_packaged_guest import observe
     from .dev_packaged_process import MAX_COMMANDS, ProbeFailure, read_json, require, write_json
     from .dev_packaged_recovery import inject
+    from .dev_packaged_transaction import campaign as transactions
     from .dev_packaged_windows import Frontend, acquire, make_private, prepare, preserved_source, retained_invocation, verify_language
     from .dev_packaged_wsl_lifecycle import stop_owned_distribution
 else:
@@ -23,6 +24,7 @@ else:
     from dev_packaged_guest import observe
     from dev_packaged_process import MAX_COMMANDS, ProbeFailure, read_json, require, write_json
     from dev_packaged_recovery import inject
+    from dev_packaged_transaction import campaign as transactions
     from dev_packaged_windows import Frontend, acquire, make_private, prepare, preserved_source, retained_invocation, verify_language
     from dev_packaged_wsl_lifecycle import stop_owned_distribution
 
@@ -69,6 +71,12 @@ def run(config, output):
         image = acquire(api, config, config['artifacts']['wsl'], 'linux-x86_64-wsl-rootfs')
         inventory = read_json(api.state / 'bundles' / image['bundle'] / 'rootfs-inventory.json')
         report['provision'] = api.call('provision', '--bundle', image['bundle'], '--consent-provision', timeout=360)
+        # The six-language run already uses most of its command allowance.
+        # Finish and purge this aggregate before creating unresolved journals.
+        report['phase'] = 'transaction-recovery'
+        report['transactionApplication'] = transactions(api, config, inventory['helperSha256'], 'wsl',
+                                                        portable_bundle=report['frontend']['bundle'])
+        write_json(output / 'observation.json', report)
         report['phase'] = 'two-installed-workspaces'
         for index, kind in enumerate(('expiry', 'unknown'), 11):
             item = report['workspaces'][kind] = prepare(api, config, 'rust', index, inventory['helperSha256'], recovery_case=kind)

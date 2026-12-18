@@ -1,0 +1,104 @@
+{
+  "definition": {
+    "env": {
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "if": "(github.event_name == 'pull_request' && !github.event.pull_request.draft) || (github.event_name == 'push' && github.ref_name == 'development') || inputs.qualify-normal-authoring",
+    "name": "Build and execute the normal Rust SDK ThreadPool package (${{ matrix.project }})",
+    "permissions": {
+      "contents": "read"
+    },
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
+        }
+      },
+      {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
+        "uses": "actions/setup-node",
+        "with": {
+          "node-version": "24.22.3"
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain",
+        "with": {
+          "targets": "wasm32-unknown-unknown"
+        }
+      },
+      {
+        "uses": "Swatinem/rust-cache",
+        "with": {
+          "cache-all-crates": false,
+          "cache-bin": false,
+          "cache-on-failure": false,
+          "cache-targets": true,
+          "cache-workspace-crates": false,
+          "key": "ubuntu-24.04",
+          "prefix-key": "lsf-ci-dependencies-v2",
+          "save-if": false,
+          "shared-key": "host-correctness"
+        }
+      },
+      {
+        "name": "Install existing pinned Python compiler recipe dependencies",
+        "run": "python3 -m pip install -r tools/requirements.lock"
+      },
+      {
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
+        "with": {
+          "version": "1.256.0"
+        }
+      },
+      {
+        "uses": "mlugg/setup-zig",
+        "with": {
+          "version": "0.16.0"
+        }
+      },
+      {
+        "name": "Prepare the existing captured compiler isolation and binding tool",
+        "run": "# These prerequisites come entirely from the signed Ubuntu archive.\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/rust-thread-tools\"\necho \"$RUNNER_TEMP/rust-thread-tools\" >> \"$GITHUB_PATH\"\n"
+      },
+      {
+        "env": {
+          "PROGRAMME_PROJECT": "${{ matrix.project }}"
+        },
+        "name": "Build the ordinary package and run the five signed calls",
+        "run": "python3 -B tools/qualify_rust_normal_thread_build.py --rust-bin \"$(dirname \"$(rustup which rustc)\")\" --cargo-target \"$GITHUB_WORKSPACE/target\" --project \"$PROGRAMME_PROJECT\" --output \"$RUNNER_TEMP/rust-normal-package\""
+      },
+      {
+        "if": "always()",
+        "name": "Retain the package and signed retirement observations",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "error",
+          "name": "rust-normal-package-${{ matrix.project }}-${{ github.sha }}",
+          "path": "${{ runner.temp }}/rust-normal-package/qualified.json\n${{ runner.temp }}/rust-normal-package/FAILED.json\n${{ runner.temp }}/rust-normal-package/authoring-commands/logs/*-ordinary-offline-build.stderr.txt\n${{ runner.temp }}/rust-normal-package/application-build/BUILD-FAILED.json\n${{ runner.temp }}/rust-normal-package/application-build/rust-thread-linked-core.json\n${{ runner.temp }}/rust-normal-package/application-build/logs/*-rust-thread-*.stderr.txt\n${{ runner.temp }}/rust-normal-package/application-build/BUILD-COMPLETE.json\n${{ runner.temp }}/rust-normal-package/application-build/rust-thread-component.json\n${{ runner.temp }}/rust-normal-package/application-build/compatibility-inspection.json\n${{ runner.temp }}/rust-normal-package/node/qualified.json\n${{ runner.temp }}/rust-normal-package/node/invocation-*.json\n${{ runner.temp }}/rust-normal-package/node/retirement-*.json\n${{ runner.temp }}/rust-normal-package/*/application-build/BUILD-FAILED.json\n${{ runner.temp }}/rust-normal-package/*/application-build/logs/*-rust-thread-*.stderr.txt\n${{ runner.temp }}/rust-normal-package/*/application-build/BUILD-COMPLETE.json\n${{ runner.temp }}/rust-normal-package/*/application-build/rust-timer-object-origin.json\n${{ runner.temp }}/rust-normal-package/*/application-build/rust-timer-native-source.json\n${{ runner.temp }}/rust-normal-package/*/application-build/rust-thread-component.json\n${{ runner.temp }}/rust-normal-package/*/node-*/qualified.json\n${{ runner.temp }}/rust-normal-package/*/node-*/FAILED.json\n${{ runner.temp }}/rust-normal-package/*/node-*/invocation-*.json\n${{ runner.temp }}/rust-normal-package/*/node-*/retirement-*.json\n${{ runner.temp }}/rust-normal-package/*/capacity-*/qualified.json\n${{ runner.temp }}/rust-normal-package/*/capacity-*/FAILED.json\n${{ runner.temp }}/rust-normal-package/*/capacity-*/invocation-*.json\n${{ runner.temp }}/rust-normal-package/*/capacity-*/retirement-*.json\n",
+          "retention-days": 7
+        }
+      }
+    ],
+    "strategy": {
+      "fail-fast": false,
+      "matrix": {
+        "project": "${{ fromJSON(github.event_name == 'workflow_dispatch' && '[\"original\",\"outside\",\"alloc\",\"waits\",\"timers\"]' || '[\"timers\",\"waits\"]') }}"
+      }
+    },
+    "timeout-minutes": 60
+  },
+  "jobId": "normal-sdk-package",
+  "kind": "job",
+  "reviewReason": "Refresh the signed Ubuntu package index for bubblewrap independently of unrelated feeds",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/rust-thread-runtime.yml"
+}

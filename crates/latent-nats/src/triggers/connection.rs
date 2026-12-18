@@ -32,7 +32,13 @@ impl NatsTriggers {
             &client,
             &self.config.bindings[index].tenant,
             deadline,
-            3,
+            if self.config.bindings[index].transaction.is_some() {
+                // Pull and acknowledgement plus two source checks at each
+                // of the pre-pull, post-pull and pre-settlement boundaries.
+                8
+            } else {
+                3
+            },
             65536 + 2 * self.config.maximum_payload_bytes,
         )?;
         let auth = network::current(credential)?;

@@ -15,7 +15,6 @@ impl WasmtimeConfig {
     pub(super) fn validate_java(&self) -> Result<(), PlatformError> {
         if self.java_guest
             && (self.instance_allocator != InstanceAllocator::OnDemand
-                || self.angular_renderer
                 || self.maximum_memory_bytes <= JAVA_EXCEPTION_HEAP_BYTES as u64
                 || self.fuel_async_yield_interval.is_none())
         {
@@ -28,7 +27,7 @@ impl WasmtimeConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::DispatchMode;
+    use crate::config::{CompilerOptimization, DispatchMode};
     use wasmtime::{component, Config, Engine, Module, Store};
 
     fn typed_function_component() -> Vec<u8> {
@@ -164,13 +163,97 @@ mod tests {
         for mutate in [
             (|c: &mut WasmtimeConfig| c.instance_allocator = InstanceAllocator::Pooling)
                 as fn(&mut WasmtimeConfig),
-            |c| c.angular_renderer = true,
             |c| c.maximum_memory_bytes = JAVA_EXCEPTION_HEAP_BYTES as u64,
             |c| c.fuel_async_yield_interval = None,
         ] {
             let mut wrong = policy.clone();
             mutate(&mut wrong);
             assert!(wrong.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn java_exception_and_angular_renderer_profiles_compose_with_bounded_ownership() {
+        let ordinary = WasmtimeConfig {
+            fuel_async_yield_interval: Some(10_000),
+            ..WasmtimeConfig::default()
+        };
+        let mut renderer = ordinary.clone();
+        renderer.install_angular_renderer();
+        let mut combined = renderer.clone();
+        combined.install_java_guest();
+        combined.validate().unwrap();
+
+        let mut java = ordinary.clone();
+        java.install_java_guest();
+        let mut reverse = java.clone();
+        reverse.install_angular_renderer();
+        reverse.validate().unwrap();
+        assert_eq!(combined, reverse);
+        let mut repeated = combined.clone();
+        repeated.install_java_guest();
+        repeated.install_angular_renderer();
+        assert_eq!(combined, repeated);
+
+        assert_eq!(combined.maximum_memory_bytes, renderer.maximum_memory_bytes);
+        assert_eq!(combined.maximum_fuel, renderer.maximum_fuel);
+        assert_eq!(combined.cache_limits(), renderer.cache_limits());
+        assert_eq!(
+            combined.maximum_component_bytes,
+            renderer.maximum_component_bytes,
+        );
+        assert_eq!(combined.hostcall_fuel, renderer.hostcall_fuel);
+        assert_eq!(combined.value_codec_limits, renderer.value_codec_limits);
+        assert_eq!(
+            combined.buffered_web_value_profile,
+            renderer.buffered_web_value_profile,
+        );
+        for standalone in [&ordinary, &java, &renderer] {
+            assert_ne!(
+                combined.configuration_digest(DispatchMode::Generic),
+                standalone.configuration_digest(DispatchMode::Generic),
+            );
+        }
+        let fields = combined.profile(DispatchMode::Generic).configuration;
+        assert_eq!(fields["wasm-exceptions"], "true");
+        assert_eq!(fields["wasm-function-references"], "false");
+        assert_eq!(fields["wasm-gc"], "false");
+
+        let mut config = Config::new();
+        combined.apply_engine(&mut config).unwrap();
+        let engine = Engine::new(&config).unwrap();
+        assert_eq!(
+            engine.get_gc_heap_reservation(),
+            JAVA_EXCEPTION_HEAP_BYTES as u64,
+        );
+        assert_eq!(
+            engine.get_gc_heap_initial_size(),
+            JAVA_EXCEPTION_HEAP_INITIAL_BYTES,
+        );
+        assert_eq!(engine.get_gc_heap_reservation_for_growth(), 0);
+        assert!(!engine.get_gc_heap_may_move());
+        assert!(engine.get_consume_fuel() && engine.get_epoch_interruption());
+        assert!(component::Component::new(&engine, typed_function_component()).is_err());
+        assert!(Module::new(&engine, gc_type_module()).is_err());
+
+        // Composition must retain both profiles' independent refusal boundaries.
+        for mutate in [
+            (|c: &mut WasmtimeConfig| c.instance_allocator = InstanceAllocator::Pooling)
+                as fn(&mut WasmtimeConfig),
+            |c| c.compiler_optimization = CompilerOptimization::SpeedAndSize,
+            |c| c.maximum_memory_bytes = JAVA_EXCEPTION_HEAP_BYTES as u64,
+            |c| c.fuel_async_yield_interval = None,
+            |c| c.maximum_wasm_stack_bytes -= 1,
+            |c| c.async_stack_bytes += 1,
+            |c| c.maximum_instances_per_store += 1,
+            |c| c.maximum_memories_per_store += 1,
+            |c| c.maximum_tables_per_store += 1,
+            |c| c.maximum_table_elements += 1,
+        ] {
+            let mut wrong = combined.clone();
+            mutate(&mut wrong);
+            assert!(wrong.validate().is_err());
+            assert!(wrong.apply_engine(&mut Config::new()).is_err());
         }
     }
 }

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 /* Same conformance WIT as the maintained Rust capabilities fixture. */
 #include "probe.h"
 #include "lsf/ownership.h"

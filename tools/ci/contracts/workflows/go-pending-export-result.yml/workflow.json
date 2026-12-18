@@ -1,0 +1,42 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "go-pending-export-result-${{ github.event.pull_request.number || github.ref }}"
+    },
+    "name": "Pending Go export result ownership",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "tools/go_guest/activation.py",
+          "tools/go_guest/runtime.py",
+          "sdk/go-guest/runtime/activation_bridge.go.in",
+          "tools/fixtures/go-pending-export-result/**",
+          "tools/qualify_go_pending_export_results.py",
+          "tools/tests/test_go_pending_export_results.py",
+          ".github/workflows/go-pending-export-result.yml"
+        ],
+        "types": [
+          "opened",
+          "synchronize",
+          "reopened",
+          "ready_for_review"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-results"
+  ],
+  "reviewReason": "Run the ordinary Go v7 export with zero and one result slots on separate signed nodes, retaining exact compiler and invocation results.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/go-pending-export-result.yml"
+}

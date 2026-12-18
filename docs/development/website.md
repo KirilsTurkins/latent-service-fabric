@@ -26,40 +26,57 @@ unchanged; obsolete Wiki URLs have no compatibility requirement.
 
 ## Toolchain and installation
 
-Use Node **24.19.0** and the locally patched npm **11.19.1**. These website pins do not change the SDK or
+Use Node **24.22.3**, Python **3.11 or newer**, and the repository-prepared
+npm **12.2.3** bundle. These website pins do not change the SDK or
 Angular qualification profiles. [The private package](../../website/package.json),
 [lock](../../website/package-lock.json) and
 [reviewed identities](../../website/content/toolchain.json) are isolated from
-root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.0 and TypeScript 5.9.3
+root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.1 and TypeScript 7.0.2
 are exact pins, not floating recommendations. There is no root npm workspace.
 
-From the repository checkout, use the system npm only to bootstrap the separately
-locked toolchain. Replace its vulnerable bundled dependencies before invoking it:
+The [package manager inputs](../../website/toolchain/source.json) define
+`npm-12.2.3-lsf-bundle-v9`. Preparation verifies 16 registry archives
+and four local change descriptions before writing deterministic TARs
+under `target/`. It executes no downloaded code. The toolchain lock
+authenticates the whole npm archive. The website and framework locks
+select the same reviewed HTTP cache, braces and deepmerge sources.
+
+The bundle uses upstream glob 14.0.9 and minimatch 11.0.13. The glob
+stream API is required for the cancellation checks. Pattern expansion
+beyond its limit raises an error. For a hidden workspace, list its
+directory explicitly. A recursive pattern such as `**/.*` must not
+silently add a workspace. The [consumer changes](../../website/toolchain/repairs/npm-consumers.json)
+preserve this rule and adapt npm tools to the tar 8.1.9 stream API.
+
+Preparation verifies the dependencies of all 13 selected packages,
+including scoped packages. The matcher uses brace-expansion 5.1.5
+and the existing balanced-match 4.0.4. The selector parser uses
+util-deprecate 1.0.2. All installed packages remain in advisory
+scanning. The website and framework inventories also
+pin tinypool 2.2.0, source-map-js 1.3.0, postcss-selector-parser 7.2.1 and KaTeX
+0.19.1, including transitive copies, for the October 2026 advisory fixes. Current
+website overrides also pin serialize-javascript 7.1.5, launch-editor 2.14.2 and
+follow-redirects 1.16.3 and qs 6.17.1. The source/lock and authenticated distribution records
+own the exact graph; older build receipts keep their v4 identity.
+This is not an upstream npm release. The [toolchain instructions](../../website/README.md)
+describe offline inputs and the explicit maintainer-only refresh path.
+
+From the repository checkout in a POSIX shell:
 
 ```text
-node --version
-npm ci --prefix website/toolchain --ignore-scripts --no-audit --no-fund
-node website/scripts/patch-package-manager.mjs
-node website/toolchain/node_modules/npm/bin/npm-cli.js ci --prefix website --ignore-scripts --no-audit --no-fund
 cd website
-node toolchain/node_modules/npm/bin/npm-cli.js run check
-node toolchain/node_modules/npm/bin/npm-cli.js test
-node toolchain/node_modules/npm/bin/npm-cli.js run build
-node toolchain/node_modules/npm/bin/npm-cli.js run build:root
+node --version
+python3 toolchain/prepare.py
+npm ci --prefix toolchain --ignore-scripts --no-audit --no-fund
+node scripts/check-package-manager.mjs
+export PATH="$PWD/toolchain/node_modules/.bin:$PATH"
+npm --version
+npm ci --ignore-scripts --no-audit --no-fund
+npm run check
+npm test
+npm run build
+npm run build:root
 ```
-
-Run the patch command after every clean toolchain install. npm bundles its own
-copy of `ip-address`; an override or a lockfile-only edit does not replace those
-files. The bootstrap installs the separately integrity-pinned upstream 10.7.2,
-replaces the complete bundled copy, and verifies the installed graph and NAT64
-classification before the selected npm runs. The same step replaces bundled
-Undici with 6.28.1 and `brace-expansion` with 5.0.12, and checks their real module
-resolution and security controls. See the
-[security bootstrap details](../../website/README.md#package-manager-security-bootstrap).
-For every later `npm run` command in this guide, use
-`node toolchain/node_modules/npm/bin/npm-cli.js run` from `website/`, or explicitly
-place `website/toolchain/node_modules/.bin` first on your shell's `PATH`.
-A global npm 11.19.1 installation does not include this local security fix.
 
 The checked-in `.npmrc` also disables dependency lifecycle scripts, requires the
 engine versions, and bounds npm fetches to one retry and 60 seconds per request.
@@ -208,47 +225,17 @@ route; version-associated illustrations use the content channel and byte hash.
 The brand directory is not implicitly copied. Current diagrams and immutable
 release copies are recorded in the [illustration inventory](../assets/illustrations.json).
 
-## Coverage is a review contract, not a page counter
+## Check coverage
 
-[The finite coverage inventory](../../website/content/coverage.json) has 27
-required outcome rows across #345's six areas. Its
-[contract](../../website/content/coverage-contract.json) and
-[schema](../../website/content/coverage.schema.json) validate unique IDs, actual
-published pages, source/evidence paths, implementation prerequisites and delegated
-guide owners. The maintainer accepted all 27 practical-guide outcomes on September 26, 2026,
-and delegated the newer developer-workflow additions without another approval.
-The [review record](phase3-guide-review.md) distinguishes that decision from
-command execution and site validation.
-Linked test sources are labelled available-not-run, not executed receipts.
-Guide/runbook owners and phase gates cannot be implementation prerequisites:
-#237 consumes the guides, not the other way around.
+The [coverage inventory](../../website/content/coverage.json) maps the required outcomes to pages, sources and executable checks. Run the acceptance check after changing those routes.
 
 ```text
 npm run coverage:acceptance
 ```
 
-This command must pass before documentation-gate closure. The
-ordinary `check` verifies truthful metadata without claiming guide completion.
-Acceptance additionally requires an actual guide, all ten authoring criteria,
-the source-bound human review and its delegated updates, and version-bound execution receipts. The
-maintainer is the sole human reviewer for this gate; an unavailable agent
-review does not add another approval requirement or count as a completed review. A page
-being present or a test file existing cannot satisfy those conditions. #237
-retains the integrated runbook/support matrix, with #357/#358/#359/#361 as its
-delegated authoring owners. No runtime examples are executed by this checker.
-Use the [27-outcome review checklist](phase3-guide-review.md) to collect rendered
-walkthrough results and record the exact source reviewed.
+Keep each outcome tied to its actual workflow. A page with a valid link can still describe a command that no longer exists.
 
 ## Maintained interfaces and publication
-
-| Owner | Delivered interface and retained responsibility |
-| --- | --- |
-| #351/#352 | Registered source-region extraction and selectable examples. Preserve exact source/version/region identities and finite bounds instead of duplicating SDK implementations. |
-| #353 | Source-bound `site-manifest`, frozen documents, sidebars, example bundles and illustrations. Missing historical examples fail rather than using current SDK files. |
-| #349/#350 | Shared theme tokens, reviewed global brand assets and maintained illustrations. Frozen historical bytes remain unchanged. |
-| #354 | Version-aware search, task navigation and keyboard/accessibility/browser checks consuming the same page/source/channel metadata. |
-| #355 | One protected Pages writer publishes the exact successful development CI artifact. Deployment and rollback retain the original source, CI attempt, artifact and publisher identities. |
-| #356 | Useful Wiki content has maintained replacement pages. The Wiki and both old publisher registrations are disabled; all live replacement routes passed the [complete-site cutover](wiki-cutover-review.md). |
 
 Repository CI selects the maintained website validation profile and retains
 full validation for unknown source. Generated-directory exclusions are scoped;
@@ -274,5 +261,4 @@ path. Compiler errors remain visible and must be fixed in owned code or reported
 as migration incompatibilities; do not rewrite frozen content to hide them.
 Browser installation failure is distinct from a passing compiler test. No live
 Pages deployment, released snapshot, full guide acceptance, or Linux-host result
-is inferred from local Windows success. The continuing documentation milestone
-stays open after its finite initial gate is accepted.
+is inferred from local Windows success.

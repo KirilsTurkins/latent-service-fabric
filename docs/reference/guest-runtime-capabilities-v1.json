@@ -1,0 +1,636 @@
+{
+  "schemaVersion": "latent.guest.runtime-capabilities.v1",
+  "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
+  "informationalOnly": true,
+  "usedByResolutionBuildAdmission": false,
+  "qualifiedStatusMeaning": "Only the exact finite original programme linked in evidence; source-bound historical receipts are not current-host rebuild claims.",
+  "statuses": {
+    "qualified-finite-programme": "A retained actual signed or explicitly identified finite programme exists; limitations stay mandatory.",
+    "implemented-source": "Maintained source exists; no joined/general runtime execution is inferred.",
+    "proposed": "Required ordinary runtime/API remains incomplete or unqualified; mechanisms and references do not complete it."
+  },
+  "entries": [
+    {
+      "language": "java",
+      "api": "ClassLoader resources; immutable per-open streams",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 681,
+      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sources": {
+        "tools/java_guest/resources.py": {
+          "sha256": "sha256:77389b62f5f820e03a81ef852105ab122087c381954d06283f79b7da394918c1",
+          "bytes": 7846
+        },
+        "sdk/java-guest/resources/compiler/dev/latent/guest/resources/ImmutableResourceStream.java": {
+          "sha256": "sha256:f6ab5ac031328027ca4588866e5594bcd525d3fe6f78dea6fa9635b9faa6ef1d",
+          "bytes": 764
+        }
+      },
+      "evidence": [
+        "docs/testing/java-resource-runtime.md"
+      ],
+      "finiteBounds": "Captured immutable classpath assets; no ambient filesystem.",
+      "remaining": "Thirteen joined resource/timer outcomes are source-specific; later shared compiler fixes are separately reviewed and are not a new resource compilation claim."
+    },
+    {
+      "language": "java",
+      "api": "Ordinary HTTP constructors, body parsing and explicit phase deadlines",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 688,
+      "sourceBaseline": "e600f474416b59d2420838fa6933569a4a3077c5",
+      "sources": {
+        "tools/java_http_client.py": {
+          "sha256": "sha256:c05dcb7a76db093ff101f0e9f130b6c93bbc44dc3e3c771ee60565df8f3a9b17",
+          "bytes": 7637
+        },
+        "tools/java_http_phase_node.py": {
+          "sha256": "sha256:3842a061ebcbbb44f06ef7092dcc5650a6f3b1071da7dd9800e99110a6173044",
+          "bytes": 19679
+        },
+        "tools/java_http_mixed_node.py": {
+          "sha256": "sha256:8afa6c45fdf4026b439a9894c7c319c0902a1ca413aea01929ef258600339ab7",
+          "bytes": 14618
+        },
+        "tools/java_http_late_node.py": {
+          "sha256": "sha256:0c433afe9edf86281e4fc0d251d5d820c88036a3eb13066a207ae4d9d529ed94",
+          "bytes": 12307
+        }
+      },
+      "evidence": [
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-http-phase-signed-2026-10-20.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-http-mixed-signed-2026-10-21.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-http-late-signed-2026-10-21.json"
+      ],
+      "finiteBounds": "Selected ordinary URLConnection/FIO profile with unchanged HttpRequest/Webb/org.json; original phase, ten mixed and four late/fresh signed outcomes plus separate zero-work denials. Historical 6fd native identity stays explicit.",
+      "remaining": "The selected #688 HTTP ticket is complete. This does not qualify all JDK networking, HTTPS, standard raw sockets or callbacks after physical Store retirement."
+    },
+    {
+      "language": "java",
+      "api": "Activation fibers and asynchronous host imports",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 741,
+      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sources": {
+        "tools/java_guest/async_imports.py": {
+          "sha256": "sha256:f84c40987c2bd71e4662281ceb07eb70e6082b9be19b409522db83dedaa8dbe1",
+          "bytes": 10776
+        },
+        "tools/java_guest/coroutine_patch.py": {
+          "sha256": "sha256:c435c88676c81d51cd4a08e3f80cf0a70a71753d5f8bc831f7eea6772af13f36",
+          "bytes": 23909
+        }
+      },
+      "evidence": [
+        "docs/testing/java-fiber-host-io.md"
+      ],
+      "finiteBounds": "Explicit teavm-activation-fibers-io-v1 profile and declared activation/clock imports; owner-retained per-profile bounds.",
+      "remaining": "No general native-thread, compiler-safe CPU fairness or complete standard executor/monitor claim."
+    },
+    {
+      "language": "java",
+      "api": "Socket, SocketFactory and scheduled Angus socket work",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 741,
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
+      "sources": {
+        "tools/fixtures/java-angus-socket/SocketSchedulerCost.java": {
+          "sha256": "sha256:c715bc75478a1d7169bddb9132cd1a19a224aa7707b8f16f5240cb62355bc5d0",
+          "bytes": 1705
+        },
+        "tools/fixtures/java-angus-socket/PublishedMailSocket.java": {
+          "sha256": "sha256:583e2ba4e1625e4f0208bb9bfb0ea321cd8aecb50529e12282ddf3342dfd0e6a",
+          "bytes": 3563
+        },
+        "tools/qualify_java_standard_socket.py": {
+          "sha256": "sha256:ff89c91f875b3825c877f1ad7133e16721f0eb4034431980cd5db71a736bd153",
+          "bytes": 30983
+        }
+      },
+      "evidence": [
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-scheduler-socket-cost-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-socket-audit-retention-2026-12-06.json",
+        "sdk/java-guest/README.md"
+      ],
+      "finiteBounds": "The java-net-socket-tcp-v1 profile supports granted numeric and publication-bound named TCP connections. One read and one write may be pending on a socket, with up to 16 KiB per transfer. The signed Angus workload drove a scheduled worker through a parked socket read.",
+      "remaining": "Public DNS and production transport retirement are outside this profile. JSSE certificate handling uses a separate guest TLS profile."
+    },
+    {
+      "language": "go",
+      "api": "go:embed and captured dependency resources",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 681,
+      "sourceBaseline": "e600f474416b59d2420838fa6933569a4a3077c5",
+      "sources": {
+        "tools/go_resource_runtime_build.py": {
+          "sha256": "sha256:adf234e551dc691f247645dbfbc3c991159bb816e385feb415b22f9c77ab293b",
+          "bytes": 3256
+        },
+        "tools/go_resource_runtime_fixture.py": {
+          "sha256": "sha256:176f612ae667c8c79f701bb14f4e3daa5a5a4d1d8fea3fbc60f75d95bb55f9f1",
+          "bytes": 10812
+        },
+        "tools/go_guest/runtime.py": {
+          "sha256": "sha256:62cb9d60060cae1eb5dd4398f22294235c26b36129d35a1e237c22a4e31b150b",
+          "bytes": 14030
+        },
+        "tools/go_guest/managed_idle.py": {
+          "sha256": "sha256:5310ba47d883942e95080927f8bbff9e0f1d452e8c6897f11195555bfde245fc",
+          "bytes": 1856
+        }
+      },
+      "evidence": [
+        "docs/testing/go-resource-runtime.md",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-resource-runtime-signed-2026-10-21.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-resource-late-signed-2026-10-21.json"
+      ],
+      "finiteBounds": "Explicit go-component-activation-v5: original sixteen-task profile, thirteen joined resource/runtime requests and six already-entered late/fresh requests; immutable 357e native products.",
+      "remaining": "Actual retained ordinary go:embed readers, callbacks and retirement passed. No native-thread, asynchronous flush, callback after Store retirement or general raw-network claim."
+    },
+    {
+      "language": "go",
+      "api": "Ordinary net/http clients and middleware",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 692,
+      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sources": {
+        "tools/qualify_go_http_tenants.py": {
+          "sha256": "sha256:f5238720c4f03e12d99c66cf15a4d7acb766eeb8bdebb1d539c3de95650f027a",
+          "bytes": 14086
+        },
+        "tools/go_http_managed_pending.py": {
+          "sha256": "sha256:6114ca57dae0c5391d143aa4fbb299b53620d536509947d4e0ae1109099ef3d8",
+          "bytes": 9778
+        }
+      },
+      "evidence": [
+        "docs/development/go-http-tenant-catalogue.md"
+      ],
+      "finiteBounds": "Owner-defined per-activation/provider budgets; pending maintenance is observed before cancellation and retirement.",
+      "remaining": "Does not qualify every net socket, runtime or arbitrary middleware retry policy."
+    },
+    {
+      "language": "go",
+      "api": "Managed goroutines, waits, timers and shared-cell admission",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 742,
+      "sourceBaseline": "e600f474416b59d2420838fa6933569a4a3077c5",
+      "sources": {
+        "tools/go_guest/runtime.py": {
+          "sha256": "sha256:62cb9d60060cae1eb5dd4398f22294235c26b36129d35a1e237c22a4e31b150b",
+          "bytes": 14030
+        },
+        "tools/go_guest/managed_idle.py": {
+          "sha256": "sha256:5310ba47d883942e95080927f8bbff9e0f1d452e8c6897f11195555bfde245fc",
+          "bytes": 1856
+        },
+        "tools/go_guest/queues.py": {
+          "sha256": "sha256:5d9c5d8a8708126873bec775152195d66670a06993894b7d07fc62999e519f85",
+          "bytes": 2998
+        },
+        "tools/go_queue_node.py": {
+          "sha256": "sha256:a51e08ee4ca3d8e1c624e38e0b54ec6059949c8647fd2373736c5b757eba0058",
+          "bytes": 3260
+        }
+      },
+      "evidence": [
+        "docs/development/go-runtime-admission.md",
+        "docs/development/go-runtime-queued-ownership.md",
+        "docs/testing/evidence/go-queued-work-signed-2026-10-21.json",
+        "docs/component-development/go-authoring.md"
+      ],
+      "finiteBounds": "Earlier profile-specific admission/cost programmes remain historical. The v6 queued-work programme has twenty-five attempts, six pre-entry denials, eight prepaid maintenance queues and sixteen total tasks; ordinary queue ceilings 8/9/16 stay distinct.",
+      "remaining": "Queue reservations last until goroutine destruction. The networking profile has separate requirements."
+    },
+    {
+      "language": "go",
+      "api": "TCP and guest TLS for published SMTP clients",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 742,
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
+      "sources": {
+        "tools/go_smtp_delivery_reference.py": {
+          "sha256": "sha256:64384eb3eea1e871cb5a7ef22d77c4c7527c9142f1eaa052bd749ea7a9e10df3",
+          "bytes": 5270
+        },
+        "tools/qualify_installed_go_smtp.py": {
+          "sha256": "sha256:f45ce1810dc21e0120be0a9727b54c5c815036485f4de629ca4158408e0bbaab",
+          "bytes": 25869
+        },
+        "sdk/go-guest/runtime/published-smtp-conformance/main.go": {
+          "sha256": "sha256:9b7d09bb8732041c78bb700a8c79e831ce2479ce9d6f01373e799f4968a32fc2",
+          "bytes": 5442
+        }
+      },
+      "evidence": [
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-installed-smtp-delivery-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-smtp-starttls-signed-2026-10-20.json"
+      ],
+      "finiteBounds": "Two outside modules used go-component-activation-v7, ordinary go-smtp SendMail and transitive RxGo and backoff workers. The installed provider and stock peer observed delivery and the lost final SMTP reply. Each component retired with zero live and quarantined connections.",
+      "remaining": "The measurements cover the two recorded Linux builds. General DNS APIs and production kernel retirement require separate evidence."
+    },
+    {
+      "language": "rust",
+      "api": "include_bytes!/include_str!, std clocks and entropy",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 743,
+      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sources": {
+        "tools/rust_standard_entropy_profile.py": {
+          "sha256": "sha256:aeb72ddbbd5cd894ba00413c576d34a1d62a1e5725ec841a6feb9648fbde97ef",
+          "bytes": 7712
+        },
+        "tools/rust_standard_clock_profile.py": {
+          "sha256": "sha256:c6990912703d9057446781654cf775961c60f4618f0baddb903e4bb028c300b2",
+          "bytes": 6194
+        }
+      },
+      "evidence": [
+        "docs/component-development/rust-standard-entropy.md",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-embedded-resources-signed-2026-10-20.json"
+      ],
+      "finiteBounds": "Entropy canonical request at most65536 bytes; empty request makes no provider call; caller/provider limits remain separate.",
+      "remaining": "No stable std::random API or ambient OS fallback; these sources do not implement the complete standard runtime."
+    },
+    {
+      "language": "rust",
+      "api": "Ordinary published HTTP clients",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 689,
+      "sourceBaseline": "e600f474416b59d2420838fa6933569a4a3077c5",
+      "sources": {
+        "tools/rust_wasi_http_profile.py": {
+          "sha256": "sha256:565db5636c48dea41afdfcc063b427409ddd31863f1aacc0675a0565cd75cea8",
+          "bytes": 15020
+        },
+        "tools/rust_wasi_http_compose.py": {
+          "sha256": "sha256:79f0c5f7abf3344a46051420428659de36dfec0e0bd4555fa6050b201bbaee62",
+          "bytes": 12686
+        },
+        "sdk/wasi-http-runtime/state.rs": {
+          "sha256": "sha256:c59418e9cb84aed20596210e99eef634f43ea767caa1b7627a11cb353f02d38a",
+          "bytes": 13500
+        },
+        "sdk/wasi-http-runtime/request_options.rs": {
+          "sha256": "sha256:447b0b0b3aba90d0f1df00914c08f15ef090ed7198938669ece2e5219e40a7f6",
+          "bytes": 6367
+        },
+        "tools/rust_wasi_http_runtime_node.py": {
+          "sha256": "sha256:ecc8ce33cdfcf709cd32b802b0abada8ed311cf5d0300097e86cca7c004fc25c",
+          "bytes": 73456
+        }
+      },
+      "evidence": [
+        "docs/testing/rust-wasi-http-runtime.md",
+        "docs/testing/evidence/rust-wasi-http-signed-2026-10-21.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-wasi-http-installed-2026-10-21.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-wasi-http-limits-2026-10-22.json"
+      ],
+      "finiteBounds": "Explicit async public contract and selected WASI HTTP runtime beneath unchanged Waki 0.5.1/Golem 0.2.0. Sixty-four attempts at 16MiB/8 outbound, eight tasks/timers, plus a separate six-attempt installed recipe; original 88b guest, 526 backend and c713 native identities remain separate. A separate nine-attempt programme at source 7003c123 qualifies individual memory/Task/Timer differentials, positive controls and matched fresh calls; 17 physical retirement observations and all 18 active provider counters are retained. Memory public detail is empty and the Timer instruction remains unknown.",
+      "remaining": "No arbitrary executor, std::thread, raw socket/TLS, current host rebuild or fully released frontend qualification is inferred."
+    },
+    {
+      "language": "rust",
+      "api": "Fixed-image ThreadPool siblings using Waki and Golem HTTP",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 743,
+      "sourceBaseline": "a8dea35261e951f7bd3076f9129bd57aa3bc82ca",
+      "sources": {
+        "sdk/wasi-http-runtime/pump.rs": {
+          "sha256": "sha256:9da8cc897b16655953f831613c7d5b548917eab0be02440dc9cc4a395755219f",
+          "bytes": 8018
+        },
+        "tools/rust_thread_http_combined_node.py": {
+          "sha256": "sha256:9fc9fd18225c77336eb6a44faaf9016b868e03ced6a42304173782d52ecdc927",
+          "bytes": 15308
+        },
+        "tools/rust_thread_http_combined_package.py": {
+          "sha256": "sha256:75afaca68ad37234292706208a9b0dd4b2b018cf791a9aef03f630d55ff939b6",
+          "bytes": 17310
+        }
+      },
+      "evidence": [
+        "docs/testing/rust-combined-http-diagnostic.md",
+        "docs/testing/rust-owned-thread-source.md"
+      ],
+      "finiteBounds": "One signed diagnostic component used eight Tasks and ten Native owners. Its sibling completed a JSON response and issued another request while the original response headers were held. The peer observed four requests.",
+      "remaining": "This test requires ten Native owners. The sibling workload does not fit the eight-owner configuration."
+    },
+    {
+      "language": "rust",
+      "api": "std::thread, synchronization and executor progress",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 743,
+      "sourceBaseline": "50367e7b5b048e7a5e2f82c01a72f982a4ca0312",
+      "sources": {
+        "sdk/rust-standard-runtime/thread_start.rs": {
+          "sha256": "sha256:0ebbf1d20176723b40af1f4b60e7601e4facccf5120faadfe0efdc8ff932092b",
+          "bytes": 1898
+        },
+        "sdk/rust-standard-runtime/thread_runtime.rs": {
+          "sha256": "sha256:24cd53541e6d6f4431e89a8d6100dc3fa4552a770a986c45bb668fe52eb228fb",
+          "bytes": 17697
+        },
+        "sdk/rust-standard-runtime/thread_tls.rs": {
+          "sha256": "sha256:93598b39d22e46ef83f83cef754627ae05a0da86bee0d152b9baae75e1263dd6",
+          "bytes": 36355
+        },
+        "sdk/rust-standard-runtime/thread_wait.rs": {
+          "sha256": "sha256:9b10ebe5171a1a8e657d37888213ee74527562fb0c05116cefcc4f0013e3c1f5",
+          "bytes": 8835
+        },
+        "sdk/rust-standard-runtime/futures_thread_pool.rs": {
+          "sha256": "sha256:2fa4a07991cbcafaf84f2b9ff6393815e2aa39446d02f41ce63de173b5d4681d",
+          "bytes": 19787
+        }
+      },
+      "evidence": [
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-pr-2409-c11b41d/rust-runtime.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-owned-canonical-children-2026-10-16.json"
+      ],
+      "finiteBounds": "One signed worker programme ran 45 calls and a separate polling programme ran 14. Two futures 0.3.31 default executors reached five tasks and eight native owners on the warm call. Two outside timer packages each ran 33 calls including seven resource limits and fresh tenant recovery.",
+      "remaining": "Only the selected sysroot, compiler checkpoints, synchronization and executor APIs were exercised. General preemption, Tokio and Rayon are outside this profile. Standard TCP and HTTP use separate recipes."
+    },
+    {
+      "language": "rust",
+      "api": "TcpStream vectored I/O and guest SMTP STARTTLS",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 743,
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
+      "sources": {
+        "sdk/rust-standard-network/src/lib.rs": {
+          "sha256": "sha256:f3b5081d770a22943be097a483f4215c887d70c269de26aaae4bc63b5c6d85c9",
+          "bytes": 9675
+        },
+        "sdk/rust-standard-runtime/tcp.rs": {
+          "sha256": "sha256:0bf64c8c65129b963676ce8119412b2cc0736ce8c6db1a66b0afb38b594148c5",
+          "bytes": 6827
+        }
+      },
+      "evidence": [
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-tcp-vectored-io-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-lettre-rustls-required-starttls-2026-12-06.json"
+      ],
+      "finiteBounds": "Both selected standard TCP profiles passed vectored reads and writes in two outside Cargo packages. The stream adapter bounds each transfer to 16 KiB. A separate lettre and rustls build negotiated required STARTTLS over granted TCP with two outside package identities.",
+      "remaining": "The two recipes have distinct sysroots and grants. Other reactors, general DNS and production transport retirement require separate qualification."
+    },
+    {
+      "language": "c",
+      "api": "Captured immutable resource inputs",
+      "status": "implemented-source",
+      "ownerIssue": 681,
+      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sources": {
+        "tools/c_resource_inputs.py": {
+          "sha256": "sha256:25619af0548fb5c88793ceef11aa4562df61124c9fbe171709dcf9cbe136932f",
+          "bytes": 4570
+        }
+      },
+      "evidence": [
+        "docs/component-development/library-compatibility.md"
+      ],
+      "finiteBounds": "Explicit captured resource identities and source-bound generated inputs; no ambient host filesystem.",
+      "remaining": "Resource source capture is separate from a joined signed resource/runtime/HTTP programme; this row makes no libc thread or ordinary networking claim."
+    },
+    {
+      "language": "c",
+      "api": "Ordinary HTTP constructors and streamed responses",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 690,
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
+      "sources": {
+        "tools/fixtures/c-neon/request.c": {
+          "sha256": "sha256:4b0f643b976bde1b117e2a077b4c2ab1d053bf9a5aaa41d416310e64844ab12c",
+          "bytes": 4100
+        },
+        "tools/qualify_c_neon.py": {
+          "sha256": "sha256:c78b4cd281c8f4fee9c9909b608584aaa5a4fc865ed3906218734cff1d83436b",
+          "bytes": 4557
+        }
+      },
+      "evidence": [
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-neon-streamed-responses-2026-12-06.json",
+        "docs/testing/evidence/c-http-pair-signed-2026-10-31.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-persistent-https-2026-12-06.json"
+      ],
+      "finiteBounds": "The typed HTTP backend ran libfetch and libucl. Released libcurl and neon used ordinary calls over explicit TCP grants. Neon preserved short reads, abandonment and same-session connection reuse in two outside applications. Libcurl exercised HTTPS reuse and guest TLS.",
+      "remaining": "Typed HTTP and TCP require separate grants. Each receipt records its own configured library features, costs and native build."
+    },
+    {
+      "language": "c",
+      "api": "Cooperative pthread waits and POSIX timed semaphores",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 744,
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
+      "sources": {
+        "sdk/c-guest/runtime/synchronization.c": {
+          "sha256": "sha256:c34bbcd5e281bc13d7644c663776ca82111eb745e6a85dd0f24dc40370b30e49",
+          "bytes": 56362
+        },
+        "sdk/c-guest/runtime/thread-abi.json": {
+          "sha256": "sha256:708441e0ea6e00a98997e29bebe309324a33a848a19bc2d466f5667a9d16927f",
+          "bytes": 8034
+        },
+        "tools/qualify_c_timed_runtime.py": {
+          "sha256": "sha256:4fefef2bf7db68dc6215c623840d3c59b9c46700b6a67070a889de52b05d0281",
+          "bytes": 14009
+        }
+      },
+      "evidence": [
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-posix-timed-semaphores-2026-12-06.json"
+      ],
+      "finiteBounds": "The c-context144-sync-cooperative-v1 profile exercised 41 signed cases on each of two nodes. Timed semaphore waits preserve an available permit, hand off to a parked waiter and remove timed-out waiters. The selected grants allowed eight tasks, sixteen waits and eight timers.",
+      "remaining": "Arbitrary native archives, process-shared synchronization and unmeasured stack or scheduler combinations require separate support."
+    },
+    {
+      "language": "c",
+      "api": "Numeric and named TCP, readiness and guest TLS",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 744,
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
+      "sources": {
+        "sdk/c-guest/ports/mbedtls/platform.c": {
+          "sha256": "sha256:690b154d530cb7a64c860075e6b4e874c5f476ecae41ef939b546a875d8de38e",
+          "bytes": 1061
+        },
+        "tools/c_libcurl_mbedtls.py": {
+          "sha256": "sha256:a7ec66fbad570b663043976e84c4c1472160f2dea1b4fee149f1764c9f26e78b",
+          "bytes": 8501
+        }
+      },
+      "evidence": [
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-smtp-starttls-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-named-compiler-2026-12-06.json"
+      ],
+      "finiteBounds": "The named IPv4 companion preserves the granted hostname when a library copies a socket address. The libcurl and Mbed TLS build executed HTTPS and SMTP with required STARTTLS. The stock and signed peers checked trust, the hostname and the configured pin.",
+      "remaining": "The optional hostname ABI applies to newly compiled sources. Standalone DNS and arbitrary socket families remain outside the selected profile."
+    },
+    {
+      "language": "typescript",
+      "api": "Imported immutable resources",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 681,
+      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sources": {
+        "tools/typescript_resource_runtime_fixture.py": {
+          "sha256": "sha256:6ecf179337adf9f270043d2014ef81c16f79dbca9a2329a59da808ba5c943aa3",
+          "bytes": 8787
+        }
+      },
+      "evidence": [
+        "docs/testing/typescript-resource-runtime.md"
+      ],
+      "finiteBounds": "Captured resource identities; bounded invocation-local runtime owners and original budgets.",
+      "remaining": "Resource success does not qualify arbitrary Node filesystem modules or native packages."
+    },
+    {
+      "language": "typescript",
+      "api": "Ordinary Fetch-based clients",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 691,
+      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sources": {
+        "tools/qualify_typescript_catalogue_free.py": {
+          "sha256": "sha256:963fafb4c7ec40ec786d0bc7a273b36a86dac19f12443999a7cf60a3e1bf2c71",
+          "bytes": 13000
+        }
+      },
+      "evidence": [
+        "docs/compatibility-catalogue/v3/evidence/ts-node.json"
+      ],
+      "finiteBounds": "Catalogue-free captured build; original explicit HTTP authority and per-invocation/provider limits.",
+      "remaining": "No package-wide certification, implicit credential forwarding, stream permission or arbitrary retry guarantee."
+    },
+    {
+      "language": "typescript",
+      "api": "Promise/microtasks, timeout/interval and bounded owner queues",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 745,
+      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sources": {
+        "tools/typescript_guest/runtime_profile.py": {
+          "sha256": "sha256:f769e4591ebeb3f2289fa417cbf6ac7d43344297323a3fb93c2353c7ba7d81dc",
+          "bytes": 23222
+        }
+      },
+      "evidence": [
+        "docs/testing/typescript-runtime-semantics.md",
+        "docs/testing/typescript-runtime-limits.md",
+        "docs/testing/typescript-runtime-retirement.md",
+        "docs/component-development/typescript-node-net.md"
+      ],
+      "finiteBounds": "Fetch profile:16 tasks,2 executors,16 queued records,8 waits/timers/results,64 native owners; separate limit campaigns are explicitly labelled.",
+      "remaining": "Synchronous execution runs to completion. The Node socket client uses its own import runtime."
+    },
+    {
+      "language": "typescript",
+      "api": "Node Socket connections and incremental stream decoding",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 745,
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
+      "sources": {
+        "tools/typescript_guest/node_net.mjs": {
+          "sha256": "sha256:173c82c14e36ded9c10e44dca8eb463974969db9413774066dfb8cff2099ef74",
+          "bytes": 49771
+        },
+        "tools/typescript_guest/node_net_transport.mjs": {
+          "sha256": "sha256:249228af5fcea45dec31c3f2939282562024dc465fef9b95415c5d5e8d3802f5",
+          "bytes": 17351
+        },
+        "sdk/typescript-guest/runtime/net.d.ts": {
+          "sha256": "sha256:db1fd22e96547e847e751138066c4c4ff3bfae09746a0023b26e453cb43ba003",
+          "bytes": 4351
+        }
+      },
+      "evidence": [
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-socket-text-reads-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-nodemailer-promise-streams-2026-12-06.json",
+        "docs/component-development/typescript-network-compatibility.md"
+      ],
+      "finiteBounds": "The selected node:net module ran a published client and sixteen signed socket cases. Incremental decoding preserves split UTF-8 sequences, and binary reads retain Buffer semantics. The recorded grant allowed eight outbound requests and 128 MiB of guest memory.",
+      "remaining": "General DNS remains unavailable. Verified guest TLS requires a separately selected client profile."
+    },
+    {
+      "language": "dotnet",
+      "api": "Manifest resources and ordinary Stream readers",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 681,
+      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sources": {
+        "tools/dotnet_resource_runtime_fixture.py": {
+          "sha256": "sha256:661d6a0251d4834dc4efd268c72cdb36d51b371dde0c5dbbf43d9dbf194e6f58",
+          "bytes": 15984
+        }
+      },
+      "evidence": [
+        "docs/testing/dotnet-resource-runtime.md"
+      ],
+      "finiteBounds": "Captured immutable assets; joined15 signed resource/runtime outcomes with original limits.",
+      "remaining": "No general host filesystem, full CLR or asynchronous flush qualification."
+    },
+    {
+      "language": "dotnet",
+      "api": "new HttpClient() and ordinary generated factories",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 693,
+      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sources": {
+        "tools/dotnet_guest/http_errors.py": {
+          "sha256": "sha256:7d9eae7b4c470e0811a90a5d48126965ec377bb9a4557b1e61771bd80d97e89e",
+          "bytes": 21129
+        },
+        "tools/dotnet_published_http_fixture.py": {
+          "sha256": "sha256:f9fa4b614ebebcdfdb8d9921670de8637cde639633f08f38931d7bbaaca97936",
+          "bytes": 7216
+        }
+      },
+      "evidence": [
+        "docs/development/dotnet-published-http.md",
+        "docs/testing/dotnet-https-libraries.md"
+      ],
+      "finiteBounds": "Original20 HTTP and15 HTTPS outcomes are source-specific; explicit grants and default factories remain required.",
+      "remaining": "Additional malformed/truncated boundary programme is separate; full streaming, task/lifecycle and cross-tenant matrix remains open."
+    },
+    {
+      "language": "dotnet",
+      "api": "Task.Run/default queue, infinite task joins and Timer callbacks",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 746,
+      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sources": {
+        "sdk/dotnet-guest/tools/http-errors/TaskWait.cs": {
+          "sha256": "sha256:c9b5baaffaee03e86dd9d50e81d0d2db6beb8aa58b4010984d3d7cce5aabdfe4",
+          "bytes": 20718
+        }
+      },
+      "evidence": [
+        "docs/component-development/dotnet-task-runtime.md"
+      ],
+      "finiteBounds": "Selected infinite noncancellable task-join pump has depth32; sixteen timer/task cases retain original48-call campaign ceiling.",
+      "remaining": "Finite/cancellable unsupported wait path remains unchanged. No Monitor.Wait/Thread port, compiler-safe CPU fairness or complete queue/GC/stack qualification."
+    },
+    {
+      "language": "dotnet",
+      "api": "TcpClient, NetworkStream and managed MailKit work",
+      "status": "qualified-finite-programme",
+      "ownerIssue": 746,
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
+      "sources": {
+        "tools/fixtures/dotnet-managed-socket/ContextExchange.cs": {
+          "sha256": "sha256:532f939e8b5e95de99d70bf06aeacbc93f545730f614352bf41f9d349dbf3f31",
+          "bytes": 3255
+        },
+        "tools/dotnet_socket_tenant_recovery.py": {
+          "sha256": "sha256:ab6eb53d88fa063deff97d18fe7343800e1a74a26aa49f8821966f8e5d0b7d6d",
+          "bytes": 3758
+        }
+      },
+      "evidence": [
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-managed-context-tenant-recovery-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-mailkit-message-delivery-2026-12-06.json",
+        "sdk/dotnet-guest/README.md"
+      ],
+      "finiteBounds": "The selected NativeAOT TCP recipes ran ordinary TcpClient, NetworkStream and MailKit operations. Two independently prepared tenants exercised task and callback context, restricted grants and clean recovery. The capsule can set its public machine name for MailKit construction.",
+      "remaining": "General DNS and unrestricted SocketsHttpHandler remain outside the profile. Select the separate SslStream client profile for TLS."
+    }
+  ]
+}

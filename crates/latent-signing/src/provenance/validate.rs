@@ -1,7 +1,11 @@
 use super::{
     BuildObservation, BuildRecipe, ProvenanceLimits, C_GUEST_BUILD_TYPE, DOTNET_CAPSULE_BUILD_TYPE,
     GO_CAPSULE_BUILD_TYPE, JAVA_CAPSULE_BUILD_TYPE, PROVENANCE_BUILD_TYPE, RUST_CAPSULE_BUILD_TYPE,
-    RUST_GUEST_BUILD_TYPE, TYPESCRIPT_CAPSULE_BUILD_TYPE,
+    RUST_GUEST_BUILD_TYPE, RUST_WASI_SOCKET_BUILD_TYPE, RUST_WASI_SOCKET_TIMERS_V3_BUILD_TYPE,
+    RUST_WASI_SOCKET_V2_BUILD_TYPE, RUST_WASI_SOCKET_V3_BUILD_TYPE,
+    RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE, RUST_WASI_SOCKET_WALL_ENTROPY_TIMERS_V3_BUILD_TYPE,
+    RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE, RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE,
+    TYPESCRIPT_CAPSULE_BUILD_TYPE,
 };
 use crate::{SignatureFailure, SignatureResult};
 use std::collections::BTreeSet;
@@ -150,10 +154,31 @@ pub(crate) fn validate_observation(
             return Err(SignatureFailure::MalformedProvenance.into());
         }
     }
+    if matches!(
+        value.build_type.as_str(),
+        RUST_WASI_SOCKET_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
+            | RUST_WASI_SOCKET_V2_BUILD_TYPE
+            | RUST_WASI_SOCKET_V3_BUILD_TYPE
+            | RUST_WASI_SOCKET_TIMERS_V3_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_TIMERS_V3_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE
+    ) {
+        validate_wasi_socket_materials(value)?;
+    }
     let tool_materials: &[&str] = match value.build_type.as_str() {
         PROVENANCE_BUILD_TYPE => &["dependency-lock", "cargo", "rustc"],
         RUST_GUEST_BUILD_TYPE => &["dependency-lock", "cargo", "rustc", "wit-bindgen"],
-        RUST_CAPSULE_BUILD_TYPE => &[
+        RUST_CAPSULE_BUILD_TYPE
+        | RUST_WASI_SOCKET_BUILD_TYPE
+        | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
+        | RUST_WASI_SOCKET_V2_BUILD_TYPE
+        | RUST_WASI_SOCKET_V3_BUILD_TYPE
+        | RUST_WASI_SOCKET_TIMERS_V3_BUILD_TYPE
+        | RUST_WASI_SOCKET_WALL_ENTROPY_TIMERS_V3_BUILD_TYPE
+        | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE
+        | RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE => &[
             "dependency-lock",
             "cargo",
             "rustc",
@@ -211,6 +236,68 @@ pub(crate) fn validate_observation(
     Ok(())
 }
 
+/// Each socket recipe authorizes exactly one provider and the pinned composer.
+fn validate_wasi_socket_materials(value: &BuildObservation) -> SignatureResult<()> {
+    let (provider_digest, provider_size) = match value.build_type.as_str() {
+        RUST_WASI_SOCKET_BUILD_TYPE => (
+            "sha256:2d36a923c2ad92eedfb288ebaa0aae5005fe6f56aa86abf3011f9cfba7487c05",
+            150_597,
+        ),
+        RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE => (
+            "sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f",
+            154_963,
+        ),
+        RUST_WASI_SOCKET_V2_BUILD_TYPE => (
+            "sha256:44760f78b3bf61dfc9487721594ffb3dc7afb8f324b13aa1a80693ee7615ca9e",
+            150_593,
+        ),
+        RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE => (
+            "sha256:920d8753864c4aa1926dc39fde969eb4cb1f6af947ee844fbe012ac0f7106cdc",
+            154_958,
+        ),
+        RUST_WASI_SOCKET_WALL_ENTROPY_TIMERS_V3_BUILD_TYPE => (
+            "sha256:c796396259da5113fc9e11de827c541e7773cf5c940ed0c8fe26e957fa7512ae",
+            167_675,
+        ),
+        RUST_WASI_SOCKET_TIMERS_V3_BUILD_TYPE => (
+            "sha256:3b8e63ed24276dc3c02ece97a156b3b22523827ad7734abfa68ff811d7c7703d",
+            162_512,
+        ),
+        RUST_WASI_SOCKET_V3_BUILD_TYPE => (
+            "sha256:e67e5b0731082d8383dfc2d8773bafc7515d720201bb1050f1ef303375a68fbf",
+            150_601,
+        ),
+        RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE => (
+            "sha256:508c740de8e1f0d0fd748c70de0014bcfb9cc7d92e47302824ff242799a9332c",
+            155_188,
+        ),
+        _ => return Err(SignatureFailure::UnsupportedProfile.into()),
+    };
+    for (name, digest, size) in [
+        ("rust-wasi-socket-provider", provider_digest, provider_size),
+        (
+            "rust-wasi-socket-composer",
+            "sha256:250c11762916ba733c7d22b62487580f21270ec9dde4f13460ea69d300e25406",
+            21_726_840,
+        ),
+    ] {
+        let material = value
+            .materials
+            .iter()
+            .find(|row| row.name == name)
+            .ok_or(SignatureFailure::MalformedProvenance)?;
+        if material.digest != digest || material.size != size {
+            return Err(SignatureFailure::IntegrityMismatch.into());
+        }
+    }
+    for required in ["rust-wasi-socket-composition", "standard-runtime-selection"] {
+        if !value.materials.iter().any(|row| row.name == required) {
+            return Err(SignatureFailure::MalformedProvenance.into());
+        }
+    }
+    Ok(())
+}
+
 fn validate_recipe(build_type: &str, parameters: &BuildRecipe) -> SignatureResult<()> {
     let valid_recipe = match (build_type, parameters) {
         (PROVENANCE_BUILD_TYPE | RUST_GUEST_BUILD_TYPE, BuildRecipe::Rust(p)) => {
@@ -237,7 +324,23 @@ fn validate_recipe(build_type: &str, parameters: &BuildRecipe) -> SignatureResul
                 && p.locked
                 && !p.incremental
         }
-        (RUST_CAPSULE_BUILD_TYPE, BuildRecipe::RustCapsule(p)) => {
+        (
+            RUST_CAPSULE_BUILD_TYPE
+            | RUST_WASI_SOCKET_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
+            | RUST_WASI_SOCKET_V2_BUILD_TYPE
+            | RUST_WASI_SOCKET_V3_BUILD_TYPE
+            | RUST_WASI_SOCKET_TIMERS_V3_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_TIMERS_V3_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE,
+            BuildRecipe::RustCapsule(p),
+        ) => {
+            let target = if build_type != RUST_CAPSULE_BUILD_TYPE {
+                "wasm32-wasip2"
+            } else {
+                "wasm32-unknown-unknown"
+            };
             !p.cargo_package.is_empty()
                 && p.cargo_package.len() <= 64
                 && p.cargo_package.as_bytes()[0].is_ascii_lowercase()
@@ -249,7 +352,7 @@ fn validate_recipe(build_type: &str, parameters: &BuildRecipe) -> SignatureResul
                 })
                 && p.manifest_path == "Cargo.toml"
                 && p.crate_type == "cdylib"
-                && p.target == "wasm32-unknown-unknown"
+                && p.target == target
                 && p.profile == "release"
                 && p.locked
                 && !p.incremental
@@ -301,7 +404,17 @@ fn validate_recipe(build_type: &str, parameters: &BuildRecipe) -> SignatureResul
                 })
                 && p.compiler == "componentize-go"
                 && p.target == "wasm32-wasip1"
-                && p.runtime == "go-component-async-v1"
+                && matches!(
+                    p.runtime.as_str(),
+                    "go-component-async-v1"
+                        | "go-component-activation-v1"
+                        | "go-component-activation-v2"
+                        | "go-component-activation-v3"
+                        | "go-component-activation-v4"
+                        | "go-component-activation-v5"
+                        | "go-component-activation-v6"
+                        | "go-component-activation-v7"
+                )
                 && p.locked
                 && !p.ambient_wasi
         }

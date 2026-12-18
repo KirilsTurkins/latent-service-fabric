@@ -6,7 +6,7 @@ use std::time::Instant;
 pub(super) struct Journal {
     pub(super) handle: AuditHandle,
     worker: AuditWorker,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 impl Journal {
     pub(super) fn new(maximum_records: usize) -> Self {
@@ -22,7 +22,7 @@ impl Journal {
         Self {
             handle,
             worker,
-            _dir: dir,
+            dir,
         }
     }
     fn stop(&mut self) {
@@ -44,7 +44,7 @@ impl Journal {
         loop {
             match self.handle.query(request.clone(), deadline) {
                 Err(error) if error.message == "audit-busy" && Instant::now() < deadline => {
-                    tokio::task::yield_now().await
+                    tokio::task::yield_now().await;
                 }
                 result => return result.unwrap().wait().await.unwrap(),
             }
@@ -154,6 +154,69 @@ async fn required_calls_have_exact_redacted_records_and_no_synchronous_bypass() 
     assert_eq!(f.broker.snapshot().calls, 0);
     assert_eq!(f.broker.snapshot().buffer_bytes, 0);
     assert_eq!(f.broker.snapshot().handles, 0);
+}
+
+#[tokio::test]
+async fn required_audit_waits_for_bookkeeping_before_reserving_once() {
+    use std::cell::Cell;
+
+    let journal = Journal::new(32);
+    let fixture = Fixture::audited(
+        CapabilityBrokerLimits::default(),
+        journal.handle.clone(),
+        true,
+        false,
+    );
+    let (request, control) = fixture.request("contended-audit");
+    let session = fixture.session(&request, &control);
+    let handle = session.bind(CAP, "read", resource()).unwrap();
+    let dispatches = Cell::new(0);
+    let call = session.call(
+        handle,
+        "read",
+        resource(),
+        b"request",
+        output(),
+        |mut call| {
+            dispatches.set(dispatches.get() + 1);
+            async move {
+                call.record_provider_outcome(AuditProviderOutcome::SecretResolved)?;
+                call.complete(b"result")
+            }
+        },
+    );
+    tokio::pin!(call);
+    journal
+        .handle
+        .with_bookkeeping_lock_for_test(|| pending(call.as_mut()));
+    assert_eq!(dispatches.get(), 0);
+    let response = call.await.unwrap();
+    assert_eq!(response.bytes(), b"result");
+
+    let cancelled =
+        session.dispatch_audited(handle, "read", resource(), b"second", output(), |_| {
+            dispatches.set(dispatches.get() + 1);
+        });
+    tokio::pin!(cancelled);
+    journal.handle.with_bookkeeping_lock_for_test(|| {
+        pending(cancelled.as_mut());
+        control.probe.0.store(true, Ordering::Release);
+    });
+    assert_eq!(
+        cancelled.await.unwrap_err().code,
+        PlatformErrorCode::Cancelled
+    );
+    assert_eq!(dispatches.get(), 1);
+    let page = journal.query("a").await;
+    assert_eq!(page.records().len(), 2);
+    assert!(matches!(
+        page.records()[0].data,
+        AuditRecordData::Attempt(_)
+    ));
+    assert!(matches!(
+        page.records()[1].data,
+        AuditRecordData::Outcome { .. }
+    ));
 }
 
 #[tokio::test]
@@ -267,7 +330,7 @@ async fn accepted_provider_with_failed_terminal_record_is_not_reported_as_denied
         .unwrap();
     // Make the next journal staging path unusable after the attempt is durable
     // and the provider has accepted. This works even for root-runner tests.
-    std::fs::create_dir(journal._dir.path().join("audit/record.next")).unwrap();
+    std::fs::create_dir(journal.dir.path().join("audit/record.next")).unwrap();
     let mut response = call.complete(b"secret-value").unwrap();
     assert_eq!(
         response.finish_audit().await,
@@ -280,9 +343,9 @@ async fn accepted_provider_with_failed_terminal_record_is_not_reported_as_denied
     assert_eq!(response.bytes(), b"secret-value");
     assert!(journal.handle.snapshot().recovery_pending);
     journal.stop();
-    std::fs::remove_dir(journal._dir.path().join("audit/record.next")).unwrap();
+    std::fs::remove_dir(journal.dir.path().join("audit/record.next")).unwrap();
     let (handle, worker) = DirectoryPhase2AuditJournal::open(
-        journal._dir.path().join("audit"),
+        journal.dir.path().join("audit"),
         AuditLimits {
             maximum_records: 32,
             ..Default::default()
@@ -437,4 +500,78 @@ async fn terminal_io_audit_releases_no_retained_buffer_or_activation_ownership()
     drop(buffer);
     assert_eq!(io.snapshot().result_bytes, 0);
     assert!(observer.is_quiescent());
+}
+
+#[tokio::test]
+async fn required_audit_native_refusal_precedes_dispatch_and_preserves_all_original_owners() {
+    let journal = Journal::new(8);
+    let fixture = Fixture::audited(
+        CapabilityBrokerLimits::default(),
+        journal.handle.clone(),
+        true,
+        false,
+    );
+    let (request, control) =
+        super::resource_table_memory::selected(&fixture, latent_core::BudgetProfile::Phase3);
+    let session = fixture.session(&request, &control);
+    let handle = session.bind(CAP, "read", resource()).unwrap();
+    let baseline = control.budget.host_memory_bytes();
+    let guards = control.budget.outstanding_reservations();
+    let pending = control
+        .budget
+        .reserve_host_memory(request.budget.memory_bytes - baseline)
+        .unwrap();
+    // This is pending capacity, not an invented observation of allocated bytes.
+    let before = fixture.broker.snapshot();
+    let audit_before = journal.handle.snapshot();
+    let used = control.budget.snapshot_at(Instant::now());
+    let remaining = control.budget.remaining_at(Instant::now());
+    let mut dispatched = false;
+    let failure = session
+        .dispatch_audited(
+            handle,
+            "read",
+            resource(),
+            &[],
+            output().with_charge(BudgetDimension::LogBytes, 8).unwrap(),
+            |_call| {
+                dispatched = true;
+            },
+        )
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(failure.code, PlatformErrorCode::ResourceExhausted);
+    assert!(!dispatched);
+    assert_eq!(fixture.broker.snapshot(), before);
+    assert_eq!(journal.handle.snapshot(), audit_before);
+    assert_eq!(
+        control.budget.host_memory_bytes(),
+        request.budget.memory_bytes
+    );
+    assert_eq!(control.budget.outstanding_reservations(), guards + 1);
+    assert_eq!(
+        control.budget.snapshot_at(Instant::now()).log_bytes,
+        used.log_bytes
+    );
+    assert_eq!(
+        control.budget.snapshot_at(Instant::now()).cpu_fuel,
+        used.cpu_fuel
+    );
+    assert_eq!(
+        control.budget.snapshot_at(Instant::now()).peak_memory_bytes,
+        used.peak_memory_bytes
+    );
+    assert_eq!(
+        control.budget.remaining_at(Instant::now()).log_bytes,
+        remaining.log_bytes
+    );
+    assert_eq!(audit_before.next_sequence, 1);
+    assert_eq!(audit_before.retained_records, 0);
+    drop(pending);
+    assert_eq!(control.budget.host_memory_bytes(), baseline);
+    drop(session);
+    drop(fixture);
+    assert_eq!(control.budget.host_memory_bytes(), 0);
+    assert_eq!(control.budget.outstanding_reservations(), 0);
 }

@@ -13,7 +13,10 @@ use std::{
     sync::{atomic::Ordering, Arc},
     time::Instant,
 };
+mod owned;
+pub use owned::OwnedPolicyDecision;
 
+#[derive(Clone)]
 struct Pinned {
     id: Box<str>,
     stamp: Arc<Stamp>,
@@ -173,6 +176,65 @@ impl PolicyStore {
     ) -> Result<(), PlatformError> {
         self.with_current_dependencies(decision, &[], action)
     }
+
+    /// Recheck captured activation grants and a fresh operation decision under
+    /// one policy/catalog fence. The bounded callback must not wait or do I/O.
+    /// Every decision retains its original policy owner and exact publication;
+    /// a replacement snapshot cannot revive a revoked captured grant.
+    pub fn with_current_decisions(
+        &self,
+        decisions: &[&SealedPolicyDecision<'_>],
+        action: &mut dyn FnMut(&[&EvaluationInput<'_>]) -> Result<(), PlatformError>,
+    ) -> Result<(), PlatformError> {
+        self.with_current_decisions_dependencies(decisions, &[], action)
+    }
+
+    fn with_current_decisions_dependencies(
+        &self,
+        decisions: &[&SealedPolicyDecision<'_>],
+        dependencies: &[ReleaseUseEligibility],
+        action: &mut dyn FnMut(&[&EvaluationInput<'_>]) -> Result<(), PlatformError>,
+    ) -> Result<(), PlatformError> {
+        if decisions.is_empty() || decisions.len() > 16 || dependencies.len() > 11 {
+            return Err(capacity());
+        }
+        for decision in decisions {
+            if !Arc::ptr_eq(&self.owner, &decision.snapshot.owner) {
+                return Err(denied());
+            }
+        }
+        let inputs = decisions
+            .iter()
+            .map(|decision| &decision.input)
+            .collect::<Vec<_>>();
+        let _fence = self.owner.fence.try_read().map_err(|_| unavailable())?;
+        for decision in decisions {
+            decision.snapshot.check()?;
+            decision.publication.check_for_catalog(&self.catalog)?;
+        }
+        for dependency in dependencies {
+            dependency.check_for_catalog(&self.catalog)?;
+            for decision in decisions {
+                let explicit_service = decision.input.capability == "latent:service/invoke@0.1.0"
+                    && decision.input.operation == "call"
+                    && matches!(decision.input.resource, ResourceTarget::Service { publication, .. }
+                        if publication == dependency.publication().as_str());
+                if !explicit_service {
+                    dependency.authorize_tenant(&decision.snapshot.tenant)?;
+                }
+            }
+        }
+        decisions[0].publication.with_current(&mut |checker| {
+            for decision in decisions {
+                checker.check_eligibility(decision.publication)?;
+                decision.snapshot.check()?;
+            }
+            for dependency in dependencies {
+                checker.check_eligibility(dependency)?;
+            }
+            action(&inputs)
+        })
+    }
     /// Same final-start fence, including exact local-provider publications from
     /// the trusted binding compiler. Reuse the catalog rechecker instead of
     /// recursively acquiring a publisher's potentially non-reentrant fence.
@@ -185,13 +247,40 @@ impl PolicyStore {
             CapabilityCeiling,
         ) -> Result<(), PlatformError>,
     ) -> Result<(), PlatformError> {
+        let _policy = self.current_dependency_snapshot(decision, dependencies)?;
+        decision.publication.with_current(&mut |checker| {
+            checker.check_eligibility(decision.publication)?;
+            for dependency in dependencies {
+                checker.check_eligibility(dependency)?;
+            }
+            decision.snapshot.check()?;
+            action(&decision.input, decision.ceiling)
+        })
+    }
+
+    /// Inspect the pinned decision and its dependencies during idle maintenance.
+    /// A positive observation cannot admit an operation or publish a result.
+    pub fn observe_current_dependencies(
+        &self,
+        decision: &SealedPolicyDecision<'_>,
+        dependencies: &[ReleaseUseEligibility],
+    ) -> Result<(), PlatformError> {
+        self.current_dependency_snapshot(decision, dependencies)
+            .map(drop)
+    }
+
+    fn current_dependency_snapshot(
+        &self,
+        decision: &SealedPolicyDecision<'_>,
+        dependencies: &[ReleaseUseEligibility],
+    ) -> Result<std::sync::RwLockReadGuard<'_, ()>, PlatformError> {
         if dependencies.len() > 11 {
             return Err(capacity());
         }
         if !Arc::ptr_eq(&self.owner, &decision.snapshot.owner) {
             return Err(denied());
         }
-        let _fence = self.owner.fence.try_read().map_err(|_| unavailable())?;
+        let fence = self.owner.fence.try_read().map_err(|_| unavailable())?;
         decision.snapshot.check()?;
         decision.publication.check_for_catalog(&self.catalog)?;
         for dependency in dependencies {
@@ -207,14 +296,7 @@ impl PolicyStore {
                 dependency.authorize_tenant(&decision.snapshot.tenant)?;
             }
         }
-        decision.publication.with_current(&mut |checker| {
-            checker.check_eligibility(decision.publication)?;
-            for dependency in dependencies {
-                checker.check_eligibility(dependency)?;
-            }
-            decision.snapshot.check()?;
-            action(&decision.input, decision.ceiling)
-        })
+        Ok(fence)
     }
 }
 impl PolicySnapshot {
@@ -366,7 +448,6 @@ impl PolicySnapshot {
         {
             return Err(denied());
         }
-        publication.check_current()?;
         restrictions.deployment.validate(input.capability)?;
         restrictions
             .provider_configuration
@@ -405,6 +486,12 @@ impl PolicySnapshot {
         {
             return Err(capacity());
         }
+        // An immutable current policy can prove a selection is denied without
+        // acquiring positive publication authority. Check positive currentness
+        // only after every narrowing succeeds: clock-lease maintenance cannot
+        // disguise an actual denial as transient provider unavailability.
+        // Every successful decision still requires this original publication.
+        publication.check_current()?;
         Ok(SealedPolicyDecision {
             snapshot: self,
             publication,

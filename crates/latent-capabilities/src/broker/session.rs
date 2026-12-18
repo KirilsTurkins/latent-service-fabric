@@ -11,11 +11,20 @@ use latent_policy::capability::{
 };
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
-    Arc, Mutex, Weak,
+    Arc, Mutex, RwLock, Weak,
 };
+
+pub(in crate::broker) mod native_backing;
+pub(in crate::broker) mod native_handle;
+mod shared;
+pub(in crate::broker) use shared::{Prepared as PreparedShared, Shared, SharedWeak};
+pub(in crate::broker) type SessionCoreOwner = shared::Shared<SessionCore>;
+pub(in crate::broker) type StatsOwner = shared::Shared<Stats>;
+pub(in crate::broker) type HandleEntryOwner = shared::Shared<HandleEntry>;
 
 mod pending;
 pub(super) use pending::PendingBinding;
+mod transaction_imports;
 
 /// Wire lookup data. Knowing or constructing this value grants no authority.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -42,26 +51,41 @@ pub(super) struct Stats {
     pub results: AtomicUsize,
     pub buffer_bytes: AtomicUsize,
     _metadata: Charge,
+    // Tenant String drops before its own native backing guard.
+    _native_owned: Option<latent_core::HostMemoryReservation>,
 }
+impl Stats {
+    fn retains_resources(&self) -> bool {
+        self.handles.load(Ordering::Acquire) != 0
+            || self.calls.load(Ordering::Acquire) != 0
+            || self.results.load(Ordering::Acquire) != 0
+            || self.waiting.load(Ordering::Acquire) != 0
+            || self.buffer_bytes.load(Ordering::Acquire) != 0
+    }
+}
+
 #[derive(Default, Clone)]
 pub(super) struct RegistryEntry {
-    pub core: Weak<SessionCore>,
-    pub stats: Weak<Stats>,
+    pub core: shared::SharedWeak<SessionCore>,
+    pub stats: shared::SharedWeak<Stats>,
 }
 impl RegistryEntry {
+    pub(super) fn held_by(&self, tenant: &latent_core::TenantId) -> bool {
+        self.stats.upgrade().is_some_and(|stats| {
+            stats.tenant == *tenant && (self.core.strong_count() != 0 || stats.retains_resources())
+        })
+    }
+
     fn reusable(&self) -> bool {
         self.core.strong_count() == 0
-            && self.stats.upgrade().is_none_or(|stats| {
-                stats.handles.load(Ordering::Acquire) == 0
-                    && stats.calls.load(Ordering::Acquire) == 0
-                    && stats.results.load(Ordering::Acquire) == 0
-                    && stats.waiting.load(Ordering::Acquire) == 0
-                    && stats.buffer_bytes.load(Ordering::Acquire) == 0
-            })
+            && self
+                .stats
+                .upgrade()
+                .is_none_or(|stats| !stats.retains_resources())
     }
 }
 struct HandleLifetime {
-    stats: Arc<Stats>,
+    stats: StatsOwner,
     counted: AtomicBool,
 }
 impl Drop for HandleLifetime {
@@ -79,10 +103,59 @@ pub(super) struct HandleEntry {
     _metadata: Charge,
     _slot: Charge,
     lifetime: HandleLifetime,
+    // All owned resource text drops before this original payload refund.
+    _native_owned: Option<latent_core::HostMemoryReservation>,
 }
 pub(super) struct SessionState {
-    pub slots: Vec<Option<Arc<HandleEntry>>>,
+    pub slots: Vec<Option<HandleEntryOwner>>,
 }
+impl Drop for SessionCore {
+    fn drop(&mut self) {
+        // A failed open never closes. Shared copies and diagnostic readers
+        // release this core exactly once, after the last strong reference.
+        if self.owner.limits.maximum_sessions_per_tenant.is_none()
+            || !self.stats.closed.load(Ordering::Acquire)
+        {
+            return;
+        }
+        // A child has its own local memory ledger. Its runtime owner counts
+        // belong to the shared root and are sampled only on that root.
+        self.budget
+            .report_retired_memory(&self.owner.retired_memory);
+        self.budget
+            .report_closed_runtime(&self.owner.closed_runtime_lifecycle);
+        if let Some(samples) = self.budget.root_runtime_samples() {
+            for (index, (_, peak, refused)) in samples.into_iter().enumerate() {
+                if peak != 0 {
+                    let _ = self.owner.closed_runtime_peak_sums[index].fetch_update(
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                        |n| Some(n.saturating_add(u64::from(peak))),
+                    );
+                }
+                if refused {
+                    let _ = self.owner.closed_runtime_refusals[index].fetch_update(
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                        |n| n.checked_add(1),
+                    );
+                }
+            }
+        }
+    }
+}
+
+impl SessionCore {
+    pub(super) fn observe_diagnostic(
+        &self,
+        diagnostic: latent_core::diagnostic::ActivationDiagnostic,
+    ) {
+        if let Some(sink) = self.owner.diagnostic_sink.get() {
+            sink.record(&self.plan.target.tenant, &self.activation_id, diagnostic);
+        }
+    }
+}
+
 pub(super) struct SessionCore {
     pub owner: Arc<Inner>,
     pub plan: Arc<CompiledCapabilityPlan>,
@@ -93,33 +166,123 @@ pub(super) struct SessionCore {
     pub budget: ActivationBudget,
     pub deadline: latent_core::EffectiveDeadline,
     pub probe: Arc<dyn ExecutionCancellationProbe>,
-    pub stats: Arc<Stats>,
+    pub stats: StatsOwner,
     pub state: Mutex<SessionState>,
+    // Dispatched work owns its row; revalidation only needs to serialize with
+    // session closure. It must not monopolize unrelated handle admission.
+    pub active_call_scope: RwLock<()>,
     pub random_bytes: AtomicUsize,
     pub metrics: Mutex<super::metrics::SessionUsage>,
+    pub(super) network: super::network::NetworkUsage,
     web_context: bool,
     _metadata: Charge,
     _slot: Charge,
+    // All copied identity Strings and the slot Vec drop before refund.
+    _native_owned: Option<latent_core::HostMemoryReservation>,
 }
 /// Affine activation lifetime. It is never retained by a prepared component.
 pub struct CapabilitySession {
-    pub(super) core: Arc<SessionCore>,
+    pub(super) core: SessionCoreOwner,
     // Only the original Store owner closes the scope. A short internal view
     // borrows an already-owned operation; it cannot reopen or prolong authority.
     close_on_drop: bool,
 }
+
+/// The trusted execution owner retired guest access while preserving the
+/// original session identity for a command that still needs to settle.
+pub struct RetiredCapabilitySession {
+    core: SessionCoreOwner,
+}
+
+impl RetiredCapabilitySession {
+    #[must_use]
+    pub fn matches_session(&self, session: &CapabilitySession) -> bool {
+        Shared::ptr_eq(&self.core, &session.core)
+    }
+
+    pub(super) fn check(&self, session: &SessionCoreOwner) -> Result<(), PlatformError> {
+        if !Shared::ptr_eq(&self.core, session) {
+            return Err(denied());
+        }
+        self.core.check_cancel_and_deadline()
+    }
+}
 /// Store-owned resource-table backing storage, independent of provider permits.
 /// It counts as a retained host handle until actual table destruction.
 pub struct SessionResourceTableReservation {
-    core: Arc<SessionCore>,
+    core: SessionCoreOwner,
     _metadata: Charge,
     _slot: Charge,
 }
+#[allow(dead_code)]
+struct OriginalResourceTableLayout {
+    core: SessionCoreOwner,
+    metadata: super::ownership::OriginalChargeLayout,
+    slot: super::ownership::OriginalChargeLayout,
+}
+impl Drop for OriginalResourceTableLayout {
+    fn drop(&mut self) {}
+}
+const _: () = {
+    assert!(
+        std::mem::size_of::<SessionResourceTableReservation>()
+            == std::mem::size_of::<OriginalResourceTableLayout>()
+    );
+    assert!(
+        std::mem::align_of::<SessionResourceTableReservation>()
+            == std::mem::align_of::<OriginalResourceTableLayout>()
+    );
+    assert!(
+        std::mem::size_of::<Option<SessionResourceTableReservation>>()
+            == std::mem::size_of::<Option<OriginalResourceTableLayout>>()
+    );
+};
 impl SessionResourceTableReservation {
+    pub(in crate::broker) fn set_stream_scope_tag(&mut self, tag: u32) {
+        self._slot.set_identity_tag(tag);
+    }
+    pub(in crate::broker) fn stream_scope_tag(&self) -> u32 {
+        self._slot.identity_tag()
+    }
+    /// Admit the exact future backing before its source-owned builder runs.
+    pub fn prepare_io_future<Make, F>(
+        &self,
+        make: Make,
+    ) -> Result<crate::broker::io::PreparedIoFuture<Make, F>, PlatformError>
+    where
+        Make: FnOnce() -> F,
+    {
+        self.with_session(|session| session.prepare_io_future(make))
+    }
+    /// Admit F before creating/moving effectful Args; factory itself stays private.
+    pub fn prepare_io_future_with<Make, F, Args>(
+        &self,
+        make: Make,
+    ) -> Result<crate::broker::io::PreparedIoFutureWith<Make, F, Args>, PlatformError>
+    where
+        Make: FnOnce(Args) -> F,
+    {
+        self.with_session(|session| session.prepare_io_future_with(make))
+    }
+    /// Prepay table backing from this table's original activation ledger.
+    /// The broker metadata reservation is a separate node/session bound.
+    /// Retain the returned guard until the allocation is actually destroyed.
+    /// Phase1 keeps its existing accounting and returns no native reservation.
+    pub fn reserve_native_backing(
+        &self,
+        bytes: u64,
+    ) -> Result<Option<latent_core::HostMemoryReservation>, PlatformError> {
+        if !self.core.budget.profile().supports_descendants() {
+            return Ok(None);
+        }
+        self.with_session(|session| session.reserve_host_memory(bytes))
+            .map(Some)
+    }
+
     /// Re-enter only the original sealed session. Every new provider operation
     /// still requires current admission and a guarded policy/audit dispatch.
     pub fn with_session<T>(&self, inspect: impl FnOnce(&CapabilitySession) -> T) -> T {
-        CapabilitySession::with_work_scope(Arc::clone(&self.core), inspect)
+        CapabilitySession::with_work_scope(self.core.clone(), inspect)
     }
 }
 
@@ -131,8 +294,16 @@ impl Drop for SessionResourceTableReservation {
 /// Compact tenant-scoped accounting only; no plan, provider or guest Store.
 #[derive(Clone)]
 pub struct CapabilitySessionObserver {
-    stats: Arc<Stats>,
+    stats: StatsOwner,
+    owner: Weak<Inner>,
 }
+
+enum Retirement {
+    Retired,
+    Contended,
+    Unproven,
+}
+
 impl CapabilitySessionObserver {
     #[must_use]
     pub fn reserved_buffer_bytes(&self) -> usize {
@@ -162,6 +333,85 @@ impl CapabilitySessionObserver {
             && self.retained_handles() == 0
             && self.reserved_buffer_bytes() == 0
     }
+
+    /// Once the original Store is destroyed, only sealed completion handle
+    /// ownership may remain. Physical calls and lowerings still block handoff.
+    #[must_use]
+    pub fn can_wait_for_completion(&self) -> bool {
+        self.is_closed()
+            && self.live_calls() == 0
+            && self.retained_results() == 0
+            && self.reserved_buffer_bytes() == 0
+    }
+
+    /// Called after the original command has retired its native payload
+    /// custody. Prove retirement of the resource table and registry as usual.
+    #[must_use]
+    pub fn retire_after_completion(&self) -> bool {
+        matches!(self.retire_registry(), Retirement::Retired)
+    }
+
+    fn retire_registry(&self) -> Retirement {
+        if !self.is_quiescent() {
+            return Retirement::Unproven;
+        }
+        let Some(owner) = self.owner.upgrade() else {
+            return Retirement::Unproven;
+        };
+        let mut entries = match owner.sessions.try_lock() {
+            Ok(entries) => entries,
+            Err(std::sync::TryLockError::WouldBlock) => return Retirement::Contended,
+            Err(std::sync::TryLockError::Poisoned(_)) => return Retirement::Unproven,
+        };
+        // Stats is private to this published core/entry and held strongly here:
+        // its pointer cannot be reused while this observer still exists.
+        let Some(entry) = entries
+            .iter_mut()
+            .find(|entry| entry.stats.ptr_eq_shared(&self.stats))
+        else {
+            // Another session already replaced the original reusable entry.
+            return Retirement::Retired;
+        };
+        if entry.core.strong_count() != 0 || !self.is_quiescent() {
+            return Retirement::Unproven;
+        }
+        let retired = std::mem::take(entry);
+        drop(entries);
+        // Destroy both actual Weak headers before their original billing drops.
+        // No ledger/destructor work is performed under the registry mutex.
+        drop(retired);
+        Retirement::Retired
+    }
+
+    pub async fn after_store_dropped_async(
+        &self,
+        outcome: Result<latent_executor::GuestOutcome, PlatformError>,
+        cancellation: &dyn ExecutionCancellation,
+    ) -> latent_executor::ExecutionReport {
+        let mut remaining = 8_u8;
+        let retired = std::future::poll_fn(|context| {
+            use std::task::Poll;
+            match self.retire_registry() {
+                Retirement::Retired => Poll::Ready(true),
+                Retirement::Contended
+                    if remaining > 0
+                        && !cancellation.is_cancelled()
+                        && self.owner.upgrade().is_some_and(|owner| {
+                            cancellation.effective_deadline().is_some_and(|deadline| {
+                                !deadline.is_expired_at(owner.clock.monotonic_now())
+                            })
+                        }) =>
+                {
+                    remaining -= 1;
+                    context.waker().wake_by_ref();
+                    Poll::Pending
+                }
+                _ => Poll::Ready(false),
+            }
+        })
+        .await;
+        self.report(outcome, retired)
+    }
     /// The embedder calls this after destroying the guest future and Store.
     /// Queue owners, blocking jobs, streams and lowering/consumer leases all
     /// prevent reuse; a timeout response or finalized ledger is insufficient.
@@ -170,7 +420,29 @@ impl CapabilitySessionObserver {
         &self,
         outcome: Result<latent_executor::GuestOutcome, PlatformError>,
     ) -> latent_executor::ExecutionReport {
-        if self.is_quiescent() {
+        self.report(outcome, self.retire_after_completion())
+    }
+
+    fn report(
+        &self,
+        outcome: Result<latent_executor::GuestOutcome, PlatformError>,
+        retired: bool,
+    ) -> latent_executor::ExecutionReport {
+        // Count only the decision handed to the embedder. Polls, retries
+        // and observation of an otherwise idle session are not decisions.
+        if let Some(owner) = self.owner.upgrade() {
+            if owner.limits.maximum_sessions_per_tenant.is_some() {
+                let counter = if retired {
+                    &owner.store_reuse_reports
+                } else {
+                    &owner.store_quarantine_reports
+                };
+                let _ = counter.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+                    value.checked_add(1)
+                });
+            }
+        }
+        if retired {
             latent_executor::ExecutionReport::reusable(outcome)
         } else {
             latent_executor::ExecutionReport::quarantine(
@@ -214,7 +486,13 @@ fn check_envelope(
             .is_some_and(|limit| deadline.unix_millis().is_none_or(|actual| actual > limit))
         || budget.granted() != &request.budget
         || request.activation.budget != request.budget
-        || !imports_match(plan, request, publication.web_projection().is_some())
+        || !transaction_imports::matches(
+            plan,
+            request,
+            publication.web_projection().is_some(),
+            cancellation,
+            budget,
+        )
     {
         return Err(denied());
     }
@@ -250,6 +528,46 @@ pub(super) fn imports_match(
 }
 
 impl ActivationCapabilityBroker {
+    fn tenant_headroom(&self, sessions: &[RegistryEntry], tenant: &latent_core::TenantId) -> usize {
+        let Some(limit) = self.inner.limits.maximum_sessions_per_tenant else {
+            return self.inner.limits.maximum_sessions;
+        };
+        limit.saturating_sub(
+            sessions
+                .iter()
+                .filter(|entry| entry.held_by(tenant))
+                .count(),
+        )
+    }
+
+    pub(super) fn reusable_session_slots(&self, sessions: &[RegistryEntry]) -> usize {
+        let reusable = sessions.iter().filter(|entry| entry.reusable()).count();
+        let remaining = self
+            .inner
+            .limits
+            .maximum_sessions
+            .saturating_sub(self.snapshot().sessions);
+        reusable.min(remaining)
+    }
+
+    pub fn available_session_slots(
+        &self,
+        tenant: &latent_core::TenantId,
+    ) -> Result<usize, PlatformError> {
+        let live = self.inner.live.try_read().map_err(|_| busy())?;
+        if !*live {
+            return Ok(0);
+        }
+        let sessions = self.inner.sessions.try_lock().map_err(|_| busy())?;
+        Ok(self
+            .reusable_session_slots(&sessions)
+            .min(self.tenant_headroom(&sessions, tenant)))
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "original admission, prepaid backing and registry publication form one closed boundary"
+    )]
     pub fn open_session(
         &self,
         plan: Arc<CompiledCapabilityPlan>,
@@ -273,13 +591,32 @@ impl ActivationCapabilityBroker {
         budget
             .check_deadline_at(self.inner.clock.monotonic_now())
             .map_err(|e| e.to_platform_error())?;
-        let mut sessions = self.inner.sessions.try_lock().map_err(|_| busy())?;
+        // No slot, native memory or ledger has been reserved yet. Only this
+        // lock observation can wait at the pre-guest admission boundary.
+        let mut sessions = self
+            .inner
+            .sessions
+            .try_lock()
+            .map_err(|error| match error {
+                std::sync::TryLockError::WouldBlock => super::registration_busy(),
+                std::sync::TryLockError::Poisoned(_) => busy(),
+            })?;
         if sessions
             .iter()
             .filter_map(|entry| entry.core.upgrade())
             .any(|s| s.budget.is_same_instance(budget))
         {
             return Err(denied());
+        }
+        if self.tenant_headroom(&sessions, &plan.target.tenant) == 0 {
+            // The registry lock serializes admission. Readers need no lock
+            // and cannot observe identities or individual refusal histories.
+            let counter = &self.inner.tenant_session_refusals;
+            counter.store(
+                counter.load(Ordering::Relaxed).saturating_add(1),
+                Ordering::Relaxed,
+            );
+            return Err(capacity());
         }
         let index = sessions
             .iter()
@@ -289,11 +626,30 @@ impl ActivationCapabilityBroker {
         let metadata = self.inner.counters.acquire(
             Kind::Metadata,
             4096 + size_of::<super::metrics::SessionUsage>()
+                + size_of::<super::network::NetworkUsage>()
                 + self.inner.limits.maximum_handles_per_session
-                    * std::mem::size_of::<Option<Arc<HandleEntry>>>(),
+                    * std::mem::size_of::<Option<HandleEntryOwner>>(),
         )?;
         let stats_metadata = self.inner.counters.acquire(Kind::Metadata, 512)?;
-        let stats = Arc::new(Stats {
+        // Complete original-memory preparation before either Arc, identity
+        // String or slot Vec allocation; no new authority is published here.
+        let native_backing::Prepared {
+            core: core_backing,
+            stats: stats_backing,
+            core_payload,
+            stats_payload,
+        } = native_backing::Prepared::reserve(
+            budget,
+            request,
+            &plan.target.tenant.0,
+            self.inner.limits.maximum_handles_per_session,
+        )?;
+        let mut slots = Vec::new();
+        slots
+            .try_reserve_exact(self.inner.limits.maximum_handles_per_session)
+            .map_err(|_| capacity())?;
+        slots.resize_with(self.inner.limits.maximum_handles_per_session, || None);
+        let mut stats = Stats {
             tenant: plan.target.tenant.clone(),
             closed: AtomicBool::new(false),
             handles: AtomicUsize::new(0),
@@ -302,8 +658,13 @@ impl ActivationCapabilityBroker {
             results: AtomicUsize::new(0),
             buffer_bytes: AtomicUsize::new(0),
             _metadata: stats_metadata,
-        });
-        let core = Arc::new(SessionCore {
+            _native_owned: stats_payload,
+        };
+        if let Some(memory) = &mut stats._native_owned {
+            memory.confirm();
+        }
+        let stats = stats_backing.allocate(stats);
+        let mut core = SessionCore {
             owner: Arc::clone(&self.inner),
             plan,
             activation_id: ActivationId(checked_text(&request.activation.activation_id.0)?),
@@ -329,19 +690,28 @@ impl ActivationCapabilityBroker {
             stats,
             random_bytes: AtomicUsize::new(0),
             metrics: Mutex::new(super::metrics::SessionUsage::default()),
+            network: super::network::NetworkUsage::default(),
             web_context: publication.web_projection().is_some(),
-            state: Mutex::new(SessionState {
-                slots: (0..self.inner.limits.maximum_handles_per_session)
-                    .map(|_| None)
-                    .collect(),
-            }),
+            state: Mutex::new(SessionState { slots }),
+            active_call_scope: RwLock::new(()),
             _metadata: metadata,
             _slot: slot,
-        });
+            _native_owned: core_payload,
+        };
+        if let Some(memory) = &mut core._native_owned {
+            memory.confirm();
+        }
+        let core = core_backing.allocate(core);
         core.check()?;
+        // Registration and observation both take the registry lock first.
+        if let Some(ledgers) = &self.inner.tenant_ledgers {
+            use sha2::{Digest, Sha256};
+            let key = Sha256::digest(core.stats.tenant.0.as_bytes()).into();
+            ledgers.try_lock().map_err(|_| busy())?.track(key, budget);
+        }
         sessions[index] = RegistryEntry {
-            core: Arc::downgrade(&core),
-            stats: Arc::downgrade(&core.stats),
+            core: core.downgrade(),
+            stats: core.stats.downgrade(),
         };
         Ok(CapabilitySession {
             core,
@@ -351,10 +721,14 @@ impl ActivationCapabilityBroker {
 }
 impl SessionCore {
     pub(super) fn check(&self) -> Result<(), PlatformError> {
-        if self.stats.closed.load(Ordering::Acquire)
-            || self.probe.is_cancelled()
-            || self.budget.finalized().is_some()
-        {
+        if self.stats.closed.load(Ordering::Acquire) || self.budget.finalized().is_some() {
+            return Err(stopped());
+        }
+        self.check_cancel_and_deadline()
+    }
+
+    fn check_cancel_and_deadline(&self) -> Result<(), PlatformError> {
+        if self.probe.is_cancelled() {
             return Err(stopped());
         }
         if self
@@ -392,8 +766,34 @@ impl SessionCore {
         dimensions: (u64, u64),
         streaming: bool,
     ) -> Result<SealedPolicyDecision<'a>, PlatformError> {
-        let (input_bytes, output_bytes) = dimensions;
         self.check()?;
+        self.policy_decision(binding, operation, resource, dimensions, streaming)
+    }
+
+    pub(super) fn retired_blob_decision<'a>(
+        &'a self,
+        binding: usize,
+        namespace: &'a str,
+        dimensions: (u64, u64),
+    ) -> Result<SealedPolicyDecision<'a>, PlatformError> {
+        self.policy_decision(
+            binding,
+            "open",
+            ResourceTarget::Blob { namespace },
+            dimensions,
+            false,
+        )
+    }
+
+    fn policy_decision<'a>(
+        &'a self,
+        binding: usize,
+        operation: &'a str,
+        resource: ResourceTarget<'a>,
+        dimensions: (u64, u64),
+        streaming: bool,
+    ) -> Result<SealedPolicyDecision<'a>, PlatformError> {
+        let (input_bytes, output_bytes) = dimensions;
         let binding = &self.plan.bindings[binding];
         let remaining_time = self
             .deadline
@@ -443,6 +843,34 @@ impl SessionCore {
     }
 }
 impl CapabilitySession {
+    #[must_use]
+    pub fn matches_activation(&self, activation: &latent_core::ActivationId) -> bool {
+        &self.core.activation_id == activation
+    }
+
+    /// Compare aliases of the original host session; this grants no authority.
+    #[must_use]
+    pub fn is_same_session(&self, other: &Self) -> bool {
+        Shared::ptr_eq(&self.core, &other.core)
+    }
+
+    /// Describes the original plan target; this is not a currentness grant.
+    #[must_use]
+    pub fn uses_publication(&self, publication: &str) -> bool {
+        self.core.plan.target.publication.as_str() == publication
+    }
+
+    /// Retain an original runtime operation's closed resource refusal in the
+    /// existing activation journal before its frozen WIT error is returned.
+    /// A caught refusal remains an observation, never a later terminal cause.
+    pub fn observe_runtime_refusal(&self, error: &PlatformError) {
+        if let Some(diagnostic) = latent_core::diagnostic::ActivationDiagnostic::from_error(error)
+            .filter(latent_core::diagnostic::ActivationDiagnostic::is_runtime_resource_refusal)
+        {
+            self.core.observe_diagnostic(diagnostic);
+        }
+    }
+
     /// Verified web projections expose their own invocation context as core ABI.
     /// This does not authorize a provider or another activation's context.
     pub fn uses_core_web_context(&self, output_bytes: usize) -> Result<bool, PlatformError> {
@@ -471,14 +899,14 @@ impl CapabilitySession {
         let metadata = self.core.owner.counters.acquire(Kind::Metadata, bytes)?;
         self.core.stats.handles.fetch_add(1, Ordering::AcqRel);
         Ok(SessionResourceTableReservation {
-            core: Arc::clone(&self.core),
+            core: self.core.clone(),
             _metadata: metadata,
             _slot: slot,
         })
     }
 
     pub(super) fn with_work_scope<T>(
-        core: Arc<SessionCore>,
+        core: SessionCoreOwner,
         inspect: impl FnOnce(&Self) -> T,
     ) -> T {
         inspect(&Self {
@@ -517,7 +945,8 @@ impl CapabilitySession {
     #[must_use]
     pub fn observer(&self) -> CapabilitySessionObserver {
         CapabilitySessionObserver {
-            stats: Arc::clone(&self.core.stats),
+            stats: self.core.stats.clone(),
+            owner: Arc::downgrade(&self.core.owner),
         }
     }
     pub fn bind(
@@ -552,7 +981,15 @@ impl CapabilitySession {
             .bindings
             .iter()
             .position(|b| b.provider.capability == capability)
-            .ok_or_else(denied)?;
+            .ok_or_else(|| {
+                use latent_core::diagnostic::{
+                    ActivationDiagnostic as D, DiagnosticReason as R, DiagnosticStage as S,
+                };
+                D::new(S::Binding, R::BindingAbsent).attach(super::error(
+                    latent_core::PlatformErrorCode::PermissionDenied,
+                    "capability-binding-absent",
+                ))
+            })?;
         let binding = &self.core.plan.bindings[index];
         let installed = binding.provider.live.try_read().map_err(|_| busy())?;
         if !*installed {
@@ -573,11 +1010,12 @@ impl CapabilitySession {
         let charge = self.core.owner.counters.acquire(Kind::Handle, 1)?;
         let metadata = self.core.owner.counters.acquire(Kind::Metadata, 8192)?;
         let decision = self.core.decision(index, operation, resource, 0, 0)?;
+        let native = native_handle::Prepared::reserve(&self.core.budget, operation, resource)?;
         let id = GuestCapabilityHandle {
             slot: u16::try_from(slot).map_err(|_| capacity())?,
             incarnation: next_incarnation()?,
         };
-        let row = Arc::new(HandleEntry {
+        let row = native.allocate(HandleEntry {
             id,
             binding: index,
             operation: checked_text(operation)?,
@@ -585,9 +1023,10 @@ impl CapabilitySession {
             _metadata: metadata,
             _slot: charge,
             lifetime: HandleLifetime {
-                stats: Arc::clone(&self.core.stats),
+                stats: self.core.stats.clone(),
                 counted: AtomicBool::new(false),
             },
+            _native_owned: None,
         });
         self.core.plan.with_routes(&mut || {
             self.core.owner.policies.with_current_dependencies(
@@ -597,7 +1036,7 @@ impl CapabilitySession {
                     self.core.check()?;
                     row.lifetime.counted.store(true, Ordering::Release);
                     self.core.stats.handles.fetch_add(1, Ordering::AcqRel);
-                    state.slots[slot] = Some(Arc::clone(&row));
+                    state.slots[slot] = Some(row.clone());
                     Ok(())
                 },
             )
@@ -620,6 +1059,11 @@ impl CapabilitySession {
     /// The state lock defines close versus new-call start. Actual provider work
     /// observes cancellation and retains its own resources after this returns.
     pub fn close(&self) {
+        let _scope = self
+            .core
+            .active_call_scope
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut state = self
             .core
             .state
@@ -628,10 +1072,34 @@ impl CapabilitySession {
         self.core.stats.closed.store(true, Ordering::Release);
         state.slots.clear();
     }
+
+    /// The original execution owner consumes the guest session after it has
+    /// severed guest access. A previously cancelled or explicitly closed
+    /// session cannot produce completion custody.
+    pub fn retire_for_completion(mut self) -> Result<RetiredCapabilitySession, PlatformError> {
+        if !self.close_on_drop {
+            return Err(denied());
+        }
+        {
+            let _scope = self
+                .core
+                .active_call_scope
+                .try_write()
+                .map_err(|_| busy())?;
+            let mut state = self.core.state.try_lock().map_err(|_| busy())?;
+            self.core.check()?;
+            self.core.stats.closed.store(true, Ordering::Release);
+            state.slots.clear();
+        }
+        self.close_on_drop = false;
+        Ok(RetiredCapabilitySession {
+            core: self.core.clone(),
+        })
+    }
     pub(super) fn row(
         &self,
         handle: GuestCapabilityHandle,
-    ) -> Result<Arc<HandleEntry>, PlatformError> {
+    ) -> Result<HandleEntryOwner, PlatformError> {
         let state = self.core.state.try_lock().map_err(|_| busy())?;
         self.core.check()?;
         state
@@ -683,6 +1151,9 @@ fn own_resource(resource: ResourceTarget<'_>) -> ResourceRequest {
             method: method.to_owned(),
             path: path.to_owned(),
         },
+        ResourceTarget::Stream { endpoint } => ResourceRequest::Stream {
+            endpoint: endpoint.clone(),
+        },
         ResourceTarget::Blob { namespace } => ResourceRequest::Blob {
             namespace: namespace.to_owned(),
         },
@@ -702,5 +1173,61 @@ fn own_resource(resource: ResourceTarget<'_>) -> ResourceRequest {
             service: service.to_owned(),
             publication: publication.to_owned(),
         },
+        ResourceTarget::State {
+            namespace,
+            incarnation,
+            entity,
+            recovery_kind,
+            recovery_scope,
+            result_policy,
+        } => ResourceRequest::State {
+            namespace: namespace.into(),
+            incarnation,
+            entity: entity.map(str::to_owned),
+            recovery_kind,
+            recovery_scope: recovery_scope.into(),
+            result_policy: result_policy.into(),
+        },
+    }
+}
+
+impl CapabilitySession {
+    /// Admit the exact future backing before its source-owned builder runs.
+    pub fn prepare_io_future<Make, F>(
+        &self,
+        make: Make,
+    ) -> Result<crate::broker::io::PreparedIoFuture<Make, F>, PlatformError>
+    where
+        Make: FnOnce() -> F,
+    {
+        crate::broker::io::PreparedIoFuture::new(&self.core.budget, make)
+    }
+    /// Admit F before creating/moving effectful Args; factory itself stays private.
+    pub fn prepare_io_future_with<Make, F, Args>(
+        &self,
+        make: Make,
+    ) -> Result<crate::broker::io::PreparedIoFutureWith<Make, F, Args>, PlatformError>
+    where
+        Make: FnOnce(Args) -> F,
+    {
+        crate::broker::io::PreparedIoFutureWith::new(&self.core.budget, make)
+    }
+
+    /// Admit the stream future and its same fixed-row owner before creation.
+    pub fn prepare_stream_io_future_with<Make, F, Args>(
+        &self,
+        provider: &super::ProviderReference,
+        make: Make,
+    ) -> Result<crate::broker::io::PreparedStreamIoFutureWith<Make, F, Args>, PlatformError>
+    where
+        Make: FnOnce(Args) -> (F, crate::broker::io::StreamRetirementGuard),
+    {
+        if provider.capability() != super::network::STREAM_CAPABILITY
+            || provider.profile() != super::network::STREAM_PROFILE
+            || !self.uses_provider(provider)?
+        {
+            return Err(super::denied());
+        }
+        crate::broker::io::PreparedStreamIoFutureWith::new(&self.core.budget, make)
     }
 }

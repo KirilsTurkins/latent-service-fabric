@@ -15,12 +15,14 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SDK = ROOT / "sdk/dotnet"
-PROJECTS = ("Latent.Sdk", "Latent.Sdk.SemanticTests", "Latent.Sdk.Transport", "Latent.Sdk.Transport.Tests", "Latent.Sdk.ProviderWorkflow")
+EXAMPLES = ("Latent.Sdk.ProviderWorkflow", "Latent.Sdk.OrderDraftRecovery")
+PROJECTS = ("Latent.Sdk", "Latent.Sdk.SemanticTests", "Latent.Sdk.Transport", "Latent.Sdk.Transport.Tests", *EXAMPLES)
 LOCKED = PROJECTS[2:]
-PROTOS = ("latent/control/v1/common.proto", "latent/control/v1/policy.proto", "latent/control/v1/capability.proto", "latent/invocation/v1/invocation.proto")
-SDK_VERSION = "8.0.425"
-RUNTIME_VERSION = "8.0.31"
-GRPC_TOOLS = "2.71.0"
+PROTOS = ("latent/control/v1/common.proto", "latent/control/v1/policy.proto", "latent/control/v1/capability.proto", "latent/control/v1/node.proto", "latent/invocation/v1/invocation.proto",
+          "latent/control/v1/release.proto", "latent/control/v1/state.proto", "latent/transaction/v1/transaction.proto", "latent/control/v1/dispatcher.proto")
+SDK_VERSION = "8.0.428"
+RUNTIME_VERSION = "8.0.34"
+GRPC_TOOLS = "2.86.0"
 
 sys.path.insert(0, str(ROOT))
 from tools.security_common import decode_json, require
@@ -101,7 +103,7 @@ def package_graph(source: Path, artifacts: Path, packages: Path) -> list[dict]:
 def generation(artifacts: Path, packages: Path, environment: dict[str, str]) -> dict:
     generated = artifacts / "obj/Latent.Sdk.Transport/debug/latent"
     sources = sorted(path for path in generated.rglob("*.cs"))
-    require(len(sources) == 7, "dotnet-generated-source-count")
+    require(len(sources) == 16, "dotnet-generated-source-count")
     generator = packages / "grpc.tools" / GRPC_TOOLS / "tools/linux_x64"
     protoc = command([str(generator / "protoc"), "--version"], SDK, environment, quiet=True)
     return {"schemaVersion": 1, "sdkVersion": SDK_VERSION, "runtimeVersion": RUNTIME_VERSION,
@@ -132,13 +134,13 @@ def qualify(dotnet: str, scratch: Path, environment: dict[str, str], quiet: bool
         directory = source / "sdk/dotnet"
         properties = ["-p:ImportDirectoryBuildProps=false", "-p:ImportDirectoryBuildTargets=false",
                       "-p:ImportDirectoryPackagesProps=false", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
-        for project in ("Latent.Sdk.Transport.Tests", "Latent.Sdk.ProviderWorkflow", "Latent.Sdk.SemanticTests"):
+        for project in ("Latent.Sdk.Transport.Tests", *EXAMPLES, "Latent.Sdk.SemanticTests"):
             path = f"{project}/{project}.csproj"
             command([dotnet, "restore", path, "--locked-mode", "--configfile", "nuget.transport.config",
                      "-p:ArtifactsPath=" + str(artifacts), "-p:NuGetAuditMode=all", *properties], directory, environment, quiet)
             command([dotnet, "build", path, "--no-restore", "--disable-build-servers", "--artifacts-path", str(artifacts),
                      "-v:q", *properties], directory, environment, quiet)
-            if project != "Latent.Sdk.ProviderWorkflow" and iteration == "first":
+            if project not in EXAMPLES and iteration == "first":
                 executable = artifacts / "bin" / project / "debug" / (project + ".dll")
                 transcripts.append(command([dotnet, str(executable)], directory, environment, quiet))
         current_graph = package_graph(source, artifacts, packages)
@@ -195,7 +197,10 @@ def main() -> int:
         if arguments.print_generation:
             print(json.dumps(result, indent=2))
         else:
-            require(result == decode_json((SDK / "protobuf.lock.json").read_bytes()), "dotnet-generated-bindings-drift")
+            expected_generation = decode_json((SDK / "protobuf.lock.json").read_bytes())
+            if result != expected_generation:
+                print("Observed generation for deliberate lock review:\n" + json.dumps(result, indent=2), file=sys.stderr)
+            require(result == expected_generation, "dotnet-generated-bindings-drift")
             evidence = {"generation": result, "packages": packages, "tests": transcripts, "cleanRestores": 2,
                         "packageSignaturesVerified": True, "implicitDirectoryImports": False}
             if arguments.osv:

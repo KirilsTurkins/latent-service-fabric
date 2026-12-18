@@ -125,6 +125,39 @@ impl DirectoryArtifactRepository {
         Ok(Some(entry.value.clone()))
     }
 
+    /// Bounded metadata-only projection from the same exact scoped catalog
+    /// index. It clones neither annotations nor manifests and reads no file.
+    /// The caller supplies its authenticated scope; identifiers confer no right.
+    pub fn inspect_publication_identity(
+        &self,
+        publication: &PublicationRef,
+    ) -> Result<Option<crate::PublicationInspectionIdentity>, PlatformError> {
+        let index = self.index.try_read().map_err(|_| {
+            error(
+                PlatformErrorCode::Unavailable,
+                "publication-inspection-unavailable",
+            )
+        })?;
+        let Some(entry) = index.exact(publication)? else {
+            return Ok(None);
+        };
+        let component = &entry.value.descriptor.release_digest;
+        if component.0.len() > 71 {
+            return Err(corrupt("publication-component-identity"));
+        }
+        Ok(Some(crate::PublicationInspectionIdentity {
+            component: component.clone(),
+            package: entry.value.package.clone(),
+            // This index only adopts verified executable capsule packages.
+            // A package-free legacy capsule supplies no package kind claim.
+            kind: entry
+                .value
+                .package
+                .as_ref()
+                .map(|_| crate::package::PackageKind::Capsule),
+        }))
+    }
+
     pub(super) fn require_legacy_publication(
         &self,
         scope: Option<&LifecycleScope>,
@@ -176,9 +209,15 @@ impl DirectoryArtifactRepository {
             id,
             scope: receipt.scope.clone(),
         };
+        if self.is_reclaimed_publication(&reference.id)? {
+            return Err(error(
+                PlatformErrorCode::NotFound,
+                "publication-payload-reclaimed-query-original-operation",
+            ));
+        }
         let index = self.index.read().map_err(lock_error)?;
         let entry = index
-            .exact(&reference)?
+            .historical_entry(&reference)
             .ok_or_else(|| corrupt("operation-publication-missing"))?;
         if receipt.component_digest.as_ref() != Some(&entry.value.descriptor.release_digest) {
             return Err(corrupt("operation-publication-association"));

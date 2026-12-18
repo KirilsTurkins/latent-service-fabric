@@ -10,11 +10,15 @@ It adds policy/provider-binding management and sealed revision checks; it does n
 install application providers or change dormant-service execution resources.
 
 The optional `budgetProfile` selector enables [capability accounting and descendant
-limits](../runtime/descendant-budgets.md) with `mode: "phase3"`. Its default,
-`mode: "phase1"`, supplies basic execution accounting. Capability counter ceilings
-default to zero and remain separate from grants.
+limits](../runtime/descendant-budgets.md) with `mode: "phase3"`. Selecting
+`phase4` additionally requires explicit state-read, state-write and effect-count
+ceilings together with the configured state/transaction authority owners. The
+default `mode: "phase1"` supplies basic execution accounting. Optional provider
+counter ceilings default to zero; Phase 4's three transaction ceilings must be
+present even when zero. All numeric ceilings remain separate from grants.
 
-`latentd serve` runs the standalone stateless node on Linux. One process composes
+`latentd serve` runs the standalone node on Linux, with stateless execution by
+default. One process composes
 durable release and deployment catalogs, immutable routing, admission and quotas,
 fixed execution cells, generic Wasmtime execution, activation capabilities,
 bounded lifecycle/status retention, telemetry, and the invocation and management
@@ -34,6 +38,39 @@ audit history; the
 with an ephemeral endpoint and private credentials. Generated Tonic clients can
 also use the [management](management-services.md) and
 [invocation](../protocol/invocation-service.md) contracts directly.
+
+## Optional transactional state
+
+The beta node accepts the version-2 `state` member defined by
+[the node-state schema](../../schemas/node-state.schema.json). Omission disables
+state; `null` is invalid. It requires Phase 4 accounting, enforced supply-chain,
+audit and capability-policy owners together. Store/native/dispatcher ceilings,
+signed operation installations, namespace incarnations and current result/effect
+permissions must be selected explicitly. Configuration grants no namespace or
+provider authority and does not create a namespace automatically.
+
+Follow [installed transaction RPCs](../development/installed-transaction-rpc.md)
+for the protected store and startup boundary, then
+[transaction recovery](../operations/transaction-recovery.md) for lost responses.
+Shared [transaction HTTP](../development/transaction-http-v1.md) uses those
+owners for commands, fresh queries, original results and scoped effect status.
+A signed operation can install deferred HTTP, deferred JetStream or both. Each
+uses its own staging and dispatch bindings. JetStream requires an explicit
+signed-service dispatch authority. Transactional incoming triggers require a
+matching retained source and external checkpoint before startup.
+[Deferred HTTP installation](../development/deferred-http-installation.md) ?
+[Deferred JetStream installation](../development/deferred-jetstream.md)
+[Trigger configuration](../runtime/nats-triggers.md#transactional-inbox-status)
+
+Missing namespace installation exposes authenticated management
+until creation and restart capture the current lifecycle. A changed deployment
+needs a new startup selection.
+
+On Linux x86-64, the node exposes `latentd transaction-recovery`
+for protected offline actions. Stop the node and supply its configuration,
+tenant, protected administrator credential file and protected request file.
+The [installed recovery guide](../testing/installed-transaction-recovery.md)
+describes the exact inputs and execution coverage.
 
 ## Execution security profile
 
@@ -189,10 +226,10 @@ the repository and manifest document ceilings plus fixed read allowance. These
 input and ownership charges do not measure transient decoder or compiler heap.
 
 One fixed async cleanup driver runs on the invocation runtime. Its continuation
-slots equal total cells plus queue capacity, with the same 1024-slot ceiling,
-and are reserved before activation acceptance. A disconnected or timed-out RPC
-hands over its existing activation owner; no invocation is restarted and no
-deadline is renewed. Standalone's backend cleanup grace is fixed at 100 ms,
+slots follow the journal tracking limit described below, with the same 1024-slot
+ceiling, and are reserved before activation acceptance. A disconnected or
+timed-out RPC hands over its existing activation owner; no invocation is restarted
+and no deadline is renewed. Standalone's backend cleanup grace is fixed at 100 ms,
 giving each handoff a 200 ms absolute cap that includes scheduling and pool
 disposition. These are derived limits, not additional JSON settings. Missing
 cleanup proof preserves cell quarantine; a cap overrun is reported as failure.
@@ -202,12 +239,18 @@ The runtime supports stateless single-threaded and reentrant components. Host
 architecture and operating system are measured by the executable; configuration
 does not invent CPU feature support or expose arbitrary capability/claim policy.
 
-Let `C` be total cell capacity and `Q` total queue capacity. Admission and journal
-active ceilings use `R = C + Q`, because admission reserves CPU and memory for
-queued work as well as running work. A journal activation reserves 4 MiB, so
-`R × 4 MiB` must fit `retention.bytes`. Terminal records are evicted by count,
-bytes or age; configured entry counts do not guarantee that maximum-size entries
-all fit simultaneously.
+Let `C` be total cell capacity and `Q` total queue capacity. Admission uses
+`R = C + Q`, because it reserves CPU and memory for queued work as well as
+running work. A journal activation reserves 4 MiB, so `R × 4 MiB` must fit
+`retention.bytes`. If the existing allowance also covers `(R + 1) × 4 MiB`,
+journal, cancellation and cleanup tracking reserve one additional transient
+request. This lets a request refused by the unchanged admission ceiling retain
+its ordinary platform outcome and closed diagnostic reason. It adds no cell,
+queue position or admission reservation. If the extra record does not fit,
+tracking keeps the original `R` limit and a full tracker rejects before identity
+registration. No retention allowance is raised. Terminal records are evicted by
+count, bytes or age; configured entry counts do not guarantee that maximum-size
+entries all fit simultaneously.
 
 ## Optional isolated AOT compilation
 
@@ -428,6 +471,21 @@ accepting RPCs. The audit directory and files are private to the node owner.
 Omission selects unaudited operation only when this reserved path is absent;
 an existing directory, partial initialization or symlink prevents silent
 downgrade. Audit configuration is unsupported on other node platforms.
+
+Current development exposes one fixed `audit-journal` inventory topology row
+with profile `audit-capacity-v1`, configured ceilings and sampled owner counters.
+Configured capacity is not a live-worker measurement: unavailable live counts
+remain unknown. Use the [renewal capacity preflight](../operations/static-route-sets.md#preflight-audit-capacity-before-renewal)
+rather than treating missing observations as zero.
+
+The [explicit stopped-node lifecycle](../operations/audit-journal-lifecycle.md)
+seals a full epoch without an ordinary record reservation and preserves its
+history in finite custody. It requires the actual owning service UID, exclusive
+access and real filesystem space; it never moves a live journal or disables
+audit.
+The configured record and record-byte ceilings bound the active epoch, not all
+archived history. See the [static evidence renewal runbook](../operations/static-evidence-renewal.md)
+for scheduling, recovery and the separate publication-freshness checks.
 
 `QueryPhase2Audit` returns typed observations, mutation attempts and outcomes.
 Tenant queries require an administrator and exactly that principal's tenant.
@@ -672,17 +730,17 @@ not count as extra invocation work. Compiler quiescence and final joins retain
 the factory and reservations until actual completion, so teardown may outlast
 grace even though the run reports failure. An outer process supervisor supplies
 the hard termination boundary. A timeout is failure
-evidence, not proof that the work stopped. A clean finite run establishes the reported
-cleanup for that run; it does not establish long-running reclamation, dormant
-100000-service scale. The retained [runtime measurements](../testing/phase-1-measurements.md)
-provide that separate evidence for their recorded source revisions.
+evidence, not proof that the work stopped. A finite run only checks cleanup for that run. Use the
+[resource measurement procedure](../testing/resource-measurement.md) to
+evaluate long-running reclamation and idle memory under load.
 
-The [separate operator workflow](../development/standalone-quickstart.md#bounded-phase-2-operator-workflow)
+The [separate operator workflow](../development/standalone-quickstart.md#bounded-operator-workflow)
 uses current binaries, freshly signed test packages and a disposable TLS registry
-to exercise these boundaries through actual CLI and node processes. Its
-synthetic signing fixture is not production build provenance. The
-[completion review](../phase-2-completion.md) combines it with independent
-currentness, offline and bounded resource evidence. See
+to exercise these boundaries through actual CLI and node processes. It uses synthetic signing keys. See
 [validation commands](../../VALIDATION.md) for the focused configuration,
 transport, catalog and execution tests. No heavy scale or soak run is required
 to exercise these startup and shutdown checks.
+
+## Mandatory audit for publication maintenance
+
+Publication pin/unpin, visibility deletion and payload reclamation require `audit.mode` to be `durable`; the older optional-audit behavior does not apply to these methods. No emergency revocation exception permits unaudited deletion. Each admitted attempt reserves attempt/outcome capacity before mutation. Snapshot, assessment and operation lookup remain read-only. Startup reconciles native publication attempts before generic release attempts. See the [operator guide](../operations/publication-deletion.md).

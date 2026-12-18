@@ -2,6 +2,9 @@
 
 use crate::Metadata;
 
+mod guest_trap_kind;
+pub use guest_trap_kind::GuestTrapKind;
+
 /// Closed, non-sensitive reasons for a supply-chain currentness failure.
 /// These describe authority state, never keys, policy content or filesystem paths.
 pub const ADMISSION_CURRENTNESS_REASONS: &[&str] = &[
@@ -109,7 +112,7 @@ pub struct ErrorDetail {
 pub struct DeclaredError {
     pub code: String,
     pub message: String,
-    pub payload: Vec<u8>,
+    pub payload: crate::ResultPayload,
     pub media_type: String,
     pub metadata: Metadata,
 }

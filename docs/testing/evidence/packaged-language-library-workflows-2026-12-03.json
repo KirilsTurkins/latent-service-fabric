@@ -1,0 +1,857 @@
+{
+  "scope": "Windows x64 packaged developer controller with managed Ubuntu 24.04 WSL2 source projects. Go additionally exercised the authenticated development compiler and its signed Linux node separately.",
+  "version": "0.1.0-alpha.5",
+  "releaseSource": "42e549dd86b902ce887643b3bb339bb2a9ad8f50",
+  "release": "https://github.com/KirilsTurkins/latent-service-fabric/releases/tag/v0.1.0-alpha.5",
+  "releaseProducers": {
+    "developerRun": 36390061275,
+    "nativeRun": 36390058387,
+    "qualificationRun": 36440862340
+  },
+  "windowsArchive": "sha256:61bb357ca1bb93feaf4cd0be5c2ea4dd50b6bdd391bbe0abd2b83df14619b7c2",
+  "runtimeArchive": "sha256:df7968efd6440a053ad444e03b0b9cd33bd7bf314a803fd18f617a002b7d845b",
+  "wslBundle": "9a495614b74f9f39dcf3a9033eccd959334b5856655a39c31b4fde3dbde5ce9e",
+  "releasedApplications": {
+    "c": {
+      "library": {
+        "repository": "zserge/jsmn",
+        "revision": "25647e692c7906b96ffd2b05ca54c097948e879c",
+        "sourceUrl": "https://github.com/zserge/jsmn/blob/25647e692c7906b96ffd2b05ca54c097948e879c/jsmn.h"
+      },
+      "unmodifiedSourceFiles": 1,
+      "entryPoint": "sha256:3fbeec719369bb1d5370c82b63a2c74f013f39847ef8840c70fc02c0e35c7cd8",
+      "template": "sha256:05ada1fd49ba7cadfa8ab71cb3040502f9d56c9d156206268c8768423d2a3d77",
+      "compilerBundle": "b9a096cb3ff6bedcd4f12447331dca31798135a66b9afb7f6fa20f52d52c60f6",
+      "compilerInventory": "sha256:e75bc211c7fc07d2fac425857288d049e93634a904fd741214ac47b2289a3b5e",
+      "hostAbi": "lsf-host-abi-phase3-v4",
+      "buildKey": "sha256:9415411a7f4393b6ec9334576427bbfd9bada92a934d8a3733630eb7d6d282cb",
+      "observations": {
+        "original": {
+          "component": "sha256:6e44f29f14bad9743cf20000cede44a6d9efdaa10fb4d6594ee8b2c3fc44478d",
+          "scenarios": [
+            {
+              "id": "greeting-0",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:b99b646754c722b81971a8ec4ca44bb0e59062a3328ac1d032236bd8c48bb838",
+              "inputSha256": "sha256:81bdd991e5acf75a4be806571ff421038ff23777dbf1e2afa7847592a7dce45d",
+              "execution": null
+            },
+            {
+              "id": "greeting-1",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:21565249b47305be626486efc9279a582290aef20c0b15e8810fcb77d4220358",
+              "inputSha256": "sha256:e0be2451681fa1ee7b8cb4a7f652520c95a2d1e78c33accde136feaf75ba5702",
+              "execution": null
+            },
+            {
+              "id": "greeting-2",
+              "category": "declared-error",
+              "platformCode": null,
+              "payloadSha256": "sha256:0c5d2d7604aedeeb2f8a0e264ff9eba29d2ab2202883c18b3deaafc558f967f2",
+              "inputSha256": "sha256:6962c80f5fbdc1bc5d51b8f17ee4d447e39eba131e3af7baedf272e6394c8896",
+              "execution": null
+            }
+          ]
+        }
+      },
+      "additionalCalls": [
+        {
+          "value": "Lyon",
+          "fuel": "1132",
+          "peakMemoryBytes": "196608",
+          "outboundRequests": 0
+        },
+        {
+          "value": "Zoë",
+          "fuel": "1132",
+          "peakMemoryBytes": "196608",
+          "outboundRequests": 0
+        },
+        {
+          "value": "東京",
+          "fuel": "1206",
+          "peakMemoryBytes": "196608",
+          "outboundRequests": 0
+        }
+      ],
+      "additionalCallsIncludedInExpandedScenarios": false,
+      "sourceReproduction": {
+        "sourceAndTestFilesCompared": 52,
+        "inputInventorySha256": "a3a510c6ec9c9434def96f60b4319498657ab30739c24f80bbf9e610bdff73ea",
+        "identical": true,
+        "changedSourceRefusedBeforeOutput": true
+      },
+      "cleanShutdownAndReaping": true
+    },
+    "typescript": {
+      "library": {
+        "repository": "uuidjs/uuid",
+        "revision": "3d1eba06be81fb3a02e16d06ef6fe959c9bb5c5c",
+        "tag": "v11.1.0",
+        "sourceUrl": "https://github.com/uuidjs/uuid/tree/3d1eba06be81fb3a02e16d06ef6fe959c9bb5c5c"
+      },
+      "unmodifiedSourceFiles": 4,
+      "entryPoint": "sha256:007d065c50fe6fd426a98b99357c35b87d2f400ee9748aef03524c66ed007c22",
+      "template": "sha256:96a6cce895215064d2bb59b3ff76fccb98692093e377fe83c63737bc1c7f8500",
+      "compilerBundle": "628e0565f3fdf2731e12defa16f7a3caa2a8d95c6a3f8f612232de3e8fa98efa",
+      "compilerInventory": "sha256:32a4805de6337c35b06a226157a06d64dd31466097c0a1776063978ce9f50f39",
+      "hostAbi": "lsf-host-abi-phase3-v4",
+      "buildKey": "sha256:0bddb5b2d526b97a70f6f3c940a287ab1d351c72aa02a9c68a99f461fb027d4e",
+      "observations": {
+        "original": {
+          "component": "sha256:f47574024edb8ba9a5f242b99d4daf17545650afcd7677ac1e86b849e77585c2",
+          "scenarios": [
+            {
+              "id": "greeting-0",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:d2df76d34d80c38896af5503eff2ce4ad752d42f98da822c1788140af485fa27",
+              "inputSha256": "sha256:8f4dba5737e31885079ebb998a72504a80a7aec2476b101b1528f7eb6a73a81e",
+              "execution": null
+            },
+            {
+              "id": "greeting-1",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:e5dceb1d3d359b6215b529c763b773081e96a6f223a22d5059111bec53419b4d",
+              "inputSha256": "sha256:9bd40064701de5a6e639284836e6dc6db9499e76834e99975bf5ce5d21efb622",
+              "execution": null
+            },
+            {
+              "id": "greeting-2",
+              "category": "declared-error",
+              "platformCode": null,
+              "payloadSha256": "sha256:210de66c9999a55f82b3cbca1d43eb0650f3bece5d090bdba682fafc129b1813",
+              "inputSha256": "sha256:fd69f3e0ce48f977ba88e8374d0b8d7bcdbd192f3e38cfc2793a03584f049817",
+              "execution": null
+            }
+          ]
+        }
+      },
+      "additionalCalls": [
+        {
+          "value": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+          "fuel": "3905291",
+          "peakMemoryBytes": "9502720",
+          "outboundRequests": 0
+        },
+        {
+          "value": "00000000-0000-0000-0000-000000000000",
+          "fuel": "3901924",
+          "peakMemoryBytes": "9502720",
+          "outboundRequests": 0
+        },
+        {
+          "value": "123e4567-e89b-42d3-a456-426614174000",
+          "fuel": "3900592",
+          "peakMemoryBytes": "9502720",
+          "outboundRequests": 0
+        }
+      ],
+      "additionalCallsIncludedInExpandedScenarios": false,
+      "sourceReproduction": {
+        "sourceAndTestFilesCompared": 57,
+        "inputInventorySha256": "c96ee72fd1c305d9a66433c27d9a4c64dfada26b6bed4be02b9dac2edd5db510",
+        "identical": true,
+        "changedSourceRefusedBeforeOutput": true
+      },
+      "cleanShutdownAndReaping": true
+    },
+    "java": {
+      "library": {
+        "repository": "ralfstx/minimal-json",
+        "revision": "5518c876226ae07f8291d6b41209bc3c979f4a55",
+        "tag": "0.9.5",
+        "sourceUrl": "https://github.com/ralfstx/minimal-json/tree/5518c876226ae07f8291d6b41209bc3c979f4a55"
+      },
+      "unmodifiedSourceFiles": 15,
+      "entryPoint": "sha256:768a8d6d7a7bc12b3e10ffea3dc90be8a5f03a6ca4e4d9d2fcba27119e4fcdcb",
+      "template": "sha256:e11f06b21f7c205c3dcda00ff5245de7efb043a0a0c4aa911af53770e44225d8",
+      "compilerBundle": "20dbc23deca56ac364b68da7e716269a2013b4f8fc523edaf524695f7b9ceeb1",
+      "compilerInventory": "sha256:b81133df3ab0a86896de136a57e1b6b90ede3e1e34b6ed51ff638f68888dc51e",
+      "hostAbi": "lsf-host-abi-phase3-v4",
+      "buildKey": "sha256:ccd82af80ddc425f551bb4f0c26b2f963b5525576ab71d38b5aa4c8f769c0b2c",
+      "observations": {
+        "original": {
+          "component": "sha256:07d783e45d0026c94bda1dfeca3d50cc3c3c025f740d7f083da89d5afdfe8e3a",
+          "scenarios": [
+            {
+              "id": "greeting-0",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:b99b646754c722b81971a8ec4ca44bb0e59062a3328ac1d032236bd8c48bb838",
+              "inputSha256": "sha256:81bdd991e5acf75a4be806571ff421038ff23777dbf1e2afa7847592a7dce45d",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-1",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:21565249b47305be626486efc9279a582290aef20c0b15e8810fcb77d4220358",
+              "inputSha256": "sha256:e0be2451681fa1ee7b8cb4a7f652520c95a2d1e78c33accde136feaf75ba5702",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-2",
+              "category": "declared-error",
+              "platformCode": null,
+              "payloadSha256": "sha256:6deb3f30569e97570d3dbfe1cba9b282274aa3add5c9812f1f909cb7334fa620",
+              "inputSha256": "sha256:52612ee30610f062ef449c311d1de0d152d429dc38b6ba766a9bf4f1c22a4527",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-runtime-denied",
+              "category": "platform-failure",
+              "platformCode": "guest-trap",
+              "payloadSha256": null,
+              "inputSha256": "sha256:81bdd991e5acf75a4be806571ff421038ff23777dbf1e2afa7847592a7dce45d",
+              "execution": {
+                "deniedCapabilities": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ],
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-after-runtime-denial",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:b99b646754c722b81971a8ec4ca44bb0e59062a3328ac1d032236bd8c48bb838",
+              "inputSha256": "sha256:81bdd991e5acf75a4be806571ff421038ff23777dbf1e2afa7847592a7dce45d",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            }
+          ]
+        },
+        "expanded": {
+          "component": "sha256:07d783e45d0026c94bda1dfeca3d50cc3c3c025f740d7f083da89d5afdfe8e3a",
+          "scenarios": [
+            {
+              "id": "greeting-0",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:b99b646754c722b81971a8ec4ca44bb0e59062a3328ac1d032236bd8c48bb838",
+              "inputSha256": "sha256:81bdd991e5acf75a4be806571ff421038ff23777dbf1e2afa7847592a7dce45d",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-1",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:21565249b47305be626486efc9279a582290aef20c0b15e8810fcb77d4220358",
+              "inputSha256": "sha256:e0be2451681fa1ee7b8cb4a7f652520c95a2d1e78c33accde136feaf75ba5702",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-2",
+              "category": "declared-error",
+              "platformCode": null,
+              "payloadSha256": "sha256:6deb3f30569e97570d3dbfe1cba9b282274aa3add5c9812f1f909cb7334fa620",
+              "inputSha256": "sha256:52612ee30610f062ef449c311d1de0d152d429dc38b6ba766a9bf4f1c22a4527",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-runtime-denied",
+              "category": "platform-failure",
+              "platformCode": "guest-trap",
+              "payloadSha256": null,
+              "inputSha256": "sha256:81bdd991e5acf75a4be806571ff421038ff23777dbf1e2afa7847592a7dce45d",
+              "execution": {
+                "deniedCapabilities": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ],
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-after-runtime-denial",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:b99b646754c722b81971a8ec4ca44bb0e59062a3328ac1d032236bd8c48bb838",
+              "inputSha256": "sha256:81bdd991e5acf75a4be806571ff421038ff23777dbf1e2afa7847592a7dce45d",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "outside-library-0",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:44e9d9a1b5b83c6dc0e67a110d2e4613f0063194e38a688abe3dbf169ef60141",
+              "inputSha256": "sha256:6b4e2a7492caeebf8d7d35c6cbceaec0a84d8465269ac7642e639fb525e648e6",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "outside-library-1",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:5c7873b744f68b11cdc2e5209d2bc6bd298eb777bb205d01bb4c492988894135",
+              "inputSha256": "sha256:6b1201f392d51e1db5789b8691601bdba015832d5b81012d85d23c204dc4341d",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "outside-library-2",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:392fab8b3c1ae13a901ad7e3dbded8f5ca848c2a7c9d413d525419f2bf95dc2d",
+              "inputSha256": "sha256:fcb67d1c82351d7a16db22a5ae1aa010a6c3776e9e83d7b32c16a5bf7edfdce6",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0",
+                  "latent:clock/wall@0.1.0"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "additionalCalls": [
+        {
+          "value": "Lyon",
+          "id": "outside-library-0",
+          "payloadSha256": "sha256:44e9d9a1b5b83c6dc0e67a110d2e4613f0063194e38a688abe3dbf169ef60141",
+          "execution": {
+            "grants": [
+              "latent:clock/monotonic@0.1.0",
+              "latent:clock/wall@0.1.0"
+            ]
+          }
+        },
+        {
+          "value": "Zoë",
+          "id": "outside-library-1",
+          "payloadSha256": "sha256:5c7873b744f68b11cdc2e5209d2bc6bd298eb777bb205d01bb4c492988894135",
+          "execution": {
+            "grants": [
+              "latent:clock/monotonic@0.1.0",
+              "latent:clock/wall@0.1.0"
+            ]
+          }
+        },
+        {
+          "value": "東京",
+          "id": "outside-library-2",
+          "payloadSha256": "sha256:392fab8b3c1ae13a901ad7e3dbded8f5ca848c2a7c9d413d525419f2bf95dc2d",
+          "execution": {
+            "grants": [
+              "latent:clock/monotonic@0.1.0",
+              "latent:clock/wall@0.1.0"
+            ]
+          }
+        }
+      ],
+      "additionalCallsIncludedInExpandedScenarios": true,
+      "sourceReproduction": {
+        "sourceAndTestFilesCompared": 89,
+        "inputInventorySha256": "0d077bba1f359895a53a595f250f7c6a7a11c9b4fd1b04ae76418dc9a26df09e",
+        "identical": true,
+        "changedSourceRefusedBeforeOutput": true
+      },
+      "cleanShutdownAndReaping": true,
+      "withoutRuntimeGrants": {
+        "category": "platform-failure",
+        "code": "permission-denied",
+        "cpuFuel": "0"
+      }
+    },
+    "dotnet": {
+      "library": {
+        "repository": "force-net/Crc32.NET",
+        "revision": "e4e5c6c5d74afc47ce36e0636fd8380c6fbe8f8d",
+        "tag": "v2.0.0",
+        "sourceUrl": "https://github.com/force-net/Crc32.NET/tree/e4e5c6c5d74afc47ce36e0636fd8380c6fbe8f8d"
+      },
+      "unmodifiedSourceFiles": 2,
+      "entryPoint": "sha256:2c35660bb72490c11d369d876ea8aacf2bf9b05f94da7d60e2ab3a3667a06b9b",
+      "template": "sha256:ca68b2d241c12d04b40db76e420a29373eefe660692ce94a658d27cf8aec5fd2",
+      "compilerBundle": "cc613558ba716316709519a77b267c22959523c9bf019298d37bfd8a9a1d1fc2",
+      "compilerInventory": "sha256:ed665abb24327bb041e02c0d8f6e8819fa116f520220d078445b06c8b74e9349",
+      "hostAbi": "lsf-host-abi-phase3-v4",
+      "buildKey": "sha256:0bd05004338f0a838ce83246bd304b79fa66138f7bf5445476c90e609d47cf90",
+      "observations": {
+        "original": {
+          "component": "sha256:644b6d85ed269846375de9495a3ada657412ae9df656d230b069b8a3f74e6d35",
+          "scenarios": [
+            {
+              "id": "greeting-0",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:130b1c9008bf65b42467d86367c70551f78fc5c363478baa71dad5b141ded738",
+              "inputSha256": "sha256:ce875cbc7bbf865001ff0747ff0326e8a7abd0cfbb04bf53ffdafd36f300350e",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-1",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:8be3d56f998318497c315305071033cc0c7bc96dc1339195a213221558e6d326",
+              "inputSha256": "sha256:7e076ebd3dd86f275ae55fd926dcbf02fcf1b466bec7d4c08a2161b93fb89fc3",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-2",
+              "category": "declared-error",
+              "platformCode": null,
+              "payloadSha256": "sha256:e430765206b0bdec02752ad31aa90cd2cbadaa134259b72b6730ad0ddc1aca06",
+              "inputSha256": "sha256:055539df4a0b804c58caf46c0cd2941af10d64c1395ddd8e50b5f55d945841e6",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-runtime-denied",
+              "category": "platform-failure",
+              "platformCode": "guest-trap",
+              "payloadSha256": null,
+              "inputSha256": "sha256:ce875cbc7bbf865001ff0747ff0326e8a7abd0cfbb04bf53ffdafd36f300350e",
+              "execution": {
+                "deniedCapabilities": [
+                  "latent:clock/monotonic@0.1.0"
+                ],
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-after-runtime-denial",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:130b1c9008bf65b42467d86367c70551f78fc5c363478baa71dad5b141ded738",
+              "inputSha256": "sha256:ce875cbc7bbf865001ff0747ff0326e8a7abd0cfbb04bf53ffdafd36f300350e",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            }
+          ]
+        },
+        "expanded": {
+          "component": "sha256:fea2c32cf034ce59ced603ab04e21ae818d9efd594ef0e3a6bea148e7b68c1d2",
+          "scenarios": [
+            {
+              "id": "greeting-0",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:130b1c9008bf65b42467d86367c70551f78fc5c363478baa71dad5b141ded738",
+              "inputSha256": "sha256:ce875cbc7bbf865001ff0747ff0326e8a7abd0cfbb04bf53ffdafd36f300350e",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-1",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:8be3d56f998318497c315305071033cc0c7bc96dc1339195a213221558e6d326",
+              "inputSha256": "sha256:7e076ebd3dd86f275ae55fd926dcbf02fcf1b466bec7d4c08a2161b93fb89fc3",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-2",
+              "category": "declared-error",
+              "platformCode": null,
+              "payloadSha256": "sha256:e430765206b0bdec02752ad31aa90cd2cbadaa134259b72b6730ad0ddc1aca06",
+              "inputSha256": "sha256:055539df4a0b804c58caf46c0cd2941af10d64c1395ddd8e50b5f55d945841e6",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-runtime-denied",
+              "category": "platform-failure",
+              "platformCode": "guest-trap",
+              "payloadSha256": null,
+              "inputSha256": "sha256:ce875cbc7bbf865001ff0747ff0326e8a7abd0cfbb04bf53ffdafd36f300350e",
+              "execution": {
+                "deniedCapabilities": [
+                  "latent:clock/monotonic@0.1.0"
+                ],
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "greeting-after-runtime-denial",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:130b1c9008bf65b42467d86367c70551f78fc5c363478baa71dad5b141ded738",
+              "inputSha256": "sha256:ce875cbc7bbf865001ff0747ff0326e8a7abd0cfbb04bf53ffdafd36f300350e",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "outside-library-0",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:e29ff3e38fa060a503ac369238f0ffb78dc08a0e7b85f2a165ce00e39cda1526",
+              "inputSha256": "sha256:aba4380f0cdf7c6a53d96bc4555d04f2a5438d6605aa4f4cde6c8dd314abfb5b",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "outside-library-1",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:b3190ff47123161b2378c84fcbf2801f29da2abab3943eb4a761789c4ee018bd",
+              "inputSha256": "sha256:af186a7d17bd9268dd0f365f04c35f7ae3aafddb0eb92cefdeef281854ec8a37",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            },
+            {
+              "id": "outside-library-2",
+              "category": "success",
+              "platformCode": null,
+              "payloadSha256": "sha256:beafd1106f214ec950d96e414822273010f0c17a398a044ec79381cef8bcb988",
+              "inputSha256": "sha256:697ed90b385d5aff69474bd1d601a8eee99269c0dc2d06e512c0dfa8257a7b7d",
+              "execution": {
+                "grants": [
+                  "latent:clock/monotonic@0.1.0"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "additionalCalls": [
+        {
+          "value": "e3c95071",
+          "id": "outside-library-0",
+          "payloadSha256": "sha256:e29ff3e38fa060a503ac369238f0ffb78dc08a0e7b85f2a165ce00e39cda1526",
+          "execution": {
+            "grants": [
+              "latent:clock/monotonic@0.1.0"
+            ]
+          }
+        },
+        {
+          "value": "67ac422a",
+          "id": "outside-library-1",
+          "payloadSha256": "sha256:b3190ff47123161b2378c84fcbf2801f29da2abab3943eb4a761789c4ee018bd",
+          "execution": {
+            "grants": [
+              "latent:clock/monotonic@0.1.0"
+            ]
+          }
+        },
+        {
+          "value": "922642ef",
+          "id": "outside-library-2",
+          "payloadSha256": "sha256:beafd1106f214ec950d96e414822273010f0c17a398a044ec79381cef8bcb988",
+          "execution": {
+            "grants": [
+              "latent:clock/monotonic@0.1.0"
+            ]
+          }
+        }
+      ],
+      "additionalCallsIncludedInExpandedScenarios": true,
+      "sourceReproduction": {
+        "sourceAndTestFilesCompared": 79,
+        "inputInventorySha256": "d55da2fc1af3d50e15d3162c34cf66769c05c3b9fe1d4e3814cae156ad6b30a0",
+        "identical": true,
+        "changedSourceRefusedBeforeOutput": true
+      },
+      "cleanShutdownAndReaping": true,
+      "withoutRuntimeGrants": {
+        "category": "platform-failure",
+        "code": "permission-denied",
+        "cpuFuel": "0"
+      }
+    }
+  },
+  "releasedGoRegistryAttempt": {
+    "module": "rsc.io/quote",
+    "version": "v1.5.2",
+    "manifestDigest": "sha256:a09f2b6f7c04c771ce839e92414ad89b73139dfc8666e1491b2d4068e818fc1d",
+    "ordinaryBuild": {
+      "exitCode": 2,
+      "code": "guest-build-failed-last-deployment-retained",
+      "uncertain": false,
+      "noSignedComponent": true
+    }
+  },
+  "developmentGo": {
+    "compilerCandidate": {
+      "artifact": {
+        "id": 15772669118,
+        "size_in_bytes": 95686734,
+        "name": "developer-go-tools-candidate-ae2590dc29b0c2d0517542af5adcdd27e71e36d3",
+        "digest": "sha256:0429a620f54c78eda023fcd31fa9412e29801f87b269a91fcbd5ad26d5348809"
+      },
+      "revision": "ae2590dc29b0c2d0517542af5adcdd27e71e36d3",
+      "run": 47197108776,
+      "verified": true,
+      "version": "0.1.0-alpha.5"
+    },
+    "platform": "Linux x86_64 compiler in unprivileged WSL2 workspace",
+    "releasedControllerWithCandidateToolset": "developer-bundle-abi",
+    "hostAbi": "lsf-host-abi-phase3-v5",
+    "directModules": [
+      "github.com/mattn/go-runewidth@v0.0.16",
+      "packages.example.test/widthlabel@v0.0.0"
+    ],
+    "transitiveModule": "github.com/rivo/uniseg@v0.2.0",
+    "applicationSource": "sha256:660c1edd6bb98188d472b1142dd7cd8593ec23e20c4c15c5ee76721337470100",
+    "localResource": "label.txt",
+    "approvedLock": "sha256:f38fa5cfb81956ca1214cf8aa7fb286610e542eb5aaee8a65feb2222917658f7",
+    "commands": {
+      "add-public": {
+        "exitCode": 0,
+        "seconds": 0.861
+      },
+      "add-outside": {
+        "exitCode": 0,
+        "seconds": 0.604
+      },
+      "lock": {
+        "exitCode": 0,
+        "seconds": 1.597
+      },
+      "resolve": {
+        "exitCode": 0,
+        "seconds": 1.321
+      },
+      "accept": {
+        "exitCode": 0,
+        "seconds": 0.53
+      },
+      "dependencies": {
+        "exitCode": 0,
+        "seconds": 0.482
+      }
+    },
+    "offlineBuild": {
+      "exitCode": 0,
+      "seconds": 14.299,
+      "component": {
+        "bytes": 3180579,
+        "sha256": "sha256:378d013dbaca16a33b76991e34292a42e6d929883c196d096d3dfd5c32a181a6"
+      },
+      "originalRelativeReplacementPresent": false
+    },
+    "nativeProducers": {
+      "latent": "sha256:a6c278e4e9302b3e4e375ca7353820a5d196393ce3b913a6d9e6c299ae6c401a",
+      "latentd": "sha256:f6d6fa6c61db864f9e847f6fc14cb3e6305117c0a7086c9e31cb4f87925dcc57",
+      "capsule_authoring": "sha256:901d0a9877c486aa831ea69e0df25d55cc2613893b9e03d061e9fb33d7ccdb85"
+    },
+    "signedNodeSource": "ae2590dc29b0c2d0517542af5adcdd27e71e36d3",
+    "runtimeGrants": [
+      "latent:clock/monotonic@0.1.0",
+      "latent:clock/wall@0.1.0",
+      "latent:random/random@0.1.0"
+    ],
+    "withoutRuntimeGrants": "permission-denied",
+    "calls": [
+      {
+        "argument": "  Ada  ",
+        "result": [
+          {
+            "ok": "receipt-width:3"
+          }
+        ],
+        "exitCode": 0,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "1250382",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "3696958",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "10138"
+        }
+      },
+      {
+        "argument": "東京",
+        "result": [
+          {
+            "ok": "receipt-width:4"
+          }
+        ],
+        "exitCode": 0,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "1255446",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "3696958",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "10621"
+        }
+      },
+      {
+        "argument": "Grüße",
+        "result": [
+          {
+            "ok": "receipt-width:5"
+          }
+        ],
+        "exitCode": 0,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "1262993",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "3696958",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "8658"
+        }
+      },
+      {
+        "argument": "  ",
+        "result": [
+          {
+            "err": "Please enter a name."
+          }
+        ],
+        "exitCode": 3,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "1229975",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "3696944",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "10432"
+        }
+      },
+      {
+        "argument": "Zoë",
+        "result": [
+          {
+            "ok": "receipt-width:3"
+          }
+        ],
+        "exitCode": 0,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "1252831",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "3696958",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "10315"
+        }
+      }
+    ],
+    "peer": {
+      "counts": {
+        "requests": 0,
+        "authorized": 0,
+        "unexpected": 0,
+        "holds": 0,
+        "closedHolds": 0
+      },
+      "closed": true,
+      "reaped": true,
+      "exitCode": 0
+    },
+    "cleanShutdownAndReaping": true
+  }
+}

@@ -14,8 +14,11 @@ mod paging;
 mod preparation_read;
 mod publication_access;
 mod publication_preparation;
+mod publication_reads;
 mod retained_package;
+mod retention;
 mod root_durability;
+mod selected_transaction_asset;
 mod shared_content;
 pub use capacity::PublicationCapacitySnapshot;
 pub use shared_content::{PublicationContentReclamation, PublicationStorageSnapshot};
@@ -38,7 +41,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use latent_core::{BoxFuture, PlatformError, PlatformErrorCode, ReleaseDigest};
 use latent_manifest::{
-    JsonManifestCodec, ManifestCodec, ManifestValidator, Phase1ManifestValidator,
+    JsonManifestCodec, ManifestCodec, ManifestValidationProfile, ManifestValidator,
 };
 
 use crate::preparation::{repository_stamp, RepositoryEpoch};
@@ -86,6 +89,8 @@ const DEFAULT_MAX_RECOVERY_DIRECTORIES: usize = 1_000_000;
 /// metadata and component reads are also bounded before allocation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DirectoryArtifactRepositoryConfig {
+    /// Trusted host compatibility selection; default publication stays stateless.
+    pub manifest_profile: ManifestValidationProfile,
     /// Conservative shared-file plus publication-link storage exposure ceiling.
     pub max_storage_bytes: u64,
     pub max_content_index_bytes: usize,
@@ -107,6 +112,7 @@ pub struct DirectoryArtifactRepositoryConfig {
 impl Default for DirectoryArtifactRepositoryConfig {
     fn default() -> Self {
         Self {
+            manifest_profile: ManifestValidationProfile::default(),
             max_storage_bytes: 4 * 1024 * 1024 * 1024,
             max_content_index_bytes: 64 * 1024 * 1024,
             max_content_blobs: 1_000_000,
@@ -172,7 +178,7 @@ pub struct DirectoryArtifactRepository {
     config: DirectoryArtifactRepositoryConfig,
     lifecycle_limits: crate::LifecycleLimits,
     codec: JsonManifestCodec,
-    validator: Phase1ManifestValidator,
+    validator: ManifestValidationProfile,
     index: RwLock<CatalogIndex>,
     pagination_fingerprint: RandomState,
     preparation_epoch: Arc<RepositoryEpoch>,
@@ -185,6 +191,9 @@ pub struct DirectoryArtifactRepository {
     admission: Option<admission::RepositoryAdmission>,
     lifecycle: OnceLock<crate::lifecycle::LifecycleStore>,
     web: web::WebCatalog,
+    retention: Mutex<retention::RetentionState>,
+    read_owners: publication_reads::PublicationReads,
+    reference_authority: OnceLock<std::sync::Weak<dyn crate::PublicationReferenceAuthority>>,
     _owner_lock: OwnerLock,
     #[cfg(test)]
     fail_parent_sync_once: AtomicBool,
@@ -257,6 +266,7 @@ impl DirectoryArtifactRepository {
     ) -> Result<Self, PlatformError> {
         let repository = Self::acquire_configured(root, config, admission, lifecycle_limits)?;
         format::check_current_format(&repository.root)?;
+        repository.preload_cleanup()?;
         fs::create_dir_all(repository.root.join(RELEASES_DIR)).map_err(io_error)?;
         fs::create_dir_all(repository.root.join(TEMP_DIR)).map_err(io_error)?;
         cleanup_temporary_entries(&repository.root)?;
@@ -265,6 +275,7 @@ impl DirectoryArtifactRepository {
         let baseline = repository.rebuild_index()?;
         repository.initialize_lifecycle(&baseline)?;
         repository.initialize_web()?;
+        repository.initialize_retention()?;
         if repository.admission.is_some() {
             admission::persist_mode(&repository.root)?;
         }
@@ -306,7 +317,7 @@ impl DirectoryArtifactRepository {
             config,
             lifecycle_limits,
             codec: JsonManifestCodec::default(),
-            validator: Phase1ManifestValidator::new(),
+            validator: config.manifest_profile,
             index: RwLock::new(CatalogIndex::default()),
             pagination_fingerprint: RandomState::new(),
             preparation_epoch: Arc::new(RepositoryEpoch),
@@ -320,6 +331,9 @@ impl DirectoryArtifactRepository {
             )?,
             admission,
             lifecycle: OnceLock::new(),
+            retention: Mutex::new(retention::RetentionState::default()),
+            read_owners: publication_reads::PublicationReads::default(),
+            reference_authority: OnceLock::new(),
             _owner_lock: owner_lock,
             #[cfg(test)]
             fail_parent_sync_once: AtomicBool::new(false),
@@ -379,6 +393,11 @@ impl DirectoryArtifactRepository {
                 ));
             }
             let path = entry.path();
+            if let Some(identity) = self.cleanup_identity_path(&path)? {
+                self.check_cleanup_path(&identity, &path)?;
+                scanned -= 1;
+                continue;
+            }
             if !is_recovery_candidate(&path)? {
                 self.content
                     .lock()
@@ -435,6 +454,7 @@ impl DirectoryArtifactRepository {
                 next.insert_verified(publication_ref, metadata, stamp, self.config)?;
             }
         }
+        baseline.extend(self.cleanup_identities()?);
         // Reconcile completed entries from an interrupted publication before
         // exposing the rebuilt index or allowing further mutations.
         sync_dir(&releases)?;
@@ -459,6 +479,17 @@ impl DirectoryArtifactRepository {
         retention: Retention,
         limits: ArtifactPreparationReadLimits,
     ) -> Result<VerifiedEntry, PlatformError> {
+        self.load_complete_entry_with_metadata_budget(path, retention, limits, None)
+    }
+
+    fn load_complete_entry_with_metadata_budget(
+        &self,
+        path: &Path,
+        retention: Retention,
+        limits: ArtifactPreparationReadLimits,
+        metadata_budget: Option<usize>,
+    ) -> Result<VerifiedEntry, PlatformError> {
+        let _read = self.read_owners.read()?;
         let completion = CompletionRecord::read(path)?;
         let admission = match (self.admission.as_ref(), completion.admission_digest()) {
             (Some(config), Some(digest)) => Some(admission_storage::StoredAdmission::read(
@@ -476,8 +507,14 @@ impl DirectoryArtifactRepository {
             "catalog metadata",
         )?;
         completion.verify_metadata(&metadata_bytes)?;
-        let (descriptor, contracts) =
-            decode_metadata(&metadata_bytes, limits.maximum_metadata_document_bytes)?;
+        let (descriptor, contracts) = match metadata_budget {
+            Some(budget) => metadata_codec::decode_control_metadata(
+                &metadata_bytes,
+                limits.maximum_metadata_document_bytes,
+                budget,
+            )?,
+            None => decode_metadata(&metadata_bytes, limits.maximum_metadata_document_bytes)?,
+        };
         drop(metadata_bytes);
         self.validate_descriptor_bounds(&descriptor)?;
         completion.verify_component_association(&descriptor)?;
@@ -492,6 +529,13 @@ impl DirectoryArtifactRepository {
             "capsule manifest",
         )?;
         completion.verify_manifest(&manifest_bytes)?;
+        if let Some(budget) = metadata_budget {
+            drop(contract_metadata::parse_control_document(
+                &manifest_bytes,
+                limits.maximum_manifest_document_bytes,
+                budget,
+            )?);
+        }
         let manifest = self
             .codec
             .decode_capsule(&manifest_bytes)
@@ -682,6 +726,14 @@ impl DirectoryArtifactRepository {
 }
 
 impl ArtifactRepository for DirectoryArtifactRepository {
+    fn check_retained_web_publication(
+        &self,
+        reference: &crate::PublicationRef,
+    ) -> Result<(), PlatformError> {
+        reference.scope.validate()?;
+        self.web.retention_generation(reference).map(|_| ())
+    }
+
     fn get_selected_catalog_entry<'a>(
         &'a self,
         scope: &'a crate::LifecycleScope,
@@ -840,11 +892,11 @@ impl ArtifactRepository for DirectoryArtifactRepository {
         Box::pin(async move { self.admit_legacy(tenant, upload, preflight) })
     }
     fn owned_preparation_source(self: Arc<Self>) -> Option<OwnedArtifactPreparationSource> {
-        Some(OwnedArtifactPreparationSource::new(self))
+        OwnedArtifactPreparationSource::new(self)
     }
 
     fn preparation_source(&self) -> Option<ArtifactPreparationSource<'_>> {
-        Some(ArtifactPreparationSource::new(self))
+        ArtifactPreparationSource::new(self)
     }
     fn get_catalog_entry<'a>(
         &'a self,

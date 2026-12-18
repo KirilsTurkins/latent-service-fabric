@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import argparse
 import base64
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
-import pwd
 import re
+import runpy
 import selectors
 import shutil
 import signal
@@ -29,6 +30,7 @@ REPOSITORY = "KirilsTurkins/latent-service-fabric"
 LAST = "initialization"
 CHECKS = []
 DETAILS = {}
+SERVICE_STARTS = []
 
 
 class Failure(Exception):
@@ -138,6 +140,42 @@ def bootstrap(plan, command, *extra, codes=(0,), identity=None, release=None):
     return status, json.loads(output)
 
 
+def transition_pin(plan, *, predecessor=None, removed=False, stateful=False):
+    """Review with the target installer before allowing any package replacement."""
+    location = ["--directory", plan["localDirectory"]] if plan.get("localDirectory") else ["--system"]
+    review = bootstrap(plan, "verify", *location)[1]["transition"]
+    previous = predecessor or plan
+    target = Path(plan["releaseDirectory"]) / "release.json"
+    manifest = value(target)
+    files = {f["path"]: f["sha256"] for f in manifest["files"]}
+    require(review["schemaVersion"] == "latent.native-transition.v1"
+            and review["profile"] == plan["profile"] and review["system"] is (not plan.get("localDirectory"))
+            and review["installed"]["version"] == previous["version"]
+            and review["installed"]["sourceCommit"] == previous["sourceCommit"]
+            and review["target"]["sourceCommit"] == plan["sourceCommit"]
+            and review["target"]["archiveSha256"] == manifest["archive"]["sha256"]
+            and review["target"]["licenseSha256"] == files["LICENSE"]
+            and review["target"]["noticeSha256"] == files["NOTICE"]
+            and review["target"]["angularContractSha256"] == files["config/angular-renderer.json"]
+            and review["releaseManifestSha256"] == "sha256:" + digest(target)
+            and review["status"] == ("removed" if removed else "installed")
+            and review["upgradeRequired"] is (predecessor is not None)
+            and review["stateEnabled"] is stateful and review["selected"] is False
+            and review["retainedCheckRequired"] is (stateful and (removed or predecessor is not None))
+            and review["storageChecked"] is False and re.fullmatch("sha256:[0-9a-f]{64}", review["sha256"]),
+            "native-installation-comparison-mismatch")
+    flags = ["--expect-transition-sha256", review["sha256"]]
+    if predecessor and review["compilerApprovalSha256"] is not None:
+        require(review["compilerApprovalSha256"] == manifest["engine"]["compilerSha256"],
+                "different-compiler-review")
+        status, denied = bootstrap(plan, "install", "--upgrade", *flags, codes=None)
+        require(status != 0 and denied.get("diagnostic") == "compiler-change-requires-explicit-approve-compiler-sha256"
+                and not (PREFIX / "transaction.json").exists(), "unapproved-compiler-created-upgrade-journal")
+        passed("compiler-refused-before-journal")
+    passed("reviewed-" + ("upgrade" if predecessor else "reinstall") + ("-retained" if removed else "-installed"))
+    return flags
+
+
 def authenticate(plan, negatives=False):
     release = Path(plan["releaseDirectory"])
     policy = value(Path(plan["publisherPolicy"]))
@@ -188,6 +226,7 @@ def authenticate(plan, negatives=False):
 
 
 def service_identity():
+    import pwd
     account = pwd.getpwnam("lsf")
     require(0 < account.pw_uid < 1000, "node-service-uid")
     return account.pw_uid, account.pw_gid
@@ -264,7 +303,9 @@ def backup_and_restore(plan, name):
 def protected_hashes(config=CONFIG):
     names = ["node.json", "client/client.json"]
     if (config / "private/native-aot.key").exists():
-        names += ["private/native-aot.key", "admission-policy.json"]
+        names.append("private/native-aot.key")
+    if (config / "admission-policy.json").exists():
+        names.append("admission-policy.json")
     return {name: digest(config / name) for name in names}
 
 
@@ -373,6 +414,75 @@ def unsupported_host(plan):
     passed("real-host-probe-refuses-unsupported-os-in-private-mount-namespace")
 
 
+def counter_for(plan):
+    # This file is provisioned alongside the trusted controller, outside the installed release.
+    return runpy.run_path(str(ROOT / "counter.py"))["Counter"](plan, sys.modules[__name__])
+
+
+def cold_start(launch, *arguments):
+    # lsf.service allows three starts in 60s. Pace intentional cold boots
+    # without resetting systemd's crash protection or replaying a failure.
+    if len(SERVICE_STARTS) >= 3:
+        delay = SERVICE_STARTS[-3] + 61 - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+    result = launch(*arguments)
+    SERVICE_STARTS.append(time.monotonic())
+    return result
+
+
+def start_service(plan):
+    time.sleep(6)
+    try:
+        cold_start(systemctl, "start", "lsf.service")
+    except Failure as error:
+        result = systemctl("show", "lsf.service", "--property=Result", "--value")
+        if result in {"start-limit-hit", "exit-code", "timeout", "signal", "resources", "core-dump", "oom-kill"}:
+            raise Failure("counter-service-start-failed:" + result) from error
+        raise
+    bootstrap(plan, "readiness", identity=service_identity())
+
+
+def exercise_counter(counter, run_stage):
+    counter.enable()
+    selected = run_stage(counter.publish)
+    # Inspection and service boots acquire the same durable admission clock lease.
+    time.sleep(6)
+    hosts = counter.inspect(selected)
+    run_stage(lambda: counter.deploy(selected, hosts))
+    counter.replace_node(counter.active(selected))
+    run_stage(lambda: counter.create(selected))
+    # The next boot installs the data operations against the newly created namespace.
+    return run_stage(lambda: counter.commit(selected))
+
+
+def system_counter(plan, retained, *, check_checkpoint=False):
+    def stage(operation):
+        start_service(plan)
+        try:
+            return operation()
+        finally:
+            clean_stop()
+
+    clean_stop()
+    counter = counter_for(plan)
+    original = exercise_counter(counter, stage)
+    protected = protected_hashes()
+    counter.refuse_downgrade()
+    time.sleep(6)
+    if check_checkpoint:
+        counter.refuse_missing_checkpoint()
+    bootstrap(plan, "preflight", "--retained-state", identity=service_identity())
+    start_service(plan)
+    before = systemctl("show", "lsf.service", "--property=MainPID", "--value")
+    bootstrap(plan, "install", "--start")
+    require(protected_hashes() == protected and before == systemctl("show", "lsf.service", "--property=MainPID", "--value"),
+            "same-version-counter-reinstall-mutated-running-node")
+    counter.verify(original, "same-version")
+    invoke(plan, retained, "with-counter")
+    return original
+
+
 def initial(plan):
     require(os.geteuid() == 0 and Path("/proc/1/comm").read_text().strip() == "systemd", "clean-systemd-vm-required")
     for program in ("cargo", "rustc", "wasm-tools", "gcc", "clang", "docker", "podman", "kubectl"):
@@ -393,11 +503,11 @@ def initial(plan):
         missing = {key: item for key, item in plan.items() if key != "admissionPolicy"}
         require(bootstrap(missing, "install", codes=None)[0] != 0, "external-profile-without-trust-accepted")
         key_digest = digest(CONFIG / "private/native-aot.key")
-        result = bootstrap(plan, "install", "--resume", "--start", "--enable")[1]
+        result = cold_start(bootstrap, plan, "install", "--resume", "--start", "--enable")[1]
         require(digest(CONFIG / "private/native-aot.key") == key_digest, "resume-regenerated-host-key")
         passed("interrupted-unactivated-external-install-resumes-with-same-key")
     else:
-        result = bootstrap(plan, "install", "--start", "--enable")[1]
+        result = cold_start(bootstrap, plan, "install", "--start", "--enable")[1]
     require(result["activationReady"] is True and systemctl("is-enabled", "lsf.service") == "enabled", "service-not-ready-or-enabled")
     process_id = int(systemctl("show", "lsf.service", "--property=MainPID", "--value"))
     status = Path(f"/proc/{process_id}/status").read_text()
@@ -420,16 +530,47 @@ def initial(plan):
     passed("root-protected-native-binaries-loopback-management-and-reaped-compiler-children")
     protected = protected_hashes()
     negative_configuration(plan)
-    bootstrap(plan, "install", "--start")
+    review = transition_pin(plan)
+    wrong = review[1][:-1] + ("0" if review[1][-1] != "0" else "1")
+    code, refused = bootstrap(plan, "install", "--expect-transition-sha256", wrong, codes=None)
+    require(code != 0 and refused.get("diagnostic") == "reviewed-installation-transition-changed"
+            and not (PREFIX / "transaction.json").exists() and protected_hashes() == protected,
+            "changed-installation-comparison-accepted")
+    passed("modified-transition-refused-before-journal")
+    bootstrap(plan, "install", "--start", *review)
     require(protected_hashes() == protected and int(systemctl("show", "lsf.service", "--property=MainPID", "--value")) == process_id,
             "same-version-reinstall-changed-credentials-or-restarted-node")
     invoke(plan, retained, "same-version")
     passed("same-version-configuration-key-credential-and-process-preservation")
+    counter = None
+    if "counterFixture" in plan and plan["profile"] == "external-capsule-v1":
+        counter = system_counter(plan, retained, check_checkpoint=True)
+        protected = protected_hashes()
     write(STATE, {"installationId": result["installationId"], "retained": retained, "protected": protected,
+                  "counter": counter,
                   "bootId": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
                   "invocationId": systemctl("show", "lsf.service", "--property=InvocationID", "--value"),
                   "archiveSha256": verified["archiveSha256"], "sourceCommit": plan["sourceCommit"]})
     passed("non-root-systemd-node-enabled-for-real-reboot")
+    return verified
+
+
+def archive_purged_fixture(plan, installation):
+    # This disposable VM runs two independent system installations. The alpha.5
+    # reader validates every engine before it checks for a completed purge.
+    # Preserve the first test's exact tombstone outside the next test prefix.
+    marker = PREFIX / "installed.json"
+    archived = ROOT / "purged-beta-installation.json"
+    record = value(marker)
+    require(record.get("status") == "purged" and record.get("system") is True
+            and record.get("installationId") == installation
+            and record.get("currentVersion") == plan["version"]
+            and record["releases"][plan["version"]]["metadata"]["sourceCommit"] == plan["sourceCommit"]
+            and not any(os.path.lexists(path) for path in
+                        (archived, PREFIX / "transaction.json", PREFIX / "purge.json", PREFIX / "current")),
+            "fresh-predecessor-requires-purged-target-fixture")
+    marker.rename(archived)
+    passed("preserved-purged-target-marker-before-independent-predecessor-install")
 
 
 def retained(plan):
@@ -437,23 +578,29 @@ def retained(plan):
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
     require(boot != state["bootId"], "actual-guest-reboot-required")
     bootstrap(plan, "readiness", identity=service_identity())
+    SERVICE_STARTS.append(time.monotonic())  # Automatic start after the real reboot.
     clean_stop(state["invocationId"])
     require(protected_hashes() == state["protected"], "reboot-changed-protected-configuration")
     invoke(plan, state["retained"], "after-real-reboot")
+    if state.get("counter"):
+        counter_for(plan).verify(state["counter"], "reboot")
     passed("actual-changed-boot-id-and-retained-deployment")
     clean_stop()
     backup_and_restore(plan, "retained-backup")
-    time.sleep(6)
-    systemctl("start", "lsf.service")
-    bootstrap(plan, "readiness", identity=service_identity())
+    start_service(plan)
     invoke(plan, state["retained"], "after-clean-stop")
+    if state.get("counter"):
+        counter_for(plan).verify(state["counter"], "stopped-backup")
     removed = bootstrap(plan, "remove")[1]
     require(removed["configurationAndDataRetained"] is True and protected_hashes() == state["protected"], "removal-lost-protected-data")
     require(not (PREFIX / "current").exists() and not Path("/etc/systemd/system/lsf.service").exists(), "removal-retained-runtime-or-unit")
     time.sleep(6)
-    bootstrap(plan, "install", "--start", "--enable")
+    flags = transition_pin(plan, removed=True, stateful=bool(state.get("counter")))
+    cold_start(bootstrap, plan, "install", "--start", "--enable", *flags)
     require(protected_hashes() == state["protected"], "reinstall-lost-config-credentials-or-key")
     invoke(plan, state["retained"], "after-remove-reinstall")
+    if state.get("counter"):
+        counter_for(plan).verify(state["counter"], "remove-and-reinstall")
     passed("remove-retain-reinstall-recovers-exact-publication")
     clean_stop()
     bootstrap(plan, "remove")
@@ -466,63 +613,99 @@ def retained(plan):
     require(all(not path.exists() for path in (CONFIG, Path("/var/lib/lsf"), Path("/var/cache/lsf")))
             and (ROOT / "outside/sentinel").read_bytes() == b"not-owned-by-installation", "purge-boundary")
     passed("separate-purge-validates-id-and-paths-and-resumes-without-outside-deletion")
+    if plan.get("firstState"):
+        archive_purged_fixture(plan, state["installationId"])
+    if "predecessor" in plan:
+        # The upgrade scenario runs in another process on this same boot.
+        write(ROOT / "recent-starts.json", {"bootId": boot, "starts": SERVICE_STARTS[-3:]})
 
 
 def upgrade(plan):
     require("predecessor" in plan, "approved-native-predecessor-required")
-    previous = plan["predecessor"]
-    authenticate(previous)
-    bootstrap(previous, "install", "--start", "--enable")
+    authenticate(plan["predecessor"])
+    recent = value(ROOT / "recent-starts.json")
+    require(recent["bootId"] == Path("/proc/sys/kernel/random/boot_id").read_text().strip(), "upgrade-boot-changed")
+    SERVICE_STARTS.extend(recent["starts"])
+    DETAILS["upgrade"] = upgrade_pair(plan, "stateless")
+    if plan["profile"] == "external-capsule-v1" and "counterFixture" in plan["predecessor"]:
+        DETAILS["retainedUpgrade"] = upgrade_pair(plan, "stateful")
+
+
+def refuse_previous(previous, first, prefix, *extra):
+    # The stateless installer's closed engine schema rejects transactionState
+    # while reading installed.json, before reaching its compatibility table.
+    expected = "release-engine-identity" if first else "unsupported-upgrade-or-downgrade-no-files-changed"
+    installed = digest(prefix / "installed.json")
+    current = (prefix / "current").readlink()
+    status, denied = bootstrap(previous, "install", "--upgrade", *extra, codes=None)
+    require(status != 0 and denied.get("diagnostic") == expected
+            and not (prefix / "transaction.json").exists() and digest(prefix / "installed.json") == installed
+            and (prefix / "current").readlink() == current, "unsupported-downgrade-not-safely-rejected")
+    passed("downgrade-refused-" + expected)
+
+
+def upgrade_pair(plan, scenario):
+    inputs = ROOT / ("upgrade-" + scenario)
+    inputs.mkdir(mode=0o700)
+    previous = dict(plan["predecessor"], inputDirectory=str(inputs))
+    next_plan = dict(plan, inputDirectory=str(inputs))
+    external = plan["profile"] == "external-capsule-v1"
+    if external:
+        next_plan["admissionPolicy"] = previous["admissionPolicy"]
+        if plan.get("firstState"):
+            next_plan["counterFixture"] = plan["firstCounterFixture"]
+        elif "counterFixture" in plan:
+            # Use the original admitted package, even when the new example differs.
+            next_plan["counterFixture"] = previous["counterFixture"]
+            next_plan["counterRelease"] = previous["version"]
+    installed = cold_start(bootstrap, previous, "install", "--start", "--enable")[1]
     retained = publish(previous)
+    counter = system_counter(previous, retained) if scenario == "stateful" else None
     original = protected_hashes()
     original_node = value(CONFIG / "node.json")
-    next_plan = {**plan}
-    if plan["profile"] == "external-capsule-v1":
-        next_plan["admissionPolicy"] = previous["admissionPolicy"]
     require(bootstrap(next_plan, "install", codes=None)[0] != 0, "cross-version-install-without-explicit-upgrade-accepted")
     require(protected_hashes() == original and not (PREFIX / "transaction.json").exists(), "rejected-upgrade-mutated-protected-state")
     clean_stop()
-    backup_and_restore(previous, "pre-upgrade-backup")
-    time.sleep(6)
-    systemctl("start", "lsf.service")
+    backup_and_restore(previous, "pre-upgrade-backup-" + scenario)
+    start_service(previous)
     target = value(Path(plan["releaseDirectory"]) / "release.json")
-    flags = ["--upgrade", "--start"]
+    flags = ["--upgrade", "--start", *transition_pin(next_plan, predecessor=previous, stateful=scenario == "stateful")]
     if plan["profile"] == "external-capsule-v1":
         flags += ["--approve-compiler-sha256", target["engine"]["compilerSha256"]]
-    result = bootstrap(next_plan, "install", *flags)[1]
+    result = cold_start(bootstrap, next_plan, "install", *flags)[1]
     require(result["version"] == plan["version"] and result["activationReady"] is True, "compatible-upgrade-not-activated")
+    require(result["installationId"] == installed["installationId"], "upgrade-replaced-installation")
     after = value(CONFIG / "node.json")
-    if plan["profile"] == "external-capsule-v1":
+    if external:
         require(after["isolatedAot"]["compilerDigest"] == "sha256:" + target["engine"]["compilerSha256"], "approved-compiler-identity-not-installed")
         after["isolatedAot"]["compilerDigest"] = original_node["isolatedAot"]["compilerDigest"]
     require(after == original_node and all(digest(CONFIG / name) == checksum for name, checksum in original.items() if name != "node.json"),
             "upgrade-changed-unapproved-config-credentials-key-or-policy")
     require(systemctl("is-enabled", "lsf.service") == "enabled", "upgrade-lost-existing-boot-enablement")
-    invoke(plan, retained, "after-compatible-upgrade")
+    invoke(next_plan, retained, "after-compatible-upgrade")
+    if counter is not None:
+        counter_for(next_plan).verify(counter, "retained-upgrade")
+    elif external and "counterFixture" in plan:
+        counter = system_counter(next_plan, retained)
     retained_hashes = protected_hashes()
-    status, denied = bootstrap(previous, "install", "--upgrade", codes=None)
-    require(status != 0 and denied.get("diagnostic") == "unsupported-upgrade-or-downgrade-no-files-changed", "unsupported-downgrade-not-rejected")
-    require(protected_hashes() == retained_hashes and not (PREFIX / "transaction.json").exists(), "unsupported-downgrade-mutated-installed-state")
-    invoke(plan, retained, "after-unsupported-downgrade-rejection")
+    refuse_previous(previous, plan.get("firstState", False), PREFIX)
+    require(protected_hashes() == retained_hashes, "unsupported-downgrade-mutated-installed-state")
+    invoke(next_plan, retained, "after-unsupported-downgrade-rejection")
+    if counter is not None:
+        counter_for(next_plan).verify(counter, scenario + "-downgrade-refusal")
     passed("declared-authenticated-native-version-upgrade-and-unsupported-downgrade-refusal")
-    DETAILS["upgrade"] = {"fromVersion": previous["version"], "fromCommit": previous["sourceCommit"],
-                          "toVersion": plan["version"], "toCommit": plan["sourceCommit"], "retained": retained,
-                          "onlyApprovedCompilerDigestChanged": True, "unsupportedDowngradeRejected": True}
     clean_stop()
-    bootstrap(plan, "remove")
-    bootstrap(plan, "purge", "--confirm-installation", result["installationId"])
+    bootstrap(next_plan, "remove")
+    bootstrap(next_plan, "purge", "--confirm-installation", result["installationId"])
+    return {"fromVersion": previous["version"], "fromCommit": previous["sourceCommit"],
+            "toVersion": plan["version"], "toCommit": plan["sourceCommit"], "retained": retained,
+            "stateBeforeUpgrade": scenario == "stateful", "counter": counter,
+            "onlyApprovedCompilerDigestChanged": True, "unsupportedDowngradeRejected": True}
 
 
-def rootless(plan):
-    require(os.geteuid() != 0 and not CONFIG.exists(), "actual-rootless-identity-required")
-    inputs = Path.home() / "lsf-evaluation-inputs"
-    inputs.mkdir(mode=0o700)
-    plan = {**plan, "profile": "local-experimental-v1", "localDirectory": str(Path.home() / "lsf-evaluation"),
-            "inputDirectory": str(inputs)}
-    authenticate(plan)
-    bootstrap(plan, "install", "--port", "50052")
+@contextmanager
+def foreground(plan):
     directory = Path(plan["localDirectory"])
-    protected = protected_hashes(directory / "config")
     process = subprocess.Popen(["/usr/bin/python3", "-I", plan["releaseDirectory"] + "/lsf-install.pyz",
                                 "run-local", "--directory", str(directory)], stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
@@ -542,9 +725,7 @@ def rootless(plan):
     reader.start()
     try:
         bootstrap(plan, "readiness")
-        publish(plan)
-        status, rejected = bootstrap(plan, "remove", codes=None)
-        require(status != 0 and rejected.get("diagnostic") == "installation-busy", "rootless-live-mutation-not-serialized")
+        yield
         os.killpg(process.pid, signal.SIGTERM)
         require(process.wait(timeout=90) == 0, "rootless-unclean-exit")
         reader.join(timeout=5)
@@ -559,12 +740,118 @@ def rootless(plan):
         process.wait(timeout=5)
         reader.join(timeout=5)
         process.stdout.close()
+
+
+def rootless_counter(target, *, upgrade=False):
+    name = "state-upgrade" if upgrade else "state"
+    inputs = Path(target["inputDirectory"]) / name
+    inputs.mkdir(mode=0o700)
+    directory = Path.home() / ("lsf-counter-" + name)
+    locations = {"localDirectory": str(directory), "inputDirectory": str(inputs)}
+    plan = dict(target["predecessor"] if upgrade else target, **locations)
+    if upgrade:
+        authenticate(plan)
+    installed = bootstrap(plan, "install", "--port", "50052")[1]
+
+    def stage(operation):
+        time.sleep(6)
+        with foreground(plan):
+            return operation()
+
+    def initialize():
+        counter = counter_for(plan)
+        original = exercise_counter(counter, stage)
+        counter.refuse_downgrade()
+        time.sleep(6)
+        if not upgrade:
+            counter.refuse_missing_checkpoint()
+        bootstrap(plan, "preflight", "--retained-state")
+        return original
+
+    first = upgrade and target.get("firstState", False)
+    original = None if first else initialize()
+    protected = protected_hashes(directory / "config")
+    if upgrade:
+        previous = plan
+        plan = dict(target, **locations)
+        time.sleep(6)
+        flags = transition_pin(plan, predecessor=previous, stateful=not first)
+        result = bootstrap(plan, "install", "--port", "50052", "--upgrade", *flags)[1]
+        require(result["installationId"] == installed["installationId"] and result["version"] == plan["version"]
+                and protected_hashes(directory / "config") == protected, "rootless-upgrade-changed-operator-state")
+        if first:
+            # The old installer has no state commands. Enable the target store
+            # only after the stateless transition and configuration check.
+            original = initialize()
+            protected = protected_hashes(directory / "config")
+        counter = counter_for(plan)
+        stage(lambda: counter.verify(original, "rootless-first-state" if first else "rootless-retained-upgrade"))
+        refuse_previous(previous, first, directory, "--port", "50052")
+        require(protected_hashes(directory / "config") == protected, "rootless-downgrade-mutated-configuration")
+        stage(lambda: counter.verify(original, "rootless-downgrade-refusal"))
+        DETAILS["firstStateUpgrade" if first else "retainedUpgrade"] = {
+            "fromVersion": previous["version"], "fromCommit": previous["sourceCommit"],
+            "toVersion": plan["version"], "toCommit": plan["sourceCommit"],
+            "stateBeforeUpgrade": not first, "counter": original, "unsupportedDowngradeRejected": True}
+    counter = counter_for(plan)
+    bootstrap(plan, "install", "--port", "50052", *transition_pin(plan, stateful=True))
+    stage(lambda: counter.verify(original, "rootless-reinstall"))
+    bootstrap(plan, "remove")
+    bootstrap(plan, "install", "--port", "50052", *transition_pin(plan, removed=True, stateful=True))
+    require(protected_hashes(directory / "config") == protected, "rootless-counter-protected-configuration-changed")
+    stage(lambda: counter.verify(original, "rootless-remove-and-reinstall"))
+    bootstrap(plan, "remove")
+    bootstrap(plan, "purge", "--confirm-installation", installed["installationId"])
+    require(not (directory / "data").exists() and not (directory / "config").exists(),
+            "purge-did-not-retire-rootless-state")
+    for path in inputs.glob("counter-*.json"):
+        path.unlink()
+    inputs.rmdir()
+    passed("rootless-installed-counter-state-purge")
+
+
+def rootless(plan):
+    require(os.geteuid() != 0 and not CONFIG.exists(), "actual-rootless-identity-required")
+    inputs = Path.home() / "lsf-evaluation-inputs"
+    inputs.mkdir(mode=0o700)
+    plan = {**plan, "profile": "local-experimental-v1", "localDirectory": str(Path.home() / "lsf-evaluation"),
+            "inputDirectory": str(inputs)}
+    authenticate(plan)
+    directory = Path(plan["localDirectory"])
+    previous = None
+    if plan.get("firstState"):
+        previous = dict(plan["predecessor"], localDirectory=str(directory), inputDirectory=str(inputs))
+        authenticate(previous)
+        original = bootstrap(previous, "install", "--port", "50052")[1]
+        with foreground(previous):
+            retained = publish(previous)
+        protected = protected_hashes(directory / "config")
+        flags = transition_pin(plan, predecessor=previous)
+        result = bootstrap(plan, "install", "--port", "50052", "--upgrade", *flags)[1]
+        require(result["installationId"] == original["installationId"]
+                and protected_hashes(directory / "config") == protected, "rootless-echo-configuration-changed")
+        DETAILS["previousEcho"] = retained
+    else:
+        bootstrap(plan, "install", "--port", "50052")
+        protected = protected_hashes(directory / "config")
+    with foreground(plan):
+        if previous:
+            invoke(plan, retained, "rootless-stateless-upgrade")
+        else:
+            publish(plan)
+        transition_pin(plan)
+        status, rejected = bootstrap(plan, "remove", codes=None)
+        require(status != 0 and rejected.get("diagnostic") == "installation-busy", "rootless-live-mutation-not-serialized")
     require(protected_hashes(directory / "config") == protected and not CONFIG.exists()
             and not Path("/etc/systemd/system/lsf.service").exists(), "rootless-modified-system-or-credentials")
     bootstrap(plan, "remove")
     installation = bootstrap(plan, "status")[1]["installationId"]
     bootstrap(plan, "purge", "--confirm-installation", installation)
-    (inputs / ("deployment-" + plan["version"] + ".json")).unlink()
+    (inputs / ("deployment-" + (previous or plan)["version"] + ".json")).unlink()
+    if "counterFixture" in plan:
+        rootless_counter(plan)
+        if "predecessor" in plan:
+            rootless_counter(plan, upgrade=True)
     inputs.rmdir()
     passed("actual-unprivileged-foreground-no-systemd-serialization-and-clean-shutdown")
 
@@ -578,16 +865,19 @@ def main():
     try:
         plan = value(PLAN)
         if arguments.phase == "initial":
-            initial(plan)
+            verified = initial(plan)
         else:
-            authenticate(plan)
+            verified = authenticate(plan)
             {"retained": retained, "rootless": rootless, "upgrade": upgrade, "unsupported-host": unsupported_host}[arguments.phase](plan)
+        if os.geteuid() == 0 and STATE.exists():
+            state = value(STATE)
+            require(state["archiveSha256"] == verified["archiveSha256"] and state["sourceCommit"] == plan["sourceCommit"],
+                    "retained-guest-identity-changed")
+            report["retained"] = state["retained"]
         report.update({"passed": True, "profile": plan["profile"], "sourceCommit": plan["sourceCommit"],
+                       "archiveSha256": verified["archiveSha256"],
                        "kernel": os.uname().release, "python": sys.version.split()[0], "uid": os.geteuid(),
                        "bootId": Path("/proc/sys/kernel/random/boot_id").read_text().strip()})
-        if STATE.exists() and os.geteuid() == 0:
-            state = value(STATE)
-            report.update({"archiveSha256": state["archiveSha256"], "retained": state["retained"]})
     except (Failure, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         report.update({"diagnostic": str(error) if isinstance(error, Failure) else "guest-prerequisite-or-contract-failure", "lastCommand": LAST})
     print(json.dumps(report, sort_keys=True))

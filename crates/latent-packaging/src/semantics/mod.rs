@@ -26,7 +26,7 @@ pub use compatibility::{
 use latent_artifacts::package::{artifact_blob_digest, WitLock};
 use latent_contracts::ContractDescriptor;
 use latent_core::{ArtifactBlobDigest, PlatformError, PlatformErrorCode};
-use latent_manifest::{CapsuleManifest, ManifestValidator, Phase1ManifestValidator};
+use latent_manifest::{CapsuleManifest, ManifestValidationProfile, ManifestValidator};
 pub use limits::SemanticLimits;
 use std::collections::{BTreeMap, BTreeSet};
 use wit_parser::decoding::DecodedWasm;
@@ -52,6 +52,7 @@ pub struct CheckedSurface {
     exports: Box<[Box<str>]>,
     source_packages: Box<[(Box<str>, ArtifactBlobDigest)]>,
     counts: SurfaceCounts,
+    phase_type_owner: bool,
 }
 
 impl CheckedSurface {
@@ -68,6 +69,22 @@ impl CheckedSurface {
     #[must_use]
     pub fn imports(&self) -> &[Box<str>] {
         &self.imports
+    }
+    /// Checked source imports that require capability/provider bindings.
+    /// Resource-free values and the exact validated nominal HTTP phase owner
+    /// remain in `imports()` but confer no operational provider authority.
+    /// Compiler pruning never removes an otherwise operational source import.
+    #[must_use]
+    pub fn capability_imports(&self) -> impl Iterator<Item = &str> {
+        self.imports.iter().map(AsRef::as_ref).filter(move |name| {
+            host::recognizes(name)
+                && !matches!(
+                    *name,
+                    "latent:network-nonblocking/streams@0.2.0"
+                        | "latent:network-named-ipv4/addresses@0.1.0"
+                )
+                && !(self.phase_type_owner && *name == "latent:http/streaming@0.3.0")
+        })
     }
     #[must_use]
     pub fn exports(&self) -> &[Box<str>] {
@@ -96,12 +113,34 @@ pub fn validate_capsule(
     sources: &BTreeMap<String, &[u8]>,
     limits: SemanticLimits,
 ) -> Result<CheckedSurface, PlatformError> {
+    validate_capsule_with_profile(
+        component,
+        manifest,
+        contracts,
+        lock,
+        sources,
+        limits,
+        ManifestValidationProfile::default(),
+    )
+}
+
+/// Checks the same component/source/descriptor bytes with an explicitly selected
+/// host compatibility profile. Package assets and guest exports cannot select it.
+pub fn validate_capsule_with_profile(
+    component: &[u8],
+    manifest: &CapsuleManifest,
+    contracts: &[ContractDescriptor],
+    lock: &WitLock,
+    sources: &BTreeMap<String, &[u8]>,
+    limits: SemanticLimits,
+    profile: ManifestValidationProfile,
+) -> Result<CheckedSurface, PlatformError> {
     limits.validate()?;
     owned::manifest(manifest, limits)?;
     if manifest.world.0 != lock.world {
         return Err(incompatible("capsule-wit-world-mismatch"));
     }
-    Phase1ManifestValidator
+    profile
         .validate_capsule(manifest)
         .map_err(|_| invalid("invalid-capsule-manifest"))?;
     if let Some(renderer) = &manifest.runtime_requirements.renderer {
@@ -133,6 +172,7 @@ pub fn validate_capsule(
     compare_manifest(manifest, &declared)?;
     let type_nodes = compare::worlds(&source, &declared, &actual, &compiled, limits)?;
     host::validate(&source, &declared.imports, limits)?;
+    let phase_type_owner = host::phase_type_owner(&source, &declared.imports);
     projection::validate(&source, world, contracts, limits)?;
     let functions = declared
         .exports
@@ -177,6 +217,7 @@ pub fn validate_capsule(
             .map(|entry| (entry.id.clone().into_boxed_str(), entry.digest.clone()))
             .collect(),
         counts,
+        phase_type_owner,
     })
 }
 
@@ -205,10 +246,11 @@ fn compare_manifest(
         }
     }
     if declared.imports.keys().any(|name| {
-        !manifest
-            .imports
-            .iter()
-            .any(|entry| entry.contract.0 == *name)
+        host::recognizes(name)
+            && !manifest
+                .imports
+                .iter()
+                .any(|entry| entry.contract.0 == *name)
     }) {
         return Err(incompatible("capsule-undeclared-import"));
     }

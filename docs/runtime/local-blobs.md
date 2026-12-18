@@ -1,6 +1,7 @@
 # Durable bounded local immutable blobs
 
-`latent-blobs` implements the Linux `linux-immutable-blobs-v1` provider for
+`latent-local-blobs` owns the Linux `linux-immutable-blobs-v1` provider, re-exported
+through `latent-blobs`, for
 `latent:blob/blob@0.2.0`. The [V4 host profile](host-abi-profile.md) and
 [ADR-0033](../../adr/0033-use-scoped-durable-local-blobs-with-owned-chunks.md)
 select its exact async ABI. The legacy 0.1 interface remains recognized without
@@ -136,11 +137,34 @@ uses the same durable deletion and checkpoint rules, preserves all published
 objects (including released ones), and does not raise any stage, disk or work
 limit. If every stage remains active, admission still reports capacity.
 
+## Optional state-bound payload custody
+
+The [local-blob package](../../crates/latent-local-blobs/README.md) also provides
+trusted durable openers, verified provisional pins and bounded required-file
+inventory against one actual state engine/view. The original capability session
+owns `CapturedLocalPayload`; a reference DTO, tenant label or persisted engine ID
+cannot mint it. Release takes a fresh matching view under the publication guard
+and refuses live durable references or provisional pins.
+
+The command coordinator can attach these captured owners to its atomic envelope,
+checking the existing inline result/effect bytes. When a protected Linux node
+reopens a durable local root, it binds that same blob provider to the state
+engine and checks each required reference against its owner records and file
+contents before exposing either service. A missing file, digest mismatch or
+different provider blocks startup. An ordinary root cannot satisfy this check.
+The [guest transaction host](../../crates/latent-wasmtime/src/host/transaction.rs)
+can transfer retained local payloads through the original capability session.
+The transaction owner checks inline values and attaches verified references
+to the [same commit](../architecture/blob-model.md#ownership-and-retention).
+Before reclaiming a retired payload, [inspect every owner](../testing/installed-transaction-recovery.md#preserve-payloads-during-recovery),
+including snapshots and unresolved effects.
+
 ## Validation
 
 Run on Linux:
 
 ```sh
+cargo test -p latent-local-blobs --lib --locked
 cargo test -p latent-blobs --lib --locked
 cargo test -p latent-capabilities --lib --locked
 cargo test -p latent-wasmtime --test local_blobs --locked

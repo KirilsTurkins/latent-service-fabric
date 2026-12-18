@@ -96,6 +96,13 @@ message CapabilityResourceUsage {
   map<string, uint64> counters = 2;
   // Missing owners are explicit, never represented by fabricated zeroes.
   repeated string unavailable = 3;
+  // Node-operator-only instantaneous count already included in stream owners
+  // and connections. Absence means no observation, not zero.
+  optional uint64 stream_quarantined_connections = 4;
+  // Node operator observation of authorized blocking reads waiting for socket
+  // readiness. Absent when the provider cannot observe these waits.
+  optional uint64 stream_waiting_reads = 5;
+  optional uint64 stream_available_connection_slots = 6;
 }
 
 service CapabilityService {

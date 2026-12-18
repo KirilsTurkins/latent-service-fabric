@@ -6,6 +6,10 @@ checked application export through the broker and the normal node activation
 manager. Each child gets a fresh Store and activation state. Compiled code may
 be shared; permission, identity, cells and budgets remain activation-owned.
 
+[Call-graph fusion](call-graph-fusion-research.md) investigates optional future
+composition over this path. It is not implemented, and a manifest eligibility
+declaration does not bypass the child boundaries described here.
+
 ## Installation and exact target selection
 
 A trusted node composition installs one provider registration with the above
@@ -34,12 +38,13 @@ with a finite child ceiling and installs the resulting shared adapter through
 `ActivationCapabilityRuntime::install_local_services`. The manager reference is
 weak, so the adapter cannot create a backend/manager ownership cycle. The node
 must select [descendant and provider budgets](descendant-budgets.md). Standalone startup installs
-the adapter when that profile and a capability runtime are supplied; standalone
-JSON provider configuration supplies opt-in HTTP, local-blob, `clockMonotonic`,
-`clockWall` and `random` host bindings, not isolated-local target bindings.
-Configure the checked local target and its binding through the trusted catalog
-composition described above. A declared import or policy CRUD alone cannot
-install this authority.
+the adapter when that profile and a capability runtime are supplied. The
+standalone `providers.localService` entry now selects one explicit local callee,
+deployment and exported contract; its consumer binding compiles through the same
+checked `isolated-local` owner. See [standalone local-service configuration](../reference/standalone-providers.md)
+for the accepted fields and admission rules. Other trusted embeddings retain the
+Rust composition above. A declared import or policy CRUD alone cannot install
+this authority.
 
 ## Guest values, identity and deadlines
 
@@ -65,7 +70,19 @@ The node derives child ID, parent/root IDs and trace correlation from the actual
 accepted caller. The child principal is `service`, has the source service and a
 length-framed subject `service:<tenant-length>:<tenant>:<service-length>:<service>`,
 and is admitted in the target tenant. User credentials and administrative claims
-are not forwarded. Guest metadata carries no identity authority. Idempotency keys
+are not forwarded. Guest metadata carries no identity authority.
+
+Foreign-tenant children are registered through the original live broker call,
+which must match the exact selected target, derived principal, parent/root IDs,
+source tenant/service and the parent journal's original budget instance. Equal
+budget values or a reused parent ID are insufficient. Raw activation registration
+still requires same-tenant lineage. The journal releases its budget identity on
+terminal publication; retained history does not keep a live ledger owner.
+Authorized inspection returns only the requested tenant's records, diagnostics
+and budgets. Original opaque parent/root IDs preserve correlation across tenants
+without granting access to foreign records.
+
+Idempotency keys
 remain correlation data and do not provide durable deduplication or exactly-once
 execution. Calls accepted before interruption may already have executed.
 
@@ -106,6 +123,13 @@ the normal reusable-or-quarantined disposition. Abruptly dropping an executing
 parent without a cleanup receipt conservatively quarantines its own cell; this
 does not prevent its node-owned child from completing cleanup. No later refund
 silently unquarantines that parent cell.
+
+After Store destruction, the host can retire a closed, quiescent service
+registry entry only when its actual calls, handles, results and buffers have
+retired. The original statistics identity fences address/identifier reuse;
+retained or contended owners remain charged. This is physical cleanup, not a
+new invocation grant or evidence that all descendants have stopped. Follow the
+[registry retirement contract and controls](../testing/local-service-registry-retirement.md).
 
 ## Validation
 

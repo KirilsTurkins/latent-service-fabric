@@ -52,7 +52,7 @@ On Linux x86-64, Node 24.19.0, Angular 22.1.6 and Chromium 153.0.8010.47:
 
 Executed browser code: `24c37bb3`, in integration source
 `444399d3e960ac89d06ce6ba98a5f130d3e9c5a4`. The compact
-[machine-readable receipt](../evidence/phase3-sdk-browser.json) records the actual
+[machine-readable receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/phase3-sdk-browser.json) records the actual
 output identities, not a reusable cached test result. SHA-256 of the Node binary
 was `bc17c508ffeed0ec622934f9b7fa72f8e78da65350e63c3eceb56fa688aa5e12`.
 

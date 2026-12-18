@@ -1,0 +1,24 @@
+{
+  "name": "my-mime",
+  "version": "1.0.0",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "my-mime",
+      "version": "1.0.0",
+      "dependencies": {
+        "nodemailer": "10.6.3"
+      }
+    },
+    "node_modules/nodemailer": {
+      "version": "10.6.3",
+      "resolved": "https://registry.npmjs.org/nodemailer/-/nodemailer-10.6.3.tgz",
+      "integrity": "sha512-Dv3Q5hYfKOhVzrs6NeJDJm29wurE9pgoVLu7u/o7yvyRQxh1TFTVMPmBtgAZA7SS3SP2nC3RcwMf7vgxlyc21g==",
+      "license": "MIT-0",
+      "engines": {
+        "node": ">=20.0.0"
+      }
+    }
+  }
+}

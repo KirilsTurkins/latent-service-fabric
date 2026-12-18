@@ -26,6 +26,22 @@ PLATFORM = {"osId": "ubuntu", "osVersion": "24.04", "minimumKernel": "6.8",
             "minimumGlibc": "2.39", "cpuFeatures": ["sse2"], "pythonMinimum": "3.12"}
 DEVELOPMENT_TEST = {"formatVersion": 1, "purpose": "disposable-development-tests",
                     "features": ["latentd/development-test-node"], "fixtures": ["guest-clock-v1"]}
+TRANSACTION_ABI = "lsf-host-abi-phase4-v1"
+TRANSACTION_STORE = {"engine": "redb", "format": "latent.transaction-store.v2",
+                     "durability": "immediate", "filesystem": "ext4"}
+TRANSACTION_ABI_PATH = "wit/host-abi-phase4-v1.json"
+TRANSACTION_SCHEMAS = {
+    "schemas/transaction-api.schema.json",
+    "schemas/transaction-binding.schema.json",
+    "schemas/transaction-durable-record.schema.json",
+}
+COUNTER_FILES = {"examples/counter/" + name for name in (
+    "capsule.json", "compatibility-report.json", "component.rs", "component.wasm", "contracts.json",
+    "deployment.json", "package-source.json", "state-schema.json", "transaction-binding.json",
+    "transaction-profile.json", "wit/world.wit", "wit/deps/intents/package.wit", "wit/deps/state/package.wit",
+    "wit-lock.json", "Cargo.lock", "sbom.spdx.json",
+)}
+ANGULAR_CONTRACT = "config/angular-renderer.json"
 REQUIRED = {"bin/latent", "bin/latentd", "bin/latent-aot-compiler", "lsf-install.pyz",
             "systemd/lsf.service", "config/local-experimental-v1.json",
             "config/external-capsule-v1.json", "LICENSE", "NOTICE", "INSTALL.md",
@@ -40,12 +56,63 @@ def version(value: str) -> str:
     return value
 
 
+def upgrade_version(value: str) -> bool:
+    """Reserve this package suffix for candidate-only VM transition checks."""
+    return re.search(r"[.-]vm-pair\.[a-f0-9]{16}\.[a-f0-9]{16}\Z", value) is not None
+
+
 def relative(value: str) -> str:
     require(isinstance(value, str) and 0 < len(value) <= 240, "archive-path-limit")
     require(all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", part)
                 for part in value.split("/")), "unsafe-archive-path")
     require(len(value.split("/")) <= 12, "archive-path-depth")
     return value
+
+
+def transaction_engine(value: dict) -> dict | None:
+    if "transactionState" not in value:
+        return None
+    profile = value["transactionState"]
+    require(isinstance(profile, dict) and set(profile) == {
+        "hostAbiProfile", "hostAbiDigest", "abiFileSha256", "store"
+    }, "invalid-transaction-runtime-profile")
+    require(profile["hostAbiProfile"] == TRANSACTION_ABI
+            and isinstance(profile["hostAbiDigest"], str)
+            and re.fullmatch(r"sha256:[0-9a-f]{64}", profile["hostAbiDigest"])
+            and isinstance(profile["abiFileSha256"], str)
+            and SHA256.fullmatch(profile["abiFileSha256"]), "invalid-transaction-runtime-abi")
+    store = profile["store"]
+    require(isinstance(store, dict) and set(store) == set(TRANSACTION_STORE) | {"engineVersion"}
+            and all(store.get(key) == item for key, item in TRANSACTION_STORE.items())
+            and isinstance(store["engineVersion"], str)
+            and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", store["engineVersion"]),
+            "unsupported-transaction-store-profile")
+    return profile
+
+
+def abi_profile(root: Path, node: dict, engine: dict) -> str:
+    if node.get("state") is None:
+        return engine["hostAbiProfile"]
+    profile = transaction_engine(engine)
+    require(profile is not None, "selected-release-does-not-admit-transaction-state")
+    abi_bytes = files.read(root / TRANSACTION_ABI_PATH, 65536)
+    require(hashlib.sha256(abi_bytes).hexdigest() == profile["abiFileSha256"],
+            "transaction-runtime-abi-file-mismatch")
+    abi = document(abi_bytes, 65536)
+    require(abi.get("id") == profile["hostAbiProfile"] and abi.get("digest") == profile["hostAbiDigest"]
+            and abi.get("wasmtimeVersion") == engine["wasmtimeVersion"], "transaction-runtime-abi-mismatch")
+    return profile["hostAbiProfile"]
+
+
+def require_storage_profile(data_root: Path, node: dict) -> None:
+    if node.get("state") is not None:
+        return
+    with files.directory(data_root, {0, os.geteuid()}) as data:
+        try:
+            os.stat("state", dir_fd=data, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+    require(False, "existing-transaction-storage-requires-state-configuration")
 
 
 def manifest(value: dict, selected: str) -> dict:
@@ -65,9 +132,10 @@ def manifest(value: dict, selected: str) -> dict:
             and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value["toolchain"]["rust"])
             and SHA256.fullmatch(value["toolchain"]["lockSha256"]), "release-toolchain-identity")
     engine = value["engine"]
-    require(set(engine) == {"wasmtimeVersion", "hostAbiProfile", "compilerSha256", "dynamicDependencies"}
+    require(set(engine) - {"transactionState"} == {"wasmtimeVersion", "hostAbiProfile", "compilerSha256", "dynamicDependencies"}
             and isinstance(engine["wasmtimeVersion"], str) and isinstance(engine["hostAbiProfile"], str)
             and SHA256.fullmatch(engine["compilerSha256"]), "release-engine-identity")
+    transaction = transaction_engine(engine)
     require(isinstance(engine["dynamicDependencies"], list)
         and set(engine["dynamicDependencies"]) <= {"libc.so.6", "libgcc_s.so.1", "libm.so.6",
                                                        "libpthread.so.0", "libdl.so.2", "librt.so.1", "ld-linux-x86-64.so.2"},
@@ -103,6 +171,15 @@ def manifest(value: dict, selected: str) -> dict:
                                   else 0o644), "release-file-mode")
         total += entry["size"]
     require(total <= 1_073_741_824 and REQUIRED <= names, "release-inventory-incomplete-or-large")
+    # Older authenticated bundles have no counter. A partial example must never
+    # select the legacy stateless-only qualification path.
+    if any(name.startswith("examples/counter/") for name in names):
+        require(transaction is not None and COUNTER_FILES <= names, "incomplete-transaction-counter-example")
+    if transaction is not None:
+        require(TRANSACTION_SCHEMAS | {TRANSACTION_ABI_PATH} <= names,
+                "transaction-runtime-files-missing")
+        abi = next(entry for entry in entries if entry["path"] == TRANSACTION_ABI_PATH)
+        require(abi["sha256"] == transaction["abiFileSha256"], "transaction-runtime-abi-file-mismatch")
     require(not any("/".join(name.split("/")[:depth]) in names for name in names
                     for depth in range(1, len(name.split("/")))), "release-path-conflict")
     compiler = next(entry for entry in entries if entry["path"] == "bin/latent-aot-compiler")
@@ -120,6 +197,7 @@ def publisher_policy(value: dict, selected: str, allow_candidate: bool = False) 
             and value["version"] == version(selected) and isinstance(value["sourceCommit"], str)
             and SOURCE.fullmatch(value["sourceCommit"]), "publisher-policy-exact-source-required")
     if value["purpose"] == "release":
+        require(not upgrade_version(selected), "upgrade-test-artifact-is-not-a-release")
         require(value["workflow"] == RELEASE_WORKFLOW and value["sourceRef"] == "refs/tags/" + selected,
                 "publisher-policy-release-workflow-and-tag-required")
     else:
@@ -137,6 +215,8 @@ def publisher_id(policy: dict) -> str:
 
 
 def development_publisher(metadata: dict, policy: dict) -> None:
+    require(not upgrade_version(metadata["version"]) or policy["purpose"] == "candidate",
+            "upgrade-test-artifact-is-not-a-release")
     require("developmentTest" not in metadata or policy["purpose"] == "candidate",
             "development-test-artifact-is-not-a-release")
 
@@ -198,6 +278,24 @@ class VerifiedRelease:
     checksums: bytes
     attestation: bytes
     authentication: dict
+    manifest_sha256: str
+
+
+def signed_checksums(sums: bytes, selected: str) -> dict[str, str]:
+    """Parse only the closed, signed set of native distribution files."""
+    try:
+        lines = sums.decode("ascii").splitlines(keepends=True)
+    except UnicodeDecodeError:
+        lines = []
+    expected_names = {"release.json", "lsf-install.pyz", f"lsf-{selected}-{TARGET}.tar.gz"}
+    expected = {}
+    for line in lines:
+        match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9.+_-]+)\n", line)
+        require(match is not None and match[2] in expected_names and match[2] not in expected,
+                "signed-checksum-format")
+        expected[match[2]] = match[1]
+    require(set(expected) == expected_names, "signed-checksum-inventory")
+    return expected
 
 
 @contextmanager
@@ -211,18 +309,7 @@ def release(root: Path, selected: str, trust: PublisherTrust):
     sums = files.read(root / "SHA256SUMS", 8192)
     attestation = files.read(root / "SHA256SUMS.sigstore.json", 1_048_576)
     authentication = authenticate(sums, attestation, trust, policy)
-    try:
-        lines = sums.decode("ascii").splitlines(keepends=True)
-    except UnicodeDecodeError:
-        lines = []
-    expected_names = {"release.json", "lsf-install.pyz", f"lsf-{selected}-{TARGET}.tar.gz"}
-    expected = {}
-    for line in lines:
-        match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9.+_-]+)\n", line)
-        require(match is not None and match[2] in expected_names and match[2] not in expected,
-                "signed-checksum-format")
-        expected[match[2]] = match[1]
-    require(set(expected) == expected_names, "signed-checksum-inventory")
+    expected = signed_checksums(sums, selected)
     with ExitStack() as opened:
         descriptors = {}
         for name in sorted(expected):
@@ -231,6 +318,9 @@ def release(root: Path, selected: str, trust: PublisherTrust):
             require(actual == expected[name], "signed-artifact-digest-mismatch")
             descriptors[name] = descriptor
         data = os.read(descriptors["release.json"], 1_048_577)
+        # The installed profile and every downstream client selection use the
+        # exact release bytes covered by the signed inventory.
+        require(hashlib.sha256(data).hexdigest() == expected["release.json"], "signed-artifact-digest-mismatch")
         metadata = manifest(document(data), selected)
         development_publisher(metadata, policy)
         require(metadata["sourceCommit"] == policy["sourceCommit"], "attested-release-source-mismatch")
@@ -239,4 +329,4 @@ def release(root: Path, selected: str, trust: PublisherTrust):
                     and os.fstat(descriptors[entry["name"]]).st_size == entry["size"],
                     "manifest-artifact-mismatch")
         yield VerifiedRelease(metadata, descriptors[metadata["archive"]["name"]], publisher_id(policy),
-                              sums, attestation, authentication)
+                              sums, attestation, authentication, "sha256:" + expected["release.json"])

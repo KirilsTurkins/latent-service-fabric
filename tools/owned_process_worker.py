@@ -61,6 +61,17 @@ def retire(deadline: float, target_pid: int | None) -> tuple[int, bool, int | No
         time.sleep(0.005)
 
 
+def child_usage() -> dict[str, int]:
+    """One Linux subreaper per invocation. Measure waited-for children only."""
+    import resource
+    value = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return {"userMicros": round(value.ru_utime * 1_000_000),
+            "systemMicros": round(value.ru_stime * 1_000_000),
+            "maxChildRssKiB": value.ru_maxrss,
+            "minorFaults": value.ru_minflt, "majorFaults": value.ru_majflt,
+            "voluntarySwitches": value.ru_nvcsw, "involuntarySwitches": value.ru_nivcsw}
+
+
 def main() -> int:
     status_fd, nonce = int(sys.argv[1]), sys.argv[2]
     os.set_inheritable(status_fd, False)
@@ -148,6 +159,7 @@ def main() -> int:
             reason = "cleanup-timeout"
         try:
             emit("finished", returncode=code, reason=reason, reaped=reaped,
+                 childUsage=child_usage() if cleaned and target is not None else None,
                  cleaned=cleaned, teardownMs=(time.monotonic() - teardown) * 1000,
                  elapsedMs=(time.monotonic() - started) * 1000)
         except (OSError, RuntimeError):

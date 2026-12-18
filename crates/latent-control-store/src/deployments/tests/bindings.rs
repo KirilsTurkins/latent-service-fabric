@@ -5,13 +5,48 @@ mod lease;
 mod local;
 #[path = "../../../../latent-packaging/tests/fixtures/mod.rs"]
 mod package_fixture;
+mod phase_nominal;
 mod publications;
 mod rejections;
 mod slow_preparation;
 mod startup;
+mod transaction_profile;
 use fixture::*;
 use latent_capabilities::broker::CapabilityPlanSource;
 use latent_routing::{RouteCompiler, RouteResolver, RouteSnapshotPublisher};
+
+#[test]
+fn checked_structural_values_do_not_require_or_create_provider_bindings() {
+    let f = Fixture::with_structural_values();
+    f.install();
+    let pin = f.store.pin().unwrap();
+    let revision = pin.resolve(&target(), None).unwrap();
+    let plan = f.store.plan(&revision).unwrap();
+    assert!(plan.matches_revision(&revision));
+    assert_eq!(f.store.binding_inventory().1, 1);
+    assert_eq!(f.store.binding_inventory().2, 1);
+}
+
+#[test]
+fn simultaneous_pins_of_a_registered_catalog_share_the_original_generation() {
+    let fixture = Fixture::new();
+    fixture.install();
+    let first = fixture.store.pin().unwrap();
+    let entries = fixture.store.binding_generations.inspect();
+    let before = entries.len();
+    let second = fixture.store.pin().unwrap();
+    assert_eq!(entries.len(), before);
+    let revision = first.resolve(&target(), None).unwrap();
+    assert_eq!(
+        revision.route_generation,
+        second.resolve(&target(), None).unwrap().route_generation
+    );
+    assert!(fixture
+        .store
+        .plan(&revision)
+        .unwrap()
+        .matches_revision(&revision));
+}
 
 #[test]
 fn identical_consumers_reuse_one_transient_package_but_never_a_previous_compilation() {

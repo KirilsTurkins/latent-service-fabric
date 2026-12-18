@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import time
 
+from tools.build_snapshot import canonical, digest
 from tools.phase2_operator_process import Client, Process, require, write_json, read_json
 from tools.phase2_operator_scenario import NODE_ID
 from tools.phase3_management_scenario import configure_provider_node
@@ -22,6 +23,8 @@ MAX_CALLS = 384
 
 class RecordingClient(Client):
     """Keep bounded results from this public-input experiment, never credentials."""
+    maximum_calls = MAX_CALLS
+
     def __init__(self, *args, evidence: Path, invocation_timeout_millis=5000,
                  control_timeout_millis=15000):
         require(invocation_timeout_millis in (5000, 120000), "authoring-invocation-watchdog")
@@ -37,7 +40,7 @@ class RecordingClient(Client):
         evidence.mkdir(mode=0o700)
 
     def _control_call(self, *args, **kwargs):
-        require(self.calls < MAX_CALLS and self.control_attempts < MAX_CALLS, "authoring-control-count")
+        require(self.calls < self.maximum_calls and self.control_attempts < self.maximum_calls, "authoring-control-count")
         self.control_attempts += 1
         attempt = self.control_attempts
         # Only the explicitly selected TypeScript experiment opts into the
@@ -62,15 +65,17 @@ class RecordingClient(Client):
             # Keep the CLI's closed result schema untouched, including failures.
             write_json(self.evidence / f"timing-{attempt:03}.json", timing)
 
+    def _record_control_result(self, arguments, value):
+        self.retained += len(json.dumps(value).encode())
+        require(self.retained <= 4 * 1024 * 1024, "authoring-control-retention")
+        write_json(self.evidence / f"{self.calls:03}.json", value)
+
     def call(self, *args, **kwargs):
-        require(self.calls < MAX_CALLS, "authoring-control-count")
+        require(self.calls < self.maximum_calls, "authoring-control-count")
         expected = kwargs.pop("codes", (0,))
         value = self._control_call(*args, codes=(0, 2, 3, 4, 5, 6, 130), **kwargs)
         original_call = self.calls
-        encoded = json.dumps(value).encode()
-        self.retained += len(encoded)
-        require(self.retained <= 4 * 1024 * 1024, "authoring-control-retention")
-        write_json(self.evidence / f"{self.calls:03}.json", value)
+        self._record_control_result(args, value)
         code = {"success": 0, "local-error": 2, "declared-error": 3, "platform-failure": 4,
                 "transport-failure": 5, "not-found": 6, "interrupted": 130}[value["category"]]
         if code not in expected:
@@ -83,14 +88,14 @@ class RecordingClient(Client):
                 commands.insert(0, ("operation", ("deployment", "operation", operation)))
             for name, command in commands:
                 try:
-                    require(self.calls < MAX_CALLS, "authoring-diagnostic-count")
+                    require(self.calls < self.maximum_calls, "authoring-diagnostic-count")
                     diagnostics[name] = self._control_call(*command, codes=(0, 2, 3, 4, 5, 6, 130))
                 except Exception as error:
                     diagnostics[name] = {"diagnosticFailure": type(error).__name__}
             token, seen = None, set()
             for _page in range(8):
                 try:
-                    require(self.calls < MAX_CALLS, "authoring-diagnostic-count")
+                    require(self.calls < self.maximum_calls, "authoring-diagnostic-count")
                     command = ("audit", "query", "--scope", "tenant", "--page-size", "64")
                     if token is not None:
                         command += ("--page-token", token)
@@ -114,7 +119,54 @@ class RecordingClient(Client):
         return value
 
 
-def configure(directory, fixture, port, *, runtime_grants=False, language="rust"):
+class AuditPageRecordingClient(RecordingClient):
+    """Keep a digest and cursor coverage as the receipt for each complete tenant audit response."""
+
+    audit_page_schema = "latent.authoring-control.audit-page.v1"
+
+
+    def _record_control_result(self, arguments, value):
+        if arguments[:4] == ("audit", "query", "--scope", "tenant") and value["category"] == "success":
+            # The reader receives and checks the full page. Its receipt binds
+            # those bytes without retaining unrelated tenant history twice.
+            page = value["data"]
+            value = {
+                "schemaVersion": self.audit_page_schema, "responseDigest": digest(canonical(value)),
+                "coverage": page["coverage"], "returnedRecords": len(page["records"]),
+                "hasNextPage": page["page"]["nextPageToken"] is not None,
+            }
+        super()._record_control_result(arguments, value)
+
+
+class TenantJournalReader(AuditPageRecordingClient):
+    """Page the authenticated tenant journal under its installed retention and the programme deadline."""
+
+    def __init__(self, client, evidence, record_limit):
+        require(type(record_limit) is int and 1 <= record_limit <= 16384, "stream-journal-retained-bound")
+        super().__init__(client.executable, client.directory, client.cancellation, client.deadline,
+                         evidence=evidence, control_timeout_millis=client.control_timeout_millis)
+        self.node = client.node
+        self.config = client.config
+        self.record_limit = record_limit
+        # A continuation must scan at least one original record. Share this
+        # allowance across all snapshots taken during this installation.
+        self.maximum_calls = record_limit + 1
+
+    def _control_call(self, *args, **kwargs):
+        options = args[4::2]
+        require(args[:4] == ("audit", "query", "--scope", "tenant") and len(args) % 2 == 0
+                and options in (("--page-size",), ("--page-size", "--page-token"),
+                                ("--page-size", "--from-unix-millis"),
+                                ("--page-size", "--from-unix-millis", "--page-token"),
+                                ("--page-size", "--from-unix-millis", "--to-unix-millis"),
+                                ("--page-size", "--from-unix-millis", "--to-unix-millis", "--page-token")),
+                "stream-journal-read-only-query")
+        return super()._control_call(*args, **kwargs)
+
+
+def configure(directory, fixture, port, *, runtime_grants=False, language="rust", noncrypto_entropy=False):
+    require(type(noncrypto_entropy) is bool and (not noncrypto_entropy or language == "dotnet"),
+            "authoring-noncrypto-entropy-language")
     initial = configure_provider_node(directory, fixture, port)
     settings = read_json(initial)
     settings["credentials"][0]["tenant"] = "examples"
@@ -124,6 +176,11 @@ def configure(directory, fixture, port, *, runtime_grants=False, language="rust"
         "consumerService": "examples/my-http-status", "providerService": "http-host",
         "contract": "latent:http/client@0.2.0", "providerBinding": "http-installed", "route": "my-http-status"}]
     settings["cache"].update(entries=2, preparations=1)
+    if language == "c":
+        # This node setting also clips management RPCs. Let durable deployment
+        # cleanup use the client's 15 seconds, even when a disk sync stalls.
+        # C invocation deadlines and signed project limits remain at 5 seconds.
+        settings["execution"]["maximumWallTimeMillis"] = 15000
     if language in {"go", "typescript", "dotnet"}:
         settings["cells"][0]["maximumMemoryBytes"] = 67108864 if language == "go" else 134217728
         settings["execution"]["maximumWallTimeMillis"] = 120000
@@ -139,7 +196,11 @@ def configure(directory, fixture, port, *, runtime_grants=False, language="rust"
         "maximumReadOwners": 64, "maximumPageRecords": 16}
     if runtime_grants:
         from tools.guest_runtime_grants import configure as configure_runtime
-        configure_runtime(settings, ("greeting", "word-count", "shipping", "http-status", "recovery"), language=language)
+        templates = ("greeting",) if language == "c" else ("greeting", "word-count", "shipping", "http-status", "recovery")
+        configure_runtime(settings, templates, language=language)
+    if noncrypto_entropy:
+        from tools.dotnet_guest.entropy_grants import configure as configure_entropy
+        configure_entropy(settings)
     path = directory / "authoring-node.json"
     write_json(path, settings)
     return path, settings
@@ -161,6 +222,21 @@ def deploy(client, source, publication, *, name=None, grants=None, generation="0
     return {"name": name, "service": value["spec"]["service"], "budget": value["spec"]["resources"],
             "grants": value["spec"]["grants"],
             "generation": result["data"]["receipt"]["objectGeneration"], "publication": publication}
+
+
+def selected_revision(client, target):
+    """Read the global published snapshot, separate from object CAS generation."""
+    snapshot = client.call('route', 'get')['data']['snapshot']
+    rows = [row for row in snapshot['services'] if row['routeId'] == target['name']]
+    require(len(rows) == 1 and len(rows[0]['revisions']) == 1, 'authoring-exact-published-route-required')
+    revision = rows[0]['revisions'][0]
+    generation = snapshot['generation']
+    require(isinstance(generation, str) and generation.isascii() and generation.isdecimal()
+            and 0 < int(generation) < 2**64
+            and all(isinstance(revision.get(key), str) and revision[key]
+                    for key in ('releaseDigest', 'revisionId')), 'authoring-published-revision-invalid')
+    return {'publicationId': target['publication'], 'routeGeneration': generation,
+            'releaseDigest': revision['releaseDigest'], 'revisionId': revision['revisionId']}
 
 
 def grant_http(client, node, fixture, publication, target, port):
@@ -207,7 +283,8 @@ def start_call(client, target, template, function, arguments, activation, *, wal
         "--contract", f"examples:{template}/api@1.0.0", "--function", function, "--activation-id", activation,
         "--input", str(path), "--budget", str(budget_path), "--budget-profile", "phase3"]
     started_unix_millis = time.time_ns() // 1_000_000
-    process = Process(argv, client.directory, client.environment, client.cancellation, maximum=32768)
+    process = Process(argv, client.directory, client.environment, client.cancellation, maximum=32768,
+                      service=getattr(client, 'node', None))
     process.authoring_activation = activation
     process.authoring_started_unix_millis = started_unix_millis
     process.authoring_started = time.monotonic_ns()
@@ -248,10 +325,31 @@ def assert_value(client, result, expected, code=0):
     require(matched, "authoring-application-result")
 
 
-def sample(client, probe: Probe, phase, population, *, active=False):
+def dormant_observation(probe, deadline):
+    """A pool thread can exit between listing /proc tasks and reading its children."""
+    observed = probe.sample()
+    interrupted = []
+    while (observed['treeComplete'] is False and not observed['disappearedProcesses']
+           and observed['observedProcesses'] == 1 and len(observed['processTree']) == 1):
+        root = observed['processTree'][0]
+        # Never replace an observed extra process, listener or UDP socket.
+        if (root['tasks'] is not None or root['listeners'] != 1 or root['udpSockets'] != 0
+                or 'tasksAndDescendants' not in root['unavailable']
+                or len(interrupted) >= 2 or time.monotonic() >= deadline):
+            break
+        interrupted.append(observed)
+        observed = probe.sample()
+        require(observed['identity'] == interrupted[0]['identity'], 'authoring-dormant-process-changed')
+    return {'os': observed, **({'incompleteOsScans': interrupted} if interrupted else {})}
+
+
+def sample(client, probe: Probe, phase, population, *, active=False, first_inventory=None):
     deadline = min(client.deadline, time.monotonic() + 3)
     for attempt in range(64):
-        inventory = client.call("node", "get", NODE_ID)["data"]["inventory"]
+        if attempt == 0 and first_inventory is not None:
+            inventory = first_inventory
+        else:
+            inventory = client.call("node", "get", NODE_ID)["data"]["inventory"]
         require(inventory["topology"]["available"] and inventory["topology"]["complete"], "authoring-topology-unavailable")
         topology = inventory["topology"]["entries"]
         cells = inventory["cellCapacity"]
@@ -269,8 +367,9 @@ def sample(client, probe: Probe, phase, population, *, active=False):
             cache = inventory["cacheSummary"]
             require(cache["available"] and int(cache["entries"]) <= 2 and int(cache["preparing"]) <= 1,
                     "authoring-cache-bound")
+            physical = dormant_observation(probe, deadline) if phase == 'dormant' and not active else {'os': probe.sample()}
             return {"phase": phase, "dormantDeployments": population, "settlingObservations": attempt + 1,
-                    "inventory": inventory, "os": probe.sample()}
+                    "inventory": inventory, **physical}
         require(time.monotonic() < deadline, "authoring-reclamation-deadline")
         time.sleep(0.01)
     raise ValueError("authoring-reclamation-observation-bound")

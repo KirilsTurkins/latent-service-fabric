@@ -24,7 +24,10 @@ impl DirectoryArtifactRepository {
             .entries
             .get(id)
             .filter(|entry| {
-                tenant.is_none_or(|tenant| entry.record.publication.scope.tenant() == Some(tenant))
+                !entry.deleted
+                    && tenant.is_none_or(|tenant| {
+                        entry.record.publication.scope.tenant() == Some(tenant)
+                    })
             })
             .ok_or_else(|| error(PlatformErrorCode::NotFound, "publication not found"))?;
         let projection = entry
@@ -45,7 +48,7 @@ impl DirectoryArtifactRepository {
         Ok(state
             .entries
             .get(&reference.id)
-            .is_some_and(|entry| entry.record.publication == *reference))
+            .is_some_and(|entry| !entry.deleted && entry.record.publication == *reference))
     }
 
     pub(in crate::local_repository) fn web_execution_eligibility(
@@ -134,7 +137,9 @@ impl DirectoryArtifactRepository {
     pub(in crate::local_repository) fn web_historical_execution(
         &self,
         reference: &PublicationRef,
+        control: bool,
     ) -> Result<HistoricalExecutionSnapshot, PlatformError> {
+        let epoch = self.web.epoch.read()?;
         let state = self.web.state.try_read().map_err(|_| busy())?;
         let entry = state.entry(reference)?;
         let projection = Arc::clone(
@@ -143,9 +148,9 @@ impl DirectoryArtifactRepository {
                 .as_ref()
                 .ok_or_else(crate::web::incompatible)?,
         );
-        let layout = Arc::clone(&entry.layout);
+        let layout = Arc::clone(entry.layout()?);
         let renderer = entry
-            .layout
+            .layout()?
             .manifest()
             .renderer
             .as_ref()
@@ -157,8 +162,9 @@ impl DirectoryArtifactRepository {
             .checked_add(self.web_authority()?.limits.max_document_bytes * 8)
             .and_then(|bytes| bytes.checked_add(16 * 1024))
             .ok_or_else(capacity)?;
-        let permit = self.web.reads.reserve(charge)?;
+        let permit = self.web.reads.reserve_publication(charge, &reference.id)?;
         drop(state);
+        drop(epoch);
         let directory = self.web_publication_path(&reference.id);
         let stored = storage::Stored::read_header(
             &directory,
@@ -186,6 +192,14 @@ impl DirectoryArtifactRepository {
             projection.descriptor.release_digest.clone(),
         )
         .with_web_execution_projection();
+        #[cfg(test)]
+        super::super::integrity::faults::after_metadata_scan(reference);
+        if control {
+            // The renderer scan supplied no executable authority. The explicit
+            // catalog mutation renews this web publication's original owner
+            // before its first eligibility read, with the same finite lease.
+            self.web_authority()?.authority.renew_control_lease()?;
+        }
         HistoricalExecutionSnapshot::directory_web(
             metadata,
             reference.clone(),

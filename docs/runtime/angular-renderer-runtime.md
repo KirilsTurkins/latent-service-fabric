@@ -74,9 +74,8 @@ The CI gate uses `tools/run_angular_renderer_tests.py` with the workspace test
 manifest and that exact component. It executes real generic-backend and HTTP
 node regressions, including failures, concurrent progress, disconnect and
 revocation. Missing fixtures fail the gate. No binary or bulk report is checked
-in. The original [qualification evidence](../testing/angular-renderer-qualification.md)
-remains historical; [renderer resource measurements](../testing/phase3-resource-renderer.md)
-record their own bounded release-build profiles.
+in. Run the [renderer checks](../testing/angular-renderer-qualification.md)
+with the same component and runtime.
 
 The [observed application builder](../component-development/angular-build.md),
 componentless web deployment management and

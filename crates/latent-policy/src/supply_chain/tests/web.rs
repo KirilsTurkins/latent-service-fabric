@@ -18,6 +18,46 @@ fn authority(fixture: &Fixture, path: &std::path::Path) -> SupplyChainAuthority 
 }
 
 #[test]
+fn web_delivery_can_overlap_current_component_use_but_publication_cannot() {
+    let fixture = fixture();
+    let directory = tempfile::tempdir().unwrap();
+    let owner = authority(&fixture, directory.path());
+    let tenant = TenantId("tests".into());
+    let web = owner.verify_web(&tenant, upload(&fixture)).unwrap().grant;
+    let component = owner.verify(&tenant, fixture.upload()).unwrap().grant;
+    web.with_current_use(&mut |check| {
+        assert!(web.check_current().is_err());
+        let peer = std::sync::Arc::clone(&component);
+        std::thread::spawn(move || {
+            peer.with_current_use(&mut |current| current.check())
+                .unwrap();
+        })
+        .join()
+        .unwrap();
+        assert!(owner.inner.state.try_write().is_err());
+        check.check()
+    })
+    .unwrap();
+    web.with_current(&mut |check| {
+        let peer = std::sync::Arc::clone(&component);
+        std::thread::spawn(move || {
+            assert_eq!(
+                peer.check_current().unwrap_err().message,
+                "admission-authority-busy"
+            );
+        })
+        .join()
+        .unwrap();
+        check.check()
+    })
+    .unwrap();
+    owner.retire();
+    assert!(web
+        .with_current_use(&mut |_| panic!("retired web grant"))
+        .is_err());
+}
+
+#[test]
 fn control_lease_renewal_preserves_current_policy_and_retirement_fences() {
     let fixture = fixture();
     let directory = tempfile::tempdir().unwrap();

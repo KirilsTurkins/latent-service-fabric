@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "source_sha256": "061c329731b6bd989a6e795ba7b58e94602a18507ac5fdeb23c053e95082f31f",
+  "builder_sha256": "fe4bad5350cdaaf0855266ee005382f4fbca5028b90e669216e7f88242037491",
+  "repairs": {
+    "braces": {
+      "version": "3.0.3",
+      "profile": "braces-3.0.3-lsf-depth-v1",
+      "repair_sha256": "18d0f840ab68095416f854968eaf7524f0fe241d0f3130c514323d5e2e69728b",
+      "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
+      "advisories": [
+        {
+          "id": "GHSA-vfj7-8cjw-p6xm",
+          "modified": "2026-10-02T22:45:04.328737Z"
+        }
+      ]
+    },
+    "http-cache-semantics": {
+      "version": "4.3.0",
+      "profile": "http-cache-semantics-4.3.0-lsf-cache-v1",
+      "repair_sha256": "c903c8ad20a3c0f21bf217163550cd9c5989384ea1970626688b6cab30d0245a",
+      "integrity": "sha512-QoxZXkxpoKP9VMMA6OnDx1Ps0lIb4tBzw3DDVuH4MgHLaesYSqFBXdRJ0v7jpv2YzhtJ1qI/UzrrEerE9O/K9Q==",
+      "advisories": []
+    },
+    "deepmerge": {
+      "version": "4.3.1",
+      "profile": "deepmerge-4.3.1-lsf-prototype-v1",
+      "repair_sha256": "e402617d1e791c4bed35768b6c34ba68c370c076551495e738de0731ad2049c7",
+      "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg==",
+      "advisories": [
+        {
+          "id": "GHSA-gcqx-w48m-w2h4",
+          "modified": "2026-10-27T21:45:04.256048Z"
+        }
+      ]
+    }
+  },
+  "bundle_repair": {
+    "profile": "npm-12.2.3-lsf-consumer-compat-v1",
+    "repair_sha256": "6554e3820c2885bf7f2da6ec709d3e3245e26c32c8295a00bcc7619bff96738a"
+  }
+}

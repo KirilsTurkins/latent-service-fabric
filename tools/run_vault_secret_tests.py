@@ -14,11 +14,12 @@ import tempfile
 import time
 import uuid
 
+from provider_test_images import image as provider_image
 from run_oci_registry_tests import command
 from vault_test_support import Client, ROOT_TOKEN
 
 ROOT = Path(__file__).resolve().parents[1]
-IMAGE = "hashicorp/vault@sha256:783103ba38c5e3edcaa9bbbcb0ff80fc93c690361f03fd487e89227da6c3efa9"
+IMAGE = provider_image("VAULT")
 LABEL = "io.latent.vault-conformance"
 
 

@@ -59,7 +59,8 @@ def packaging_tools(commands, target: Path, contracts_tool: Path | None, package
     return checked_path(contracts_tool), checked_path(packager)
 
 
-def compile_all(output: Path, *, contracts_tool: Path | None = None, packager: Path | None = None) -> None:
+def compile_all(output: Path, *, contracts_tool: Path | None = None, packager: Path | None = None,
+                sdk_module_proxy: Path | None = None) -> None:
     if (contracts_tool is None) != (packager is None):
         raise ValueError("provide both captured packaging executables")
     output = output.absolute()
@@ -75,10 +76,11 @@ def compile_all(output: Path, *, contracts_tool: Path | None = None, packager: P
         paths = {"contracts-tool": contracts_tool, "packager": packager}
         report["packagingTools"] = {name: file_identity(path, name) for name, path in paths.items()}
         (output / "projects").mkdir()
+        build_options = {"sdk_module_proxy": sdk_module_proxy} if sdk_module_proxy is not None else {}
         for name in NAMES:
             source = project(output / "projects" / name, name)
             build(source, output / ("go-" + name), contracts_tool,
-                  packager, "https://github.com/KirilsTurkins/latent-service-fabric")
+                  packager, "https://github.com/KirilsTurkins/latent-service-fabric", **build_options)
             report["builds"].append(name)
         if {name: file_identity(path, name) for name, path in paths.items()} != report["packagingTools"]:
             raise ValueError("Go SDK packaging executables changed")
@@ -93,5 +95,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--contracts-tool", type=Path)
     parser.add_argument("--packager", type=Path)
+    parser.add_argument("--sdk-module-proxy", type=Path)
     args = parser.parse_args()
-    compile_all(args.output, contracts_tool=args.contracts_tool, packager=args.packager)
+    compile_all(args.output, contracts_tool=args.contracts_tool, packager=args.packager,
+                sdk_module_proxy=args.sdk_module_proxy)

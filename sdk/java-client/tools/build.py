@@ -32,21 +32,38 @@ def run(command, timeout=90):
 def download_locked(url, artifact):
     # A setup GET can be repeated after a finite Maven throttle/server response.
     # Never retry an integrity mismatch or put partial/unverified bytes in cache.
-    for attempt in range(3):
+    central = "https://repo.maven.apache.org/maven2/"
+    mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+    # A new coordinate may be absent from the mirror even when Central
+    # already serves it. Both Central hostnames may share a rate limit.
+    # Keep the three-GET cap and identical content checks on the JBoss mirror.
+    locations = [url] * 3
+    if url.startswith(central):
+        coordinate = url[len(central):]
+        locations[0] = mirror + coordinate
+        locations[2] = "https://repository.jboss.org/nexus/repository/central/" + coordinate
+    for attempt, location in enumerate(locations):
         try:
-            with urllib.request.urlopen(url, timeout=30) as response:
+            with urllib.request.urlopen(location, timeout=30) as response:
                 content = response.read(artifact["size"] + 1)
             break
         except urllib.error.HTTPError as error:
             retry_after = error.headers.get("Retry-After", "0") if error.headers else "0"
             error.close()
+            if attempt == 0 and location != url and error.code in (403, 404):
+                continue
             if (attempt == 2 or error.code not in (429, 502, 503, 504)
                     or not retry_after.isascii() or not retry_after.isdigit()
                     or len(retry_after) > 2 or int(retry_after) > 10):
                 raise
-            time.sleep(max(1 << attempt, int(retry_after)))
+            # Central can throttle a shared runner without giving a retry time.
+            # Space the two remaining GETs apart even when the header is zero.
+            delay = 15 << attempt if error.code == 429 and int(retry_after) == 0 else 1 << attempt
+            time.sleep(max(delay, int(retry_after)))
         except (urllib.error.URLError, ConnectionResetError, TimeoutError) as error:
             reason = error.reason if isinstance(error, urllib.error.URLError) else error
+            if attempt == 0 and location != url and isinstance(reason, (ConnectionResetError, TimeoutError)):
+                continue
             if attempt == 2 or not isinstance(reason, (ConnectionResetError, TimeoutError)):
                 raise
             time.sleep(1 << attempt)
@@ -69,7 +86,13 @@ def prepare():
         filename = Path(artifact["path"]).name
         destination = dependencies / filename
         if not destination.exists():
-            destination.write_bytes(download_locked(lock["maven"] + artifact["path"], artifact))
+            try:
+                content = download_locked(lock["maven"] + artifact["path"], artifact)
+            except urllib.error.HTTPError as error:
+                # Preserve the exact lock coordinate when the CLI shortens the
+                # exception. A missing artifact is not an integrity waiver.
+                raise ValueError(f"locked dependency download failed: {artifact['path']} (HTTP {error.code})") from error
+            destination.write_bytes(content)
         if destination.stat().st_size != artifact["size"] or hashlib.sha256(destination.read_bytes()).hexdigest() != artifact["sha256"]:
             raise ValueError("locked dependency cache mismatch")
         if artifact["platform"] != "any":
@@ -78,7 +101,11 @@ def prepare():
     generated = BUILD / "generated/java"
     generated.mkdir(parents=True, exist_ok=True)
     profile = json.loads((ROOT / "sdk/profile/client-profile.json").read_text(encoding="utf-8"))
-    sources = sorted(ROOT / path for path in profile["sources"])
+    transactions = json.loads((ROOT / "sdk/profile/transaction-requirements-v1.json").read_text(encoding="utf-8"))
+    source_paths = set(profile["sources"])
+    source_paths.update(source["source"] for source in transactions["externalClient"]["supportingSources"])
+    source_paths.update(service["source"] for service in transactions["externalClient"]["requiredServices"])
+    sources = sorted(ROOT / path for path in source_paths)
     run([executables["protoc"], f"-I{ROOT / 'api/proto'}", f"--java_out={generated}",
          f"--plugin=protoc-gen-grpc-java={executables['grpc']}", f"--grpc-java_out={generated}", *sources])
     selected = []
@@ -88,10 +115,12 @@ def prepare():
         outer = source.stem.title()
         if re.search(rf"\b(?:message|enum|service) {outer}\b", text):
             outer += "OuterClass"
-        names = [outer] + [service + "Grpc" for service in re.findall(r"service (\w+)", text)]
+        declarations = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", text)
+        names = [outer] + [service + "Grpc" for service in re.findall(r"^\s*service\s+(\w+)\s*\{", declarations, re.MULTILINE)]
         selected.extend(str(generated / package / (name + ".java")) for name in names)
     (BUILD / "generated-sources.json").write_text(json.dumps(selected), encoding="utf-8")
     run([sys.executable, SDK / "tools/generate_bridge.py", "--check"])
+    run([sys.executable, SDK / "tools/generate_transaction_bridge.py", "--check"])
 
 
 def compile_java(tests, java_home):
@@ -134,6 +163,7 @@ def main():
     if args.action == "test":
         run([executable(java_home, "java"), "-ea", "-cp", classpath, "dev.latent.sdk.InvocationIdentityTest"], 45)
         run([executable(java_home, "java"), "-ea", "-cp", classpath, "dev.latent.sdk.transport.TransportTest"], 60)
+        run([executable(java_home, "java"), "-ea", "-cp", classpath, "dev.latent.sdk.transport.TransactionTransportTest"], 60)
     else:
         manifest = BUILD / "manifest.mf"
         class_path = "Class-Path: " + " ".join("deps/" + path.name for path in jars())

@@ -61,5 +61,5 @@ for line in path.read_text(encoding='utf-16').splitlines():
 PY
 ```
 
-See the [completion review](../../../../docs/phase-1-completion.md) for the
+See the [completion review](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase-1-completion.md) for the
 remaining gate decision and the separate measurement evidence.

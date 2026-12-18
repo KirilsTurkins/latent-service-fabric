@@ -6,6 +6,10 @@ the broker's private plan, session, handle row and accepted call owners authoriz
 provider work. This is the implementation of [#204](https://github.com/KirilsTurkins/latent-service-fabric/issues/204),
 building on [durable policies](capability-policies.md) and exact publication identity.
 
+These are software authorization and ownership objects, not CHERI tags or
+hardware-sealed pointers. [Hardware-capability research](hardware-capabilities-research.md)
+is separate and cannot replace the broker's current policy and provider checks.
+
 [Capability audit and inspection](capability-audit.md) adds required durable
 dispatch admission, typed provider evidence and tenant-scoped descriptive reads.
 Ordinary calls avoid mandatory journaling; required calls use owned asynchronous
@@ -36,8 +40,12 @@ revision and publication dependencies. It adds no competing route journal.
 `Arc<ActivationCapabilityRuntime>`. A managed factory requires its exact catalog
 and clock owner. Standalone composition additionally checks the exact configured policy
 store; an equivalent directory path or matching generation is insufficient.
-The existing standalone configuration does not yet construct this plan source;
-enabling policy CRUD alone does not silently switch guest authorization modes.
+On Linux x86-64, [provider startup](../../apps/latentd/src/standalone/providers/runtime.rs)
+constructs the broker from the node's catalog authority, policy store, clock
+and audit sink. The deployment repository supplies the binding plans. Enabling
+a [transactional incoming trigger](nats-triggers.md#transactional-inbox-status)
+without a separate provider configuration selects the incoming-only setup.
+Editing policy alone installs no provider and enables no additional imports.
 Trusted embeddings with `capabilities: None` retain the existing built-in host
 profile and exposure policy. Unmanaged factories reject a supplied managed broker.
 

@@ -6,11 +6,15 @@ output. LSF packages those files, checks approved evidence and selects an exact
 publication through GET/HEAD routes.
 
 Run these tools on Linux. On Windows, use your WSL environment. Install Node.js
-24, Python 3.12 or newer and the [authenticated released CLI](../installation.md).
-Use the `0.1.0-alpha.5` CLI and matching helper checkout. The
+24, Python 3.13 and the [authenticated CLI](../installation.md).
+Use the `0.1.0-beta.0` CLI and matching helper checkout. The
 [website delivery guide](../how-to/deliver-a-website.md) covers installation,
 framework compatibility and the complete path to a running site.
 Keep organization credentials and signing files outside the build checkout.
+
+For multiple independently built capsules, follow the
+[paired-artifact policy recipe](paired-capsule-signing.md) to generate the
+canonical publisher and builder policy for each artifact.
 
 ## Prepare the reviewed files
 
@@ -33,6 +37,16 @@ and `PREPARE-COMPLETE.json`. The observation says supplied-file assembly,
 non-hermetic inputs, incomplete dependencies and unchecked reproducibility. It
 does not claim to have run or reproduced your framework build. Review both the
 package and the observation before sending them to your signing authority.
+
+The helpers also save `capture-budget.json` and return the
+versioned `captureBudget` inspection before signing. Review its selected profile,
+logical path count/bytes, exact manifest usage, largest assets and remaining
+headroom using the [static budget guide](../component-development/static-sites.md#review-budget-headroom-before-signing).
+This diagnostic never enters the signed capture observation or public inventory.
+It leaves source trust and reproducibility claims unchanged, and does not measure
+node capacity or prove signing, admission or browser readiness. The maintained
+qualification exercises it with both the released CLI and current packaged tools;
+historical alpha.5 receipts describe their original helper bytes only.
 
 ## Approve and sign the exact release
 
@@ -104,6 +118,11 @@ publication; it is not a reset of operation history.
 
 ## Renew evidence and recover
 
+Follow the [audit maintenance runbook](static-evidence-renewal.md) for live
+capacity checks, stopped-node rollover and partial GET/HEAD recovery.
+Rollover preserves history and frees active-epoch capacity. Renew evidence
+separately to extend its validity.
+
 Before evidence or trust snapshots expire, obtain new organization approval and
 sign the **unchanged** package into a fresh evidence directory. Verify it under
 current policy. Record a new renewal operation and the publication's observed
@@ -117,8 +136,14 @@ lifecycle generation:
 
 Renewal cannot override a revoked key, disallowed source, retired publication or
 changed trust policy. Do not reuse an old successful verification as current
-authority. Resolve generation conflicts from fresh state. After a node restart,
-honor its persisted restart clock floor and verify readiness before mutations.
+authority. Retain the original request, response and independent audit
+acknowledgement. A lost response, unknown receipt or unconfirmed durability is not
+a known rejection: stop automatic writes and look up the original operation
+before considering another decision. Resolve a confirmed generation conflict
+from fresh state without changing an old operation's preconditions. After a
+node restart, honor its persisted restart clock floor and verify readiness
+before mutations. Renewal does not require rewriting unchanged GET/HEAD routes;
+the route-set helper checks them without sending redundant apply requests.
 
 ## Connect it to CI and Terraform
 

@@ -1,0 +1,39 @@
+{
+  "entry": "main.c",
+  "upstream": {
+    "repository": "zserge/jsmn",
+    "revision": "25647e692c7906b96ffd2b05ca54c097948e879c"
+  },
+  "files": {
+    "jsmn.h": {
+      "target": "third_party/jsmn.h",
+      "sha256": "c04533e9181e1e33baceb0f55ac449b05145bb936e8c68cc77dfe0d8277514fb"
+    }
+  },
+  "payloads": {
+    "tests/0-input.json": [
+      "[\"Ada\"]"
+    ],
+    "tests/0-expected.json": [
+      {
+        "ok": "Ada"
+      }
+    ],
+    "tests/1-input.json": [
+      "[\"Grüße\"]"
+    ],
+    "tests/1-expected.json": [
+      {
+        "ok": "Grüße"
+      }
+    ],
+    "tests/2-input.json": [
+      "{\"incomplete\":"
+    ],
+    "tests/2-expected.json": [
+      {
+        "err": "Provide one string in an array."
+      }
+    ]
+  }
+}

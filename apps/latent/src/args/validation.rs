@@ -27,8 +27,15 @@ impl Cli {
             Command::Web(command) => command.validate(),
             Command::Trigger(command) => command.validate(),
             Command::Capability(command) => command.validate(),
+            Command::State(command) => command.validate(),
+            Command::Transaction(command) => command.validate(),
+            Command::Dispatcher(command) => command.validate(),
             Command::Policy(command) => command.validate(),
             Command::Rollout(command) => rollout(command),
+            Command::Audit(super::audit::AuditCommand::Maintenance(command)) => {
+                command.validate(self)
+            }
+            Command::Audit(super::audit::AuditCommand::Archive(command)) => command.validate(self),
             Command::Audit(super::audit::AuditCommand::Query(args)) => {
                 optional(args.actor.as_deref(), 512)?;
                 page_token(args.page_token.as_deref(), args.page_size)?;
@@ -42,14 +49,46 @@ impl Cli {
                 Ok(())
             }
             Command::Package(command) => command.validate(self.tenant.as_deref()),
-            Command::Validate(
-                ValidateCommand::Capsule(args) | ValidateCommand::Deployment(args),
-            ) => path_argument(&args.file),
+            Command::Validate(ValidateCommand::Capsule(args)) => path_argument(&args.file),
+            Command::Validate(ValidateCommand::Deployment(args)) => {
+                for value in [args.binding.as_deref(), args.namespace.as_deref()]
+                    .into_iter()
+                    .flatten()
+                {
+                    latent_core::transaction_contract::identity(value).map_err(|_| invalid())?;
+                }
+                args.inputs().try_for_each(path_argument)
+            }
             Command::Release(command) => release(command),
             Command::Deployment(command) => deployment(command),
-            Command::Completions { .. } | Command::Route(_) => Ok(()),
+            Command::Route(super::RouteCommand::Target(args)) => {
+                for text in [&args.service, &args.contract, &args.function]
+                    .into_iter()
+                    .chain(
+                        [&args.route, &args.revision, &args.routing_key]
+                            .into_iter()
+                            .flatten(),
+                    )
+                {
+                    identifier(text, 512)?;
+                }
+                if let Some(id) = &args.publication {
+                    id.parse::<latent_core::PublicationId>()
+                        .map_err(|_| invalid())?;
+                }
+                Ok(())
+            }
+            Command::Completions { .. } | Command::Route(super::RouteCommand::Get(_)) => Ok(()),
             Command::Invoke(args) => invoke(args),
             Command::Activation(ActivationCommand::Get(args)) => identifier(&args.id, 512),
+            Command::Activation(ActivationCommand::Tree(args)) => {
+                identifier(&args.id, 512)?;
+                page_token(args.page_token.as_deref(), args.page_size)
+            }
+            Command::Activation(ActivationCommand::Roots(args)) => {
+                identifier(&args.service, 512)?;
+                page_token(args.page_token.as_deref(), args.page_size)
+            }
             Command::Activation(ActivationCommand::Cancel(args)) => {
                 identifier(&args.id, 512)?;
                 if args.reason.len() > 256 {
@@ -64,6 +103,9 @@ impl Cli {
 
 fn release(command: &ReleaseCommand) -> Result<(), Failure> {
     match command {
+        ReleaseCommand::Retention(command) => {
+            crate::management::retention::validate_arguments(command)
+        }
         ReleaseCommand::Publish(args) => {
             optional(args.operation.operation_id.as_deref(), 128)?;
             if args.operation.operation_id.is_some() != args.operation.expected_generation.is_some()
@@ -77,6 +119,13 @@ fn release(command: &ReleaseCommand) -> Result<(), Failure> {
             single_stdin(&[&args.manifest, &args.component, &args.contracts])
         }
         ReleaseCommand::Get(args) | ReleaseCommand::Lifecycle(args) => release_selector(args),
+        ReleaseCommand::Prepare(args) => {
+            release_selector(&args.selector)?;
+            if args.lifecycle_generation == 0 || !(1..=300_000).contains(&args.maximum_wait_ms) {
+                return Err(invalid());
+            }
+            Ok(())
+        }
         ReleaseCommand::List(args) => page(args),
         ReleaseCommand::Operation(args) => identifier(&args.operation_id, 128),
         ReleaseCommand::Revoke(args) | ReleaseCommand::Retire(args) => {

@@ -4,6 +4,38 @@ mod engine_policy;
 mod security_advisories;
 
 #[test]
+fn every_buffered_web_bound_changes_authenticated_preparation_compatibility() {
+    let mut config = WasmtimeConfig::default();
+    config.buffered_web_value_profile = Some(BufferedWebValueProfile {
+        hostcall_fuel: 2 * 1024 * 1024,
+        limits: config.value_codec_limits,
+    });
+    config.validate().unwrap();
+    let before = config.configuration_digest(DispatchMode::Generic);
+    let changes: &[fn(&mut BufferedWebValueProfile)] = &[
+        |p| p.hostcall_fuel /= 2,
+        |p| p.limits.max_input_bytes /= 2,
+        |p| p.limits.max_output_bytes /= 2,
+        |p| p.limits.max_depth /= 2,
+        |p| p.limits.max_nodes /= 2,
+        |p| p.limits.max_string_bytes /= 2,
+        |p| p.limits.max_collection_items /= 2,
+        |p| p.limits.max_type_nodes /= 2,
+        |p| p.limits.max_type_name_bytes /= 2,
+        |p| p.limits.max_lifted_bytes /= 2,
+        |p| p.limits.max_decoded_value_bytes /= 2,
+    ];
+    for change in changes {
+        let mut changed = config.clone();
+        change(changed.buffered_web_value_profile.as_mut().unwrap());
+        changed.validate().unwrap();
+        assert_ne!(before, changed.configuration_digest(DispatchMode::Generic));
+    }
+    config.buffered_web_value_profile = None;
+    assert_ne!(before, config.configuration_digest(DispatchMode::Generic));
+}
+
+#[test]
 fn legacy_alias_preserves_the_existing_default_policy() {
     let config = Phase0WasmtimeConfig::default();
     config.validate().unwrap();
@@ -47,7 +79,27 @@ fn generic_and_legacy_payload_adapters_have_distinct_compatibility() {
         "per-call-echo-world-max-transfer"
     );
     assert_eq!(generic.configuration["ambient-wasi-authority"], "none");
+    assert_eq!(
+        generic.configuration["dynamic-value-memory"],
+        wasmtime::component::DYNAMIC_VALUE_MEMORY_COHORT
+    );
     assert!(generic.async_support && generic.fuel_enabled && generic.epoch_interruption_enabled);
+}
+
+#[test]
+fn finite_default_table_capacity_rekeys_the_legacy_engine_configuration() {
+    let current = WasmtimeConfig::default();
+    assert_eq!(current.maximum_table_elements, 12_000);
+    let mut legacy = current.clone();
+    legacy.maximum_table_elements = 10_000;
+    assert_ne!(
+        current.configuration_digest(DispatchMode::Generic),
+        legacy.configuration_digest(DispatchMode::Generic)
+    );
+    assert_eq!(
+        current.profile(DispatchMode::Generic).configuration["maximum-table-elements"],
+        "12000"
+    );
 }
 
 #[test]
@@ -193,4 +245,40 @@ fn applying_policy_enables_required_containment_and_caps_pool_concurrency() {
     };
     assert_eq!(pooling.active_instance_limit(), 2);
     pooling.apply_engine(&mut wasmtime::Config::new()).unwrap();
+}
+
+#[test]
+fn explicit_http_phase_profile_changes_preparation_identity_without_installing_authority() {
+    let original = WasmtimeConfig::default();
+    assert!(!original.http_phase_timing);
+    let old = original.profile(DispatchMode::Generic);
+    let mut phase = original.clone();
+    phase.http_phase_timing = true;
+    phase.validate().unwrap();
+    let selected = phase.profile(DispatchMode::Generic);
+    assert_eq!(
+        old.configuration["host-abi-profile"],
+        latent_core::PHASE3_HOST_ABI_CURRENT.id
+    );
+    assert_eq!(
+        selected.configuration["host-abi-profile"],
+        latent_core::PHASE3_HOST_ABI_V7.id
+    );
+    assert_ne!(
+        old.configuration["host-abi-digest"],
+        selected.configuration["host-abi-digest"]
+    );
+    assert_ne!(
+        old.configuration["configuration-digest"],
+        selected.configuration["configuration-digest"]
+    );
+    assert_eq!(phase.maximum_memory_bytes, original.maximum_memory_bytes);
+    assert_eq!(phase.maximum_fuel, original.maximum_fuel);
+    assert_eq!(
+        phase.maximum_active_instances,
+        original.maximum_active_instances
+    );
+    assert!(!phase.owned_native_threads);
+    phase.transactional_state = true;
+    assert!(phase.validate().is_err());
 }
