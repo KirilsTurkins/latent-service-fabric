@@ -806,6 +806,17 @@ jobs:
           node-version: 24.22.3
           package-manager-cache: false
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - name: Package the Linux stream operator for the signed node
+        run: |
+          python3 -m venv "$RUNNER_TEMP/operator-build"
+          "$RUNNER_TEMP/operator-build/bin/python" -m pip install --require-hashes -r tools/dev-frontend-linux.lock
+          "$RUNNER_TEMP/operator-build/bin/python" tools/build_dev_frontend.py --output "target/operator-frontend"
+          # A shared Cargo cache can restore another job's target/operator-frontend.
+          # Keep this checkout's complete build and receipt outside the restored tree.
+          test -f target/operator-frontend/build.json
+          test ! -e "$RUNNER_TEMP/operator-frontend"
+          test ! -L "$RUNNER_TEMP/operator-frontend"
+          mv -T -- target/operator-frontend "$RUNNER_TEMP/operator-frontend"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: lsf-ci-dependencies-v2
@@ -864,13 +875,8 @@ jobs:
           python3 tools/typescript_capsule.py review-lock "$app" --candidate "$work/candidate.json" --expect "sha256:$digest"
           python3 tools/typescript_capsule.py dependencies "$app"
           python3 tools/typescript_capsule.py build "$app" --tools "$work/frontend" --output "$work/artifact" --repository "https://github.com/$GITHUB_REPOSITORY" --runtime-engine "$work/engine/engine.wasm" --runtime-engine-receipt "$work/engine/engine-input.json" --runtime-splicer "$work/splicer/splicer" --runtime-splicer-receipt "$work/splicer/splicer-input.json"
-      - name: Package the Linux stream operator for the signed node
-        run: |
-          python3 -m venv "$RUNNER_TEMP/operator-build"
-          "$RUNNER_TEMP/operator-build/bin/python" -m pip install --require-hashes -r tools/dev-frontend-linux.lock
-          "$RUNNER_TEMP/operator-build/bin/python" tools/build_dev_frontend.py --output "target/operator-frontend"
       - name: Exercise the grant, live drain, normal restart and revocation on two controlled peers
-        run: python3 tools/qualify_stream_reachability.py --artifact "$RUNNER_TEMP/artifact" --cli "$RUNNER_TEMP/stream-native/latent" --node "$RUNNER_TEMP/stream-native/latentd" --signer "$RUNNER_TEMP/stream-native/capsule_authoring" --output "$RUNNER_TEMP/result" --drain-provider --resolution "$RUNNER_TEMP/npm-resolution.json" --frontend "target/operator-frontend"
+        run: python3 tools/qualify_stream_reachability.py --artifact "$RUNNER_TEMP/artifact" --cli "$RUNNER_TEMP/stream-native/latent" --node "$RUNNER_TEMP/stream-native/latentd" --signer "$RUNNER_TEMP/stream-native/capsule_authoring" --output "$RUNNER_TEMP/result" --drain-provider --resolution "$RUNNER_TEMP/npm-resolution.json" --frontend "$RUNNER_TEMP/operator-frontend"
       - name: Compare stock Node and signed TLS clients on a controlled STARTTLS peer
         shell: bash
         run: |
