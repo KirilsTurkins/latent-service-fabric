@@ -103,7 +103,7 @@ def client_query(payload):
     module = json.loads(go("list", "-mod=readonly", "-m", "-json", "google.golang.org/protobuf"))
     include(payload, Path(go("env", "GOROOT")), "LICENSE", "licenses/go.txt")
     include(payload, Path(module["Dir"]), "LICENSE", "licenses/protobuf-go.txt")
-    put(payload, "query-dependencies.json", encode({"go": go("env", "GOVERSION"), "protobuf": module["Version"]}))
+    return {"go": go("env", "GOVERSION"), "protobuf": module["Version"]}
 
 
 def typescript(out):
@@ -174,7 +174,7 @@ def c(out, product):
         include(out, path.parent, path.name, "licenses/" + dependency + ".txt")
 
 
-def sbom(payload, commit, project, epoch):
+def sbom(payload, commit, project, epoch, query):
     """Describe shipped code, with dependency locks retained beside each library."""
     document = "SPDXRef-DOCUMENT"
     packages, edges = [], []
@@ -187,9 +187,8 @@ def sbom(payload, commit, project, epoch):
                       "relationshipType": "DEPENDS_ON" if owner else "DESCRIBES", "relatedSpdxElement": identifier})
     for language in protocol.LANGUAGES:
         add("client-" + language, project["version"], declared=project["license"])
-    if (payload / "query-dependencies.json").exists():
-        for name, release in json.loads((payload / "query-dependencies.json").read_bytes()).items():
-            add("query-" + name, release, "go", "BSD-3-Clause")
+    for name, release in query.items():
+        add("query-" + name, release, "go", "BSD-3-Clause")
     for name in ("nghttp2", "nanopb"):
         lock = json.loads((payload / "clients/c/dependencies.lock.json").read_bytes())[name]
         add(name, lock["version"], "c")
@@ -227,10 +226,10 @@ def assemble(output, c_build, dotnet_build, commit, epoch):
     dotnet(clients / "dotnet", dotnet_build)
     java(clients / "java")
     go(clients / "go")
-    client_query(payload)
+    query = client_query(payload)
     rust(clients / "rust")
     typescript(clients / "typescript")
-    put(payload, "sbom.spdx.json", encode(sbom(payload, commit, project, epoch)))
+    put(payload, "sbom.spdx.json", encode(sbom(payload, commit, project, epoch, query)))
     files = inventory(payload)
     index = {"schemaVersion": "latent.dev.external-clients.v1", "sourceCommit": commit, "version": version,
              "profile": profile, "clients": {lang: digest(encode(protocol.inventory(files, lang)))

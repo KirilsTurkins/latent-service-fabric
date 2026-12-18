@@ -28,6 +28,7 @@ class ClientSelection(unittest.TestCase):
         builder.put(source, "sbom.spdx.json", b"{}")
         for name in client.LANGUAGES:
             builder.put(source, f"clients/{name}/sdk.txt", name.encode())
+        builder.put(source, "bin/lsf-client-query", b"fixture")
         entries = builder.inventory(source)
         index = {"schemaVersion": "latent.dev.external-clients.v1", "sourceCommit": "2" * 40, "version": "0.1.0-test.2",
                  "profile": client.contract(self.contract), "clients": {lang: digest(encode(client.inventory(entries, lang)))
@@ -45,7 +46,8 @@ class ClientSelection(unittest.TestCase):
         self.release.write_bytes(encode(self.runtime))
         candidate = self.root / "candidate"
         self.manifest = dev_distribution.assemble(source, candidate, commit=index["sourceCommit"],
-            target="linux-x86_64", epoch=1, version=index["version"], executables=set(), host_abi=TRANSACTION_HOST_ABI)
+            target="linux-x86_64", epoch=1, version=index["version"], executables={"bin/lsf-client-query"},
+            host_abi=TRANSACTION_HOST_ABI)
         self.state = self.root / "state"
         self.bundle = self.manifest["archive"]["sha256"][7:]
         self.cache = self.state / "bundles" / self.bundle
@@ -216,10 +218,12 @@ class ClientSelection(unittest.TestCase):
         vendor = "crates/vendor/bytes/Cargo.toml"
         builder.include(payload, builder.ROOT, vendor, "clients/rust/" + vendor)
         project = tomllib.loads((builder.ROOT / "Cargo.toml").read_text())["workspace"]["package"]
-        report = builder.sbom(payload, "a" * 40, project, 0)
+        report = builder.sbom(payload, "a" * 40, project, 0, {"go": "go1.27.5", "protobuf": "fixture"})
         terms = {item["name"]: item["licenseDeclared"] for item in report["packages"]}
         self.assertEqual({name for name, value in terms.items() if value == "Elastic-2.0"},
                          {"client-" + language for language in client.LANGUAGES})
+        self.assertEqual(terms["query-protobuf"], "BSD-3-Clause")
+        self.assertEqual(terms["query-go"], "BSD-3-Clause")
         self.assertEqual(terms["bytes"], "MIT")
         self.assertEqual(terms["nghttp2"], "NOASSERTION")
         self.assertEqual(terms["nanopb"], "NOASSERTION")
@@ -324,7 +328,7 @@ class ClientSelection(unittest.TestCase):
             if case == "guest":
                 doc["files"].append(dict(doc["files"][0], path="guest-tools.json"))
             elif case == "executable":
-                doc["files"][0]["executable"] = True
+                next(f for f in doc["files"] if f["path"].startswith("clients/"))["executable"] = True
             else:
                 doc["hostAbi"] = HOST_ABI
             with self.subTest(case=case), self.assertRaises(DevError):
