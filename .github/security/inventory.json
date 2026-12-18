@@ -304,13 +304,13 @@
       "absent_when_directory_missing": "tools/fixtures/rust-lettre",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/Cargo.lock.in",
-      "sha256": "85ba3d576f93bc19ed348b6d1206223ed44a811a4927bf1cd155e7d9928b7ddc"
+      "sha256": "758931304a9bf46748d5e31b95adbf9aeedd34d5db7a82b4142b8dafebcf4a52"
     },
     {
       "absent_when_directory_missing": "tools/fixtures/rust-lettre/starttls",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/starttls/Cargo.lock.in",
-      "sha256": "74803e59f0cab555bad8d1800b9ade693410476bd1731718645628869f304663"
+      "sha256": "bb7cde7b8d1a86aaa32e3602bcb1ee6eac565c17f155a4998290dc11d1a62a98"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control",
@@ -425,7 +425,7 @@
       "isolated": true,
       "kind": "cargo",
       "lock": "crates/vendor/wasmtime-cache/Cargo.lock",
-      "manifest_sha256": "c1b33bc48aefa2d50b97f9767b779c48e76d93db53b36fec225170a90b279e0d",
+      "manifest_sha256": "29715fb3c90adbf19f721fdd1bcae7e36967266586c7c21c7fb759d5ae7571a6",
       "path": "crates/vendor/wasmtime-cache/Cargo.toml"
     },
     {

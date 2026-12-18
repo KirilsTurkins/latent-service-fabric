@@ -435,7 +435,7 @@ def beta_notes(metadata: dict, toolkit: dict, source: str) -> str:
         "The supported upgrade starts from the published stateless 0.1.0-alpha.5 archive. "
         "Back up the node, review the engine and compiler change, verify the retained deployment "
         "and enable transaction storage separately. Active renderers require separate migration. "
-        "The transaction profile uses Wasmtime 48.0.11, redb 5.0.1 and local ext4. "
+        "The transaction profile uses Wasmtime 48.0.12, redb 5.0.1 and local ext4. "
         f"[Check the installed counter]({docs}/installation/#check-a-native-counter-after-installation) "
         "to recover a commit and a rejection after restart. Clustering, remote filesystems, general exactly-once "
         "delivery and Windows production hosting remain outside this profile.\n\n"
