@@ -1,9 +1,9 @@
-# RFC-0005: Exact Phase 3 host ABI profiles
+# RFC-0005: Exact host ABI profiles for capabilities
 
 - **Status:** Accepted
 - **Authors:** Latent Service Fabric maintainers
 - **Created:** 2026-09-13
-- **Target milestone:** Phase 3, #202
+- **Scope** `lsf-host-abi-phase3-v2`
 - **Accepted by:** [ADR-0031](../adr/0031-version-host-abi-recognition-independently-of-provider-authority.md)
 
 ## Summary
@@ -12,7 +12,7 @@ This RFC records the V2 selection. [ADR-0032](../adr/0032-use-bounded-owned-reso
 and the [current profile reference](../docs/runtime/host-abi-profile.md) describe
 the delivered V3 streaming extension and current provider availability.
 
-`lsf-host-abi-phase3-v2` recognizes exact, bounded Phase 3 host interfaces during
+`lsf-host-abi-phase3-v2` recognizes exact, bounded capability interfaces during
 package inspection. Recognition does not install a provider or grant execution.
 The runtime still installs only context, log and the two clock interfaces.
 Required provider imports fail preparation until their node-owned implementations
@@ -149,7 +149,7 @@ change conservatively changes identity.
 Generic prepared configuration contains the profile ID and digest. The AOT
 capability digest uses the same identity, in addition to existing actual-engine,
 input, policy and runtime compatibility checks. Old prepared/AOT identities
-therefore miss or fail validation and must be regenerated. The legacy Phase 0
+therefore miss or fail validation and must be regenerated. The legacy echo
 adapter remains separately identified. Component/package/publication wire
 identities do not change meaning.
 
@@ -191,5 +191,4 @@ built-in and async HTTP linker checks, wrong versions/shapes/function kinds,
 missing providers, stale/forged prepared identity, bounded comparison failures,
 unsupported async/resource/stream forms and AOT profile changes. Independent
 Python schema/source/world/generator parity and Rust profile checks run in normal
-CI. These are ABI tests, not provider performance or hostile-multitenant evidence;
-the provider, security and Phase 3 gate tickets retain those responsibilities.
+CI. Measure provider performance and evaluate the security boundary separately.

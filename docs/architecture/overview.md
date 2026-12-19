@@ -8,7 +8,7 @@ The node retires that activation's execution resources through explicit cleanup.
 The standalone node includes authenticated invocation and
 management, package admission, rollout and recovery, capability providers,
 shared HTTP ingress, static-site delivery and the supported Angular SSR profile.
-An explicitly selected Phase 4 configuration also installs protected state,
+An explicitly selected transaction configuration also installs protected state,
 transactional commands, fresh queries and durable deferred effects. See the
 [beta guide](../start/development-changes.md) for installation, recovery and limits.
 Use [application development](../start/application-development.md) to try a

@@ -56,7 +56,7 @@ Representative source tests (not a complete coverage inventory):
 
 - [Execution-cell architecture](../../docs/architecture/execution-cells.md)
 - [Resource budgets, deadlines, and cancellation](../../docs/runtime/resource-budgets.md)
-- [Phase 0 activation containment](../../docs/development/activation-containment.md)
+- [Activation containment](../../docs/development/activation-containment.md)
 - [Native admission and recovery capacity](../../docs/development/native-admission-capacity.md)
 - [Workspace package index](../README.md)
 - [Architecture index](../../ARCHITECTURE.md)

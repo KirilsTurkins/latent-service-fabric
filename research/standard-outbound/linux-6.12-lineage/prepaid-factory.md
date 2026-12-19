@@ -20,7 +20,7 @@ broker controls: nine passed, zero failed or ignored. It also compiled
 latent-streams with all features. Artifact 12311666773 binds ten unchanged
 before/after source rows and the bounded output of both successful commands.
 The earlier seven-pass/two-fail result remains retained: the new memory fixtures
-used legacy accounting, corrected to the actual Phase 3 profile from the same
+used legacy accounting, corrected to the actual `phase3` profile from the same
 original request budget, admission sample and deadline. This proves the focused
 broker ownership controls and stream compilation, not an installed kernel
 consumer, actual descriptor bootstrap or complete physical accounting.

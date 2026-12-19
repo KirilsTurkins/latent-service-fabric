@@ -295,7 +295,7 @@ ceiling because a cold node charges compilation to the activation. Their portabl
 guest deadline remains five seconds, with separate native preparation. Each
 result records the selected deadline; output comparisons do not claim identical
 cold-start timing. The complete selection remains bounded to five minutes.
-Phase 4 query scenarios use the authenticated, installed node with the
+Fresh query scenarios use the authenticated, installed node with the
 version-2 state configuration. Set `requires` to include `transactional-state`
 and set `transactionQuery` to the intended `namespace` and exact decimal
 string `incarnation`. The optional `route`, `entity`, and
@@ -310,7 +310,7 @@ For a two-recipient example, [create a named order draft](../component-developme
 with public HTTP and event profiles. The default query is read-only. The
 [edit and rejection cases](installed-transaction-rpc.md#exercise-a-packaged-order-draft)
 require explicit selection and command permission.
-Configure the node's Phase 4 storage and runtime first. In a disposable test
+Configure the node's protected storage and runtime first. In a disposable test
 workspace, `prepare-test --admission signed-fixture` can then sign the captured
 transaction package while preserving the existing store and provider
 configuration. Supply the deployment's reviewed state grant and authorize the

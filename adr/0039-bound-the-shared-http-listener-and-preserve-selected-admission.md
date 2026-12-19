@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted; Phase 3 #229. Extends ADR-0005, ADR-0006, ADR-0011 and ADR-0036.
+Accepted. Extends ADR-0005, ADR-0006, ADR-0011 and ADR-0036.
 Supersedes ADR-0035 only where its blanket Connection-header rejection applies
 to the network listener: this listener consumes one strict `keep-alive` or
 `close` option before the unchanged application mapper sees a `RawHead`.

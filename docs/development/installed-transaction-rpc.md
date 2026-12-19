@@ -1,17 +1,17 @@
 # Installed transaction RPCs
 
-The standalone Phase 4 node composes configured targets with the existing
+A standalone node with state enabled composes configured targets with the existing
 `NativeTransactionAdmission`, activation manager, Wasmtime backend, cleanup
 owner and protected store. `InvokeCommand` and `Query` use the normal activation
 lifecycle. `LookupCommand` and `LookupCommit` read original durable records on
 the reserved recovery lane without starting an activation or guest.
 
-The node rejects a mismatched Phase 4 profile before admitting work. A typed
+The node rejects a mismatched transaction profile before admitting work. A typed
 **incompatible-contract** refusal calls for a client and node with matching
 host ABI and preparation profile identities.
 
 Use the version-2 `state` member described by
-[the configuration schema](../../schemas/node-state.schema.json). Phase 4
+[the configuration schema](../../schemas/node-state.schema.json). `phase4`
 accounting, enforced supply-chain, audit and capability-policy owners are
 required together. Each operation must select an admitted component and exact
 publication, contract/function, deployment, companion digest, state binding,
@@ -142,7 +142,7 @@ for the application principal authorized to run the operation and read its
 result. The namespace operator's credentials stay with the operator. Select
 the installed namespace, exact service, contract, function and any configured
 route. Supply canonical WIT JSON values in the input file and the approved
-Phase 4 ceilings in a budget JSON file. The read budget must leave
+`phase4` ceilings in a budget JSON file. The read budget must leave
 `stateWriteBytes` and `effectCount` at zero.
 Fresh queries prepay a 16 MiB native work allowance for the bounded read
 view, authorization and codecs. Commands prepay the larger work allowance that
@@ -281,7 +281,7 @@ policy. Match the user, service and exact publication. A compiler selection alon
 grants no provider access.
 
 1. With the node stopped, the operator installs the state configuration
-   with `formatVersion: 2`, the Phase 4 budget, protected checkpoint and
+   with `formatVersion: 2`, the `phase4` budget, protected checkpoint and
    store locations and the reviewed event provider. Start with an empty
    operation list. Keep the installation operator credential for management.
    Create a separate `invoke` credential for the `examples` tenant. Store its
@@ -368,7 +368,7 @@ backend or test report.
 
 ## Test a deployed command from the developer toolkit
 
-Select a `test-` workspace with the exact installed Phase 4 operation. In the
+Select a `test-` workspace with the exact installed transaction operation. In the
 project's scenario file, add `transactional-state` and `transactional-command`
 to the case's `requires` list and include its scope in `transactionCommand`.
 The following scope selects the `alice` entity, supplies the original absence

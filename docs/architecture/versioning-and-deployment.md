@@ -187,7 +187,7 @@ contract/function selection, exact host/provider bindings and
 isolated local service calls; it does not migrate a consumer's contract ID
 implicitly. See [contracts and bindings](contracts-and-bindings.md).
 
-## Phase 4 retained state and outcome compatibility
+## Retained state and outcome compatibility
 
 [ADR-0062](../../adr/0062-host-own-serializable-transactions-and-durable-outcomes.md)
 defines the host's responsibility for application transactions. The catalog

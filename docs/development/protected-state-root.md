@@ -1,6 +1,6 @@
 # Protected mutable state files
 
-The Phase 4 storage owner opens an explicitly configured absolute local root
+The state storage owner opens an explicitly configured absolute local root
 through `latent_protected_files::ProtectedRoot`. Its mutable engine descriptor
 comes from `open_mutable_file`, and the owner retains the returned
 `ProtectedMutableFile` fence. Opening and checking files belongs on the bounded

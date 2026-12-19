@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1104" role="img" aria-labelledby="standalone-architecture-title standalone-architecture-description">
   <title id="standalone-architecture-title">Standalone node: shared control, fresh execution and optional protected state</title>
-  <desc id="standalone-architecture-description">Management RPC, authenticated invocation RPC and configured HTTP ingress enter one standalone Linux node. Protected catalogs, route and policy views, and bounded immutable-code caches feed static delivery or fixed in-process execution cells. Static requests need no guest Store. Capsules and supported SSR get fresh Stores and original budgets. The broker checks each capability call against current policy. Typed HTTP and development TCP use distinct grants. A separately installed Phase 4 command/query profile supplies host-owned protected state, outbox and outcomes. That optional state path is distinct from ordinary provider installation. Listeners and workers are shared; an inactive deployment owns no guest heap. Profile qualification and the in-process security boundary still apply.</desc>
+  <desc id="standalone-architecture-description">Management RPC, authenticated invocation RPC and configured HTTP ingress enter one standalone Linux node. Protected catalogs, route and policy views, and bounded immutable-code caches feed static delivery or fixed in-process execution cells. Static requests need no guest Store. Capsules and supported SSR get fresh Stores and original budgets. The broker checks each capability call against current policy. Typed HTTP and development TCP use distinct grants. A separately installed command/query profile supplies host-owned protected state, outbox and outcomes. That optional state path is distinct from ordinary provider installation. Listeners and workers are shared; an inactive deployment owns no guest heap. Profile qualification and the in-process security boundary still apply.</desc>
   <defs>
     <marker id="standalone-architecture-arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8" orient="auto">
       <path d="M 1 1 L 11 6 L 1 11 z" fill="#F2CA68"/>
@@ -73,7 +73,7 @@
   <path d="M 964 626 H 988" fill="none" stroke="#F2CA68" stroke-width="3" stroke-linejoin="round" marker-end="url(#standalone-architecture-arrow)"/>
   <!-- Conditional host-owned state is not an ambient broker grant. -->
   <path d="M 708 708 V 756" fill="none" stroke="#F2CA68" stroke-width="3" stroke-linejoin="round" marker-end="url(#standalone-architecture-arrow)" stroke-dasharray="8 6"/>
-  <text x="734" y="741" class="label">if Phase 4 is installed</text>
+  <text x="734" y="741" class="label">with state enabled</text>
   <path d="M 1168 708 V 756" fill="none" stroke="#F2CA68" stroke-width="3" stroke-linejoin="round" marker-end="url(#standalone-architecture-arrow)"/>
   <g data-card="Protected state (opt-in)">
   <rect x="464" y="768" width="488" height="148" rx="24" fill="#191812" stroke="#9F8C62" stroke-width="2" stroke-dasharray="8 6"/>

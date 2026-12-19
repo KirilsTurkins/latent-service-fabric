@@ -8,7 +8,7 @@ Audit records describe original decisions; they cannot grant execution, refresh 
 
 | Source | Responsibility |
 | --- | --- |
-| [src/lib.rs](src/lib.rs) | Shared actor/outcome vocabulary and durable/Phase 2 exports. |
+| [src/lib.rs](src/lib.rs) | Shared actor/outcome vocabulary and durable event exports. |
 | [src/durable.rs](src/durable.rs) | Closed durable journal API and typed error categories. |
 | [src/durable/model/](src/durable/model/) | Redacted bounded event models, including capability and dispatcher facts. |
 | [src/durable/store.rs](src/durable/store.rs) | Local persistent journal representation and bounded storage. |

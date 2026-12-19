@@ -10,7 +10,7 @@
 ADR-0021 delivered a deliberately restricted OCI transport with exact registry
 and repository authority, bounded transfer/cleanup ownership, static approved
 addresses, preissued credentials, no redirects and native OCI 1.1 referrers.
-Those choices made the Phase 2 delivery auditable, but standard Registry v2 Bearer
+Those choices made the original transport auditable, but standard Registry v2 Bearer
 challenge authentication and some real registries require additional bounded
 transport behavior.
 

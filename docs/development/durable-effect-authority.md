@@ -1,7 +1,7 @@
 # Durable effect authority implementation
 
 `latent-effects::authority` supplies the bounded current-authority owner for
-Phase 4 deferred effects. Node policy and provider-binding code installs rules;
+deferred effects. Node policy and provider-binding code installs rules;
 guest host imports cannot publish rules. The immutable captured envelope retains
 tenant, namespace incarnation, publication, command/caller/attempt/commit/effect
 identities, exact operation and decoder/destination profile, payload digest,

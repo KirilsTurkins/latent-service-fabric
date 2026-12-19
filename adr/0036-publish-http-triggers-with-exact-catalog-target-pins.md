@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted; Phase 3 issue #223. Extends ADR-0011, ADR-0025 and ADR-0035.
+Accepted. Extends ADR-0011, ADR-0025 and ADR-0035.
 
 [ADR-0043](0043-select-static-web-publications-as-first-class-http-targets.md)
 extends this application target with a separate static-web variant and current

@@ -7,7 +7,7 @@
 
 ## Context
 
-The Phase 3 guest SDK needs executable examples admitted through publisher and
+The guest SDK needs executable examples admitted through publisher and
 builder verification. Calling their compilation an echo build would make the
 attestation false. Expanding an already approved recipe implicitly would also
 expand existing builder authority.

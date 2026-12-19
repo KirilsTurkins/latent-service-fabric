@@ -497,7 +497,7 @@ Installation alone grants no consumer authority. Deployment grants, current
 policy, binding restrictions, publication admission, budgets and provider
 currentness still apply independently.
 
-For a Phase 4 state node serving only deferred HTTP or JetStream, use an empty
+For a stateful node serving only deferred HTTP or JetStream, use an empty
 `providers.bindings` array. The signed transaction installation and its current
 staging and dispatch policies authorize the deferred work.
 

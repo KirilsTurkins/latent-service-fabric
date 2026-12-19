@@ -20,7 +20,7 @@ cargo test -p latent-wasmtime --test http --locked
 ```
 
 The harness creates temporary catalog publications, a configured shared provider,
-exact policy/binding records and a Phase 3 activation ledger. It verifies all seven
+exact policy/binding records and a `phase3` activation ledger. It verifies all seven
 methods, canonical response lowering, package compatibility, repeated warm-cell
 execution, cancellation, traps, denied paths and revoked plans. Temporary fixtures
 are small and removed at test completion; no benchmark reports or stored private

@@ -120,8 +120,8 @@ gRPC NotFound (5), or a missing operation receipt, remains OutcomeUnknown.
 | `maximum_in_flight` | 4 | 32, positive |
 | `maximum_queued` | 4 | 128, zero allowed |
 | `maximum_retained_calls` | 16 | 256, includes completed unreleased handles |
-| `maximum_request_bytes` | 128 KiB | 2 MiB for Phase 4; common Invoke <=1 MiB, policy <=128 KiB, capabilities <=8 KiB |
-| `maximum_response_bytes` | 1 MiB | 2 MiB for Phase 4; common <=1 MiB, capabilities <=128 KiB |
+| `maximum_request_bytes` | 128 KiB | 2 MiB for the transaction profile, common Invoke <=1 MiB, policy <=128 KiB, capabilities <=8 KiB |
+| `maximum_response_bytes` | 1 MiB | 2 MiB for the transaction profile, common <=1 MiB, capabilities <=128 KiB |
 | `maximum_decoded_bytes` | 2 MiB | 8 MiB per call, including arena block storage |
 | `maximum_owned_bytes` | 16 MiB | 128 MiB aggregate, at least the fixed owner size |
 
@@ -153,7 +153,7 @@ There is at most one socket/session per owner and zero SDK-created threads.
 Each socket requests 64 KiB send and receive buffers; Linux normally doubles
 these accounting sizes and owns additional TCP bookkeeping. Fixed decoder scratch
 is 2048 bytes per nesting level, bounded to 16 levels; receive scratch is 16 KiB.
-The Phase 4 wire walk additionally uses fixed per-level arrays for 64 fields
+The transaction wire walk additionally uses fixed per-level arrays for 64 fields
 and at most four maps of 32 borrowed key views; these are bounded stack storage.
 The codec caps field visits/repeated growth at 4096, bounds all length arithmetic
 and checks deadlines throughout. Unused growth blocks stay charged until callback
@@ -193,7 +193,7 @@ yields zero call/queue/callback counters. The fixed owner lives until destructio
 
 ## Transaction semantics
 
-Phase 4 uses the existing nanopb codec with exact descriptor ownership. Before
+The transaction profile uses the existing nanopb codec with exact descriptor ownership. Before
 asynchronous admission returns, the owner validates and encodes the request,
 then decodes its original identity and preconditions into the call's charged
 arena. Mutating caller buffers later cannot change the transmitted input, a

@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Authors:** LSF project contributors
 - **Created:** 2026-09-13
-- **Target milestone:** Phase 3 - Capabilities
+- **Scope** Execution profiles for capabilities and workload isolation
 
 ## Summary
 
@@ -18,7 +18,7 @@ The second boundary isolates compilation only. It does not turn guest execution,
 
 ## Motivation
 
-ADR-0017 permits a fixed node-owned set of trust-class execution hosts, but it does not say which workload or threat class requires one. Phase 3 adds providers, browser-facing rendering, broader capability surfaces, and explicit deployment security profiles. Those features need a common rule for when in-process containment is sufficient, when a separate execution host is required, and what evidence is necessary before a stronger profile can be advertised.
+ADR-0017 permits a fixed node-owned set of trust-class execution hosts, but it does not say which workload or threat class requires one. LSF supports providers, browser-facing rendering, broader capability surfaces, and explicit deployment security profiles. Those features need a common rule for when in-process containment is sufficient, when a separate execution host is required, and what evidence is necessary before a stronger profile can be advertised.
 
 The decision must preserve the core resource invariant: dormant deployments do not own processes, operating-system threads, listeners, sockets, runtime instances, provider instances, renderers, or execution cells. Stronger containment may add only a fixed or explicitly bounded node-owned host pool independent of service count.
 
@@ -146,7 +146,7 @@ Profile selection fails closed. Unsupported/partially enforced profiles are reje
 
 - **One universal "secure" profile:** rejected because it collapses independent trust assumptions and would overstate the delivered boundary.
 - **Per-service host processes:** rejected because resident process count would scale with service count and violate the dormant-resource invariant.
-- **Require a new external guest host before any Phase 3 work:** rejected because T0 work can continue under the documented in-process TCB, and T1 external-capsule support can follow its explicit prerequisites while T2 remains unavailable.
+- **Require a new external guest host for all workloads:** rejected because T0 work can continue under the documented in-process TCB, and T1 external-capsule support can follow its explicit prerequisites while T2 remains unavailable.
 - **Treat compiler isolation as guest isolation:** rejected because compilation and execution occur in different processes and have different trusted components.
 
 ## Validation plan

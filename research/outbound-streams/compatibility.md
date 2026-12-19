@@ -67,7 +67,7 @@ PostgreSQL also documents an explicit
 that separate mode still needs exact client/server and host-TLS profile qualification. A
 separate typed host provider can implement and qualify its known negotiation;
 otherwise the candidate reports unsupported. An existing remote database
-transaction is not an LSF Phase 4 transaction or atomic with LSF's future outbox.
+transaction commits independently of the LSF transaction and its outbox.
 Timeout after COMMIT, lost acknowledgement, or handle Drop cannot establish
 rollback. Session reset is protocol-dependent, so raw connections are never
 reused across activations in this candidate.

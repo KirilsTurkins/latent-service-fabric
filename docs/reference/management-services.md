@@ -15,7 +15,7 @@ typed audit queries. Commands perform one bounded request without automatic
 mutation retry. The [echo quickstart](../development/standalone-quickstart.md) uses its
 generated package inputs through this RPC boundary.
 
-The opt-in [Phase 4 state and transaction adapters](../protocol/state-management.md)
+The opt-in [state and transaction adapters](../protocol/state-management.md)
 reuse these principal, management, clock and transport owners through an explicit
 node-owned `Phase4Runtime`. Their current publication selectors are requested
 targets; the actual domain owner seals namespace/result authority before lookup
@@ -35,7 +35,7 @@ and response publication. No permissive default runtime or new listener exists.
 | Rollout | `StartRollout`, `ChangeRollout`, `EvaluateRollout`, `GetRollout`, `ListRollouts`, `GetRolloutOperation` | Optional audited stages and declared canary promotion over one tenant/service cohort. |
 | Policy | `ApplyPolicy`, `GetPolicy`, `ListPolicies`, `DeletePolicy`, `GetPolicyOperation`, `EvaluatePolicy` | Optional durable tenant-scoped capability policies and provider-binding metadata, CAS/replay, bounded pages and descriptive explanation. |
 | Capability | `ListCapabilities`, `ExplainCapabilityGrant` | Optional configured broker inspection: exact deployment bindings, policy/provider currentness, tenant resource usage and operator-only shared counters. Descriptive responses grant no authority. |
-| State | `MutateNamespace`, `InspectNamespace`, `SelectEntity`, `MutateState`, `PlanEffectMutation`, `GetStateOperationReceipt` | Explicit installed Phase 4 owner, current namespace/operator permissions and supported mutation selection. A declared mutation does not install backup/restore or another adapter. |
+| State | `MutateNamespace`, `InspectNamespace`, `SelectEntity`, `MutateState`, `PlanEffectMutation`, `GetStateOperationReceipt` | Explicit installed state owner, current namespace/operator permissions and supported mutation selection. A declared mutation does not install backup/restore or another adapter. |
 | Transaction | `InvokeCommand`, `Query`, `LookupCommand`, `LookupCommit`, `GetEffect`, `ListEffectHistory`, `CancelCommand` | Installed command/fresh-query path and reserved original-result recovery, including bounded effect-history pages with current caller scope and physical response ownership. A continuation does not grant access. |
 | Dispatcher | `InspectDispatcher`, `ControlDispatcher`, `GetDispatcherOperation` | Explicit configured dispatch owner and current operator policy; original receipts distinguish control from provider acknowledgement. |
 

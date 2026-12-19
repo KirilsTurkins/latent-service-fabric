@@ -14,7 +14,7 @@ This package generates types and bindings. Linking it does not create an Engine,
 ## Execution and ownership
 
 1. Cargo runs the build script against checked-in WIT inputs and the pinned generators.
-2. Native builds expose activation, web, runtime, Phase 3, streaming, blob, transaction and fixture host surfaces as selected by the source.
+2. Native builds expose activation, web, runtime, capability, streaming, blob, transaction and fixture host surfaces as selected by the source.
 3. Wasm builds expose maintained guest surfaces. `guest-activation` and `guest-transaction` select incompatible capsule profiles and cannot both be enabled on wasm32.
 4. A runtime or SDK implements and installs the generated interfaces; generated signatures themselves grant no host authority.
 

@@ -50,7 +50,7 @@ The [protocol reference](../docs/protocol/http-applications.md) fixes the exact
 limits, rejection rules, generic value-codec settings and failure mapping.
 Runtime/guest memory and transport socket/TLS buffers keep independent ownership
 and limits; the mapping reservation is not a process-RSS guarantee. Existing
-Phase 1 codec defaults are unchanged. Nodes must explicitly select compatible
+Base codec defaults are unchanged. Nodes must explicitly select compatible
 finite runtime settings when enabling this application profile.
 
 ## Consequences
