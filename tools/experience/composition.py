@@ -109,6 +109,9 @@ def mixed(app, projects):
     authored = [p.relative_to(directory).as_posix() for p in directory.rglob('*') if p.is_file()
                 and p.relative_to(directory).parts[0] in ('checkout', 'prices', 'contracts')]
     history = measure.Project(directory, starter=False, author=authored)
+    contract = app.call(directory, 'api', 'inspect', '--member', 'prices')
+    require(contract['dependentMembers'] == ['checkout'] and contract['origin'] == 'contracts/pricing.wit',
+            'workspace inspection lost a shared interface or its consumer')
     price = app.call(directory, 'test', '--member', 'prices', approve=journey.TEST)
     require(price['passed'] and price['environment'] == 'node', 'provider test failed')
     refused = app.call(directory, 'run', '2', approve=journey.TEST, expect=4)

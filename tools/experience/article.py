@@ -65,6 +65,18 @@ def quote(app, directory, language, history, approve):
     history.capture('guide-reply')
     app.call(directory, 'api', 'export', 'api.wit', '--use', '--apply')
     require((directory / 'api.wit').is_file(), 'explicit WIT missing')
-    app.call(directory, 'api', 'inspect', '--wit')
+    source = directory / 'api.wit'
+    authored = b'// Quote prices for one order.\n' + source.read_bytes()
+    source.write_bytes(authored)
+    inspected = app.call(directory, 'api', 'inspect', '--wit')
+    require(inspected['origin'] == 'api.wit' and 'Quote prices' in inspected['wit'], 'owned WIT was dropped')
+    prior = directory.parent / 'before-quote.wit'
+    with prior.open('xb') as output:
+        output.write(authored.replace(b'items: u32', b'items: string'))
+    compared = app.call(directory, 'api', 'diff', '--against', str(prior))
+    require(compared['comparison']['classification'] == 'breaking' and 'quote-example' in compared['consumers'],
+            'incompatible argument or affected test missing from comparison')
+    invocations.assertions(app.call(directory, 'test', approve=approve), expected)
     app.call(directory, 'api', 'inline', '--apply')
+    require(source.read_bytes() == authored, 'inlining overwrote an author contract')
     require(app.call(directory, 'test', approve=approve)['passed'], 'declared application cases failed')

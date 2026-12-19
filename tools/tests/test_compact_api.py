@@ -87,6 +87,18 @@ class CompactApi(unittest.TestCase):
             self.assertEqual((d / 'src/main.c').read_bytes(), code)
             self.assertEqual(command('use', 'api.wit')['origin'], 'api.wit')
 
+    def test_resolved_operations_include_untested_exports_and_nested_types(self):
+        scan = {'name': 'scan', 'asynchronous': True,
+                'parameters': [{'name': 'cursor', 'value_type': {'Option': {'List': 'U8'}}}],
+                'results': [{'value_type': {'Result': {'error': {'Variant': 'business-error'},
+                                                       'ok': {'Record': 'scan-result'}}}}]}
+        contract = {'interfaces': [{'functions': [scan]}]}
+        value = api.describe({'contracts': {'contracts': [contract]}, 'imports': ['state'], 'exports': ['api']})
+        self.assertEqual(['scan'], value['operations'])
+        self.assertEqual(['async scan(cursor: option<list<u8>>) -> scan-result or error(business-error)'],
+                         value['signatures'])
+        self.assertEqual(['state'], value['runtimeImports'])
+
     def test_preserve_tenant_constraints_and_refuse_extra_authority(self):
         sig = 'echo(name: string) -> string'
         for invalid in ([sig, sig], ['class(text: string) -> string'], ['hit(x: bool, x: bool) -> u32'],

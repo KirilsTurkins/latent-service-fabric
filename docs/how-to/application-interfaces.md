@@ -67,6 +67,13 @@ method. The private projection includes the locked supporting packages.
 `lsf api inline --apply` moves the supported signatures back into `lsf.toml`
 and leaves the WIT file untouched. Review or remove that copy yourself.
 
+Run `lsf api inspect` to see the selected version, arguments, reply and
+error types, asynchronous operations and required runtime imports. The
+installed resolver reads the whole world, so even a counter's `scan` export
+appears when the starter has no scan case. For a method such as `unit-price`
+the handler name is `unit_price` in C and Rust, `unitPrice` in Java and
+TypeScript, and `UnitPrice` in Go and C#. Use `--wit` for the definition.
+
 The compatibility command compares the current world with the supplied
 older WIT or project directory using the packaging resolver. Look at
 identity, arguments, result types, import changes and affected tests before

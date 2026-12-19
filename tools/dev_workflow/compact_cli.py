@@ -523,8 +523,21 @@ def human(result):
         print('    Review the exact inputs with --json')
     for key, change in result.get('changes', {}).items():
         print('  ', key, change['from'] or 'unset', '->', change['to'] or 'unset')
+    if 'runtimeImports' in result:
+        if result.get('origin'):
+            print('Interface source', result['origin'])
+        print('Runtime imports', ', '.join(result['runtimeImports']) or 'none')
+    if 'previousContract' in result:
+        print('Compared with', result['previousContract'])
     for signature in result.get('signatures', []):
         print('  ', signature)
+    for operation, handler in result.get('handlers', {}).items():
+        if operation != handler:
+            print('  ', operation, 'uses', handler)
+    if result.get('consumers'):
+        print('Check tests', ', '.join(result['consumers']))
+    if result.get('dependentMembers'):
+        print('Called by', ', '.join(result['dependentMembers']))
     if 'comparison' in result:
         print('Compatibility', result['comparison']['classification'])
         for reason in result['comparison']['issues']:
