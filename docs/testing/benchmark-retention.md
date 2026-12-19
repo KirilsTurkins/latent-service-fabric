@@ -12,7 +12,7 @@ files. Measuring the current code produces a new result.
 | Input | Where to find it |
 | --- | --- |
 | Comparison reports, paired results and analysis scripts | [Experiment index](https://github.com/KirilsTurkins/latent-service-fabric/blob/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/README.md) |
-| Baseline and paired measurement archives | [Measurement packages](https://github.com/KirilsTurkins/latent-service-fabric/tree/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/phase1) |
+| Conformance checks, namespace isolation, baseline and paired measurements | [Original packages and manifests](https://github.com/KirilsTurkins/latent-service-fabric/tree/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/phase1) |
 | Kubernetes comparison and its three archive parts | [Kubernetes package](https://github.com/KirilsTurkins/latent-service-fabric/tree/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/kubernetes-comparison/2026-09-11-container-linux-8b0441f) |
 | Docker dependency and other compacted optimization inputs | [Original packages](https://github.com/KirilsTurkins/latent-service-fabric/tree/a432c51f9ed0a4eaf55473d80122bbb8e5a419cf/benchmarks/optimization) and [file inventory](https://github.com/KirilsTurkins/latent-service-fabric/blob/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/retention.json) |
 
@@ -59,6 +59,15 @@ For other experiments, use the package path and validator from the linked
 report. Preserve the outcome of each attempt, including failures. A checksum
 or an aggregate alone cannot establish that a replay passed. If an input
 is missing, stop and identify it before interpreting results.
+
+## Compare measurement inputs
+
+Use the [measurement validator](../../tools/validate_phase1_evidence.py) on a
+raw file, suite, aggregate or comparison when you already have the extracted
+files. The [comparison tool](../../tools/compare_phase1_evidence.py) writes a
+new comparison beside the candidate aggregate and retains the calibration
+reference. Supply the original run directory for matched warm populations.
+An incompatible measurement has no delta.
 
 ## Frozen resource workload
 

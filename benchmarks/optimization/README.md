@@ -51,6 +51,14 @@ python3 tools/validate_artifact_identity_evidence.py \
   --check-aggregate target/artifact-identity/full-reference/aggregate.json
 ```
 
+## Compare two revisions
+
+Use the [paired runner](../../tools/run_optimization_revision_benchmarks.py)
+with explicit control, candidate and harness commits. Select the same
+workload on both sides. The [revision validator](../../tools/validate_optimization_revision_evidence.py)
+recomputes the result from a suite file. Pass `--aggregate` to compare an
+existing result or `--output` to write a new file.
+
 ## Other comparisons
 
 The schemas here describe measured inputs and result files. Their validators
