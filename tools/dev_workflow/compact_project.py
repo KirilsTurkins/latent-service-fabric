@@ -235,10 +235,18 @@ class View:
     @contextmanager
     def private(self, state: Path):
         """Short-lived compiler inputs. A permanent project never contains a second SDK."""
-        paths.private_root(state)
-        with tempfile.TemporaryDirectory(dir=state, prefix='prepare-') as scratch:
-            destination = Path(scratch) / 'project'
+        from . import compact_scratch
+        with compact_scratch.private(state, self) as destination:
             self.materialize(destination)
+            if os.environ.get('LSF_TIMINGS') == '1':
+                # Count the actual validated snapshot and captured object set.
+                # Report logical temporary bytes, never host paths or contents.
+                import sys
+                prepared = ((destination / 'snapshot.json').stat().st_size +
+                            len(encode(self.descriptor)) + sum(map(len, self.files.values())))
+                if self.libraries:
+                    prepared += sum(row['size'] for row in self.libraries.index['objects'])
+                print('lsf.snapshot', prepared, file=sys.stderr, flush=True)
             yield destination
 
 

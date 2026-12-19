@@ -29,7 +29,7 @@ def chunks(index):
         yield current
 
 
-def receive(directory, connection, selection, check):
+def receive(directory, connection, selection, check, *, reserve=None):
     def call(**extra):
         check()
         return connection.call('handoff', {'selection': selection, **extra}, timeout=180)
@@ -37,6 +37,8 @@ def receive(directory, connection, selection, check):
     meta = call()
     index = meta['files']
     files.validate(index)
+    if reserve:
+        reserve(index)
     data = bytearray()
     for parts in chunks(index):
         result = call(part={'chunks': parts})

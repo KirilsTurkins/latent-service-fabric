@@ -11,12 +11,12 @@ from .common import decode, digest, encode, require, sha
 
 
 def export(source, connection, expected, check):
-    from . import compact_package
+    from . import compact_package, compact_scratch
     # This directory exists only in the private caller projection. Input roots
     # of the C application itself exclude this additional, immutable output.
     folder = source / 'provider' / 'handoff'
-    paths.new_directory(folder)
-    meta = compact_package.receive(folder, connection, {'build': expected['buildKey'], 'site': None, 'provider': True}, check)
+    meta = compact_package.receive(folder, connection, {'build': expected['buildKey'], 'site': None, 'provider': True},
+                                   check, reserve=lambda index: compact_scratch.reserve_handoff(source, index))
     require(all(meta['receipt'][key] == expected[key] for key in ('attempt', 'buildKey', 'source', 'recipe', 'artifacts'))
             and meta['package']['componentDigest'] == expected['artifacts']['component'], 'different-provider-output')
     handoff_files.verify_package(folder, meta['files'], 'application/', meta['package'])
