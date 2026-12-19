@@ -133,6 +133,8 @@ def lookup(store: Path, spec: Spec, pins: Pins | None = None) -> dict:
         require('/' not in paths.relative(name) and name.startswith('kit-'), 'invalid toolkit selector')
     require((store / name).exists(), f'{spec.language} selection absent, restore the pinned toolkit')
     record = state.load(store, name)
+    from . import toolkit_versions
+    toolkit_versions.check(store, record['source'])
     require(record['language'] == spec.language and record['profile'] == spec.profile, 'different installed toolkit')
     if pins:
         require(record['bundle'] == pins.bundle and record['manifest'] == pins.manifest and
@@ -140,6 +142,11 @@ def lookup(store: Path, spec: Spec, pins: Pins | None = None) -> dict:
                 and record['source'] == pins.source and record['version'] == pins.version
                 and record['templates'][spec.preset] == pins.preset, 'lock differs from the verified installation')
     return record
+
+
+def pin(root, directory, installation):
+    home = project_home(root, directory, create=True)
+    state.atomic(home, 'pin.json', {k: installation[k] for k in ('language', 'profile', 'bundle', 'version', 'backend')})
 
 
 def select(store: Path, spec: Spec, pins: Pins | None = None):

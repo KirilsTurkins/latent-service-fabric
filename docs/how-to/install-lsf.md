@@ -45,9 +45,10 @@ Open a fresh terminal in the same environment. Run `lsf version` and
 `lsf doctor`. If the shell still finds another command, use the absolute
 Python executable from this environment with
 `-I -m latent_service_fabric version`. No shell profile edits are needed.
-Use a separate environment for each release to keep older work usable.
+Keep the previous environment for cold restores of earlier releases.
 Installing another reviewed requirements file in the same environment
-replaces the launcher. `python -I -m pip uninstall latent-service-fabric`
+replaces the launcher. It can select an earlier installed compact release
+from an exact local receipt. See [Update a project](toolkit-maintenance.md). `python -I -m pip uninstall latent-service-fabric`
 removes the command. It leaves local projects, state and servers alone.
 
 ## Prepare only what you use
@@ -65,7 +66,9 @@ install a released server.
 Retry a failed download to reuse verified complete files. Run
 `lsf cache list` to see local shared storage and project pins. Review
 `lsf cache prune` first. `lsf cache prune --apply` discards interrupted
-transfers only. No routine operation replaces a project lock. If the
+transfers and unused, locally recoverable SDK expansions. See
+[Toolkit maintenance](toolkit-maintenance.md) for offline pins and repair.
+No routine operation replaces a project lock. If the
 publisher withdraws a version, stop using it and install a newly reviewed
 one. Offline mode cannot learn of new revocations.
 

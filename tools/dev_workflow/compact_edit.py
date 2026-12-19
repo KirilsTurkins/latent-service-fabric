@@ -160,28 +160,12 @@ def update_lock(root, directory, *, action, commit):
     spec = model.Spec.load(paths.read(directory, model.MANIFEST, model.MAX_MANIFEST))
     old = inspect_path(directory, model.LOCK)
     home = store.project_home(root, directory, create=commit)
-    if action == 'rollback':
-        require(home.exists() and (home / 'previous-lock.json').exists(), 'no previous lock for this project')
-        backup = state.load(home, 'previous-lock.json')
-        require(old and digest(old) == backup['after'], 'the lock changed since that update')
-        target = backup['before'].encode()
-        kit = store.select(root, spec, model.Pins.load(target, spec))
-    else:
-        kit = store.select(root, spec)
-        target = kit.pins.render()
+    require(action == 'lock', 'review toolkit transitions with lsf update')
     before = model.Pins.load(old, spec) if old is not None else None
-    require(not before or before.dependencies == kit.pins.dependencies, 'review dependencies before this toolkit change')
-    if before == kit.pins:
+    kit = store.select(root, spec, before)
+    if before:
         return {'service': spec.service, 'changes': {}, 'next': 'lsf run'}
-    diff = {k: {'from': getattr(before, k, ''), 'to': v} for k, v in vars(kit.pins).items()
-            if v != getattr(before, k, '')}
-    if old:
-        _, files = project.observe(directory, spec, before)
-        files[model.LOCK] = target
-        project.expand(spec, kit, files)
     if commit:
-        if old is not None:
-            state.atomic(home, 'previous-lock.json', {'before': old.decode(), 'after': digest(target)})
-        apply(directory, home, {model.LOCK: (old, target)}, action=action)
-    return {'service': spec.service, 'changes': diff, 'preview': not commit,
-            'next': 'lsf review' if commit else 'repeat with --apply after reviewing the selection'}
+        apply(directory, home, {model.LOCK: (None, kit.pins.render())}, action=action)
+    return {'service': spec.service, 'changes': {k: {'from': None, 'to': v} for k, v in vars(kit.pins).items() if v},
+            'preview': not commit, 'next': 'lsf review' if commit else 'repeat with --apply after reviewing the selection'}

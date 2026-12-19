@@ -82,10 +82,28 @@ def base_view(spec, kit, files):
 
 
 def proposal(args, root, directory, spec, pins, installation, terminal):
-    from . import helper_library
     home = store.project_home(root, directory, create=True)
     kit = project.Template.cached(root, spec, pins)
     files = observe(directory, spec, pins)
+    def check():
+        require(observe(directory, spec, pins) == files and store.project_home(root, directory) == home,
+                'inputs changed while resolving, previous lock retained')
+        require(store.lookup(root, spec, pins) == installation, 'toolkit changed while resolving')
+
+    candidate, request, parent = resolve_native(args, root, spec, kit, files, installation, home,
+                                                 terminal, check, kit.libraries)
+    pending = {'identity': candidate.identity, 'before': inputs(files), 'previous': pins.dependencies,
+               'request': request, 'host': parent.name}
+    with state.lock(home):
+        check()
+        state.atomic(home, PROPOSAL, pending)
+    return {'libraries': display(kit.libraries, candidate), 'stage': 'candidate', 'changed': False,
+            'next': 'lsf library review'}
+
+
+def resolve_native(args, root, spec, kit, files, installation, home, terminal, check, previous):
+    from . import helper_library
+    pins = kit.pins
     view = base_view(spec, kit, files)
     request = {'action': args.operation, 'name': getattr(args, 'identity', None),
                'version': getattr(args, 'version', None), 'path': getattr(args, 'path', None),
@@ -105,16 +123,10 @@ def proposal(args, root, directory, spec, pins, installation, terminal):
                'remote': installation.get('sshDigest'), 'request': request}
     decisions.append(store.Decision('resolve', purpose + f' and {len(local)} local library files', choices))
 
-    def check():
-        require(observe(directory, spec, pins) == files and store.project_home(root, directory) == home,
-                'inputs changed while resolving, previous lock retained')
-        require(store.lookup(root, spec, pins) == installation, 'toolkit changed while resolving')
-
     for decision in decisions:
         decision.confirm(home, ask=terminal.ask, check=check, duration=3600)
     check()
     label = compact_revisions.index(installation)
-    previous = kit.libraries
     def encoded(values):
         return {k: base64.b64encode(v).decode() for k, v in values.items()}
     prior = {k: v for k, v in previous.files.items() if k in
@@ -143,13 +155,7 @@ def proposal(args, root, directory, spec, pins, installation, terminal):
         finally:
             connection.call('library', {'discard': transfer})
     check()
-    pending = {'identity': key, 'before': inputs(files), 'previous': pins.dependencies,
-               'request': request, 'host': parent.name}
-    with state.lock(home):
-        check()
-        state.atomic(home, PROPOSAL, pending)
-    return {'libraries': display(previous, candidate), 'stage': 'candidate', 'changed': False,
-            'next': 'lsf library review'}
+    return candidate, request, parent
 
 
 def review(root, directory, spec, pins, apply):

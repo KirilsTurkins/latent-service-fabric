@@ -27,7 +27,7 @@ def choose(doc, lock, root, here, requested, *, affected, all_members, command, 
         members[name] = SimpleNamespace(name=name, path=directory, target=row.get('calls', '').partition('.')[0],
                                         language=row['language'], template=row.get('template', 'greeting'))
     all_members |= (not requested and not affected and
-                    (command == 'workspace' or command in ('restore', 'lock') and root == here))
+                    (command in ('workspace', 'update', 'rollback') or command in ('restore', 'lock') and root == here))
     names = selection(members, doc['workspace'].get('entry'), root, here, requested,
                       affected=affected, all_members=all_members)
     names = list(names)

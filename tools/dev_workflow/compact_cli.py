@@ -75,6 +75,11 @@ def parser():
         item.add_argument('--apply', action='store_true')
         if name == 'lock':
             item.add_argument('--check', action='store_true')
+        else:
+            item.add_argument('--offline', action='store_true')
+        if name == 'update':
+            item.add_argument('--online', action='store_true', help='allow staged library resolution to use registries')
+            item.add_argument('--stage', action='store_true', help='prepare a separate toolkit without editing the project')
     for name, description in (
         ('inspect', 'display the effective project, inputs and defaults'),
         ('validate', 'validate the project and its frozen tools'),
@@ -303,6 +308,9 @@ def dispatch(args, terminal):
         return compact_workspace.new(args, root)
     directory = model.discover(args.project)
     require(not root.is_relative_to(directory), 'choose a private store outside the project')
+    if command in ('update', 'rollback'):
+        from . import compact_upgrade
+        return compact_upgrade.dispatch(args, root, directory, terminal)
     if command == 'workspace' or compact_workspace.detect(directory):
         return compact_workspace.dispatch(args, root, directory, terminal)
     require(not (args.member or args.affected or args.all_members), 'member selection requires a workspace')
@@ -321,7 +329,7 @@ def dispatch(args, terminal):
         command = 'build'
     if command in ('status', 'stop', 'logs', 'clean', 'recover'):
         return status(args, root, directory, terminal)
-    if command in ('lock', 'update', 'rollback') and not getattr(args, 'check', False):
+    if command == 'lock' and not args.check:
         return compact_edit.update_lock(root, directory, action=command, commit=args.apply)
     spec, pins = project.manifest(directory)
     installation = store.lookup(root, spec, pins)
@@ -350,6 +358,8 @@ def application(args, terminal, root, directory, view, installation, command, *,
         return compact_editor.dispatch(args, view, directory, root)
     if command in ('validate', 'inspect', 'restore', 'lock'):
         compact_api.validate(view, installation)
+    if command == 'restore':
+        store.pin(root, directory, installation)
     if getattr(args, 'offline', False):
         require(installation['backend'] in ('linux', 'wsl2'), 'offline mode refuses remote backends')
     if command in ('review', 'inspect', 'validate', 'restore', 'lock') or getattr(args, 'list', False):
@@ -502,6 +512,14 @@ def human(result):
         print('  ', row['name'], '(' + row['origin'] + ')')
     for row in result.get('decisions', []):
         print('  ', 'Approved' if row.get('approved') else 'Needs approval', row['description'])
+    for item in result.get('toolkitChanges', []):
+        print('  ', item['member'], item['from'], '->', item['to'], item['backend'], item['state'])
+        for name, changes in item['changes'].items():
+            if 'from' in changes:
+                print('    ', name, 'changed')
+            else:
+                print('    ', name, len(changes), 'changes')
+        print('    Review the exact inputs with --json')
     for key, change in result.get('changes', {}).items():
         print('  ', key, change['from'] or 'unset', '->', change['to'] or 'unset')
     for signature in result.get('signatures', []):
@@ -551,7 +569,12 @@ def main(argv=None):
     raw = sys.argv[1:] if argv is None else argv
     args = parser().parse_args(normalize(raw))
     try:
-        result = dispatch(args, Terminal(args))
+        from .toolkit_versions import reader
+        if args.command in ('doctor', 'version'):
+            result = dispatch(args, Terminal(args))
+        else:
+            with reader((args.state_root or cli.default_root()).absolute()):
+                result = dispatch(args, Terminal(args))
         status = 0 if result.get('passed', True) else 3
         if args.command in ('run', 'invoke', 'test', 'build'):
             result.setdefault('next', 'lsf test' if not status else 'lsf inspect')
@@ -563,6 +586,8 @@ def main(argv=None):
             next_step = 'lsf state recover ' + args.name
         elif args.command == 'client':
             next_step = 'lsf client lookup --key KEY --credential PATH' if exc.uncertain else 'lsf client inspect'
+        elif args.command in ('update', 'rollback'):
+            next_step = 'lsf ' + args.command + ' --json'
         elif hasattr(exc, 'request'):
             next_step = ('Review the build tool request and approve this command again for the same source'
                          if exc.request['scope'] == 'build-tools' else 'lsf review --json')

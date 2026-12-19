@@ -33,7 +33,7 @@ Never retry a mutation to find out what happened.
 | See the current owned workspace | `lsf status` |
 | Run one case | `lsf test greeting-0` |
 | Check the lock without changing it | `lsf lock --check` |
-| Preview a toolkit change or undo it | `lsf update` or `lsf rollback` |
+| [Review a toolkit change](toolkit-maintenance.md) or undo it | `lsf update` or `lsf rollback` |
 | Preview adding files to an existing directory | `lsf init hello --lang java` |
 | Inspect a beta project for conversion into a separate directory | `lsf migrate` |
 | Stop the node or remove its disposable workspace | `lsf stop` or `lsf clean` |

@@ -36,9 +36,8 @@ def report(machine, **fields):
     if machine:
         print(json.dumps({'schemaVersion': 'latent.launcher.v1', **fields}, ensure_ascii=True))
     else:
-        for name, value in fields.items():
-            if value is not None and name not in ('ok', 'request'):
-                print(name[0].upper() + name[1:], value)
+        from tools.lsf_host import display
+        display(fields)
 
 
 def argument(argv, flag, default=None, *, consume=False):
@@ -271,11 +270,12 @@ def run(argv, meta, *, register_only=None, plans=None):
     prefix = argument(argv, '--state-root', consume=True)
     root = paths.absolute(Path(prefix).absolute() if prefix else default / ('lsf-' + meta['sourceCommit'][:16]))
     from tools import lsf_inventory
+    from tools.dev_workflow import toolkit_versions as versions
     if argv[0] == 'delivery':
         from tools import lsf_delivery
         return lsf_delivery.run(argv[1:], root, report)
     if argv[0] == 'cache':
-        return lsf_inventory.cache(argv[1:], root, report) or 0
+        return lsf_inventory.cache(argv[1:], root, report, default=not prefix) or 0
     if argv[0] == 'server':
         from tools import lsf_native
         verifier = None if 'plan' in argv else independent_verifier(Path.cwd())
@@ -285,12 +285,44 @@ def run(argv, meta, *, register_only=None, plans=None):
     if argv[0] == 'doctor':
         diagnosis = lsf_inventory.host(root, backend, ssh)
         try:
-            project, language, template, lock = choose(argv)
+            if backend == 'client':
+                project, language, template, lock = Path.cwd(), None, None, None
+            else:
+                project, language, template, lock = choose(['restore', *argv[1:]] if '--lang' in argv else argv)
         except DevError as error:
             diagnosis['project'] = error.code
         else:
+            from tools import lsf_host
+            require(backend == 'client' or language in LANGUAGES, 'unknown-project-language')
+            profile = None if backend == 'client' else 'transaction' if template in TRANSACTIONS else 'standard'
             diagnosis['project'] = {'language': language, 'template': template, 'pinned': bool(lock),
                                     'selected': bool(lock and lock.get('source') == meta['sourceCommit'])}
+            if backend in diagnosis['supported']:
+                products = inputs.selection(sys.platform, backend, language, False, profile=profile)
+                roles = [r.directory for r in products] + ([] if backend == 'client' else ['native'])
+                total = sum(meta['bytesByRole'].get(k, 0) for k in roles)
+                selection = dict(version=meta['version'], sourceCommit=meta['sourceCommit'], channel=meta['mode'],
+                                 language=language, backend=backend, profile=profile)
+                local = (root / versions.key(selection)).exists()
+                selected_root = root
+                if lock and (lock.get('source'), lock.get('version')) != (meta['sourceCommit'], meta['version']):
+                    total = None
+                    local = False
+                    try:
+                        selected_root, selection = versions.installed(root, meta, lock, backend=backend,
+                                                                     language=language, profile=profile)
+                        local = True
+                    except DevError as error:
+                        diagnosis['requirements'].append(error.code)
+                source = selection['sourceCommit']
+                if local and versions.blocked(selected_root, source):
+                    diagnosis['requirements'].append('review the locally blocked toolkit with your operator')
+                if total and not local and diagnosis['freeBytes'] < total * 5:
+                    diagnosis['requirements'].append('make room for the archive and verified working copies')
+                diagnosis.update(roles=roles, localReceipt=local, selectedAssetBytes=total,
+                                 readyForPreparation=not diagnosis['requirements'],
+                                 selectedVersion=lock.get('version') if lock else meta['version'],
+                                 **lsf_host.preparation(selected_root, backend, profile, local, ssh))
         report(machine, ok=True, **diagnosis)
         return 0
     client = argv[0] == 'client' or backend == 'client'
@@ -313,18 +345,31 @@ def run(argv, meta, *, register_only=None, plans=None):
     require(not root.is_relative_to(project) or argv[0] == 'new' or argv[:2] in (['workspace', 'new'], ['web', 'new'])
             or lock is None and argv[0] == 'restore',
             'private-store-outside-project-required')
+    updating = argv[0] == 'update'
+    staging = updating and '--stage' in argv
+    older = None
     if lock:
-        require(lock['source'] == meta['sourceCommit'] and lock['version'] == meta['version']
-                and lock['language'] == language, 'install-the-version-in-lsf-lock-or-review-an-update')
-    if extras and (argv[0] == 'restore' or argv[:2] == ['workspace', 'new'] or
+        require(lock['language'] == language, 'wrong-language-in-lsf-lock')
+        if updating:
+            # Only the new frontend may plan a transition. It must open and compare
+            # the previous protected selection before any replacement is proposed.
+            lock = None
+        elif (lock['source'], lock['version']) != (meta['sourceCommit'], meta['version']):
+            require('--from' not in argv and argv[0] != 'offline', 'use the pinned launcher for offline transfers')
+            root, older = versions.installed(root, meta, lock, backend=backend, language=language, profile=profile)
+            require(not root.is_relative_to(project), 'private-store-outside-project-required')
+    if not client and argv[0] not in ('status', 'stop', 'logs'):
+        versions.check(root, older['sourceCommit'] if older else meta['sourceCommit'])
+    if extras and (argv[0] in ('restore', 'update') or argv[:2] == ['workspace', 'new'] or
                    argv[0] in PROJECT_ACTIONS and argv[0] not in READ_ONLY and '--from' not in argv):
         require('--from' not in argv, 'restore-offline-transfers-one-language-at-a-time-using-member')
         require(not any(value in argv for value in ('--libraries', '--registry')), 'library-transfers-are-per-project')
         all_plans = []
-        planning = argv[0] == 'restore' and '--plan' in argv
+        planning = argv[0] in ('restore', 'update') and '--plan' in argv
         for selected in ([*extras, (project, language, template, lock)] if planning else extras):
-            require(selected[1] in LANGUAGES and (not selected[3] or
-                    selected[3]['source'] == meta['sourceCommit'] and selected[3]['version'] == meta['version']),
+            require(selected[1] in LANGUAGES and (not selected[3] or updating or
+                    selected[3]['source'] == (older or meta)['sourceCommit'] and
+                    selected[3]['version'] == (older or meta)['version']),
                     'incompatible-workspace-selection')
             status = run(original.copy(), meta, register_only=selected, plans=all_plans if planning else None)
             if status:
@@ -338,7 +383,8 @@ def run(argv, meta, *, register_only=None, plans=None):
     selection = {'version': meta['version'], 'sourceCommit': meta['sourceCommit'], 'backend': backend,
                  'language': language, 'profile': profile, 'channel': meta['mode']}
     library_lock = lock if lock and lock.get('dependencies') else None
-    key = 'installed-' + digest(encode(selection))[7:] + '.json'
+    selection = older or selection
+    key = versions.key(selection)
     if root.exists():
         paths.private_root(root)
     existing = (root / key).exists()
@@ -356,33 +402,40 @@ def run(argv, meta, *, register_only=None, plans=None):
         report(machine, ok=True, files=len(index['files']), bytes=sum(r['size'] for r in index['files'].values()),
                verified=argv[1] == 'verify')
         return 0
-    if argv[0] == 'restore' and '--plan' in argv:
+    if argv[0] in ('restore', 'new', 'init', 'update') and '--plan' in argv:
+        from tools import lsf_host
         total = sum(meta['bytesByRole'].get(k, 0) for k in roles)
-        plan = dict(language=language, roles=roles, localReceipt=existing, selectedAssetBytes=total,
+        plan = dict(language=language, roles=roles, localReceipt=existing, selectedAssetBytes=None if older else total,
                downloadBytes=0 if existing else total, estimatedFreeBytes=total * 5 if not existing else 0,
-               verification='pending local proof and file checks', backend=backend, source=meta['sourceCommit'],
-               releaseCommit=lock.get('release') if lock else None, version=meta['version'],
+               verification='pending local proof and file checks', backend=backend, source=selection['sourceCommit'],
+               releaseCommit=lock.get('release') if lock else None, version=selection['version'],
                selection=lock.get('selection') if lock else None, channel=meta['mode'], profile=profile,
                applicationDependencies=lock.get('dependencies') if lock else None,
                libraryBytes=int(lock.get('library_bytes', '0')) if lock else 0,
                libraryOrigin=lock.get('library_origin') if lock else None,
                libraryAvailable=bool(lock and re.fullmatch('sha256:[0-9a-f]{64}', lock.get('dependencies', ''))
                                      and (root / ('graph-' + lock['dependencies'][7:] + '.lsf')).is_file()),
-               authorization='separate approval for network, private packages and execution')
+               authorization='separate approval for network, private packages and execution',
+               **lsf_host.preparation(root, backend, profile, existing, ssh, incoming='--from' in argv))
+        if '--from' in argv:
+            plan['downloadBytes'] = 0
         if plans is None:
             report(machine, ok=True, **plan)
         else:
             plans.append(plan)
         return 0
-    incoming = argument(argv, '--from', consume=True) if argv[0] == 'restore' else None
+    incoming = argument(argv, '--from', consume=True) if argv[0] == 'restore' or staging else None
+    require(not updating or existing or staging, 'preview download with lsf update --plan, then lsf update --stage')
+    require(not older or existing, 'previous toolkit missing, restore it with the original launcher')
     if not existing or incoming:
-        require(argv[0] in ('new', 'init', 'migrate', 'client', *PROJECT_ACTIONS)
+        require(staging or argv[0] in ('new', 'init', 'migrate', 'client', *PROJECT_ACTIONS)
                 or argv[:2] in (['workspace', 'new'], ['workspace', 'add']), 'tools-missing-use-lsf-restore')
         require(incoming or '--offline' not in argv, 'offline-toolkit-missing-use-lsf-restore-from')
         require((backend in ('ssh', 'devcontainer')) == bool(ssh), 'choose-explicit-ssh-backend')
         total = sum(meta['bytesByRole'].get(k, 0) for k in roles)
         request = dict(selection, bundleBytes=total, roles=roles, estimatedFreeBytes=total * 5,
                        developerRun=meta['developerRun'], nativeRun=meta['nativeRun'])
+        require(lsf_inventory.free(root) >= max(1048576, total * 5), 'insufficient local space, inspect lsf cache')
         if not incoming and not agree(request, argv):
             return 4
         verifier = independent_verifier(project)
@@ -399,7 +452,7 @@ def run(argv, meta, *, register_only=None, plans=None):
     folder = root / active['folder']
     paths.private_root(folder)
     receipt = state.load(folder, 'verified.json')
-    require(receipt['sourceCommit'] == meta['sourceCommit'] and receipt['version'] == meta['version']
+    require(receipt['sourceCommit'] == selection['sourceCommit'] and receipt['version'] == selection['version']
             and receipt['language'] == language and receipt['backend'] == backend
             and folder.name == 'distribution-' + digest(encode([receipt, active['manifest']]))[7:],
             'installer-receipt-changed')
@@ -424,11 +477,12 @@ def run(argv, meta, *, register_only=None, plans=None):
             return 0
         return invoke(binary, root, [*argv, '--inputs', str(folder / 'inputs'), '--selection-sha256',
                                     receipt['selectionSha256']])
-    if '--offline' in argv and argv[0] not in ('run', 'invoke', 'test', 'build', 'watch', 'restore', 'library', 'state', 'web', 'ci', 'package'):
+    if '--offline' in argv and argv[0] not in ('run', 'invoke', 'test', 'build', 'watch', 'restore', 'library', 'state', 'web', 'ci', 'package', 'update', 'rollback'):
         argv.remove('--offline')
     link = 'current-' + language + '-' + profile + '.json'
-    if not (root / link).exists() or incoming or argv[0] == 'restore':
-        require(argv[0] not in READ_ONLY, 'run-lsf-restore-to-complete-installation')
+    unpacked = root / 'bundles' / receipt['bundles'][inputs.PROFILES[profile].directory(language)][7:]
+    if not (root / link).exists() or not unpacked.is_dir() or incoming or argv[0] == 'restore':
+        require(argv[0] not in READ_ONLY and (not updating or staging), 'run-lsf-restore-to-complete-installation')
         verifier = independent_verifier(project)
         setup = ['restore', '--inputs', str(folder / 'inputs'), '--receipt', str(folder / 'verified.json'),
                  '--frontend-manifest', active['manifest']]
