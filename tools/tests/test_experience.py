@@ -49,6 +49,49 @@ class Measurements(unittest.TestCase):
                 transition.predecessor(app, self.root / 'early')
             self.assertEqual(run.call_count, 1)
 
+    def test_guest_payload_must_be_shared_not_copied_into_revisions(self):
+        pin = 'sha256:' + 'b' * 64
+        path = self.root / 'test-abc/tools' / pin[7:] / 'payload'
+        path.mkdir(parents=True)
+        (path / 'library').write_bytes(b'verified')
+        self.assertEqual(measure.guest_storage(self.root, pin)['bytes'], 8)
+        (self.root / 'r/test-a/tools' / pin[7:] / 'payload').mkdir(parents=True)
+        with self.assertRaisesRegex(DevError, 'revision'):
+            measure.guest_storage(self.root, pin)
+
+    def test_delivery_recipient_uses_its_own_verified_tools(self):
+        from types import SimpleNamespace
+        from tools.dev_workflow.common import digest, encode
+        from tools.experience import handoff
+        app = SimpleNamespace(store=self.root, source='b' * 40)
+        bundle = 'sha256:' + 'a' * 64
+        selection = self.root / 'distribution-c'
+        inputs = selection / 'inputs'
+        installer = inputs / 'native/lsf-install.pyz'
+        installer.parent.mkdir(parents=True)
+        installer.write_bytes(b'local verifier')
+        manifest = encode({'sourceCommit': app.source, 'version': 'selected', 'bootstrap':
+                          {'name': installer.name, 'sha256': digest(installer.read_bytes())[7:]}})
+        (installer.parent / 'release.json').write_bytes(manifest)
+        receipt = {'sourceCommit': app.source, 'backend': 'linux', 'releaseManifestSha256': digest(manifest),
+                   'bundles': {'c': bundle}}
+        (selection / 'verified.json').write_bytes(encode(receipt))
+        name = 'sdk/bin/capsule-test-signer'
+        signer = self.root / 'bundles' / bundle[7:] / name
+        signer.parent.mkdir(parents=True)
+        signer.write_bytes(b'local signer')
+        (inputs / 'c').mkdir()
+        (inputs / 'c/developer-bundle.json').write_bytes(encode({
+            'sourceCommit': app.source, 'archive': {'sha256': bundle},
+            'files': [{'path': name, 'executable': True, 'sha256': digest(signer.read_bytes())}]}))
+        self.assertEqual(handoff.tools(app, digest(manifest)), (inputs, installer, signer, 'selected'))
+        signer.write_bytes(b'donor signer')
+        with self.assertRaisesRegex(DevError, 'signer'):
+            handoff.tools(app, digest(manifest))
+        installer.write_bytes(b'donor installer')
+        with self.assertRaisesRegex(DevError, 'installer'):
+            handoff.tools(app, digest(manifest))
+
     def test_refused_edge_follows_only_the_allowed_preparation(self):
         from tools.dev_workflow.common import encode
         app = invocations.Commands('lsf', {}, self.root, 'a' * 40, 'linux')
@@ -166,7 +209,8 @@ class Measurements(unittest.TestCase):
         with patch.dict(os.environ, {'LSF_TIMINGS': '1'}), patch('builtins.print') as sink:
             timing('download', time.monotonic(), payload=215, reused=31)
         value = ' '.join(map(str, sink.call_args.args)).encode()
-        counters = measure.events(value + b'\nlsf.timing build 321 0 0\n')
+        counters = measure.events(value + b'\nlsf.timing build 321 0 0\nlsf.snapshot 24166\nlsf.snapshot 27188\n')
+        self.assertEqual((counters['temporarySnapshots'], counters['largestSnapshotBytes']), (2, 27188))
         self.assertEqual((counters['downloadBytes'], counters['reusedBytes']), (215, 31))
         self.assertEqual(counters['stagesMillis']['build'], 321)
         good = b'Build examples/hello with the verified c recipe? [y/N] '

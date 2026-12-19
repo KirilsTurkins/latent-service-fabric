@@ -73,6 +73,10 @@ def prepare(support, selection, conductor):
         wheel.write_bytes(raw)
         (support / 'install.txt').write_bytes((dist / 'install.txt').read_bytes())
     probe(support / 'experience.pyz')
+    browser = support / 'browser'
+    browser.mkdir()
+    for name in ('browser.mjs', 'package.json', 'package-lock.json'):
+        (browser / name).write_bytes((ROOT / 'tools/static_api' / name).read_bytes())
     (support / 'experience_linux.py').write_bytes((ROOT / 'tools/experience/linux_host.py').read_bytes())
     print('Prepared isolated launcher and measurements', source, digest(wheel.read_bytes()))
 
