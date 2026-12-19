@@ -402,7 +402,7 @@ resources. Pooling also changes memory reservation and guard policy, so its
 performance comparison includes those layout choices. Compiler and resolved
 layout/reset settings participate in preparation compatibility identity.
 
-Use the [measured engine profiles](../../benchmarks/optimization/engine-profiles/2026-09-09-container-linux-fbb6e26/README.md)
+Use the [measured engine profiles](https://github.com/KirilsTurkins/latent-service-fabric/blob/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/engine-profiles/2026-09-09-container-linux-fbb6e26/README.md)
 to assess a configuration change. In the retained four-workload comparison,
 pooling/speed reduced warm setup by 16–29 us, with higher compilation cost,
 sampled RSS and compiled-image charges. Its lower virtual-memory high-water

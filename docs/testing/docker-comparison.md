@@ -7,11 +7,10 @@ with `build`, `import`, `images`, `run` and `validate` subcommands. The
 [private schemas](../../tools/optimization_docker/schemas/README.md) document the
 completed evidence shapes. Semantic replay remains the authority for qualification.
 
-The [completed comparison](../../benchmarks/optimization/docker-comparison/2026-09-11-container-linux-a56a6dc/README.md)
+The [completed comparison](https://github.com/KirilsTurkins/latent-service-fabric/blob/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/docker-comparison/2026-09-11-container-linux-a56a6dc/README.md)
 retains the 300-offer smoke and 9,926-offer full results, paired tables and
-limitations. Its raw archive was compacted after delivery; restore the exact
-historical package using its report or the
-[retention policy](benchmark-retention.md) before running archive replay.
+limitations. Follow the [archive replay guide](benchmark-retention.md) to
+restore the original package before validation.
 The separate [Kubernetes comparison](kubernetes-comparison.md) reuses those
 original images and requires the restored Docker package for its own replay.
 

@@ -1,81 +1,67 @@
-# Benchmark evidence retention
+# Benchmark storage and replay
 
-The current checkout keeps optimization reports, aggregates, paired tables,
-source identities, archive manifests, checksums and recorded validation receipts.
-Historical optimization archive payloads, including the original Docker comparison,
-have been removed to reduce checkout size. The Kubernetes comparison package is
-retained; replay requires restoring its exact Docker dependency.
+Keep new runs and diagnostic logs under `target/` or in a separate artifact
+directory. The checkout contains the benchmark definitions, schemas and
+fixtures that the current regression tests read. Repository validation
+limits `benchmarks/` to 128 MiB.
 
-The [retention ledger](../../benchmarks/optimization/retention.json) lists the
-24 compacted packages and diagnostic bundles, their removed payload sizes and Git
-blob identities, and their original archive manifests. In total, 60 payload files
-accounting for 2,438,191,603 bytes were removed from the current tree. Docker's four
-parts account for 169,803,211 bytes; its reports, tables and original manifests
-remain. The Kubernetes report includes the exact dependency restoration command.
+A published result belongs to the revision, environment and workload in
+its report. Use the fixed storage commits below to recover the original
+files. Measuring the current code produces a new result.
 
-Repository validation caps `benchmarks/` at 600 MiB. New optimization gzip payloads
-and archive parts are ignored by default; keep raw runs and package staging under
-`target/` or an explicit external artifact directory. Commit concise reports,
-paired results, configuration and provenance. Retain a complete raw package only
-when it serves a current reference or required regression check within the budget.
-After a ticket is delivered, retire its temporary worktrees, unpacked duplicate
-evidence and obsolete compiler caches. Keep the branch commits and selected results.
+| Input | Where to find it |
+| --- | --- |
+| Comparison reports, paired results and analysis scripts | [Experiment index](https://github.com/KirilsTurkins/latent-service-fabric/blob/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/README.md) |
+| Baseline and paired measurement archives | [Measurement packages](https://github.com/KirilsTurkins/latent-service-fabric/tree/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/phase1) |
+| Kubernetes comparison and its three archive parts | [Kubernetes package](https://github.com/KirilsTurkins/latent-service-fabric/tree/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/kubernetes-comparison/2026-09-11-container-linux-8b0441f) |
+| Docker dependency and other compacted optimization inputs | [Original packages](https://github.com/KirilsTurkins/latent-service-fabric/tree/a432c51f9ed0a4eaf55473d80122bbb8e5a419cf/benchmarks/optimization) and [file inventory](https://github.com/KirilsTurkins/latent-service-fabric/blob/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/retention.json) |
 
-This is a storage change. Reported measurements and failed attempts have not been
-reclassified. A recorded Linux or Windows replay PASS describes the validation
-performed at publication; it is not a new replay of this compact checkout.
-Manifests and checksum sidecars describe the historical package and cannot
-replace its missing raw files. Archive replay of a compact report directory
-therefore requires restoring the original payloads first.
+## Restore a package
 
-All complete packages that preceded compaction are available in repository
-commit [`a432c51f9ed0a4eaf55473d80122bbb8e5a419cf`](https://github.com/KirilsTurkins/latent-service-fabric/tree/a432c51f9ed0a4eaf55473d80122bbb8e5a419cf/benchmarks/optimization).
-That is the storage revision, not a substitute for each report's measured
-control, candidate or harness revisions. Original manifests bind the exact
-package members and compressed stream. Links to removed archive payloads in
-historical reports point to this fixed revision.
-
-## Restore one package for replay
-
-Select the exact package directory named in its report. Restore it to a fresh
-directory outside the source checkout; there is no need to restore every
-benchmark. The following Bash example restores the catalog-memory package:
+Run these commands from the repository root in Bash with Git, tar and
+the documented Python dependencies. Use a fresh directory with room for
+the archive and its extracted files. Fetch a storage commit only if missing.
+The validator reads the supplied files and checks their contents against
+the package manifest, source identities and original outcomes.
 
 ```sh
 set -euo pipefail
-storage_commit=a432c51f9ed0a4eaf55473d80122bbb8e5a419cf
-package=benchmarks/optimization/catalog-memory/2026-09-10-container-linux-96716c8/catalog
-restored_root=../benchmark-raw
-
-# Only fetch the commit when absent; defer unrelated historical blobs.
-git cat-file -e "$storage_commit^{commit}" 2>/dev/null || \
-  git fetch --filter=blob:none --depth=1 origin "$storage_commit"
-
-# Fails if the chosen destination already exists.
-mkdir -- "$restored_root"
-git archive --format=tar "$storage_commit" "$package" | tar -xf - -C "$restored_root"
-python3 tools/validate_phase1_archive.py "$restored_root/$package"
+reports=dbf87d65216ff4a3718fef11d8f2034b8cfec86c
+archives=a432c51f9ed0a4eaf55473d80122bbb8e5a419cf
+destination=$(mktemp -d)
+restore_benchmark() {
+  local revision=$1 package=$2
+  git cat-file -e "$revision^{commit}" 2>/dev/null || \
+    git fetch --filter=blob:none --depth=1 origin "$revision"
+  test ! -e "$destination/$package"
+  git archive --format=tar "$revision" "$package" | tar -xf - -C "$destination"
+}
+paired=benchmarks/phase1/paired/2026-09-08-container-linux-e7e06f7
+restore_benchmark "$reports" "$paired"
+python3 tools/validate_phase1_archive.py "$destination/$paired"
 ```
 
-Run the command from the repository root with the documented Python dependencies.
-Use sufficient temporary disk space for bounded extraction. For reports with
-multiple packages, restore each named subdirectory into the same fresh
-`restored_root` before running their separate validators. The report's replay
-commands use this variable to locate restored packages. A diagnostic package
-that originally failed qualification remains a failed diagnostic after restore;
-follow its report's exact historical verifier instructions.
+## Replay the deployment comparison
 
-The existing validators continue to require the complete raw graph, original
-hashes, source and process associations, outcome populations and cleanup proofs.
-Missing payloads are not accepted as successful validation. Reproduction from
-source is a separate new measurement: use the report's exact measured revisions
-and recipe, retain the new run's identity, and do not label its results as the
-historical observations.
+Continue in the same shell. The Kubernetes measurement used a particular
+Docker run. Restore both complete packages before replay.
 
-Removing payloads from the current tree does not erase their Git history or
-shrink an existing clone's object database. No history rewrite is part of this
-retention change.
+```sh
+docker=benchmarks/optimization/docker-comparison/2026-09-11-container-linux-a56a6dc
+kube=benchmarks/optimization/kubernetes-comparison/2026-09-11-container-linux-8b0441f
+restore_benchmark "$archives" "$docker"
+restore_benchmark "$reports" "$kube"
+python3 tools/validate_phase1_archive.py "$destination/$kube" \
+  --docker-package "$destination/$docker"
+```
+
+For other experiments, use the package path and validator from the linked
+report. Preserve the outcome of each attempt, including failures. A checksum
+or an aggregate alone cannot establish that a replay passed. If an input
+is missing, stop and identify it before interpreting results.
 
 ## Frozen resource workload
 
-The [dormant deployment workload](../../benchmarks/phase2/resource-profile.txt) is a hash-bound input to the resource collector. Measure a new run with the matching collector revision.
+The [dormant deployment workload](../../benchmarks/phase2/resource-profile.txt)
+is a hash-bound input to the resource collector. Measure a new run with
+the matching collector revision.

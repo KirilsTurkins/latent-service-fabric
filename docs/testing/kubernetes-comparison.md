@@ -7,10 +7,10 @@ receipts; this document asserts no Kubernetes performance result. The pure
 namespace, Pods and Services. The [Docker runbook](docker-comparison.md) defines
 the unchanged client workload and business-operation comparison.
 
-The [retained comparison](../../benchmarks/optimization/kubernetes-comparison/2026-09-11-container-linux-8b0441f/README.md)
+The [retained comparison](https://github.com/KirilsTurkins/latent-service-fabric/blob/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/kubernetes-comparison/2026-09-11-container-linux-8b0441f/README.md)
 publishes the actual outcomes, failed attempts, resource differences and replay
-receipts. Its restoration command retrieves the exact original Docker dependency
-without restoring unrelated historical archives.
+receipts. For replay, [restore the Kubernetes archive and its exact Docker
+dependency](benchmark-retention.md#replay-the-deployment-comparison) into a new directory.
 
 ## Fixed workload and image reuse
 

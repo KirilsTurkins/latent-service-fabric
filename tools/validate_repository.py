@@ -25,7 +25,7 @@ except ModuleNotFoundError as exc:
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS: list[str] = []
 WARNINGS: list[str] = []
-MAX_BENCHMARK_TREE_BYTES = 600 * 1024 * 1024
+MAX_BENCHMARK_TREE_BYTES = 128 * 1024 * 1024
 
 # These aggregate worlds are alternatives staged in separate compilation roots.
 # Their package/world label is shared; their independently bound ABI surfaces are not.
@@ -666,7 +666,7 @@ def validate_benchmark_retention(root: Path = ROOT) -> None:
         for name in files
     )
     if total > MAX_BENCHMARK_TREE_BYTES:
-        fail(f"benchmark tree exceeds the 600 MiB retention budget ({total} bytes); "
+        fail(f"benchmark tree exceeds its {MAX_BENCHMARK_TREE_BYTES}-byte retention budget ({total} bytes); "
              "keep new raw runs outside the checkout and follow docs/testing/benchmark-retention.md")
 
 
