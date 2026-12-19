@@ -24,7 +24,7 @@ def products(receipt: dict, platform: str) -> list[inputs.Product]:
         required.add("workspaceScriptSha256")
     optional = set()
     if guest:
-        if profile == "standard":
+        if profile in ("standard", "site"):
             required.add("profile")
         else:
             optional.add("aggregatePeerSha256")
