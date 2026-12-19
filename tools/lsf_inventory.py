@@ -21,6 +21,26 @@ def free(path):
     return shutil.disk_usage(next(p for p in (path, *path.parents) if p.is_dir())).free
 
 
+def local_slots(root):
+    """Report frontend reservations only. A remote account can have its own limit."""
+    if not os.path.lexists(root):
+        return None
+    try:
+        paths.private_root(root)
+        hosts = state.occupied(root)
+        revisions = 0
+        registry = root / 'revisions'
+        if os.path.lexists(registry):
+            paths.private_root(registry)
+            revisions = state.occupied(registry)
+    except (OSError, ValueError):
+        return {'status': 'unavailable, check private workspace permissions'}
+    result = {'hosts': hosts, 'revisions': revisions, 'limitPerRegistry': state.MAX_WORKSPACES}
+    if max(hosts, revisions) >= state.MAX_WORKSPACES:
+        result['next'] = state.CAPACITY_HELP
+    return result
+
+
 def host(root, backend, ssh=None):
     supported = {'linux': ('linux', 'ssh', 'devcontainer', 'client'),
                  'win32': ('wsl2', 'ssh', 'devcontainer')}.get(sys.platform, ())
@@ -43,6 +63,7 @@ def host(root, backend, ssh=None):
             'command': str(sys.executable) + ' -I -m latent_service_fabric', 'requirements': needs,
             'node': 'unused' if backend == 'client' else 'private loopback, free unprivileged port required',
             'remote': 'not contacted' if remote else None,
+            'localWorkspaceSlots': None if backend == 'client' else local_slots(root),
             'managedImage': (root / 'wsl.json').is_file() if backend == 'wsl2' else None,
             'readyForPreparation': not needs}
 

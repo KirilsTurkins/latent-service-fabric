@@ -228,7 +228,17 @@ def install(root: Path, args, plan: Plan) -> dict:
                 require(not args.resume, "resume-existing-wsl-workspace-only")
                 candidate_workspace.begin(workspace, candidate_workspace.intent(workspace, selected, args))
 
-            config = wsl.workspace(root, args.workspace, receipt["helperSha256"], on_create=record_user)
+            try:
+                config = wsl.workspace(root, args.workspace, receipt["helperSha256"], on_create=record_user)
+            except DevError as error:
+                # The WSL account limit is checked under its registry lock, before
+                # recording a user. Never retire an unanswered creation request.
+                if (not args.resume and not error.uncertain and error.code == state.WSL_LIMIT
+                        and not os.path.lexists(workspace / state.CANDIDATE_SETUP)
+                        and args.workspace not in wsl._record(root)["workspaces"]):
+                    claim = digest(encode({"owner": state.load(workspace, "owner.json"), "refused": state.WSL_LIMIT}))
+                    state.atomic(workspace, state.CANDIDATE_SETUP, {"claim": claim, "stage": "conflict"})
+                raise
         connection = backend.Backend(config, args.workspace, workspace)
         if plan.config is None and not args.resume:
             protocol.negotiate(connection.call("hello", check))

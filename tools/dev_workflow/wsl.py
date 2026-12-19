@@ -8,7 +8,7 @@ import re
 import secrets
 
 from . import backend, paths, process, state
-from .common import DevError, decode, encode, members, require, sha
+from .common import DevError, MAX_WORKSPACES, decode, encode, members, require, sha
 
 
 def registrations() -> dict:
@@ -143,7 +143,7 @@ def workspace(root: Path, name: str, helper_sha256: str, *, on_create=None) -> d
         require(sha(helper_sha256) == record["helperSha256"], "helper-does-not-match-authenticated-image")
         workspaces = record["workspaces"]
         if name not in workspaces:
-            require(sum(value["state"] != "removed" for value in workspaces.values()) < 8, "wsl-workspace-count-limit")
+            require(sum(value["state"] != "removed" for value in workspaces.values()) < MAX_WORKSPACES, state.WSL_LIMIT)
             user = "lsfd-" + secrets.token_hex(6)
             # The root provisioning helper is part of the already verified guest image.
             value = {"workspace": name, "user": user, "helperSha256": sha(helper_sha256), "nonce": secrets.token_hex(16)}

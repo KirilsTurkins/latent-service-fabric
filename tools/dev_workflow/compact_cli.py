@@ -647,6 +647,8 @@ def main(argv=None):
             next_step = 'lsf library resolve'
         elif 'toolkit' in code or 'selection absent' in code or 'tools missing' in code:
             next_step = 'lsf restore'
+        elif not exc.uncertain and code in (state.WORKSPACE_LIMIT, state.WSL_LIMIT):
+            next_step = 'All workspace slots are in use. ' + state.CAPACITY_HELP
         elif 'workspace' in code or 'node' in code or 'port' in code:
             next_step = 'lsf status'
         result = {'code': code, 'uncertain': exc.uncertain, 'next': next_step}

@@ -18,6 +18,7 @@ def check_available(name: str) -> None:
     except FileNotFoundError:
         return
     require(not os.path.lexists(controller / name), state.CANDIDATE_CONFLICT)
+    state.require_capacity(controller)
 
 
 def reserve(name: str, arguments: dict) -> dict:
@@ -73,7 +74,8 @@ def bind(workspace: Path, connection, config: dict, args) -> dict:
     except DevError as error:
         # A concurrent controller may have won after our read-only probe.
         # An unanswered reservation must still occupy its slot.
-        if not confirmed and config["kind"] != "wsl2" and not error.uncertain and error.code == state.CANDIDATE_CONFLICT:
+        if (not confirmed and config["kind"] != "wsl2" and not error.uncertain
+                and error.code in (state.CANDIDATE_CONFLICT, state.WORKSPACE_LIMIT)):
             state.atomic(workspace, state.CANDIDATE_SETUP, {**record, "stage": "conflict"})
         raise
     members(receipt, {"workspace", "reserved", "resumeNative"})

@@ -521,6 +521,63 @@ class CandidateSetup(unittest.TestCase):
         paths.write_new(local / "unexpected", b"unrelated")
         self.assertTrue(state._occupies_slot(local))
 
+    def test_capacity_is_checked_before_reserving_and_rechecked_under_lock(self):
+        from tools.dev_workflow import candidate_workspace, helper, state
+        remote = self.root / "build host"
+        paths.new_directory(remote)
+        paths.new_directory(self.state)
+        args = cli.parser().parse_args(["dev", *map(str, self.setup_args()), "--consent-install"])
+        with patch.object(helper, "root_directory", return_value=remote), patch.object(state, "MAX_WORKSPACES", 1):
+            candidate_workspace.check_available(args.workspace)
+            other = state.new_workspace(remote, "test-live")
+            before = state.load(other, "owner.json")
+            with self.assertRaisesRegex(DevError, state.WORKSPACE_LIMIT):
+                candidate_workspace.check_available(args.workspace)
+            self.assertFalse((remote / args.workspace).exists())
+            local = state.new_workspace(self.state, args.workspace)
+            connection = backend.Backend(self.ssh, args.workspace, local)
+
+            def reserve(operation, arguments):
+                self.assertEqual(operation, "install")
+                return candidate_workspace.reserve(args.workspace, arguments)
+
+            with patch.object(connection, "call", side_effect=DevError(state.WORKSPACE_LIMIT, uncertain=True)):
+                with self.assertRaisesRegex(DevError, state.WORKSPACE_LIMIT):
+                    candidate_workspace.bind(local, connection, self.ssh, args)
+            self.assertTrue(state.setup_pending(local))
+            self.assertTrue(state._occupies_slot(local))
+            args.resume = True
+            with patch.object(connection, "call", side_effect=reserve):
+                with self.assertRaisesRegex(DevError, state.WORKSPACE_LIMIT):
+                    candidate_workspace.bind(local, connection, self.ssh, args)
+            self.assertTrue(state.unallocated(local))
+            self.assertFalse(state._occupies_slot(local))
+            self.assertFalse((remote / args.workspace).exists())
+            self.assertEqual(state.load(other, "owner.json"), before)
+            state.new_workspace(self.state, "test-replacement")
+
+    def test_wsl_limit_before_account_creation_releases_only_the_refused_slot(self):
+        from tools.dev_workflow import state, wsl
+        self.record["backend"] = "wsl2"
+        args = cli.parser().parse_args(["dev", *map(str, self.setup_args()), "--consent-install"])
+        args.ssh_backend = None
+        plan = candidate_setup.Plan(self.inputs, self.record, None, {}, None)
+        paths.new_directory(self.state)
+        distribution = "LSF-Dev-" + "7" * 16
+        directory = str(self.state / distribution)
+        record = dict(schemaVersion="latent.dev.wsl.v1", distribution=distribution, directory=directory,
+                      helperSha256=PIN, registration="existing", state="provisioned", workspaces={})
+        state.atomic(self.state, "wsl.json", record)
+        registrations = {distribution: dict(registration="existing", path=directory, version=2)}
+        with patch.object(wsl, "registrations", return_value=registrations), patch.object(wsl, "_user_call") as user, \
+                patch.object(bundle, "cache", return_value=self.root / ("a" * 64)), \
+                patch.object(candidate_setup, "templates", return_value={}), patch.object(wsl, "MAX_WORKSPACES", 0):
+            with self.assertRaisesRegex(DevError, state.WSL_LIMIT):
+                candidate_setup.install(self.state, args, plan)
+            user.assert_not_called()
+        self.assertTrue(state.unallocated(self.state / args.workspace))
+        self.assertEqual(state.load(self.state, "wsl.json"), record)
+
     def test_wsl_can_recover_a_created_user_before_installing_into_its_original_reservation(self):
         from tools.dev_workflow import state, wsl
         self.record["backend"] = "wsl2"

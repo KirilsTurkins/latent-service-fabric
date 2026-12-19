@@ -12,6 +12,32 @@ from tools.dev_workflow import bundle, paths, state, toolkit_versions as version
 from tools.dev_workflow.common import DevError, HOST_ABI, digest, encode
 
 
+class SlotInspection(unittest.TestCase):
+    def test_counts_only_local_reservations_without_changing_user_state(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve() / 'account'
+            self.assertIsNone(lsf_inventory.local_slots(root))
+            self.assertFalse(root.exists())
+            paths.new_directory(root)
+            active = state.new_workspace(root, 'test-live')
+            base = root / 'revisions'
+            paths.new_directory(base)
+            refused = state.new_workspace(base, 'test-refused')
+            state.atomic(refused, state.CANDIDATE_SETUP, {'claim': digest(b'claim'), 'stage': 'conflict'})
+            waiting = state.new_workspace(base, 'test-pending')
+            state.atomic(waiting, state.CANDIDATE_SETUP, {'claim': digest(b'unknown'), 'stage': 'pending'})
+            files = {f: f.read_bytes() for f in root.rglob('*') if f.is_file()}
+            with patch.object(state, 'MAX_WORKSPACES', 1):
+                usage = lsf_inventory.local_slots(root)
+            self.assertEqual((usage['hosts'], usage['revisions'], usage['limitPerRegistry']), (1, 1, 1))
+            self.assertIn('lsf clean', usage['next'])
+            self.assertNotIn(str(active), str(usage))
+            self.assertEqual(files, {f: f.read_bytes() for f in root.rglob('*') if f.is_file()})
+            state.atomic(active, 'purged.json', {'state': 'purged', 'workspace': active.name})
+            self.assertEqual(lsf_inventory.local_slots(root)['hosts'], 0)
+            self.assertNotIn('next', lsf_inventory.local_slots(root))
+
+
 class Recovery(unittest.TestCase):
     def setUp(self):
         scope = tempfile.TemporaryDirectory()
