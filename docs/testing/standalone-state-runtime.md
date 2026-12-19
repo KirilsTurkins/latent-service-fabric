@@ -1,7 +1,7 @@
 # Standalone transaction runtime composition
 
 An explicit `state` object in the normal node configuration enables the shared
-Phase 4 owners before listeners become ready. It requires the Phase 4 budget
+transaction owners before listeners become ready. It requires the `phase4` budget
 profile, enforced supply-chain admission, durable audit and the existing
 capability policy owner. The node opens one protected state database under its
 data root, validates all linked command, result, namespace, history, migration,

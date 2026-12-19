@@ -14,24 +14,32 @@ from tools.dev_workflow.common import digest, require
 from . import invocations, journey, measure, terminal
 
 
-def repeat_apps(app, folder, report):
+def repeat_apps(app, folder, report, language):
     before = len(app.rows)
     installed = measure.storage(app.store)
     source = folder / 'hello'
+    pin = app.call(source, 'inspect')['pins']['bundle']
+    helpers = Path.home() / '.lsf-dev'
+    first = measure.guest_storage(helpers, pin)
     for number in range(3, 11):
         name = f'orders-{chr(96 + number)}'
-        app.call(folder, 'new', name, '--lang', 'c')
+        app.call(folder, 'new', name, '--lang', language)
         directory = folder / name
         info = app.call(directory, 'restore', '--offline', '--frozen')
-        require(info['pins']['language'] == 'c', 'unexpected installed language')
+        require(info['pins']['language'] == language and info['pins']['bundle'] == pin,
+                'unexpected language or compiler bundle')
         invocations.reply(app.call(directory, 'run', 'Reuse', approve=journey.TEST), 'Hello, Reuse!')
+        if number == 10:
+            report['tenthHelper'] = measure.guest_storage(helpers, pin)
+            require(report['tenthHelper']['bytes'] == first['bytes'], 'shared compiler contents changed')
         journey.stop(app, directory)
+    report['helperBefore'] = first
+    report['helperAfter'] = measure.guest_storage(helpers, pin)
     after = measure.storage(app.store)
     measure.unchanged_shared(installed, after, downloaded=sum(row['downloadBytes'] for row in app.rows[before:]))
     report['tenApplications'] = after
     cache = app.call(folder, 'cache', 'list')
     report['reclaimableBytes'] = cache['reclaimableBytes']
-    pin = app.call(source, 'inspect')['pins']['bundle']
     app.call(folder, 'cache', 'prune', '--bundle', pin, '--apply', expect=2)
     require(app.call(source, 'restore', '--frozen', '--offline')['pins']['bundle'] == pin,
             'active pin removed during cleanup')
@@ -52,7 +60,7 @@ def repeat_apps(app, folder, report):
     report['releasedBytes'] = dropped['reclaimedBytes']
 
 
-def schedule(app, projects, language, report, *, part):
+def schedule(app, projects, language, report, *, part, support):
     if part in ('all', 'standard', 'transport'):
         report.update(journey.greeting(app, projects, language))
         require(len(app.rows[0]['prompts']) == 1 and len(app.rows[1]['prompts']) in (3, 4)
@@ -67,16 +75,20 @@ def schedule(app, projects, language, report, *, part):
                 report[template] = journey.standard(app, projects, language, template)
             if app.backend == 'linux':
                 from . import transfer
+                if language in ('c', 'java'):
+                    repeat_apps(app, projects, report, language)
                 if language == 'c':
-                    from . import composition, transition
-                    repeat_apps(app, projects, report)
+                    from . import composition, handoff, transition
                     report['toolkitUpgrade'] = transition.run(app, projects)
                     report['mixed'] = composition.mixed(app, projects)
+                    report['handoff'] = handoff.build(app, projects)
                 report['transfer'] = transfer.prepare(app, projects, language)
-            if language == 'typescript' and app.backend == 'linux':
-                from . import composition
+            if language == 'typescript' and app.backend in ('linux', 'wsl2'):
+                from . import article, browser, composition
+                report['access'] = article.scoped_request(app, projects, journey.TEST)
                 report['site'] = composition.website(app, projects, False)
-                report['siteApi'] = composition.website(app, projects, True)
+                observer = browser.prepare(support) if app.backend == 'wsl2' else None
+                report['siteApi'] = composition.website(app, projects, True, observe=observer)
         journey.stop(app, projects / 'hello')
     if part in ('all', 'transaction'):
         report['transaction'] = journey.transactions(app, projects, language)
@@ -111,7 +123,7 @@ def run(args, support):
     projects.mkdir(mode=0o700)
     require(not any(os.path.lexists(p / '.git') for p in (work, *work.parents)), 'probe cannot run in a checkout')
     installed, env, setup = invocations.install(support, work)
-    backend = args.backend or ('wsl2' if windows else 'linux')
+    backend = 'client' if args.receive == 'client' else args.backend or ('wsl2' if windows else 'linux')
     remote = backend in journey.REMOTE
     require(remote == bool(args.ssh) and remote == (args.part == 'transport'), 'explicit transport required')
     app = invocations.Commands(installed, env, projects, source, backend, ssh=args.ssh,
@@ -122,11 +134,17 @@ def run(args, support):
               'host': measure.host(), 'installation': setup, 'commands': app.rows, 'completed': False}
     started = time.monotonic()
     try:
-        if args.receive:
+        if args.receive == 'client':
+            from . import clients
+            report['received'] = clients.run(app, projects)
+        elif args.receive:
             from . import transfer
             report['received'] = transfer.receive(app, projects, args.receive, args.language)
+            if args.language == 'c' and args.receive == 'online':
+                from . import operator
+                report['delivery'] = operator.run(app, projects)
         else:
-            schedule(app, projects, args.language, report, part=args.part)
+            schedule(app, projects, args.language, report, part=args.part, support=support)
         version = app.call(projects, 'version')
         for field in ('version', 'developerRun', 'nativeRun'):
             require(version[field] == report[field], 'unexpected ' + field)
@@ -150,6 +168,6 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--backend', choices=('ssh', 'devcontainer'))
     parser.add_argument('--ssh', type=Path)
-    parser.add_argument('--receive', choices=('online', 'offline'))
+    parser.add_argument('--receive', choices=('online', 'offline', 'client'))
     args = parser.parse_args()
     run(args, Path(sys.argv[0]).resolve().parent)

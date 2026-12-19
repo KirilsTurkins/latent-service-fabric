@@ -40,6 +40,13 @@ def _document(name):
         raise DevError("preflight-support-contract-not-packaged") from error
 
 
+def project_schema():
+    value = _document("schemas/lsf-project.schema.json")
+    require(value.get("$id") == "https://latent.dev/schemas/lsf-project.schema.json",
+            "unexpected-project-editor-schema")
+    return value
+
+
 def support_matrix():
     value = _document(MATRIX_PATH)
     require(value.get("schemaVersion") == MATRIX, "preflight-support-matrix-version")

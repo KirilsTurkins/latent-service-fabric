@@ -1,15 +1,16 @@
 """Offline help and transfer options in the verified launcher."""
 from __future__ import annotations
 
-import argparse
 import json
 from pathlib import Path
 import sys
 import zipfile
 
+from tools.dev_workflow.public_options import Parser
+
 
 def offline_parser():
-    command = argparse.ArgumentParser(prog='lsf offline', allow_abbrev=False)
+    command = Parser(prog='lsf offline')
     actions = command.add_subparsers(dest='action', required=True)
     pack = actions.add_parser('pack', allow_abbrev=False, help='export a verified toolkit for a second machine')
     pack.add_argument('--output', type=Path, required=True, help='new directory outside the project and installation')

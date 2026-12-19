@@ -124,6 +124,19 @@ def dispatch(args, root, directory, terminal):
         return {'workspace': settings['name'], 'members': results, 'group': previous}
     selected = Projects.load(directory, root)
     require(selected.manifest == raw, 'workspace changed, repeat the selection')
+    if command == 'api':
+        from . import compact_api
+        require(args.api_action in ('inspect', 'diff') and len(names) == 1,
+                'select one member to inspect or compare, edit shared contracts at their declared path')
+        name = names[0]
+        view = selected.view(name)
+        installation = store.lookup(root, view.spec, view.pins)
+        result = compact_api.compare(args, view, installation, root)
+        selected.check(name)
+        if selected.members[name].contract:
+            result['origin'] = selected.members[name].contract
+        result['dependentMembers'] = sorted(m.name for m in members.values() if m.target == name)
+        return result
     if action in ('list', 'plan'):
         return selected.describe(names, details=action == 'plan')
     require(command in ('build', 'test', 'run', 'watch', 'invoke', 'restore', 'inspect', 'review', 'validate', 'lock', 'package', 'editor'),

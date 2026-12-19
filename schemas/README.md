@@ -1,10 +1,15 @@
 # Declarative resource schemas
 
-These JSON Schemas define the versioned external shape of capsule, deployment,
-locally trusted release-publish, binding, policy, trigger, and compiled route
-documents, plus the completed Phase 2 package/evidence, trust, lifecycle, native
-cache, audit and rollout configuration surfaces. General Phase 3 provider and
-web-serving behavior is not established by a schema declaration.
+[lsf-project.schema.json](lsf-project.schema.json) describes a parsed
+`lsf.toml` for a single capsule, a workspace or a website.
+[Editor preparation](../docs/how-to/application-interfaces.md#work-in-an-editor)
+installs a private copy outside the checkout. The installed command also
+checks project paths, referenced inputs and constraints across members.
+
+The runtime schemas cover capsules, publications, deployments, bindings,
+policies, triggers, compiled routes, package evidence, trust, lifecycle,
+native caches, audit and rollouts. A valid configuration alone cannot grant
+provider access or start a listener.
 
 The schemas are the wire-format authority. `latent-manifest` embeds the capsule,
 deployment, binding, policy, and trigger schemas and evaluates them before a
@@ -17,10 +22,9 @@ The capsule's closed optional runtime/target/CPU/renderer requirements are descr
 success checks their shape; actual host support and structural old/candidate
 comparison require the corresponding Rust checks.
 
-Unknown structural fields are intentionally rejected. For Phase 1 manifests,
-open-ended data is
-limited to the objects explicitly marked by a schema: metadata maps,
-capability-grant constraints, and trigger configuration. Manifest arrays and
+Unknown structural fields are intentionally rejected. The manifest schemas
+permit open-ended content only in designated objects such as metadata maps,
+capability-grant constraints and trigger configuration. Manifest arrays and
 open objects are capped at 4,096 entries, including arrays and objects nested
 recursively inside trigger configuration. Integer fields use Draft 2020-12
 mathematical integer semantics and include explicit maxima matching their Rust
@@ -29,7 +33,7 @@ decimal significand and exponent precision; they are never silently rounded
 through binary floating point.
 
 See the [manifest codec contract](../docs/protocol/manifest-codec.md) for parser limits, normalization, semantic
-Phase 1 validation, and forward-compatibility rules.
+validation and forward-compatibility rules.
 
 Optional standalone node members have their own closed schemas:
 

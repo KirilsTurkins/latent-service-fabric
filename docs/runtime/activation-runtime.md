@@ -167,7 +167,7 @@ not cover active sessions or resources outside the budget.
 At release, `broker_native_reserved_peak_sum` and
 `broker_native_confirmed_peak_sum` add the highest local reservation and
 confirmation in bytes. A child contributes its own allocations once. The
-parent's delegated envelope adds nothing. Phase 4 counts its prepaid
+parent's delegated envelope adds nothing. The transaction profile counts its prepaid
 working set at reservation. These totals overlap other ledger measurements.
 They cannot establish process RSS or a simultaneous peak across calls.
 

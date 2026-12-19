@@ -10,82 +10,62 @@ shift traffic, observe a canary and roll back a deployment.
 Use [installation](installation.md) for versioned binaries and
 [What’s new in beta.1](start/development-changes.md) for the beta feature guide.
 
-## SDK libraries and activation runtimes
+## Building applications
 
-Rust, C, TypeScript, Go, Java and C# applications can [add dependencies](how-to/add-application-libraries.md),
-review their locks and rebuild offline. Select a supported [runtime](component-development/runtime-capabilities.md)
+[Install the developer tools](start/application-development.md) to create a
+project, call a handler and run its tests. A small project tracks application
+code, tests, `lsf.toml`, `lsf.lock` and any language-specific build inputs.
+Compatible projects share installed SDKs and platform contracts. You can
+[bring your own interface](how-to/application-interfaces.md),
+[connect local services](how-to/application-workspaces.md) or
+[serve a site and an API](how-to/application-web.md).
+
+Rust, C, TypeScript, Go, Java and C# applications can
+[add dependencies](how-to/add-application-libraries.md), review their locks
+and rebuild offline. Select a supported [runtime](component-development/runtime-capabilities.md)
 and [network profile](how-to/choose-network-access.md) before choosing a library.
 The [compatibility catalogue](compatibility-catalogue/README.md) lists tested
-combinations. An application can use an unlisted package under the same rules.
+combinations. Unlisted packages must meet the same requirements. Development
+TCP remains restricted to [qualified configurations](runtime/outbound-stream-qualification.md).
 
-The [SDK milestone](https://github.com/KirilsTurkins/latent-service-fabric/milestone/10)
-is complete for those profiles. The default node still rejects development
-TCP installation. [Provider limits](runtime/outbound-stream-qualification.md)
-describe the remaining production requirements.
+## State and effects
 
-## Phase 4: state and effects
+Start with a [local counter](how-to/application-state.md). For a service with
+durable commands, try [Order Draft](learn/recover-a-draft.mdx) and
+[call it from an external client](learn/call-a-stateful-capsule.mdx).
+The [installed combinations](testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations)
+cover the supported guest and client choices.
 
-The beta profile supports single-node transactions on Linux. Use the
-[developer toolkit](start/developer-setup.md) for a disposable workspace or
-[install a native node](installation.md) for a persistent service.
-The [host and language matrix](development/packaged-developer-qualification.md)
-describes the scope of the installed tests. The
-[delivery review](https://github.com/KirilsTurkins/latent-service-fabric/issues/407)
-collects implementation, distribution and published guide coverage.
+One [namespace transaction](architecture/state-and-effects.md) commits
+business state, the command result, inbox deduplication and pending effects
+together. An authenticated query reads fresh state. If a reply is lost,
+[look up the original command](operations/transaction-recovery.md).
+The dispatcher needs separate permission to deliver a staged HTTPS request
+or JetStream message. The provider acknowledges delivery.
 
-The [host-owned transaction decision](../adr/0062-host-own-serializable-transactions-and-durable-outcomes.md)
-and [state/effect architecture](architecture/state-and-effects.md) define
-one namespace transaction, conservative serializable conflict checks,
-atomic state/outbox/result/inbox persistence and independent fresh queries.
-
-| Merged implementation area | Maintained guide or contract |
-| --- | --- |
-| Protected embedded storage, namespace authority and bounded command/query sessions | [Shared store](development/shared-state-store-owner.md), [namespace authority](development/namespace-authority.md), [state sessions](development/optimistic-state-sessions.md) |
-| Atomic command envelopes, completion and duplicate delivery | [Atomic envelope](development/atomic-command-envelope.md), [host runtime](development/phase4-runtime.md), [delivery notifications](development/command-delivery-notifications.md) |
-| Durable claims, transitions and separately authorized deferred providers | [Dispatch storage](development/durable-dispatch-storage.md), [deferred HTTP installation](development/deferred-http-installation.md), [JetStream](development/deferred-jetstream.md) |
-| Current caller-scoped management, installed RPCs and shared HTTP routes | [Installed RPCs](development/installed-transaction-rpc.md), [HTTP boundary](development/transaction-http-v1.md), [transaction recovery](operations/transaction-recovery.md) |
-| Guest templates, six external transaction facades and reference application | [Transactional guest](component-development/transactional-authoring.md), [transaction clients](development/transaction-clients.md), [order drafts](../examples/stateful-reference/README.md) |
-| Linked retention, command-floor retirement, checkpoint/restore and format custody | [Linked retention](architecture/state-and-effects.md#incoming-identity-formats-and-linked-retention), [retirement reconciliation](operations/transaction-recovery.md#inspect-unresolved-effects-before-retiring-a-publication), [checkpoints](development/transaction-checkpoint.md) |
-
-[Create a stateful capsule](learn/create-a-stateful-capsule.mdx),
-[install a client](learn/install-a-transaction-client.mdx) or
-[recover an Order Draft](learn/recover-a-draft.mdx) in the shared browser
-application. Each of the six guest languages can serve the core flow. Each
-external client can submit edits and recover original results independently
-of the guest choice.
-
-For an incoming event, [enroll the protected source](testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
-before starting a [transactional pull consumer](runtime/nats-triggers.md#transactional-inbox-status).
-The outbox publisher uses separate authority. A commit can stage a JetStream
-publication or an HTTPS request. Only the provider can acknowledge delivery.
-
-Strict commands stage business state and intents. The host decides commitment
-after accepted work retires and staging seals. Result lookup requires current
-read authority. A local timeout or cancellation leaves the outcome unresolved.
-Compatible upgrades preserve pending formats and linked protection.
-[Older-history restore](architecture/namespace-history-epochs.md) preserves
-the business incarnation, advances the recovery epoch and pauses dispatch
-for reconciliation. Code rollback cannot rewind state or external actions.
-
-Review [executed guest and client combinations](testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations),
-[recovery scenarios](https://github.com/KirilsTurkins/latent-service-fabric/issues/403)
-and [resource measurements](https://github.com/KirilsTurkins/latent-service-fabric/issues/404)
-with their [workloads and limits](../benchmarks/state-throughput/README.md).
-Results cover the selected packages, local filesystems and process failures.
-They establish neither power-loss durability across arbitrary hardware nor
-a production service-level objective. Windows uses a Linux backend for stateful
-work. Native Windows production nodes, Mac/ARM64, general SQL, distributed
-transactions and durable workflows remain outside this profile.
+Code rollback cannot rewind state or external actions.
+[Restoring an older history](architecture/namespace-history-epochs.md)
+advances the recovery epoch and pauses dispatch for reconciliation.
+The supported [persistent node](installation.md) runs on Linux.
+Windows development uses a Linux backend. [Measurements](../benchmarks/state-throughput/README.md)
+cover the selected local filesystems and process failures. Hardware power
+loss, general SQL, distributed transactions and durable workflows are
+outside this profile.
 
 ## Phase 5: cluster
 
-Separate control plane, route watches, direct node invocation, mTLS identity,
-artifact prefetch, state affinity and multi-zone placement remain planned.
-Current service calls are isolated local calls. Carry
-[RFC-0004](../rfcs/0004-route-and-authorization-freshness.md) and its
-[conformance handoff](architecture/cluster-freshness-handoff.md) into implementation:
-finite authorization, guarded start, clock/replay/restart/reconnect behavior and
-partition availability need executed multi-node evidence.
+The [clustering milestone](https://github.com/KirilsTurkins/latent-service-fabric/milestone/12)
+covers verified placement across zones, direct invocation of a selected
+revision on another node and safe transfer of state ownership. Current
+service calls stay local.
+
+The planned controller publishes routes and time-limited permissions.
+Each node will decide whether a call may start. A partition must stop
+new calls when authority expires. Replicated storage must fence a former
+owner and preserve acknowledged commands during failover. See
+[RFC-0004](../rfcs/0004-route-and-authorization-freshness.md),
+[the conformance cases](architecture/cluster-freshness-handoff.md) and
+[the failure matrix](https://github.com/KirilsTurkins/latent-service-fabric/issues/2506).
 
 ## Phase 6: durable workflows
 

@@ -25,6 +25,8 @@ grow independently.
 - [Build your first application](application-development.md) or
   [add a price calculation](../learn/application-recipes.mdx). Run
   `lsf test` for the installed node and `lsf run --watch` while editing.
+  Use [`lsf test --portable`](../how-to/application-interfaces.md#test-the-built-component-locally)
+  to check a compatible component without deploying it.
 - [Choose an API and prepare your editor](../how-to/application-interfaces.md).
   Inline signatures work across all six guests. Export the interface if you
   want to own its WIT.

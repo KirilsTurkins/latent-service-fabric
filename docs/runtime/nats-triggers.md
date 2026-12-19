@@ -155,7 +155,7 @@ even when a node cannot receive the final attempt.
 Signal the watch channel and await `run` to finish cleanup. Explicit `step` users
 call `close_idle()` when stopping; shared pool shutdown owns final reclamation.
 Dropping an activation waiter is not a substitute for driving backend cleanup.
-Stateless triggers use the Rust embedding above. The native Phase 4 node runs
+Stateless triggers use the Rust embedding above. The native stateful node runs
 transactional triggers from its protected installation configuration. Follow
 the [original inbox recovery workflow](../operations/transaction-recovery.md#recover-an-original-inbox-delivery)
 to enroll and inspect a source.

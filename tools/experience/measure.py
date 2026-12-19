@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from collections import Counter
 import os
-from pathlib import Path
 import platform
 import re
 import statistics
@@ -162,6 +161,19 @@ def storage(state):
             'allocatedBytes': physical if os.name == 'posix' else None}
 
 
+def guest_storage(root, bundle):
+    """Count only the Linux helper's protected copies of this immutable SDK."""
+    require(re.fullmatch('sha256:[0-9a-f]{64}', bundle), 'invalid shared SDK identifier')
+    selected = bundle[7:]
+    copies = []
+    for path in root.glob('test-*/tools/' + selected + '/payload'):
+        require(path.resolve() == path and path.is_dir(), 'unexpected SDK storage entry')
+        copies.append(storage(path))
+    require(len(copies) == 1, 'expected one verified SDK per Linux backend, got ' + str(len(copies)))
+    require(not any((root / 'r').glob('test-*/tools/*/payload')), 'a local revision retained another SDK')
+    return {'copies': 1, **copies[0]}
+
+
 def unchanged_shared(first, second, *, downloaded):
     for group in ('shared', 'distributions'):
         require(first['categories'].get(group, 0) > 0 and
@@ -177,7 +189,9 @@ def events(raw):
         phases[name.decode()] += int(duration)
         totals['downloadBytes'] += int(amount)
         totals['reusedBytes'] += int(reused)
-    return {'stagesMillis': dict(phases), 'downloadBytes': totals['downloadBytes'], 'reusedBytes': totals['reusedBytes']}
+    scratch = [int(size) for size in re.findall(rb'lsf\.snapshot (\d+)', raw)]
+    return {'stagesMillis': dict(phases), 'downloadBytes': totals['downloadBytes'], 'reusedBytes': totals['reusedBytes'],
+            'temporarySnapshots': len(scratch), 'largestSnapshotBytes': max(scratch, default=0)}
 
 
 def host():

@@ -26,10 +26,16 @@ these. Packaging a file does not grant filesystem access.
 
 ## Try a scoped outbound request
 
-Start with `lsf new rates --lang typescript`. Inside `rates` add only
-the following settings to `lsf.toml`.
+Start with `lsf new rates --lang typescript`. Inside `rates` create
+`assets/rate.txt` containing the single line `USD 25`. Append the
+following settings to `lsf.toml`.
 
 ```toml
+[[resource]]
+source = "assets/rate.txt"
+path = "public/rate.txt"
+media = "text/plain"
+
 [limits]
 outboundRequests = 1
 
@@ -45,33 +51,48 @@ grant. Keep production destinations under operator control.
 
 ```ts
 import type * as Contract from '@lsf/contract';
+import { readText } from '@lsf/resources';
 import { send } from '@lsf/http';
 
 export const api: typeof Contract = {
   greet(url) {
+    const price = readText('public/rate.txt').trim();
     const status = send({
       method: 'get', url, headers: [], body: undefined,
       bodyMediaType: undefined, idempotencyKey: undefined,
       timeoutMillis: 750n,
     });
     if (status.tag !== 'ok') throw status.val.tag;
-    return String(status.val.status);
+    return price + ' (' + status.val.status + ')';
   },
 };
 ```
 
-Replace `tests/cases.toml` with a named destination and a negative check.
+The TypeScript starter exposes `@lsf/resources` for up to 64 KiB of
+declared application data in total. `readText` takes a logical path for
+UTF-8 `text/*` or `application/json`. `readBytes` returns a fresh
+`Uint8Array` for any declared file. The editor offers the available names.
+These reads use immutable data in the capsule. They require no host
+filesystem or Node compatibility profile.
+
+Replace `tests/cases.toml` with these cases. The last call checks that a
+denied path leaves the next invocation usable.
 
 ```toml
 [[case]]
 name = "usd"
 args = [{ http = "rates" }]
-returns = "200"
+returns = "USD 25 (200)"
 
 [[case]]
 name = "other"
 args = ["http://127.0.0.1:18757/other"]
 error = "permission-denied"
+
+[[case]]
+name = "fresh"
+args = [{ http = "rates" }]
+returns = "USD 25 (200)"
 ```
 
 ```sh

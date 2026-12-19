@@ -100,7 +100,7 @@ positions in `latent:blob/blob@0.2.0`. V5 accepts exact connection/chunk
 positions in `latent:network/streams@0.1.0`. Application exports still use the bounded value
 codec. Other resource identities, implicit futures/streams, maps, fixed lists
 and error-context remain rejected. [Blob tokens](local-blobs.md) retain their separate lifecycle;
-state uses the separately selected Phase 4 transaction profile described below. Runtime waits require their own exact
+state uses the separately selected transaction profile described below. Runtime waits require their own exact
 capability and preserve the original activation deadline. Clock-read permission
 does not authorize a wait or any timer. See the [streaming ownership and
 limits](streaming-http.md).

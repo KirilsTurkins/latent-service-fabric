@@ -212,7 +212,6 @@ def readable(raw, limit=384):
 
 def observed(root, saved, arguments, run):
     """Use the original invocation's private observer. Never repeat a mismatched call."""
-    import base64
     from . import state
     from .common import HOST_ABI
     mode = arguments.pop('compareValues')
@@ -222,7 +221,14 @@ def observed(root, saved, arguments, run):
     fixtures = profile.get('fixtures') or {}
     require(not set(fixtures) - {'runtimeClocks', 'activationRuntime', 'random'},
             'fixture values are private, use the standard scenario report')
+    return capture_results(lambda capture: run(root, arguments, diagnostic_observer=capture), mode)
+
+
+def capture_results(run, mode):
+    """Retain a bounded value from this call only, after the execution host confirms cleanup."""
+    import base64
     values = {}
+
     def capture(case_id, result, reaped):
         category = result.get('category')
         if not reaped or category not in ('success', 'declared-error') or len(values) >= 64:
@@ -240,7 +246,7 @@ def observed(root, saved, arguments, run):
         if mode == 'raw' and len(raw) <= 8192:
             values[case_id]['typed'] = decode(raw, 8192)
 
-    result = run(root, arguments, diagnostic_observer=capture)
+    result = run(capture)
     for row in result['results']:
         if row['id'] in values and (row['status'] != 'passed' or mode == 'raw'):
             row['observed'] = values[row['id']]
@@ -259,5 +265,6 @@ def explain(view, report):
             raw = view.files.get(expected.get('payload'))
             row['expected'] = readable(raw) if raw else expected.get('platformCode', expected['category'])
             row['actual'] = (row.get('observed') or {}).get('actual') or row.get('category') or row.get('reason')
-            row['reproduce'] = 'lsf test ' + row['id']
+            mode = '--portable ' if report.get('environment') == 'portable' else ''
+            row['reproduce'] = 'lsf test ' + mode + row['id']
     return report

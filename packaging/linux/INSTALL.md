@@ -21,7 +21,7 @@ Kubernetes, registry, application provider, or external orchestrator is needed
 to install and run the native binaries. Other distributions, ARM64 and musl are
 not declared supported by this release.
 
-The release manifest includes the exact Phase 4 host ABI and the bundled
+The release manifest includes the exact transaction host ABI and the bundled
 transaction engine version, along with the transaction schemas. The installer
 checks a state-enabled configuration against that authenticated ABI. Durability
 uses the protected local ext4 store and immediate commits. Enable state

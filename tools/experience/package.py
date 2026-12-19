@@ -34,7 +34,9 @@ def probe(destination):
     from . import article
     for language in article.LANGUAGES:
         article.example(language)
-    files['tools/experience/' + article.GUIDE] = article.guide().encode()
+    article.scoped_inputs()
+    for name in (article.GUIDE, article.ACCESS):
+        files['tools/experience/' + name] = article.guide(name).encode()
     files.update({'tools/__init__.py': b'', '__main__.py':
         b'from tools.experience.main import main\nraise SystemExit(main())\n',
         'LICENSE': (ROOT / 'LICENSE').read_bytes(), 'NOTICE': (ROOT / 'NOTICE').read_bytes()})
@@ -73,6 +75,10 @@ def prepare(support, selection, conductor):
         wheel.write_bytes(raw)
         (support / 'install.txt').write_bytes((dist / 'install.txt').read_bytes())
     probe(support / 'experience.pyz')
+    browser = support / 'browser'
+    browser.mkdir()
+    for name in ('browser.mjs', 'package.json', 'package-lock.json'):
+        (browser / name).write_bytes((ROOT / 'tools/static_api' / name).read_bytes())
     (support / 'experience_linux.py').write_bytes((ROOT / 'tools/experience/linux_host.py').read_bytes())
     print('Prepared isolated launcher and measurements', source, digest(wheel.read_bytes()))
 

@@ -42,7 +42,7 @@ retain its independent original source/component/package/compiler receipts.
 common host review must separately bind a real package and conformance proof;
 these inputs authorize no deployment, rollback, restore or migration. Node
 execution, retained command/effect identities, compatibility review and paused
-older-history restoration are qualified through the shared Phase 4 owners.
+older-history restoration are qualified through the shared transaction owners.
 
 The bounded `EncodingVectors` JVM schedule checks byte formats and full-width
 integers. It supplies no Java component, transaction, query or intent execution

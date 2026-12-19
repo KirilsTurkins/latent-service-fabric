@@ -64,6 +64,14 @@ class Workspaces(unittest.TestCase):
         self.assertIn('provider', consumer.descriptor['inputRoots'])
         self.assertNotIn('callee', consumer.descriptor['inputRoots'])
 
+    def test_shared_contract_inspection_names_its_author_and_consumers(self):
+        seen = self.call(self.app, 'api', 'inspect', '--member', 'prices')
+        self.assertEqual('contracts/pricing.wit', seen['origin'])
+        self.assertEqual(['checkout'], seen['dependentMembers'])
+        self.assertEqual(['quote'], seen['operations'])
+        with self.assertRaises(DevError):
+            self.call(self.app, 'api', 'export', '--member', 'prices', '--apply')
+
     def test_explicit_member_binding_plan_and_isolation(self):
         plan = self.call(self.app, 'workspace', 'plan')
         self.assertEqual(1, plan['toolkits'])

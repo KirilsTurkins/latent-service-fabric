@@ -67,6 +67,13 @@ method. The private projection includes the locked supporting packages.
 `lsf api inline --apply` moves the supported signatures back into `lsf.toml`
 and leaves the WIT file untouched. Review or remove that copy yourself.
 
+Run `lsf api inspect` to see the selected version, arguments, reply and
+error types, asynchronous operations and required runtime imports. The
+installed resolver reads the whole world, so even a counter's `scan` export
+appears when the starter has no scan case. For a method such as `unit-price`
+the handler name is `unit_price` in C and Rust, `unitPrice` in Java and
+TypeScript, and `UnitPrice` in Go and C#. Use `--wit` for the definition.
+
 The compatibility command compares the current world with the supplied
 older WIT or project directory using the packaging resolver. Look at
 identity, arguments, result types, import changes and affected tests before
@@ -93,6 +100,30 @@ command. The node observer compares the reply from that call. It never
 reissues an invocation to obtain a diff. Use `lsf test --raw --json` locally
 for typed replies up to 8 KiB. Keep sensitive payloads out of test logs.
 
+### Test the built component locally
+
+For a standalone application without provider grants, the installed Linux
+or Windows launcher can run a supported case on the local Wasmtime test
+host. A Windows build still uses its managed WSL2 compiler. For example,
+from a C shipping project, run the following commands.
+
+```bash
+lsf test --list
+lsf review --portable
+lsf test --portable shipping-0
+lsf test
+```
+
+Portable execution requires separate consent for this exact revision.
+The host checks the compiled component, manifest and contracts without
+deploying to a node. Unsupported cases cannot pass. Add `--raw --json`
+to inspect the bounded typed result locally. Use the final command
+to check real node admission and deployment before packaging. Stateful
+tests, provider grants, sites, workspaces and remote builds require the
+corresponding node workflow.
+
+### Run language unit tests
+
 Rust and Go handlers can run ordinary unit tests with `lsf test --native`.
 This separate decision permits the exact reviewed code to run under the
 Linux workspace account outside WebAssembly. Use a disposable backend and
@@ -104,7 +135,11 @@ and private build directories. Run `lsf test` for the separate node checks.
 Preview `lsf editor --tasks`. Run `lsf editor --tasks --apply` to produce a
 private VS Code workspace. Open the reported path in an editor you trust.
 It includes optional process tasks using the same installed `lsf` command.
-It contains no saved approvals. Language service settings point at the
+It contains no saved approvals. If your TOML editor supports JSON Schema,
+associate `lsf.toml` with `lsf-project.schema.json` beside the private
+workspace file. The schema covers applications, workspaces and sites.
+Use `lsf validate` for the installed profile and project path checks on a
+capsule. Language service settings point at the
 application, private include paths, type declarations, JDK source path,
 .NET references, Cargo crate or Go module as appropriate. Editor tools are
 optional. Opening the folder cannot install tools or authorize a build.

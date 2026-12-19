@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
-from pathlib import Path
 
 from . import compact_methods as methods, compact_model as model, compact_store as store, paths
 from .common import digest, require

@@ -67,7 +67,7 @@ verified candidate and profile. [Native upgrade and recovery](../../packaging/li
 
 Run `latent --config "$OperatorConfig" --output json node get "$NodeId"` and
 read the fixed `state-store-` entries in `data.inventory.topology.entries`.
-Phase 4 reports the backing-file length and configured cap, storage workers,
+The inventory reports the backing-file length and configured cap, storage workers,
 and ordinary and recovery queue, accepted-job and retained-byte occupancy.
 The file length is an engine observation. Underlying filesystem space is a
 separate constraint. Ordinary retained bytes include the resident engine

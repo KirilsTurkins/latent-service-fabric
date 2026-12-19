@@ -1,6 +1,6 @@
 # Transaction, query and durable effect contracts
 
-The Phase 4 definition profile is `lsf-transaction-v1`, with host ABI
+The transaction definition profile is `lsf-transaction-v1`, with host ABI
 `lsf-host-abi-phase4-v1` and WIT world `latent:platform/capsule@0.5.0`.
 [The ABI matrix](../../wit/host-abi-phase4-v1.json) identifies exact sources.
 This is a contract definition. It installs no engine, transport integration or

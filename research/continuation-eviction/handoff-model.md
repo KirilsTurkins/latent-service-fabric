@@ -155,4 +155,4 @@ Retain recovery references, wait results, required effects and cancellation/
 deduplication records for their actual lifetimes. A continuation may be the only
 remaining computation state, so ordinary cache LRU cannot delete it. Backup and
 older-history restore need their own recovery-domain and external-effect policy;
-do not assume current Phase 4 restore evidence qualifies workflow recovery.
+do not assume transaction restore checks qualifies workflow recovery.

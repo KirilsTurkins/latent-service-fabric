@@ -6,43 +6,35 @@ Use the [signed client matrix](../testing/outbound-stream-conformance.md#finite-
 
 ## Broker cancellation and slot reuse
 
-The [booted x86 test](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49129866104/job/151130192511)
-ran two sealed broker sessions over TCP and repeated the handoff over
-host TLS. The first tenant read one byte and cancelled while waiting for
-more. The next tenant used the same slot with a new generation and scope,
-read the two halves of its own response and observed EOF. For each transport
-the first tenant started with 3,277 activation bytes and the next with 3,281.
+Run two sealed broker sessions over TCP and repeat the handoff over host
+TLS. Have the first tenant read one byte and cancel while waiting for more.
+Give the next tenant the same slot with a fresh generation and scope.
+Verify it receives both halves of its own response and then EOF.
 
-| Transport | Extra activation reservation per session | Tracked bytes at first retirement poll | Final frees per session |
-| --- | ---: | ---: | ---: |
-| TCP | 117,456 | 10,240 | 8 |
-| Host TLS | 379,602 | 10,240 | 14 |
+For each transport, capture the extra activation reservation, pending bytes
+at the first retirement poll and final frees for each session. Verify the
+budget returns to its starting value and the pool releases the connection.
+The booted image supplies the socket factory and bootstrap state. Installed
+language clients use the development provider.
 
-Maintenance returned each tenant's activation budget and the pool connection
-count to their original values. The test image provides the factory and
-bootstrap state. It exercises the broker's socket path under a controlled
-kernel. Installed language clients still use the development provider.
-
-The [integrated Linux run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49134667344/job/151145535734)
-also retired the node with its maintenance driver running. The shared slot
-was free at shutdown. The kernel accepted the bank handoff but could not
-confirm final return of the bank itself. The test required one retained bank
-and one maintenance owner. Operators must treat this state as undrained.
+Stop the node with its maintenance driver active. A free connection slot
+does not establish that the bank has returned. If the kernel accepts the
+handoff without confirming final return, check that the bank and maintenance
+owner remain accounted for and report the node as undrained.
 
 ## Signed tenant isolation and capacity
 
-The [signed provider run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49134667252/job/151145889292)
-used separate tenant publications on one development node. With one connection
-slot, the second tenant received three catchable refusals before any peer
-contact. With two slots and a per-tenant limit of one, the original tenant
-received three refusals while the other completed an exchange. Both schedules
-cancelled the first call and checked fresh work after physical retirement.
+Use independent tenant publications on one development node. With one
+connection slot, the second tenant must receive three catchable refusals
+before any peer contact. With two slots and a per-tenant limit of one,
+the original tenant must receive three refusals while the other completes
+an exchange. In both schedules cancel the first call and verify fresh work
+after physical retirement.
 
-The [shared queue run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49135962159/job/151149973969)
-used three cells and limited the pool to one running and one queued request.
-Three further requests returned exhaustion while the original peer remained
-connected. Cancelling the running activation let the already queued tenant
-finish. These are deliberately small test limits. No production cap changed.
+For the shared queue, use three cells and limit the test pool to one running
+and one queued request. Require three further requests to report exhaustion
+while the original peer stays connected. Cancel the running activation
+and verify the queued tenant can finish. Keep these limits local to the test.
 
 When the Linux lifetime workflow runs, `tools/sdk_pr_qualification.py`
 includes the x86 client measurements in `linux-streams.json`. Each row
@@ -77,15 +69,13 @@ and each v2 invocation's attempts and remaining owners. The summary records
 missing jobs as `not-run`. These entries use the PR integration checkout
 and stay separate from the six language suites.
 
-The [language report](../testing/sdk-network-qualification.md) links the
-ordinary signed socket clients to their component and dependency identities.
-The [installed Go operator run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49066025905)
-at `037a975d1a1d` held an SMTP read while the packaged frontend inspected
-tenant usage. It reported one root in the sole tenant slot and no node usage.
-The operator rotated the provider, rejected the stale generation, adopted the
-replacement and granted it. A new process restored epoch 2 after shutdown.
-The original interrupted read kept its uncertain outcome. A new delivery
-reached the peer before the operator revoked access during another read.
+Use the [language checks](../testing/sdk-network-qualification.md) to
+identify the signed clients and their dependencies. For the installed Go
+operator test, hold an SMTP read while inspecting tenant usage. Require one
+root in the sole tenant slot and no node usage. Rotate the provider, reject
+the stale generation, adopt the replacement and grant it. After shutdown,
+verify the new process restores that epoch. Keep the interrupted read
+uncertain. Check a fresh delivery and revoke access during another read.
 
 ## Provider limits
 

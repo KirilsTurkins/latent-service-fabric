@@ -5,9 +5,9 @@ from dataclasses import dataclass, field, replace
 import os
 from pathlib import Path
 
-from . import (compact_edit as edit, compact_languages, compact_model as model, compact_project as project,
+from . import (compact_edit as edit, compact_model as model, compact_project as project,
                compact_store as store, paths, snapshot, state, workspace_bindings as bindings, workspace_model as structure)
-from .common import digest, encode, require
+from .common import digest, require
 
 ROOT = b'''[workspace]
 name = "billing"

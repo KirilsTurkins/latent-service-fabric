@@ -1,7 +1,7 @@
 # Durable effect transitions
 
 `latent-effects::dispatch` supplies the checked record/transition port consumed
-by the Phase 4 atomic store and shared dispatcher. Each record preserves its
+by the atomic store and shared dispatcher. Each record preserves its
 independent authority/intent decoder and command/commit/effect linkage. It stores
 one bounded latest receipt and a history sequence; history belongs in separately
 bounded, paged rows rather than an expanding inline vector.

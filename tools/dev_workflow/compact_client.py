@@ -5,12 +5,11 @@ import os
 from pathlib import Path
 import re
 import sys
-import tempfile
 import tomllib
 
 from . import (compact_connection, compact_edit, compact_project, compact_store as store, external_client as sdk,
                paths, process, state)
-from .common import DevError, digest, encode, identifier, members, require, sha
+from .common import DevError, digest, encode, identifier, require
 
 EXAMPLES = {
     'c': ('order_draft.c', 'examples/order_draft_edit.c'),

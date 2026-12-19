@@ -117,6 +117,51 @@ class EditorInputs(unittest.TestCase):
             with self.assertRaisesRegex(DevError, 'reserved'):
                 opts.check_packages(native)
 
+    def test_typed_resource_import_is_closed_and_matches_the_editor(self):
+        slot, inventory, _ = toolkit(self.root, 'typescript')
+        spec = model.Spec('sample', 'typescript')
+        kit = selected(slot, inventory, spec)
+        files = kit.scaffold(spec)
+        files['lsf.toml'] += b"""
+[[resource]]
+source = "assets/price.txt"
+path = "public/price.txt"
+media = "text/plain"
+
+[[resource]]
+source = "assets/blob.bin"
+path = "public/blob.bin"
+media = "application/octet-stream"
+"""
+        files.update({'assets/price.txt': 'assets "\u03bb"'.encode(), 'assets/blob.bin': b'\0\xff'})
+        files['src/lib/card.ts'] = b"export { readText, readBytes } from '@lsf/resources';"
+        spec = model.Spec.load(files['lsf.toml'])
+        project.create(self.app, files)
+        (self.app / 'assets/price.txt').unlink()
+        with self.assertRaisesRegex(DevError, 'assets/price.txt'):
+            project.observe(self.app, spec, kit.pins)
+        view = project.expand(spec, kit, files)
+        self.assertIn(b'../lsf-resources.js', view.files['app/src/lib/card.ts'])
+        module = view.files['app/src/lsf-resources.ts']
+        self.assertIn(b'new Uint8Array([0,255])', module)
+        self.assertIn(b'readText(path: "public/price.txt")', module)
+        self.assertIn(b'\\u03bb', module)
+        prepared = {'prepared/generated/buffer-runtime.d.ts': b''}
+        editor, _ = compact_editor.projection(view, self.app, self.home, prepared=prepared)
+        schema = decode(editor['lsf-project.schema.json'])
+        self.assertEqual(schema, decode((Path(__file__).resolve().parents[2] / 'schemas/lsf-project.schema.json').read_bytes()))
+        self.assertTrue({'resource', 'member', 'site', 'route'} <= schema['properties'].keys())
+        mappings = decode(editor['tsconfig.json'])['compilerOptions']['paths']
+        self.assertEqual(['./resources.d.ts'], mappings['@lsf/resources'])
+        self.assertEqual(mappings['buffer'], mappings['node:buffer'])
+        self.assertNotIn('node:fs', mappings)
+        self.assertNotIn(b'assets', editor['resources.d.ts'])
+        self.assertIn(b'readText(path: "public/price.txt")', editor['resources.d.ts'])
+        for changes in [{'assets/price.txt': b'\xff'}, {'assets/blob.bin': b'X' * 65537},
+                        {'src/Lsf-Resources.js': b'0'}]:
+            with self.assertRaises(DevError):
+                project.expand(spec, kit, {**files, **changes})
+
     def test_dotnet_nullable_belongs_to_the_sources_and_cannot_add_build_hooks(self):
         slot, inventory, _ = toolkit(self.root, 'dotnet')
         spec = model.Spec('sample', 'dotnet')

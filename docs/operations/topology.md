@@ -75,7 +75,7 @@ Plan each finite ownership domain separately:
 - Audit disk/record/queue limits and retained query responses; the journal does not prune automatically.
 - Optional native blob/receipt storage, staging and read leases, compiler output and page-rounded live mappings.
 - Canary windows, live/retained samples, snapshot owners and activation status retention.
-- With Phase 4 selected: protected engine/storage limits, state staging, retained
+- With the transaction profile enabled, check protected engine/storage limits, state staging, retained
   results/effects, native/recovery partitions, checkpoint custody and physical
   dispatch attempts. These have separate count and byte reservations, not one
   unbounded shared state allowance.

@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import platform
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,8 +43,10 @@ def argument(argv, flag, default=None, *, consume=False):
     if flag not in argv:
         return default
     index = argv.index(flag)
-    if argv.count(flag) != 1 or len(argv) <= index + 1 or argv[index + 1].startswith('--'):
-        raise ValueError('invalid option')
+    if (argv.count(flag) != 1 or len(argv) <= index + 1 or not argv[index + 1]
+            or argv[index + 1].startswith('--')):
+        from tools.dev_workflow.public_options import Usage
+        raise Usage(message='Supply one value for ' + flag)
     value = argv[index + 1]
     if consume:
         del argv[index:index + 2]
@@ -176,6 +177,8 @@ def agree(request, argv):
         return False
     estimate = request['bundleBytes']
     size = f'about {estimate / 1048576:.0f} MiB' if estimate else 'the selected candidate archives'
+    if request.get('repair'):
+        print('Recheck the selected toolkit. Damaged files will be retained separately.', file=sys.stderr)
     print(f'Download and verify {size} from GitHub for {request["language"] or "client"} '
           f'on {request["backend"]}? [y/N] ', file=sys.stderr, end='', flush=True)
     return sys.stdin.readline().strip().lower() in ('y', 'yes')
@@ -210,15 +213,15 @@ def invoke(binary, root, argv, *, quiet=False):
     return result.returncode
 
 
-def install(root, key, selection, meta, verifier, ssh, *, incoming=None, lock=None):
+def install(root, key, selection, meta, verifier, ssh, *, incoming=None, lock=None, repair=False):
     """Prepare a separate version, then switch the current receipt atomically."""
     from tools.dev_workflow import bundle, paths, state
     from tools.dev_workflow.common import digest, encode, require
     from tools.lsf_inventory import writer
-    from tools.lsf_transfer import Downloads
+    from tools.lsf_transfer import Downloads, publish, repair_expansion
     downloads = Downloads(root)
     with writer(root):
-        if (root / key).exists() and incoming is None:
+        if (root / key).exists() and incoming is None and not repair:
             return state.load(root, key)
         with tempfile.TemporaryDirectory(prefix='.stage-', dir=root) as scratch:
             directory = Path(scratch) / 'install'
@@ -230,12 +233,16 @@ def install(root, key, selection, meta, verifier, ssh, *, incoming=None, lock=No
                 receipt = fetch(selection, meta, directory, verifier, downloads)
             manifest = digest(encode(bundle.cached(directory / 'inputs/frontend')))
             frontend(directory, receipt, manifest)
-            target = root / ('distribution-' + digest(encode([receipt, manifest]))[7:])
-            if not target.exists():
-                paths.publish_directory(directory, target, 'another-install-won')
+            if lock:
+                require(commit_matches(lock, receipt, selection['profile'], selection['language']),
+                        'different-toolkit-required-by-lock')
+            target, replica = publish(root, directory, receipt, manifest)
             frontend(target, receipt, manifest)
-            state.atomic(target, 'verified.json', receipt)
+            if repair:
+                repair_expansion(root, target, receipt, selection)
             active = {'manifest': manifest, 'folder': target.name, 'selection': selection}
+            if replica:
+                active['replica'] = replica
             if ssh:
                 active['ssh'] = str(ssh)
             state.atomic(root, key, active)
@@ -254,6 +261,8 @@ def commit_matches(lock, receipt, profile, language):
 def run(argv, meta, *, register_only=None, plans=None):
     from tools.dev_workflow import paths, state, candidate_inputs as inputs
     from tools.dev_workflow.common import DevError, decode, digest, encode, require
+    from tools.dev_workflow import public_options
+    argv, literal = public_options.route(argv)
     machine = '--json' in argv
     require(platform.machine().lower() in ('x86_64', 'amd64') and sys.platform in ('win32', 'linux'),
             'supported-windows-or-linux-x86-64-required')
@@ -352,6 +361,7 @@ def run(argv, meta, *, register_only=None, plans=None):
             'private-store-outside-project-required')
     updating = argv[0] == 'update'
     staging = updating and '--stage' in argv
+    repair = argv[0] == 'restore' and '--repair' in argv
     older = None
     if lock:
         require(lock['language'] == language, 'wrong-language-in-lsf-lock')
@@ -360,10 +370,11 @@ def run(argv, meta, *, register_only=None, plans=None):
             # the previous protected selection before any replacement is proposed.
             lock = None
         elif (lock['source'], lock['version']) != (meta['sourceCommit'], meta['version']):
-            require('--from' not in argv and argv[0] != 'offline', 'use the pinned launcher for offline transfers')
+            require(not repair and '--from' not in argv and argv[0] != 'offline',
+                    'use the pinned launcher for repair or offline transfers')
             root, older = versions.installed(root, meta, lock, backend=backend, language=language, profile=profile)
             require(not root.is_relative_to(project), 'private-store-outside-project-required')
-    if not client and argv[0] not in ('status', 'stop', 'logs'):
+    if argv[0] not in ('status', 'stop', 'logs'):
         versions.check(root, older['sourceCommit'] if older else meta['sourceCommit'])
     if extras and (argv[0] in ('restore', 'update') or argv[:2] == ['workspace', 'new'] or
                    argv[0] in PROJECT_ACTIONS and argv[0] not in READ_ONLY and '--from' not in argv):
@@ -380,7 +391,7 @@ def run(argv, meta, *, register_only=None, plans=None):
             if status:
                 return status
         if planning:
-            unique = {role for plan in all_plans if not plan['localReceipt'] for role in plan['roles']}
+            unique = {role for plan in all_plans if plan['downloadBytes'] for role in plan['roles']}
             report(machine, ok=True, toolkits=all_plans, downloadBytes=sum(meta['bytesByRole'].get(k, 0) for k in unique))
             return 0
     products = inputs.selection(sys.platform, backend, language, False, profile=profile)
@@ -393,6 +404,7 @@ def run(argv, meta, *, register_only=None, plans=None):
     if root.exists():
         paths.private_root(root)
     existing = (root / key).exists()
+    planned_reuse = existing and not repair
     if argv[0] == 'offline' and transfer.action in ('inspect', 'verify'):
         from tools.lsf_transfer import inspect, restore
         source = transfer.source.absolute()
@@ -411,7 +423,7 @@ def run(argv, meta, *, register_only=None, plans=None):
         from tools import lsf_host
         total = sum(meta['bytesByRole'].get(k, 0) for k in roles)
         plan = dict(language=language, roles=roles, localReceipt=existing, selectedAssetBytes=None if older else total,
-               downloadBytes=0 if existing else total, estimatedFreeBytes=total * 5 if not existing else 0,
+               repair=repair, downloadBytes=0 if planned_reuse else total, estimatedFreeBytes=0 if planned_reuse else total * 5,
                verification='pending local proof and file checks', backend=backend, source=selection['sourceCommit'],
                releaseCommit=lock.get('release') if lock else None, version=selection['version'],
                selection=lock.get('selection') if lock else None, channel=meta['mode'], profile=profile,
@@ -421,7 +433,7 @@ def run(argv, meta, *, register_only=None, plans=None):
                libraryAvailable=bool(lock and re.fullmatch('sha256:[0-9a-f]{64}', lock.get('dependencies', ''))
                                      and (root / ('graph-' + lock['dependencies'][7:] + '.lsf')).is_file()),
                authorization='separate approval for network, private packages and execution',
-               **lsf_host.preparation(root, backend, profile, existing, ssh, incoming='--from' in argv))
+               **lsf_host.preparation(root, backend, profile, planned_reuse, ssh, incoming='--from' in argv))
         if '--from' in argv:
             plan['downloadBytes'] = 0
         if plans is None:
@@ -432,7 +444,7 @@ def run(argv, meta, *, register_only=None, plans=None):
     incoming = argument(argv, '--from', consume=True) if argv[0] == 'restore' or staging else None
     require(not updating or existing or staging, 'preview download with lsf update --plan, then lsf update --stage')
     require(not older or existing, 'previous toolkit missing, restore it with the original launcher')
-    if not existing or incoming:
+    if not existing or incoming or repair:
         if argv[0] == 'migrate':
             profile = ' --template order-draft' if template == 'order-draft' else ''
             raise DevError(f'restore the matching toolkit first with lsf restore --lang {language}{profile}')
@@ -443,6 +455,8 @@ def run(argv, meta, *, register_only=None, plans=None):
         total = sum(meta['bytesByRole'].get(k, 0) for k in roles)
         request = dict(selection, bundleBytes=total, roles=roles, estimatedFreeBytes=total * 5,
                        developerRun=meta['developerRun'], nativeRun=meta['nativeRun'])
+        if repair:
+            request['repair'] = True
         require(lsf_inventory.free(root) >= max(1048576, total * 5), 'insufficient local space, inspect lsf cache')
         if not incoming and not agree(request, argv):
             return 4
@@ -452,9 +466,10 @@ def run(argv, meta, *, register_only=None, plans=None):
         if not root.exists():
             paths.new_directory(root)
         active = install(root, key, selection, meta, verifier, Path(ssh).absolute() if ssh else None,
-                         incoming=Path(incoming).absolute() if incoming else None, lock=library_lock)
+                         incoming=Path(incoming).absolute() if incoming else None, lock=lock, repair=repair)
     else:
         active = state.load(root, key)
+    from tools.lsf_transfer import distribution
     require(active['selection'] == selection and re.fullmatch('distribution-[a-f0-9]{64}', active['folder']),
             'different-installation')
     folder = root / active['folder']
@@ -462,7 +477,7 @@ def run(argv, meta, *, register_only=None, plans=None):
     receipt = state.load(folder, 'verified.json')
     require(receipt['sourceCommit'] == selection['sourceCommit'] and receipt['version'] == selection['version']
             and receipt['language'] == language and receipt['backend'] == backend
-            and folder.name == 'distribution-' + digest(encode([receipt, active['manifest']]))[7:],
+            and folder.name == distribution(receipt, active['manifest'], active.get('replica', 0)),
             'installer-receipt-changed')
     if lock:
         require(commit_matches(lock, receipt, profile, language), 'different-toolkit-required-by-lock')
@@ -514,11 +529,11 @@ def run(argv, meta, *, register_only=None, plans=None):
             if value:
                 options.extend([name, value])
         return invoke(binary, root, ['restore', '--project', argument(argv, '--project', os.getcwd()), *options])
-    return invoke(binary, root, argv)
+    return invoke(binary, root, argv + literal)
 
 
 def isolated(argv):
-    machine = '--json' in argv
+    machine = '--json' in (argv[:argv.index('--')] if '--' in argv else argv)
     try:
         meta = json.loads((HERE / 'install.json').read_bytes())
         if ('sha256:' + hashlib.sha256(STARTER.read_bytes()).hexdigest() != meta['starter']
@@ -527,8 +542,11 @@ def isolated(argv):
         sys.path.insert(0, str(STARTER))
         from tools.dev_workflow.common import DevError
         from tools.native_runtime.common import InstallError
+        from tools.dev_workflow.public_options import Usage
         try:
             return run(argv, meta)
+        except Usage as error:
+            report(machine, **error.result())
         except (DevError, InstallError) as error:
             report(machine, ok=False, error=str(error), next='lsf doctor')
     except KeyboardInterrupt:

@@ -1,16 +1,16 @@
 """Independent operator and CI commands in the small installer, without guest compilers."""
 from __future__ import annotations
 
-import argparse
 import os
 from pathlib import Path
 
+from tools.dev_workflow.public_options import Parser
 from tools.dev_workflow import delivery_operator as operator, delivery_policy as policy, handoff_files as files, paths
 from tools.dev_workflow.common import DevError, require
 
 
 def parser():
-    command = argparse.ArgumentParser(prog='lsf delivery', allow_abbrev=False)
+    command = Parser(prog='lsf delivery')
     actions = command.add_subparsers(dest='action', required=True)
     for name in ('inspect', 'verify', 'plan', 'apply', 'recover', 'rollback'):
         item = actions.add_parser(name, allow_abbrev=False)

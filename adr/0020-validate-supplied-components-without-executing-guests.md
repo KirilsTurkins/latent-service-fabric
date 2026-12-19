@@ -17,7 +17,7 @@ the current validator. Dependency versions below describe the original decision;
 the workspace Cargo manifest and lockfile own current pins.
 
 Package identity binds bytes, but cannot establish that a supplied component
-implements the accompanying WIT or typed metadata. The maintained Phase 0 echo
+implements the accompanying WIT or typed metadata. The maintained echo
 builder is a fixture-specific compiler workflow. Packaging must also support
 general supplied components and opaque browser/SSR content without creating
 runtime execution resources or making unsupported build-provenance claims.

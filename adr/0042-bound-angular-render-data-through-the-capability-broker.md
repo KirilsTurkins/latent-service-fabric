@@ -1,7 +1,7 @@
 # ADR-0042: Bound Angular render data through the capability broker
 
 - Status: Accepted following implementation and the integrated #236 qualification.
-- Scope: Phase 3 Angular reference delivery, #236 and the preserved #44 criteria.
+- Applies to the Angular reference application and its runtime contract.
 - Builds on: [ADR-0040](0040-run-the-closed-angular-adapter-in-fresh-generic-stores.md)
   and [ADR-0038](0038-admit-web-packages-with-componentless-publication-authority.md).
 

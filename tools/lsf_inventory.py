@@ -1,7 +1,6 @@
 """Read-only local host and receipt inspection, plus guarded transfer reclamation."""
 from __future__ import annotations
 
-import argparse
 from contextlib import contextmanager, ExitStack
 import errno
 import os
@@ -13,6 +12,7 @@ import stat
 import sys
 import time
 
+from tools.dev_workflow.public_options import Parser
 from tools.dev_workflow import bundle, paths, state
 from tools.dev_workflow.common import DevError, digest, encode, require, sha
 
@@ -73,7 +73,8 @@ def sizes(root):
         with paths.directory(parent):
             with os.scandir(paths.filesystem_path(parent)) as entries:
                 for entry in entries:
-                    info = entry.stat(follow_symlinks=False)
+                    # On Windows the directory enumeration omits file identity and link count.
+                    info = Path(entry.path).lstat() if os.name == 'nt' else entry.stat(follow_symlinks=False)
                     require(not getattr(info, 'st_file_attributes', 0) & 0x400, 'unexpected-installation-link')
                     if stat.S_ISDIR(info.st_mode):
                         pending.append(parent / entry.name)
@@ -92,6 +93,7 @@ def scan(root, *, explicit=None, verify=False):
     records, packages, partial, references = [], {}, {}, []
     dependencies, pending, quarantined = 0, [], 0
     expansions = []
+    distributions = set()
     if root.exists():
         paths.private_root(root)
         for file in sorted(root.iterdir()):
@@ -112,6 +114,8 @@ def scan(root, *, explicit=None, verify=False):
                 else:
                     result['missing'] = 'restore pinned tools'
                 records.append(result)
+            elif re.fullmatch('distribution-[0-9a-f]{64}', file.name):
+                distributions.add(file)
             elif re.fullmatch('installed-[0-9a-f]{64}.json', file.name):
                 installation = state.load(root, file.name)
                 require(re.fullmatch('distribution-[0-9a-f]{64}', installation['folder']),
@@ -142,6 +146,7 @@ def scan(root, *, explicit=None, verify=False):
     return {'kits': records, 'pins': references, 'objects': len(packages), 'expansions': expansions,
             'cachedBundles': sum(not v.get('missing') for v in expansions), 'reclaim': reclaim,
             'unfinishedRemovals': pending, 'retainedDamagedCopies': quarantined,
+            'retainedDistributions': len(distributions - packages.keys()),
             'protectedLibraryBytes': dependencies,
             'trust': 'local block records only, publisher revocation status unavailable offline',
             'bundleQuota': bundle.MAX_CACHED_BUNDLES, 'freeBytes': free(root),
@@ -155,7 +160,7 @@ def scan(root, *, explicit=None, verify=False):
 
 
 def cache_parser():
-    parser = argparse.ArgumentParser(prog='lsf cache', allow_abbrev=False)
+    parser = Parser(prog='lsf cache')
     parser.add_argument('action', nargs='?', default='list',
                         choices=('list', 'prune', 'pin', 'unpin', 'repair', 'block', 'unblock'))
     parser.add_argument('--apply', action='store_true')

@@ -40,7 +40,7 @@ Linux service goes through the native installation and operator path.
 
 | Input | Owner and effect |
 | --- | --- |
-| `lsf.toml` | Author-owned TOML, format 1. Required fields are name and language. The [editor schema](../schemas/lsf-project.schema.json) describes the shape. The parser also enforces portable names, closed tables, non-overlap, bounded UTF-8 and safe paths. |
+| `lsf.toml` | Author-owned TOML, format 1. A standalone capsule needs a name and language. A workspace lists members, while a static site needs a name and output directory. The [editor schema](../schemas/lsf-project.schema.json) describes the shape. The parser also enforces portable names, closed tables, non-overlap, bounded UTF-8 and safe paths. |
 | `lsf.lock` | Generated TOML, format 1. Exact signed archive and inventory roots, template digest, source, ABI, runtime and release provenance. A default lock is bounded to 2 KiB. An SDK can be shared only through a matching verified product. |
 | Native files | Package manifests, meaningful native locks and intentional resources are ordinary source. No compiler path or trust flag belongs here. |
 | Interface | A named preset selects WIT, its platform packages and adapter. Deliberate custom WIT is author-owned. [ADR-0003](../adr/0003-use-wit-as-the-capsule-contract-authority.md) governs both paths. |

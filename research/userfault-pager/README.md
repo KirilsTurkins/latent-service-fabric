@@ -33,9 +33,9 @@ This stack selects Wasmtime 48.0.6; that snapshot selects 48.0.5. Pooling layout
 values agree, with version-scoped identity differences. Engine qualification
 does not transfer between those versions by inference.
 
-The original charter's stateless Phase 1 reference is historical. Current
-development implements configured transactional state and bounded queries; that
-does not establish completion of every Phase 4 acceptance or platform gate.
+The [transaction profile](../../docs/architecture/state-and-effects.md) supports
+bounded queries and explicit state operations. It does not expose a guest heap
+as mutable persistent storage.
 
 | Baseline | Source and implication |
 | --- | --- |

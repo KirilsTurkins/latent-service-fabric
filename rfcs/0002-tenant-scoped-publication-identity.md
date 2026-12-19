@@ -186,7 +186,7 @@ from erasing the security floor or reusing an identity with generation one.
 
 Non-capsule package kinds fit the same scoped publication model with an optional
 component association. This RFC does not enable them on executable admission.
-Their owning Phase 3 tickets must define admission and usage; prepare/invoke
+Each package kind defines its own admission policy. Preparation and invocation
 reject a non-executable publication rather than treating package bytes as Wasm.
 
 ## Runtime, cache and deployment authority
@@ -294,12 +294,7 @@ history or newer publications, refuse downgrade and recover with the new runtime
 | Rollback/restart | Retained original association plus current eligibility; no first/latest re-resolution | #266 |
 | RPCs, CLI and schemas | Additive explicit selector/result fields, validated presence, bounded pages, ambiguity diagnostics and migration workflow | #267 |
 | Rust/TypeScript/Go/C/Java/.NET models | Distinct typed identities and identical selector/error/receipt semantics | #267 then shared client profile #227 |
-| Executable clients, providers and web | Consume the selected publication model; no second identity stack | #228/#230/#260–#263 and their owning Phase 3 tickets |
-
-#264 closes on this accepted decision and consistent documentation. It does not
-claim that coexistence, migration, selectors or code sharing are already delivered.
-#265, #266 and #267 must each satisfy their executable criteria before the Phase 3
-gate #240 can accept the identity correction.
+| Executable clients, providers and web | Use the same scoped publication model | [Publication reference](../docs/reference/publication-api.md) |
 
 ## Finite acceptance scenarios
 
@@ -318,8 +313,7 @@ gate #240 can accept the identity correction.
 Use small deterministic fixtures, explicit readiness/cleanup barriers and bounded
 watchdogs. No 100,000-release/load campaign is required for the identity change.
 Historical benchmarks and release evidence remain tied to their original
-versions. #239 measures the completed Phase 3 resource model; #237/#240 update
-completion documentation only after the implementation and evidence pass.
+versions. Measure deployed resource use separately.
 
 ## Alternatives rejected
 

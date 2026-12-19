@@ -910,7 +910,8 @@ class OfflineCandidateReview(unittest.TestCase):
         from tools.dev_workflow import candidate_review
         for platform, target, guest, clients, profile in [
                 ("win32", "wsl2", "typescript", False, None), ("win32", "devcontainer", "go", True, None),
-                ("linux", "client", None, False, None), ("linux", "linux", "dotnet", False, "standard")]:
+                ("linux", "client", None, False, None), ("linux", "linux", "dotnet", False, "standard"),
+                ("linux", "linux", "typescript", False, "site"), ("win32", "wsl2", "typescript", False, "site")]:
             with self.subTest(target=target):
                 roles = candidate_inputs.selection(platform, target, guest, clients, profile=profile)
                 value = dict(self.record, backend=target, language=guest, bundles={p.directory: PIN for p in roles})
@@ -922,6 +923,12 @@ class OfflineCandidateReview(unittest.TestCase):
                     value.pop("runtimeRun")
                     value.pop("releaseManifestSha256")
                 self.assertEqual(candidate_review.products(value, platform), roles)
+                if profile == "site":
+                    changed = dict(value, profile="standard")
+                    with self.assertRaisesRegex(DevError, "different-candidate-bundle-set"):
+                        candidate_review.products(changed, platform)
+                    with self.assertRaises(DevError):
+                        candidate_review.products(dict(value, aggregatePeerSha256=PIN), platform)
                 del value["bundles"][roles[0].directory]
                 with self.assertRaisesRegex(DevError, "different-candidate-bundle-set"):
                     candidate_review.products(value, platform)

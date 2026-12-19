@@ -30,7 +30,9 @@ pair during a new build. Use `lsf stop` from a second terminal at the root.
 The root `lsf.toml` lists members explicitly. A path defaults to the member
 name. In the example, `provides = "contracts/pricing.wit"` on `prices` owns
 one versioned contract and `calls = "prices.quote"` on `checkout` selects an
-export. The private builder generates the provider binding and `@lsf/local`
+export. Run `lsf api inspect --member prices` to see the WIT path, method
+signature and the `checkout` consumer. Compare with a saved contract using
+`lsf api diff --member prices --against ../previous.wit`. The private builder generates the provider binding and `@lsf/local`
 client from those same bytes. To change the contract, edit the WIT, review
 `lsf workspace lock`, apply with `lsf workspace lock --apply`, update both
 handlers and run the affected tests. Commit the one root lock.

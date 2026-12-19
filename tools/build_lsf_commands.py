@@ -42,6 +42,8 @@ def public_parser():
     for name in ('new', 'init', 'restore', 'update'):
         commands.choices[name].add_argument('--plan', action='store_true',
                                            help='show download and preparation requirements without installing')
+    commands.choices['restore'].add_argument('--repair', action='store_true',
+        help='recheck the publisher or --from transfer and replace damaged tools without changing the lock')
     for name in ('restore', 'update'):
         commands.choices[name].add_argument('--from', metavar='PATH', help='read an offline transfer'
                                            + (' with --stage' if name == 'update' else ''))

@@ -133,7 +133,17 @@ def observe(root: Path, spec: Spec, pins: Pins, private=None) -> tuple[dict, dic
     if pins.dependencies and os.path.lexists(root / 'libraries'):
         inputs.append('libraries')
     inputs.extend(native_roots(root, spec, private))
-    record, authored = snapshot.observe(root, inputs, editor_noise=True)
+    try:
+        record, authored = snapshot.observe(root, inputs, editor_noise=True)
+    except FileNotFoundError as exc:
+        # Report only a declared relative path. Avoid exposing a host path or
+        # a private compiler directory if a snapshot changed during capture.
+        missing = Path(exc.filename) if exc.filename else None
+        for name in inputs:
+            path = paths.filesystem_path(root / name)
+            if path == missing or missing in path.parents:
+                raise DevError(f'{name}: missing project input, restore the file or update lsf.toml') from None
+        raise DevError('project inputs changed while reading, inspect again') from None
     require(Spec.load(authored[MANIFEST]) == spec and Pins.load(authored[LOCK], spec) == pins,
             'project changed during selection, inspect again')
     require(manifest(root) == (spec, pins), 'project changed while reading files')
@@ -235,10 +245,18 @@ class View:
     @contextmanager
     def private(self, state: Path):
         """Short-lived compiler inputs. A permanent project never contains a second SDK."""
-        paths.private_root(state)
-        with tempfile.TemporaryDirectory(dir=state, prefix='prepare-') as scratch:
-            destination = Path(scratch) / 'project'
+        from . import compact_scratch
+        with compact_scratch.private(state, self) as destination:
             self.materialize(destination)
+            if os.environ.get('LSF_TIMINGS') == '1':
+                # Count the actual validated snapshot and captured object set.
+                # Report logical temporary bytes, never host paths or contents.
+                import sys
+                prepared = ((destination / 'snapshot.json').stat().st_size +
+                            len(encode(self.descriptor)) + sum(map(len, self.files.values())))
+                if self.libraries:
+                    prepared += sum(row['size'] for row in self.libraries.index['objects'])
+                print('lsf.snapshot', prepared, file=sys.stderr, flush=True)
             yield destination
 
 

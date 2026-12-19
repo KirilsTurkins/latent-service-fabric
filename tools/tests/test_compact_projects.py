@@ -49,6 +49,68 @@ class Projects(unittest.TestCase):
         self.store = self.root / 'home'
         paths.new_directory(self.store)
 
+    def test_interrupted_projection_reclaims_only_owned_partial_files_including_provider(self):
+        import sys
+        from types import SimpleNamespace
+        from tools.dev_workflow import compact_scratch as scratch
+        program = """
+import os, sys
+from pathlib import Path
+from types import SimpleNamespace
+sys.path.insert(0, sys.argv[1])
+from tools.dev_workflow import compact_scratch, paths
+view = SimpleNamespace(files={'src/code.c': b''}, libraries=None)
+with compact_scratch.private(Path(sys.argv[2]), view) as p:
+    paths.new_directory(p)
+    paths.new_directory(p / 'src')
+    paths.write_new(p / 'src/code.c', b'part')
+    paths.new_directory(p / 'provider')
+    compact_scratch.reserve_handoff(p, {'application/component.wasm': {}})
+    paths.new_directory(p / 'provider/handoff/application')
+    paths.write_new(p / 'provider/handoff/application/component.wasm', b'part')
+    os._exit(79)
+"""
+        other = self.store / 'prepare-other'
+        paths.new_directory(other)
+        paths.write_new(other / 'keep', b'mine')
+        result = subprocess.run([sys.executable, '-I', '-B', '-c', program,
+                                 str(Path(__file__).resolve().parents[2]), str(self.store)], check=False)
+        self.assertEqual(result.returncode, 79)
+        abandoned, = self.store.glob('prepare-0-*/project')
+        self.assertEqual((abandoned / 'src/code.c').read_bytes(), b'part')
+        view = SimpleNamespace(files={}, libraries=None)
+        with scratch.private(self.store, view) as fresh:
+            self.assertFalse(abandoned.parent.exists())
+            self.assertNotEqual(abandoned, fresh)
+            with scratch.private(self.store, view) as second:
+                self.assertNotEqual(fresh.parent, second.parent)
+                self.assertTrue(fresh.parent.is_dir())
+            self.assertFalse(second.parent.exists())
+        self.assertEqual((other / 'keep').read_bytes(), b'mine')
+        self.assertEqual(list(self.store.glob('preparation-*.json')), [])
+
+    def test_private_projection_does_not_remove_unknown_or_linked_files(self):
+        from types import SimpleNamespace
+        from tools.dev_workflow import compact_scratch as scratch
+        view = SimpleNamespace(files={'entry.c': b'code'}, libraries=None)
+        outside = self.root / 'entry.c'
+        outside.write_bytes(b'owner')
+        with self.assertRaises((DevError, OSError)):
+            with scratch.private(self.store, view) as directory:
+                paths.new_directory(directory)
+                paths.write_new(directory / 'extra', b'keep')
+                (directory / 'entry.c').hardlink_to(outside)
+        self.assertEqual(outside.read_bytes(), b'owner')
+        self.assertTrue((directory / 'entry.c').is_file())
+        (directory / 'entry.c').unlink()
+        with self.assertRaises((DevError, OSError)):
+            with scratch.private(self.store, view):
+                self.fail('unexpected file must block recovery')
+        self.assertEqual((directory / 'extra').read_bytes(), b'keep')
+        (directory / 'extra').unlink()
+        with scratch.private(self.store, view):
+            self.assertFalse(directory.parent.exists())
+
     def test_checkout_identity_preserves_a_reopen_and_distinguishes_a_replaced_repository(self):
         checkout = self.root / 'shop'
         metadata = checkout / '.git'

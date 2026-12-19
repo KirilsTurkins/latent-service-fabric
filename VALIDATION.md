@@ -227,7 +227,7 @@ fixture writers against the same target root. Generators use `target/` or Cargo
 `OUT_DIR`, never handwritten contract sources.
 
 Normal checks do not run the ignored 100,000-release catalog campaign, full
-scale/soak/profiling, manual Phase 3 resource matrix or release VM programmes.
+scale/soak/profiling, the manual resource matrix or release VM programmes.
 CI's `run_catalog_scale` and `run_phase3_resources` inputs default to false.
 Use the [resource measurement guide](docs/testing/resource-measurement.md) and
 [native release gate](docs/development/native-release-gate.md) for explicit

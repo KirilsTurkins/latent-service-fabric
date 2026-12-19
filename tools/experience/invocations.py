@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import time
 
 from tools.dev_workflow.common import digest, require

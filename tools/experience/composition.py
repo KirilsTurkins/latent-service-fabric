@@ -109,12 +109,16 @@ def mixed(app, projects):
     authored = [p.relative_to(directory).as_posix() for p in directory.rglob('*') if p.is_file()
                 and p.relative_to(directory).parts[0] in ('checkout', 'prices', 'contracts')]
     history = measure.Project(directory, starter=False, author=authored)
+    contract = app.call(directory, 'api', 'inspect', '--member', 'prices')
+    require(contract['dependentMembers'] == ['checkout'] and contract['origin'] == 'contracts/pricing.wit',
+            'workspace inspection lost a shared interface or its consumer')
     price = app.call(directory, 'test', '--member', 'prices', approve=journey.TEST)
     require(price['passed'] and price['environment'] == 'node', 'provider test failed')
     refused = app.call(directory, 'run', '2', approve=journey.TEST, expect=4)
     require(refused['request']['scope'] == 'access', 'local service edge was not reviewed independently')
     allowed = (*journey.TEST, 'access')
-    invocations.reply(app.call(directory, 'run', '2', approve=allowed), 'Total 6')
+    original_run = app.call(directory, 'run', '2', approve=allowed)
+    invocations.reply(original_run, 'Total 6')
     history.capture('called')
     contract = directory / 'contracts/pricing.wit'
     original = contract.read_bytes()
@@ -127,6 +131,32 @@ def mixed(app, projects):
     source = next((directory / 'prices/src').rglob('*.c'))
     raw = source.read_bytes()
     require(b'items * 3' in raw, 'expected a pricing handler')
+    # Constrain the provider independently. Retain the proven checkout until
+    # a replacement has actually completed its child call.
+    manifest = directory / 'lsf.toml'
+    document = manifest.read_bytes()
+    marker = b'memoryBytes = 33554432'
+    require(document.count(marker) == 1, 'provider limit missing')
+    manifest.write_bytes(document.replace(marker, marker + b', wallTimeLimitMillis = 1'))
+    source.write_bytes(raw.replace(b'    lsf_u32(reply,', b'    volatile uint32_t step;\n'
+                                  b'    for (step = 0; step < 100000000; ++step) {}\n    lsf_u32(reply,'))
+    try:
+        # Approve the provider separately before exercising the call edge.
+        app.call(directory, 'build', '--member', 'prices', approve=journey.BUILD)
+        decision = app.call(directory, 'run', '2', approve=journey.TEST, expect=4)['request']
+        require(decision['scope'] == 'access' and decision['inputs']['provider']['timeoutMillis'] == 1,
+                'changed deadline was not reviewed on the call')
+        limited = app.call(directory, 'run', '2', approve=allowed, expect=3)
+        blocked = limited['response']
+        require(blocked['activation'] and blocked['category'] != 'success', 'service exceeded its deadline')
+        state = app.call(directory, 'status', '--member', 'checkout')['members'][0]['result']
+        require(not state['uncertain'] and state['active']['workspace'] == original_run['workspace'],
+                'failed child call replaced the previous checkout')
+    finally:
+        manifest.write_bytes(document)
+        source.write_bytes(raw)
+    history.capture('limited-provider')
+    app.call(directory, 'test', '--member', 'prices', approve=journey.TEST)
     source.write_bytes(raw.replace(b'items * 3', b'items * 4'))
     history.commit('reprice', {source.relative_to(directory).as_posix()})
     invocations.reply(app.call(directory, 'run', '2', approve=allowed), 'Total 8')
@@ -151,13 +181,14 @@ def request(ingress, method, path, status):
         client.close()
 
 
-def website(app, projects, api):
+def website(app, projects, api, *, observe=None):
     name = 'dashboard' if api else 'brochure'
     folder = projects / name
     app.call(projects, 'web', 'new', name, *(['--api'] if api else []), approve=('download',))
     restored = app.call(folder, 'restore', '--plan')
     role = 'typescript' if api else 'typescript-site'
-    require(set(restored['roles']) == {'linux', role, 'native'} and restored['localReceipt'],
+    platforms = {'windows', 'wsl'} if app.backend == 'wsl2' else {'linux'}
+    require(set(restored['roles']) == platforms | {role, 'native'} and restored['localReceipt'],
             'wrong website package selection')
     plan = app.call(folder, 'web', 'plan')
     owned = [p.relative_to(folder).as_posix() for p in folder.rglob('*') if p.is_file()
@@ -167,6 +198,7 @@ def website(app, projects, api):
     result = app.call(folder, 'test', approve=grants)
     require(result['passed'] and bool(result.get('build')) == api, 'wrong site assembly')
     history.capture('tested')
+    interaction = None
     with foreground(app, folder, 'web', 'serve') as (wait, events):
         ready = wait('ready')
         ingress = ready['endpoint']
@@ -177,6 +209,20 @@ def website(app, projects, api):
                     'real status handler missing')
             request(ingress, 'GET', '/api/unknown', 404)
             request(ingress, 'POST', '/api/status', 405)
+            if observe:
+                interaction = observe(ingress)
+            handler = folder / 'api/status.ts'
+            working = handler.read_bytes()
+            handler.write_bytes(working + b'\nconst bad: string = 42;\n')
+            try:
+                app.call(folder, 'web', 'refresh', '--apply', approve=grants)
+                retained = wait('retained')
+                require(retained['serving'] == ready['serving'] and
+                        json.loads(request(ingress, 'GET', '/api/status', 200)) == {'status': 'available'},
+                        'invalid API displaced the last working site')
+            finally:
+                handler.write_bytes(working)
+            history.capture('compiler-refusal')
             css = folder / 'site/style.css'
             css.write_bytes(css.read_bytes() + b'\n/* reviewed refresh */\n')
             history.commit('asset-only-edit', {'site/style.css'})
@@ -184,6 +230,27 @@ def website(app, projects, api):
             updated = wait('ready')
             require(updated['serving'] != ready['serving'] and updated['reusedApi'] and
                     b'reviewed refresh' in request(ingress, 'GET', '/style.css', 200), 'asset refresh rebuilt API')
+            # Require a different upstream status. The real local fixture still
+            # answers 200, so the handler must take the upstream failure branch.
+            require(b'result.val.status === 200' in working, 'missing upstream fixture check')
+            handler.write_bytes(working.replace(b'result.val.status === 200', b'result.val.status === 204'))
+            try:
+                app.call(folder, 'web', 'refresh', '--apply', approve=grants)
+                revised = wait('ready')
+                require(revised['serving'] != updated['serving'] and revised['reusedSite'] and
+                        not revised['reusedApi'], 'backend-only change rebuilt site or reused stale API')
+                require(json.loads(request(ingress, 'GET', '/api/status', 502)) ==
+                        {'error': 'upstream-unavailable'}, 'API failure turned into static content')
+            finally:
+                handler.write_bytes(working)
+            app.call(folder, 'web', 'refresh', '--apply', approve=grants)
+            recovered = wait('ready')
+            require(recovered['serving'] == updated['serving'] and
+                    json.loads(request(ingress, 'GET', '/api/status', 200)) == {'status': 'available'},
+                    'restored API has the wrong site or status')
+            history.capture('api-recovery')
+    status = app.call(folder, 'web', 'recover', approve=grants)
+    require(status['ready'] and status['url'] == ingress, 'route-set reconciliation failed on reopen')
     app.call(folder, 'clean', approve=('clean',))
     history.capture('stopped')
-    return {'assets': plan['assets'], 'project': history.report(), 'events': events}
+    return {'assets': plan['assets'], 'project': history.report(), 'events': events, 'browser': interaction}

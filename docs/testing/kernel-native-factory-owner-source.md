@@ -47,15 +47,9 @@ immutable physical-provider role reaches the full creator. Ordinary and legacy
 requests preserve their original paths. Version 1 socket operations require
 real readiness and still have no selected production consumer.
 
-The [verified Linux receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-native-factory-owner-linux-2026-10-23.json)
-records ten registered and executed controls, zero failures or ignored cases,
-and the original thirty stream cases filtered for this focused programme. Run
-39885802954 tested source `abd96e62028e60e3e54b5d6597b3209001dadb5f`
-with Rust 1.97.1. Its sole artifact passed archive CRC, digest and all 36 Git
-source-material checks. The receipt preserves the earlier compile failure and
-nine-pass/one-failure attempt as failures. The final test fix retries only the
-original transient capability-busy inspection result within the test deadline.
-The composed development CI repair preserves all owning input bytes.
+Run the source checks before booting the isolated image. Capture the
+kernel and derived file identities for the selected checkout. Check the
+descriptor path and the actual constructor path independently.
 
 These controls cover real ordinary Linux descriptor ownership, quota refusal,
 failed open, post-open failure, timeout, abandoned waiters, close, cleanup
@@ -68,20 +62,15 @@ bounds and production enablement still require separate qualification.
 
 ## Actual isolated constructor and child retirement
 
-The [verified VM observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-constructor-vm-child-retirement-2026-10-23.json)
-records [run 39997758059](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39997758059/job/120565620433)
-at exact source `000860214497535901b1aee49ea8f58e4823be2d`. All 33 source
-controls passed. The full maintained kernel linked in 710.509 seconds and the
-actual isolated VM probe passed in 3.288 seconds. Its sole archive passed all
-33 CRCs, the artifact digest and 277 committed Git material identities; the four
-reviewed changed derived files also matched exactly.
+Boot the maintained kernel and exercise the real descriptor and constructor.
+Check the observed order against the original serial output.
 
-Actual READY retained the required published worker lifecycle 3. Protected
-refusals and CLOSE then reached Task-returned lifecycle 8 and final phase 5,
-with no request users or Control readers, Task claimed 2, request returned 1,
-two live Root/backing records and no queued records. Only the stopped flag
-was set. The real association reference is retained through original stop and
-consumed once using the existing stop state before physical worker return.
+Require a published worker at READY. After WAIT and CLOSE, verify
+Task-returned lifecycle 8 and final phase 5. There must be no request
+users, Control readers or queued records. Check Task claimed 2, request
+returned 1, two live Root/backing records and only the stopped flag set.
+Retain the association reference through stop and consume it once before
+physical worker return.
 
 The normal constructor predicate remains zero; only the isolated image uses
 the recorded single-body candidate projection. Production sockets remain
@@ -91,41 +80,24 @@ virtual extent and prepays 24 additional pointer bytes through original
 sizeof-based admission. The original two compiler jobs, command/VM deadlines
 and 512 MiB/two-vCPU VM bounds remain.
 
-This historical result qualifies child retirement for this selected candidate.
-At source `000860`, the FD still held the Root/backing at the positive
-observation and later FD close deliberately retained the bank. The newer
-source adds an outside collector at actual final FD release only for an already
-retired constructor-only graph. It validates every original owner/record and
-physical page, closes the immutable IRQ hint before Request return, withdraws
-the original global bank views, returns the original order-7 bank and then drops
-the original actor references. The historical child receipt does not qualify
-this newer physical return. Late close with unfinished children, uncertainty,
-any historical application birth or device construction still retains the bank.
-Opened/generation state and permanent observer seals remain sticky; no reopen,
-static bootstrap refund, new authority or native release certificate is added.
+Child retirement can leave the descriptor holding the Root and backing.
+For final descriptor release, the outside collector accepts only an
+already retired constructor graph. It validates all original owners,
+records and physical pages, closes the immutable IRQ hint, withdraws the
+global bank views, returns the order-7 bank and drops the original actor
+references. Unfinished children, uncertainty, application birth or device
+construction require retention. Keep the generation and observer seals
+permanent.
 
-The separate [physical return observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-constructor-root-physical-return-2026-10-23.json)
-records actual [run 40023871153, job 120655010480](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40023871153/job/120655010480)
-at source `eef89f053e7729c314235471a5ec984b0541a474`. All 43 mandatory controls
-passed. The full kernel linked in 728.028 seconds; the VM passed in 3.242 seconds.
-After the unchanged child-retired snapshot still held two live Root/backing
-records, the kernel emitted its unique fixed observation after actual page
-return and all four original actor reference puts. The host checked its order
-and raw serial identity; PID1 reported only its descriptor-close check.
-Independent verification authenticated all 33 archive members, 282 Git inputs,
-five reviewed derived outputs and both original compiled page headers; the
-other 319 derived files match the earlier qualified constructor.
+Verify the kernel emits the final observation once, after page return
+and all four actor reference releases. PID1 can report descriptor close
+only. A successful close cannot establish physical return.
 
-This qualifies physical return only for the already-retired successful
-constructor graph. Native quota release, application/device-used graphs,
-eventual late-close/cancellation reclamation, native node integration, complete
-allocation and bootstrap closure, compiler implicit input attestation and
-production installation remain separate requirements. No whole milestone
-ticket closes.
+This covers only an already retired constructor graph. Native quotas,
+application and device use, late-close reclamation, native node integration,
+bootstrap allocations and production installation require separate checks.
 
-The subsequent [late-FD source and observation programme](kernel-late-fd-root-source.md)
-transfers original final-file custody to permanent kthreadd while children may
-still be pending. Its exact terminal guards and one-birth refusal remain; new
-kernel transition/event observations are required before claiming actual late
-reclamation. The preceding physical receipt remains attributed to its original
-already-retired case.
+The [late descriptor test](kernel-late-fd-root-source.md) checks transfer
+of final-file custody to permanent kthreadd while children may still be
+pending. Require its own transition and event observations before claiming
+reclamation in that case.

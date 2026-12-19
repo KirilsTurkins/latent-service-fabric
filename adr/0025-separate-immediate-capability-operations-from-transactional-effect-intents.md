@@ -7,14 +7,12 @@
 
 ## Context
 
-ADR-0013 established explicit state transactions and described external effects
-as journaled intents. That remains the correct model when an application needs a
-durable effect to commit atomically with application state, but Phase 3 also
-introduces bounded capability providers such as outbound HTTP, immutable blob
-storage and event publication. Requiring every ordinary provider call to create
-a durable application effect intent would pull the Phase 4 transaction/outbox
-system into Phase 3 and would blur the result of an immediate external call with
-a later durable-dispatch receipt.
+ADR-0013 describes external effects as journaled intents when an application
+needs to commit an effect atomically with state. LSF also provides bounded
+operations for outbound HTTP, immutable blob storage and event publication.
+The result of an immediate call and a receipt for later dispatch answer
+different questions. Applying the transaction protocol to every provider
+operation would obscure that distinction.
 
 ADR-0014 already records the harder distributed-systems boundary: a remote
 provider can perform an operation while its acknowledgement is lost, so LSF
@@ -30,7 +28,7 @@ LSF has two distinct external-effect modes.
 
 ### Immediate capability operation
 
-A Phase 3 provider call is an activation-scoped operation performed directly
+A direct provider call is an activation-scoped operation performed directly
 through the capability broker after current authority, policy, budget and
 resource ownership have been established. It is not an application transaction,
 outbox entry or durable workflow step.
@@ -78,7 +76,7 @@ Only after that commit may a dispatcher own delivery/retry work under a defined
 idempotency and retry policy. A commit receipt establishes durable local intent,
 not remote completion.
 
-ADR-0013 remains accepted for explicit transactional state and this Phase 4 mode;
+ADR-0013 remains accepted for explicit transactional state and deferred effects.
 ADR-0025 narrows only its blanket statement that all external effects are
 journaled intents. ADR-0014 continues to apply to both modes: even a durable
 intent plus stable idempotency identity does not create a universal exactly-once
@@ -86,41 +84,31 @@ external-effect guarantee.
 
 ## Contract and validation consequences
 
-Phase 3 contract work in #202 must keep immediate provider results distinct from
-transactional effect-intent/commit receipts. Async ownership in #205 must
-retain permits, buffers and cleanup ownership until actual provider work retires,
-including when the caller has cancelled or timed out after possible dispatch.
+Keep immediate provider results separate from transaction and effect receipts.
+Retain permits, buffers and cleanup ownership until provider work retires,
+including after cancellation or a timeout following possible dispatch.
 
-The concrete provider tickets apply the same boundary:
+- Outbound HTTP distinguishes remote status, transport failure and an uncertain
+  mutation. Do not retry a mutation implicitly.
+- A blob provider may retain bounded upload cleanup records for recovery.
+  Those records cannot establish an application commit.
+- Broker publication acknowledgement is separate from consumer processing.
+  A send without an acknowledgement can leave the outcome unknown.
 
-- #211 must preserve outbound HTTP remote status/transport failure and uncertain
-  mutating outcomes without implicit mutation replay.
-- #214 may retain bounded upload-cleanup state for provider recovery, but that
-  inventory cannot be presented as an application outbox or atomic state/effect
-  transaction.
-- #217 defines broker publication acknowledgement separately from consumer
-  processing and must retain uncertain-after-send outcomes.
-
-#205 and those provider tickets own focused deterministic cancellation/failure
-coverage. #238 owns the integrated adversarial matrix that proves uncertainty,
-cleanup and exact resource retirement across provider failures. #240 reviews that
-mapped evidence before Phase 3 completion. This ADR introduces no second provider
-implementation or Phase 4 persistence machinery.
+Exercise cancellation, failure, uncertainty and exact resource retirement at
+the provider boundary and in integrated tests.
 
 ## Transactional dispatch
 
-Phase 4 owns the application transaction/outbox design: durable effect-intent
-records, atomic state/effect commit, dispatcher ownership, stable idempotency
-identity, retry scheduling, reconciliation and receipt semantics. Those contracts
-must continue to preserve uncertain external outcomes rather than interpreting a
-local retry or committed intent as proof of remote exactly-once execution.
+The [transaction profile](../docs/architecture/state-and-effects.md) owns
+atomic state and intent commits, dispatch, stable idempotency identities,
+retry scheduling, reconciliation and receipts. A committed intent or local
+retry cannot prove that the recipient executed a request exactly once.
 
 ## Consequences
 
-Phase 3 can deliver useful external capabilities without pretending that every
-call is transactionally coupled to guest state. Applications that choose an
-immediate operation must handle its documented acknowledgement and uncertainty
-semantics directly.
+Applications using immediate capabilities handle the documented acknowledgement
+and uncertainty of each operation independently of guest state.
 
 Applications that require atomic state and intent creation must select the
 [transaction profile](../docs/component-development/transactional-authoring.md).

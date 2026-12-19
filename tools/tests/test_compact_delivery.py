@@ -10,9 +10,10 @@ import unittest
 from unittest.mock import patch
 
 from tools import lsf_delivery
-from tools.dev_workflow import (compact_ci, compact_package, delivery_operator as operator, delivery_policy,
-                                handoff_files as files, journal, paths)
-from tools.dev_workflow.common import DevError, digest, encode
+from tools.dev_workflow import (compact_ci, compact_cli, compact_package, compact_portable,
+                                delivery_operator as operator, delivery_policy, handoff_files as files,
+                                helper_handoff, journal, paths)
+from tools.dev_workflow.common import DevError, HOST_ABI, digest, encode
 
 
 class Delivery(unittest.TestCase):
@@ -138,3 +139,83 @@ class Delivery(unittest.TestCase):
             operator.namespace(None, {'incarnation': 0}, {}, {})
         with self.assertRaises(DevError):
             delivery_policy.location(self.artifact / 'credentials', self.artifact)
+
+
+class Portable(unittest.TestCase):
+    def setUp(self):
+        scope = tempfile.TemporaryDirectory()
+        self.addCleanup(scope.cleanup)
+        self.root = Path(scope.name).resolve()
+        self.names = {'component': 'output/component.wasm', 'capsule': 'output/capsule.json',
+                      'contracts': 'output/contracts.json'}
+        self.manifest = {'artifacts': {**self.names, 'packageRoot': 'output/package'}, 'hostAbi': HOST_ABI}
+        self.view = SimpleNamespace(spec=SimpleNamespace(profile='standard'), identity=digest(b'original'), access=None,
+            descriptor=self.manifest, pins=SimpleNamespace(manifest=digest(b'kit')),
+            cases=[{'id': 'case-1', 'expect': {'category': 'success'}}], locations={'case-1': 3},
+            files={'tests/scenarios.json': b'{}', 'app/handler.c': b'never included'})
+        self.install = {'backend': 'wsl2' if os.name == 'nt' else 'linux', 'source': '1' * 40,
+                        'frontendManifest': digest(b'frontend')}
+
+    def test_decision_is_distinct_and_exact(self):
+        choice = compact_portable.decision(self.view, self.install)
+        self.assertEqual(choice.scope, 'portable')
+        self.view.identity = digest(b'edit')
+        self.assertNotEqual(choice, compact_portable.decision(self.view, self.install))
+        for change in ({'backend': 'ssh'}, {'frontendManifest': None}):
+            with self.assertRaises(DevError):
+                compact_portable.decision(self.view, {**self.install, **change})
+        self.view.access = object()
+        with self.assertRaises(DevError):
+            compact_portable.decision(self.view, self.install)
+        self.view.access = None
+        self.view.spec.profile = 'transaction'
+        with self.assertRaises(DevError):
+            compact_portable.decision(self.view, self.install)
+        with self.assertRaises(SystemExit):
+            compact_cli.parser().parse_args(['test', '--portable', '--native'])
+
+    def test_helper_exposes_only_fixed_accepted_outputs(self):
+        package = {k: digest(k.encode()) for k in ('componentDigest', 'packageDigest', 'sbomInventoryDigest')}
+        receipt = {'buildKey': digest(b'key'), 'package': package, 'artifacts': {'component': package['componentDigest']}}
+        request = {'build': receipt['buildKey'], 'site': None, 'portable': True}
+        with patch.object(helper_handoff.state, 'load', return_value={'descriptor': self.manifest}), \
+                patch.object(helper_handoff.build, 'accepted', return_value=(self.root, receipt)):
+            entries, product, site = helper_handoff.selection(self.root, request)
+            self.assertEqual(set(entries), {'application/' + n for n in self.names.values()})
+            self.assertEqual(package, product)
+            self.assertIsNone(site)
+            for change in ({'site': digest(b'site')}, {'build': digest(b'old')}, {'provider': True}):
+                with self.assertRaises(DevError):
+                    helper_handoff.selection(self.root, {**request, **change})
+            self.manifest['artifacts']['contracts'] = 'output/logs/private'
+            with self.assertRaises(DevError):
+                helper_handoff.selection(self.root, request)
+
+    def test_unsupported_is_not_a_pass_and_wrong_bytes_never_reach_the_host(self):
+        choice = compact_portable.decision(self.view, self.install)
+        owner = SimpleNamespace(root=self.root, decisions=[choice], view=self.view, check=lambda: None,
+                                installation=self.install, connection=None)
+        values = {k: digest(v.encode()) for k, v in self.names.items()}
+        accepted = {'artifacts': values, 'buildKey': digest(b'key')}
+        index = {'application/' + name: {'sha256': values[k]} for k, name in self.names.items()}
+        def receive(destination, connection, selection, check, *, reserve):
+            self.assertFalse((destination / 'suite/app').exists())
+            reserve(index)
+            return {'package': {'componentDigest': values['component']}}
+        report = {'environment': 'portable', 'passed': True, 'cleanup': 'no-native-host-started',
+            'identity': {'artifacts': values, 'productionNode': False}, 'excludedChecks': ['deployment'],
+            'results': [{'id': 'case-1', 'status': 'unsupported', 'required': False}]}
+        with patch.object(compact_portable.portable, 'execute', return_value=report) as execute, \
+                patch.object(compact_portable.compact_store, 'frontend_tool', return_value=Path('host')), \
+                patch.object(compact_package, 'receive', receive):
+            result = compact_portable.exercise(owner, accepted, ['case-1'])
+            self.assertFalse(result['passed'])
+            self.assertEqual(result['environment'], 'portable')
+            self.assertFalse(result['productionNode'])
+            self.assertEqual('lsf test --portable case-1', result['tests'][0]['reproduce'])
+            self.assertEqual(3, result['tests'][0]['line'])
+            index['application/output/contracts.json']['sha256'] = digest(b'substitution')
+            with self.assertRaises(DevError):
+                compact_portable.exercise(owner, accepted, [])
+            self.assertEqual(execute.call_count, 1)
+        self.assertFalse(list(self.root.iterdir()))

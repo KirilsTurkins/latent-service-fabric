@@ -87,9 +87,46 @@ def summary(view, *, wit=False):
         surface = current(view)
         result['operations'] = [m.name for m in surface.methods]
         result['signatures'] = [m.signature + ' or error(string)' for m in surface.methods]
+    if view.surface:
+        symbol = {'c': methods.snake, 'rust': methods.snake, 'go': methods.pascal, 'dotnet': methods.pascal,
+                  'java': methods.camel, 'typescript': methods.camel}[view.spec.language]
+        result['handlers'] = {m.name: symbol(m.name) for m in view.surface.methods}
     if wit:
         result['wit'] = raw.decode()
     return result
+
+
+def value_type(shape):
+    if shape is None:
+        return '()'
+    if isinstance(shape, str):
+        return shape.lower()
+    kind, nested = next(iter(shape.items()))
+    if kind == 'Result':
+        return value_type(nested['ok']) + ' or error(' + value_type(nested['error']) + ')'
+    if kind in ('List', 'Option'):
+        return kind.lower() + '<' + value_type(nested) + '>'
+    if kind in ('Record', 'Variant', 'Enum', 'Flags'):
+        return nested
+    raise DevError('unsupported API type ' + kind + ', review the complete WIT')
+
+
+def signature(operation):
+    def describe(arg):
+        return arg['name'] + ': ' + value_type(arg['value_type'])
+
+    args = ', '.join(map(describe, operation['parameters']))
+    results = [value_type(v['value_type']) for v in operation['results']]
+    result = results[0] if len(results) == 1 else '(' + ', '.join(results) + ')'
+    prefix = 'async ' if operation['asynchronous'] else ''
+    return f"{prefix}{operation['name']}({args}) -> {result}"
+
+
+def describe(checked):
+    world = checked['contracts']['contracts']
+    functions = [f for c in world for i in c['interfaces'] for f in i['functions']]
+    return {'exports': checked['exports'], 'runtimeImports': checked['imports'],
+            'operations': [f['name'] for f in functions], 'signatures': list(map(signature, functions))}
 
 
 def compare(args, view, installation, root):
@@ -108,10 +145,12 @@ def compare(args, view, installation, root):
             for record in previous['sources']:
                 if record['path'] == 'wit/world.wit':
                     record['content'] = old.document('world service' + preset.decode().split('world service', 1)[1]).decode()
-    if args.exact or previous:
+    if args.exact or previous or installation.get('frontendManifest'):
         checked = inspect_world(installation, request(view), previous)
+        result.update(describe(checked))
         if previous:
-            result.update(comparison=checked['comparison'], consumers=[c['id'] for c in view.cases])
+            result.update(comparison=checked['comparison'], previousContract=previous['world'],
+                          consumers=[c['id'] for c in view.cases])
         if args.exact:
             result['resolved'] = checked
     return result

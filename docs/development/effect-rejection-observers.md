@@ -14,7 +14,7 @@ mutations. Both `install_rejection_observer` methods accept exactly one adapter;
 late or duplicate registration fails. `rejection_observer_matches` checks the
 exact shared adapter identity, so equal limits or a second effect owner cannot
 satisfy startup composition. Existing stateless owners retain their supported
-unobserved behavior; Phase 4 startup must explicitly require both attachments.
+unobserved behavior. A stateful node requires both attachments at startup.
 
 The observer is a sealed weak adapter implemented entirely in
 `latent-core::authority_rejection`. It invokes no Effects, provider, policy,

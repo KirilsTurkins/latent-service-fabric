@@ -11,8 +11,11 @@ control of the developer workspace. Production tasks use the
 to see arguments and choices before installing a guest SDK. Help is packaged
 with the launcher. It works offline and outside a project. Use `lsf version` to
 identify the installed command and `lsf doctor --lang rust` for host readiness.
-Run the command first and put options after it.
-
+Put task options after the command. Global options such as `--json` and
+`--project` also work before the command. Use the complete option name.
+For example, `--app` cannot stand in for `--apply`. To pass a name that
+looks like a flag, place it after `--`. The greeting in `lsf run -- --json`
+uses `--json` as the person's name.
 
 | Task | Start with | Guide |
 | --- | --- | --- |
@@ -26,8 +29,9 @@ Run the command first and put options after it.
 | Install a client or try a server | `lsf client new orders --lang go` or `lsf server plan` | [Choose a role](install-lsf.md) |
 | Import, restore or upgrade | `lsf migrate`, `lsf restore --plan` or `lsf update --plan` | [Migration](migrate-capsule.md) and [maintenance](toolkit-maintenance.md) |
 
-Use `--json` for a machine-readable result. The terminal prints the
-requested scope before any approval. A build decision cannot authorize a
+Use `--json` for machine-readable results without prompts. An argument
+error returns status 2 and a help command, without repeating the rejected
+value. In interactive mode the terminal prints each requested scope. A build decision cannot authorize a
 deployment to a real target. The remaining sections document the
 underlying controller.
 
