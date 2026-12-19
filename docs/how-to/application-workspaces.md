@@ -52,6 +52,21 @@ limits. A failed binding has no network fallback. Unsupported language
 pairs, cycles, nested projects, overlapping sources and incompatible pins
 stop before startup.
 
+## Open a teammate’s clone
+
+From the new root, run `lsf restore --frozen`. Use
+`lsf restore --offline --frozen` when both toolkits are already available.
+Run `lsf review --all` to see what each member needs. The first
+`lsf run 2` can ask about both builds, even when the two prompts name the
+same kind of access. Check the member and inputs each time. In a script,
+inspect `lsf review --all --json` and pass a separate `--approve SCOPE=IDENTITY`
+for each decision you accept. One member’s approval cannot authorize another.
+
+To work on just the caller, use `lsf editor --member checkout --prepare --tasks --apply`.
+Open the workspace it prints. Its tasks point at this clone. Remove the
+private projection with `lsf editor clean --member checkout --apply`.
+The shared contract and the root lock stay in Git.
+
 ## Add an independent member
 
 ```sh
