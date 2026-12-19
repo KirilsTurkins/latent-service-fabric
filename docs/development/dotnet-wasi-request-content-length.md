@@ -22,6 +22,6 @@ Thirty additional actual captured-BCL host assertions reproduce the missing
 lazy header, compare against the original getter and cover byte-array segments,
 zero-length bodies, seekable/nonseekable streams, explicit length/null,
 unchanged stream position and other headers, and unmodified getter exceptions.
-These controls create no native fields and do not qualify transmission,
-pending I/O, POST, uncertain POST or full #693/#746 acceptance. The unchanged
-fourteen-case signed HTTP gate and subsequent library gates remain mandatory.
+These checks cover header computation. Use the signed HTTP and library
+suites to verify transmission, pending I/O, POST and the handling of an
+uncertain result.

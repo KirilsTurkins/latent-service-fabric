@@ -7,33 +7,12 @@ static `main(String[])`, ordinary imports and source helpers. The compiler suppl
 the `latent:web/application@0.1.0` bridge. There is no application-authored LSF
 adapter, listener or deployed JVM.
 
-This implementation has native AST/JDK/kernel conformance, normal component
-compilation and signed normal-node routing/HEAD probes. The maintained Java
-qualification also builds two outside-checkout server projects and exercises
-authenticated route tooling, bounded responses and original-ledger retirement.
-The [source-bound revision-lifecycle record](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/development/java-runtime-reconciliation/2026-10-12/pr895.md)
-adds fresh ordinary-server revision, exact routing and recovery controls on its
-recorded source. Use the maintained lifecycle helper described below for that
-selection. Earlier failures retain their original meaning; they do not override
-later source-bound successes. Each qualification record retains its finite-profile,
-tool-bundle and native-tuple scope. The profile does not establish a completed
-milestone gate, general JDK networking support or an executor-enabled server profile.
-
-The [2026-10-15 execution summary](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/java-runtime-reconciliation/2026-10-15/pr996-evidence.json)
-refreshes the 52 baseline requests and 12 revision-lifecycle cases against the
-recorded ordinary Wasmtime 48.0.6 native tuple. It retains exact source and
-component identities, zero sampled dormant owners, clean reaped shutdown and
-the acceptance boundaries assessed at that source. The installed-tool receipt
-below records subsequent source-candidate installed observations. Shared-node
-cross-tenant qualification requires the separate
-[tenant programme's original receipts](../testing/java-server-tenants.md).
-
-The current suite includes the accepted 65,536-byte binary body, oversize denial
-and physical cleanup. The earlier
-[retained-component replay failure](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-server-tls-replay-2026-10-01.json)
-and [maximum-body repair regression](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-server-maximum-body-regression-2026-10-07.json)
-remain source-bound historical evidence; use the current suite and its retained
-receipt for present lifecycle qualification.
+The profile buffers one request per invocation. A handler can read up to
+65,536 bytes of binary body data. The profile rejects larger bodies and
+does not create background accept or executor threads. Test the routes,
+including HEAD and failure responses, before publishing a revision.
+[Shared-node tenant checks](../testing/java-server-tenants.md) exercise
+a separate boundary.
 
 ## Create and build
 
@@ -116,13 +95,13 @@ Fresh guest instantiation remains necessary to prove fresh application statics.
 
 ## Member and behavior matrix
 
-| API or behavior | Initial profile |
+| API or behavior | Buffered profile |
 | --- | --- |
 | `HttpServer.create(address, backlog)` | Positive constant port; wildcard or explicit IPv4 loopback; backlog 0–65,535. No OS bind. |
 | `createContext(path, handler)`, `createContext(path)` plus `setHandler` | Constant canonical paths; once before start; lambda, method reference or source handler initialization executes in the guest. |
 | `start`, original code after start | Logical finalization and ordinary original control flow; no background accept worker. |
 | `setExecutor(null)` before start | Declared simple default dispatch. |
-| Custom/default executor task lifecycle | Planned #736/#741 integration and separate server lifecycle qualification; non-null executor currently fails. |
+| `setExecutor` with a non-null executor | Rejected during source analysis. Use default dispatch. |
 | `getExecutor` after start, `getAddress`, `bind`, `stop`, context removal | Unsupported; no fake bound address, shutdown or successful stub. |
 | Request method, URI/query, headers, body; context/path/handler; response code | Bounded invocation-local views. No raw target or peer/local socket observation. |
 | `Headers.add/set/put/get/getFirst`, read-only map views | Case-insensitive field names; repeated value order retained. Mutable list/entry views are outside this profile. |

@@ -329,11 +329,12 @@ The compiled library object shares the 48 MiB limit, within the original 64 MiB
 total for link inputs. The mail test explicitly configures a 32 MiB component
 upload limit on its client and node. It keeps the standard socket budgets.
 
-This delivers captured JAR ingestion; it does not independently qualify every
-Java library API. The maintained controls cover their selected signed-node
-library/resource paths and cleanup, with separate concrete reflection/native
-failure controls. Additional library APIs and runtime behavior need their own
-emitted-component tests. Runtime concurrency and default HTTP profiles have their
-own implementation and qualification tickets. No host JVM service is deployed.
+Check imported JARs on the intended runtime profile. Test resource
+lookup, reflection failures, native-method rejection and cleanup on the
+emitted component. A deployed Java capsule runs without a host JVM.
 
-The existing delivered dependency-watch programme now has a maintained hosted gate in the Java developer-tools lane. It uses the built toolkit, a dedicated unprivileged account and a loopback-only network namespace for the original add/update/remove, review/trust/signature and three signed-node workflows. All previous commands and the 60-minute matrix budget remain. A per-workspace shutdown fence marks the first `down` before dispatch, including unknown failure, and prevents outer cleanup from replaying it. Failed observer retirement cannot replace the original failure or establish a clean node shutdown. The retained earlier local qualification remains source-scoped; fresh current-head hosted watch results are required for the changed programme.
+The Java developer tools workflow tests package addition, replacement
+and removal in a private account with loopback networking. Each version
+needs its own review, recipe approval and signed workspace. If `down`
+returns an uncertain outcome, retain the first failure and check the
+node state before acting. Cleanup must never replay the shutdown request.

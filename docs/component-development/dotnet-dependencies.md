@@ -33,16 +33,14 @@ The reviewed composer is checksum-pinned WAC 0.10.1 and includes the [upstream i
 
 Application builds with captures require Linux x86-64 and bubblewrap. The maintained NativeAOT distribution, BCL/reference assemblies, WASI SDK, closed runtime adapter, child tools, Python standard library and observed loader files are captured and rechecked. A fresh compiler-owned package cache receives only the exact SDK packages and verified application closure. Compilation runs with network, home and credentials unavailable; source and package inputs are read-only. A finite SDK-owned account entry supplies compiler identity without importing the host's account database. The compiler host uses invariant globalization and disabled diagnostics; the optional SDK LTTng provider remains hashed but its unavailable ABI is not enabled. Offline NuGet keeps signature verification enabled with the captured SDK's certificate bundles and offline revocation mode; it does not claim current online certificate revocation evidence. [NuGet's signature verification documentation](https://learn.microsoft.com/en-us/dotnet/core/tools/nuget-signed-package-verification) describes the SDK certificate bundles. These are compiler settings and do not grant application runtime behavior. Receipts target a trusted single-user build host and retain `hermetic: false`.
 
-The loader uses the captured Python library directory for both dependency observation and compiler execution, including hosted CPython executables with an absolute RUNPATH. Its receipt binds the hashed distribution owner and relative directory, so a fresh output location preserves the exact approval identity. The [focused loader qualification](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-captured-python-loader-2026-10-01.json) reproduces the CI rejection with its original executable and library, then executes those same bytes in the namespace after deleting the original-path library.
+For Python-based inputs, the loader uses the captured library directory
+during observation and compilation, even if CPython has an absolute RUNPATH.
+The approval binds the distribution hash and relative directory. Moving the
+output directory alone does not invalidate it.
 
-The maintained outside-library fixture builds its reviewed library from that
-library's owned preparation tree. This keeps the selected sources visible when
-application projects live in a sibling `projects/` directory and excludes the
-application and enclosing output tree from the preparation namespace. The
-[nested-workspace controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-nested-library-namespace-2026-10-01.json)
-retain the original missing-source failure, exercise source reads and ambient
-read denials through bubblewrap, and pass all 48 namespace/NuGet source controls.
-Actual managed and NativeAOT compilation requires separate qualification.
+Build an outside library from its own preparation tree. This makes its sources
+visible inside the compiler namespace while keeping sibling applications and
+the enclosing output tree out.
 
 Use literal `EmbeddedResource Include="resources/prefix.txt" LogicalName="example.prefix"` declarations for captured application data. The maintained compiler preserves those bytes and ordinary managed assembly resource lookup. Resources inside captured managed package assemblies retain their assembly ownership. Embedding grants no host filesystem access. Resource names, bytes, selected package ownership and final component identity must remain consistent with signed package/resource evidence; inclusion alone does not establish every resource-reader implementation.
 
@@ -160,41 +158,26 @@ selected adapters must match before and after the owned composer runs. The
 reviewed WAC binary still checks actual signatures and resource identities;
 application host imports pass through to normal admission and grants.
 
-## Qualification and retained evidence
+## Test a resource-bearing package
 
-The captured MemoryPack generator and developer resource assembly have a
-source-bound offline build, signed-node invocation and recovery record. The
-original library and component identities remain in these receipts; they do
-not qualify a new source build or a clean packaged distribution.
-
-| Recorded boundary | Evidence |
-| --- | --- |
-| Earlier packager refusal after compilation | [Original composition attempt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-memorypack-composition-2026-10-01.json) |
-| Offline signed attempt before the entropy adapter, ending in a guest trap | [Original node attempt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-memorypack-offline-node-2026-10-01.json) |
-| Exact noncrypto entropy adapter composition | [Component observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-memorypack-entropy-composition-2026-10-01.json) |
-| Fresh normal-node recovery, grant denial and original finite owner/dormant observations | [Recovery receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-memorypack-entropy-recovery-2026-10-01.json) and [retained driver](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-memorypack-entropy-recovery-2026-10-01-driver.txt) |
-| Current resource-index integration, ordinary stream lookup and explicit wall-clock conversion | [.NET resource/clock reconciliation](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/development/phase4-handoffs/2026-10-12/pr856-reconciliation.md) |
-
-An enforced restart still obeys the original
+Check that the application reads the expected embedded text and binary
+resources. Test the type initializer, handled exceptions and cleanup with
+a fresh activation. After a trap, fuel exhaustion or cancellation, wait for
+the original activation to retire before testing a new request. An
+interruption can stop the Store before managed `finally` clauses finish.
+If the outcome is uncertain, recover the original request instead of
+submitting it again. A restart must also respect the
 [trusted-clock lease](../reference/package-admission.md#clock-leases-retries-and-fresh-admission).
-The successful recovery fixture waits through its recorded five-second floor
-within the original workflow deadline; an immediate restart refusal is retained
-as a separate observation. Application updates cannot reuse that fixture's
-approval or infer a durable outcome from a timeout.
 
-Descriptor-selected reflection and dynamic-load refusal now have a
-[fresh signed result](../testing/dotnet-reflection-qualification.md#recorded-signed-result).
-Private-feed authentication, identity variation and offline update/removal are
-qualified by [PR #1126](https://github.com/KirilsTurkins/latent-service-fabric/pull/1126).
-Task/ThreadPool and ordinary HttpClient
-retain their own runtime tickets. The focused signed resource checks establish
-the named standard lookup path, not universal compatibility for NuGet packages.
+To test an update, prepare two versions of the same package with different
+embedded data. Capture the selected version, review the dependency graph
+and remove access to the feed before compiling. Update the native lock
+explicitly and review the new recipe. Check that the old signature fails
+for the changed build. Run the initial version, replacement and removal
+in independently approved workspaces and verify the resource from each.
+The SDK lock should stay unchanged.
 
-The captured outside-library gate also checks a resource-backed type initializer, ordinary caught exceptions/finally, UTF-8/binary embedded bytes and zero prior activation state. Requests to that same library exercise an uncaught exception, the original retained-allocation strategy, fuel exhaustion and an observed cancellation. Each known terminal failure requires bounded guest memory, physical idle ownership and a successful fresh signed invocation. Cancellation observes the exact running activation first and issues one mutation; uncertain completion never retries. The existing NativeAOT recipe, runtime profile, entropy declaration, invocation/control bounds and 75-minute job remain unchanged. Terminal interruption does not claim that managed finally clauses run after the Store has stopped. Current-head hosted compiler/node results remain required before this programme is qualified.
-
-The additive delivered-tool watch programme prepares two versions of an outside NuGet library with the shipped pinned compiler, actual managed DLLs and embedded data. Normal add/resolve with explicit native lock update, exact review, recipe trust and signed-fixture preparation run through the maintained frontend. The original source preparation and selected feed are removed before guest compilation. Updating and removing the package must fail before review; changed reviewed recipes require new trust, and old signatures refuse changed builds. Three separately consented signed workspaces must return the initial resource, updated resource and removed result, with unchanged SDK lock and confirmed normal shutdown. The qualifier uses a private unprivileged account, verified delivered compiler expansion and the maintained network-denied compiler namespace. It grants no publisher authentication to a source candidate. Current-head hosted evidence is still required before this watch programme counts as qualified.
-
-That watch fixture copies its explicitly declared random WIT from the verified
+The installed watch fixture copies its declared random WIT from the verified
 vendored SDK, then selects the existing system-random provider through
 `prepare-test --consent-test-fixtures --admission signed-fixture --fixtures`.
 The selected JSON is
