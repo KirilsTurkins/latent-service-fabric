@@ -27,9 +27,9 @@ def inspect(policies, platform, developer_run, runtime_run):
     verifier = Path(command).resolve(strict=True)
     tools = dev_candidate.successful_run(verifier, Path.cwd(), developer_run, developer)
     runtime = dev_candidate.successful_run(verifier, Path.cwd(), runtime_run, native)
-    layout = schedules(platform)
+    layout = schedules(platform, site=candidate_release.has_launcher(version))
     roles = {role for lane in layout.values() for role in lane}
-    products = candidate_release.products()
+    products = candidate_release.products(version)
     requested = [products[role] for role in sorted(roles - {'native'})]
     archives = candidate_runs.select(tools, requested, runtime)
     totals = {lane: sum(archives[key]['size'] for key in group) for lane, group in layout.items()}

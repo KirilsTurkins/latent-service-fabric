@@ -41,7 +41,7 @@ def prepare(support, selection, conductor):
     source = selection['sourceCommit']
     require(source == conductor == selection['conductorSourceCommit'], 'candidate launcher and conductor must match')
     estimates = {name: row['size'] for name, row in selection['downloads']['archives'].items()}
-    require(set(candidate_release.products()) | {'native'} == estimates.keys(), 'incomplete schedule')
+    require(set(candidate_release.products(selection['approvedDeveloperPolicy']['version'])) | {'native'} == estimates.keys(), 'incomplete schedule')
     policies = {'developer': selection['approvedDeveloperPolicy'], 'runtime': selection['approvedRuntimePolicy']}
     require(selection['independentPolicyApproved'] is True and selection['consentProvisionAndInstall'] is True and
             {source} == {v['sourceCommit'] for v in policies.values()}, 'explicit matching candidate approvals required')

@@ -36,13 +36,14 @@ def resource(name):
 
 
 def starter(root, name, output='site', *, api=False, existing=False):
-    manifest = (f'name = {model.quoted(name)}\nlanguage = "typescript"\n\n[site]\noutput = {model.quoted(output)}\n'
+    language = 'language = "typescript"\n' if api else ''
+    manifest = (f'name = {model.quoted(name)}\n{language}\n[site]\noutput = {model.quoted(output)}\n'
                 + (API if api else '')).encode()
     site = web.Site.parse(manifest)
     kit = store.select(root, site.spec)
     files = {model.MANIFEST: manifest, model.LOCK: kit.pins.render()}
     if not existing:
-        files['.gitattributes'] = b'lsf.* text eol=lf\napi/*.ts text eol=lf\n'
+        files['.gitattributes'] = b'lsf.* text eol=lf\n' + (b'api/*.ts text eol=lf\n' if api else b'')
         if api:
             files.update({name: resource(name) for name in ('site/index.html', 'site/style.css', 'site/status.js')})
         else:
@@ -96,12 +97,11 @@ def project_view(site, kit, files, identity, port):
     spec = site.spec
     descriptor = deepcopy(kit.recipe)
     descriptor.update(name=spec.name, service=spec.service)
+    if not site.routes:
+        return project.View(spec, kit.pins, descriptor, {}, [], identity)
     owner = decode(kit.files['app/capsule-project.json'])
     owner.update(name=spec.name, version=site.version, service=spec.service)
     owner['limits'].update(outboundRequests=int(site.fixture))
-    if not site.routes:
-        # Only the authenticated signer and assembler are used. No guest or dummy component.
-        return project.View(spec, kit.pins, descriptor, {'app/capsule-project.json': encode(owner)}, [], identity)
     selected = {k: v for k, v in kit.files.items() if not k.startswith(('tests/', 'app/src/'))}
     dependencies = ['web', 'context']
     imports = ''

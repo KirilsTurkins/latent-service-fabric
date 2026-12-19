@@ -126,6 +126,10 @@ def preflight(args) -> Plan:
 def templates(cached: Path, language: str, selected: dict,
               profile: candidate_inputs.GuestProfile = candidate_inputs.TRANSACTION) -> dict:
     entries = {item["path"]: item["sha256"] for item in selected["files"]}
+    if profile == candidate_inputs.SITE:
+        from . import site_tools
+        site_tools.read(cached, selected)
+        return {"site": entries["guest-tools.json"]}
     raw = paths.read(cached, "templates.json")
     require(digest(raw) == entries["templates.json"], "template-index-changed")
     index = decode(raw)["templates"]
@@ -148,6 +152,8 @@ def setup_result(args, plan: Plan, config: dict, compiler: dict, identities: dic
     result = {"workspace": args.workspace, "backend": config["kind"], "bundle": compiler["bundle"],
               "sourceCommit": plan.receipt["sourceCommit"],
               "releaseManifestSha256": plan.receipt["releaseManifestSha256"]}
+    if plan.profile == candidate_inputs.SITE:
+        return dict(result, siteTools=compiler["directory"], siteInventory=identities["site"])
     if plan.profile == candidate_inputs.STANDARD:
         return dict(result, standardTools=compiler["directory"], greetingTemplate=identities["greeting"],
                     wordCountTemplate=identities["word-count"], shippingTemplate=identities["shipping"],

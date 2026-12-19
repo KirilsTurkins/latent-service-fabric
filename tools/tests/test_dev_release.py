@@ -28,7 +28,7 @@ ROOTS = (stage.ROOT / "packaging/dev/qualification-trusted-root.jsonl").read_byt
 
 
 def candidate_run(verifier, directory, number, policy):
-    names = (["developer-setup-candidate-", *(p.artifact + "-candidate-" for p in release.products().values())]
+    names = (["developer-setup-candidate-", *(p.artifact + "-candidate-" for p in release.products(VERSION).values())]
              if number == "10" else ["native-runtime-candidate-development-test-"])
     return catalog(int(number), policy["workflow"], names)
 
@@ -117,7 +117,7 @@ class ToolkitRelease(unittest.TestCase):
         (setup / release.STARTER).write_bytes(cls.starter.read_bytes())
         (setup / "attestation.json").write_bytes(b"starter proof")
         selected["direct"] = native(originals / "native")
-        for role, product in release.products().items():
+        for role, product in release.products(VERSION).items():
             inventory = developer(originals / role, product)
             if product.profile == inputs.TRANSACTION:
                 cls.matrix["languages"][product.language] = {"toolBundle": inventory}
@@ -141,7 +141,7 @@ class ToolkitRelease(unittest.TestCase):
         run, name = selected["run"], selected["name"]
         role = directory.name
         prefix = {"setup": "developer-setup", "native": "native-runtime"}
-        artifact = prefix[role] if role in prefix else release.products()[role].artifact
+        artifact = prefix[role] if role in prefix else release.products(VERSION)[role].artifact
         suffix = "-candidate-development-test-" if role == "native" else "-candidate-"
         if run != ("11" if role == "native" else "10") or name != artifact + suffix + SOURCE:
             raise AssertionError("incorrect candidate source")

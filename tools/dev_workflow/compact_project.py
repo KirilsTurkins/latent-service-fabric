@@ -24,6 +24,9 @@ class Template:
     def load(cls, slot: Path, inventory: dict, spec: Spec, **origin) -> Template:
         """inventory comes from bundle.authenticate or the reviewed install record."""
         language, template = spec.language, spec.preset
+        if spec.profile == 'site':
+            from . import site_tools
+            return site_tools.template(slot, inventory, spec, origin)
         root = slot / 'templates' / language / template
         prefix = f'templates/{language}/{template}/'
         entries = {item['path']: item for item in inventory['files']}
@@ -168,10 +171,16 @@ class View:
 
     @property
     def recipe(self) -> str:
+        if self.spec.profile == 'site':
+            from . import site_tools
+            return digest(encode(site_tools.validate(self.descriptor)))
         return project.trust_identity(self.descriptor)
 
     @property
     def identity(self) -> str:
+        if self.spec.profile == 'site':
+            require(not self.files, 'a static site cannot carry guest compiler inputs')
+            return digest(encode({'site': self.authored, 'tools': self.pins.manifest, 'profile': self.recipe}))
         return digest(encode({'source': self.authored, 'recipe': self.recipe,
                               'toolkit': self.pins.manifest, 'inputs': snapshot_of(self.files)['identity']}))
 

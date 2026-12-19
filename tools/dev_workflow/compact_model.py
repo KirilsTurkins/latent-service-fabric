@@ -204,6 +204,8 @@ class Spec:
 
     @property
     def profile(self) -> str:
+        if self.template == 'site':
+            return 'site'
         return 'transaction' if self.template in TRANSACTIONS else 'standard'
 
     @property

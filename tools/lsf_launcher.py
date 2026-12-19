@@ -62,7 +62,8 @@ def choose(argv, extras=None):
             if (extras is not None and argv[:2] == ['workspace', 'new']
                     and argument(argv, '--provider') == 'c'):
                 extras.append((where, 'c', 'greeting', None))
-            return where, 'typescript', 'greeting', None
+            template = 'site' if argv[0] == 'web' and '--api' not in argv else 'greeting'
+            return where, 'typescript', template, None
         if argv[0] in ('new', 'init') or argv[0] == 'restore' and '--lang' in argv:
             language = argument(argv, '--lang')
             name = argument(argv, '--template', 'greeting')
@@ -92,6 +93,8 @@ def choose(argv, extras=None):
                     lock = tomllib.loads(paths.read(parent, 'lsf.lock', 8192).decode('utf-8'))
                 elif argv[0] in PROJECT_ACTIONS:
                     raise DevError('missing-lsf-lock-restore-the-committed-file')
+                if 'site' in doc and not doc.get('route'):
+                    return parent, 'typescript', 'site', lock
                 return parent, doc['language'], doc.get('template', 'greeting'), lock
             if os.path.lexists(parent / '.git') or os.path.lexists(parent / 'lsf.lock'):
                 break
@@ -295,7 +298,7 @@ def run(argv, meta, *, register_only=None, plans=None):
         else:
             from tools import lsf_host
             require(backend == 'client' or language in LANGUAGES, 'unknown-project-language')
-            profile = None if backend == 'client' else 'transaction' if template in TRANSACTIONS else 'standard'
+            profile = None if backend == 'client' else 'site' if template == 'site' else 'transaction' if template in TRANSACTIONS else 'standard'
             diagnosis['project'] = {'language': language, 'template': template, 'pinned': bool(lock),
                                     'selected': bool(lock and lock.get('source') == meta['sourceCommit'])}
             if backend in diagnosis['supported']:
@@ -342,7 +345,7 @@ def run(argv, meta, *, register_only=None, plans=None):
             require(lock and lock['source'] == meta['sourceCommit'] and lock['language'] == language,
                     'select-the-project-toolkit-before-changing-transaction-profile')
             template, lock = 'counter', None
-        profile = 'transaction' if template in TRANSACTIONS else 'standard'
+        profile = 'site' if template == 'site' else 'transaction' if template in TRANSACTIONS else 'standard'
     require(not root.is_relative_to(project) or argv[0] == 'new' or argv[:2] in (['workspace', 'new'], ['web', 'new'])
             or lock is None and argv[0] == 'restore',
             'private-store-outside-project-required')

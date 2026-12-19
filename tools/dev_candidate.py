@@ -122,7 +122,7 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
     products = selection(sys.platform, args.backend, args.language, args.include_clients, profile=profile)
     native = args.backend != "client"
     with_peer = getattr(args, "aggregate_peer", False)
-    require(profile != "standard" or not with_peer, "aggregate-peer-requires-transaction-profile")
+    require(profile not in ("standard", "site") or not with_peer, "aggregate-peer-requires-transaction-profile")
     require(native or not with_peer, "aggregate-peer-requires-guest-workspace")
     release_commit = getattr(args, "release_commit", None)
     if release_commit is None:
@@ -143,7 +143,7 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
     receipt = {"schemaVersion": "latent.dev.candidate.v1", "sourceCommit": commit, "version": version,
                "backend": args.backend, "language": args.language, "trustedRootSha256": digest(roots),
                "developerRun": args.developer_run, "bundles": {}}
-    if profile == "standard":
+    if profile in ("standard", "site"):
         # Keep the transaction and client receipts readable by their existing consumers.
         receipt["profile"] = profile
     with paths.directory(parent), tempfile.TemporaryDirectory(prefix=".lsf-candidate-", dir=parent) as temp:
@@ -249,7 +249,7 @@ def download_options() -> argparse.Namespace:
     parser.add_argument("--backend", choices=("linux", "wsl2", "ssh", "devcontainer", "client"), required=True)
     parser.add_argument("--language", choices=LANGUAGES)
     parser.add_argument("--profile", choices=tuple(PROFILES),
-                        help="guest compiler and templates (default transaction, omit for client-only)")
+                        help="tool selection (default transaction, site has no guest compiler, omit for client-only)")
     parser.add_argument("--include-clients", action="store_true")
     parser.add_argument("--aggregate-peer", action="store_true",
                         help="also stage the pinned NATS archive for a disposable aggregate workspace")

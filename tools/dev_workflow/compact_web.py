@@ -55,7 +55,7 @@ def create(args, root):
         for path in files:
             require(edit.inspect_path(where, path) is None, f'{path} already exists')
         if args.api:
-            require(not os.path.lexists(where / 'api'), 'attach the existing site first, then declare its own API routes')
+            require(not os.path.lexists(where / 'api'), 'api/ already exists, preserve it and create an API project in a separate directory')
         applied = args.apply
         if applied:
             edit.apply(where, store.project_home(root, where, create=True),

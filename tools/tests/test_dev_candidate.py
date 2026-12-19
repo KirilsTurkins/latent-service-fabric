@@ -114,7 +114,7 @@ class CandidateSetup(unittest.TestCase):
         self.assertEqual(rejected.returncode, 1)
         self.assertIn(b"candidate-selection-changed", rejected.stderr)
         self.assertFalse(self.state.exists())
-        self.assertIn(b"--profile {standard,transaction}", result.stdout)
+        self.assertIn(b"--profile {standard,transaction,site}", result.stdout)
 
     def test_setup_scripts_must_match_the_reviewed_site_downloads(self):
         doc = (build_dev_candidate.ROOT / "docs/start/development-workspace.md").read_text(encoding="utf-8")

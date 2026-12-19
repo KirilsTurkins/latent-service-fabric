@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -153,6 +154,47 @@ def download(destination: Path, source: dict, *, cache: Path | None = None) -> N
         if cache_created:
             cached.unlink(missing_ok=True)
         raise
+
+
+def assemble_site(output, payload, *, commit, version, epoch, dirty, sbom, licenses, node):
+    """Reuse the authenticated Node runtime, excluding every guest compiler and npm package."""
+    import zipfile
+    from tools.dev_workflow import candidate_inputs as inputs
+
+    stage = output / "site" / "payload"
+    stage.mkdir(mode=0o700, parents=True)
+    for name in licenses:
+        distribution.copy(payload / name, stage / name)
+    project_notices(ROOT, stage / "licenses")
+    license_file = "licenses/typescript/Node-LICENSE.txt"
+    distribution.copy(payload / license_file, stage / license_file)
+    signer = "sdk/bin/capsule-test-signer"
+    distribution.copy(payload / signer, stage / signer)
+    with zipfile.ZipFile(payload / "sdk/managed.zip") as archive:
+        engine = archive.getinfo("node/bin/node")
+        require(0 < engine.file_size <= 128 * 1024**2 and archive.namelist().count(engine.filename) == 1,
+                "different-web-routing-tool")
+        with archive.open(engine) as source, (stage / "sdk/bin/node").open("xb") as target:
+            shutil.copyfileobj(source, target, 1048576)
+    identity = distribution.compiler_inventory(stage, commit, "typescript")["identity"]
+    record = dict(node, comment="Routing engine only. The original Node license is supplied.")
+    document = {**sbom, "name": "LSF static site tools",
+        "documentNamespace": "https://github.com/KirilsTurkins/latent-service-fabric/dev-site-sbom/" + commit,
+        "documentComment": "Standalone test signer dependencies and the Node route reconciliation engine.",
+        "packages": [*sbom["packages"], record],
+        "relationships": [*sbom["relationships"], {"spdxElementId": "SPDXRef-DOCUMENT",
+            "relationshipType": "DESCRIBES", "relatedSpdxElement": record["SPDXID"]}]}
+    (stage / "sbom.spdx.json").write_bytes(encode(document))
+    provenance = {"schemaVersion": "latent.dev.build-provenance.v1", "sourceCommit": commit, "sourceDirty": dirty,
+        "target": "linux-x86_64", "protocol": PROTOCOL, "hostAbi": HOST_ABI, "toolInventory": identity,
+        "upstreamArchives": dev_typescript_distribution.SOURCES, "language": "typescript",
+        "ownerIssue": LANGUAGES["typescript"], "qualification": "assembly-only", "publicRelease": False}
+    (stage / "build-provenance.json").write_bytes(encode(provenance))
+    value = assemble(stage, output / "site" / "candidate", commit=commit, version=version,
+                     target=inputs.LINUX, epoch=epoch, executables=set(inputs.SITE_BINARIES),
+                     archive_name="latent-dev-linux-x86_64-typescript-site-tools.zip")
+    inputs.verify_role(inputs.selection("linux", "linux", "typescript", False, profile="site")[-1], value)
+    return value
 
 
 def assemble_profiles(output: Path, payload: Path, *, language: str, host_abi: str, provenance: dict,
@@ -458,6 +500,10 @@ def main() -> int:
         "checksums": [{"algorithm": "SHA256", "checksumValue": source["sha256"][7:]}],
         "comment": "Upstream binary distribution; supplied license texts are retained. Zig includes its full archive and notices."}
         for name, source in upstream.items()]
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    if args.language == "typescript" and args.host_abi == HOST_ABI:
+        assemble_site(output, payload, commit=commit, version=version, epoch=epoch, dirty=dirty, sbom=sbom,
+                      licenses=licenses, node=next(item for item in extra if item["name"] == "node"))
     if tls_source is not None or args.typescript_guest_tls_source is not None:
         entry = next(row for row in extra if row['SPDXID'] == 'SPDXRef-tool-mbedtls')
         entry.update(licenseDeclared='Apache-2.0 OR GPL-2.0-or-later', licenseConcluded='Apache-2.0',
@@ -508,7 +554,6 @@ def main() -> int:
         "language": args.language, "ownerIssue": LANGUAGES[args.language], "qualification": "assembly-only", "publicRelease": False}
     if java_profile is not None:
         provenance['preparedJavaCompiler'] = java_profile
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
     value = assemble_profiles(output, payload, language=args.language, host_abi=args.host_abi, provenance=provenance,
                               transaction_projects=args.transaction_projects, version=version, epoch=epoch,
                               executables=executables)

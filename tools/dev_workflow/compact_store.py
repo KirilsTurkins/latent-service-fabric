@@ -85,8 +85,10 @@ def register(store: Path, directory: Path, receipt: dict, *, verifier: Path | No
     """
     language = receipt['language']
     profile = receipt.get('profile', 'transaction')
-    spec = Spec('preview', language, 'greeting' if profile == 'standard' else 'order-draft')
-    Spec.load(spec.render())
+    spec = Spec('preview', language, {'standard': 'greeting', 'transaction': 'order-draft',
+                                      'site': 'site'}[profile])
+    if profile != 'site':
+        Spec.load(spec.render())
     record = {'language': language, 'profile': profile, 'directory': str(directory.absolute()),
               'receipt': sha(receipt['selectionSha256']), 'backend': receipt['backend']}
     if ssh:
@@ -179,7 +181,7 @@ def frontend_tool(installation, name):
 
 
 def approval_scope(view: View, installation: dict) -> dict:
-    owner = decode(view.files['app/capsule-project.json'])
+    owner = ({'limits': {}} if view.spec.profile == 'site' else decode(view.files['app/capsule-project.json']))
     return {'project': view.spec.service, 'recipe': view.recipe, 'toolkit': view.pins.manifest,
             'template': view.pins.preset, 'dependencies': view.pins.dependencies,
             'backend': installation['backend'], 'helper': installation['helper'],

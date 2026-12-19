@@ -119,7 +119,7 @@ def assemble(work: Path, verifier: Path, approved: dict, matrix: dict, observed:
                              work / "trusted_root.jsonl", version)
     tools = dev_candidate.successful_run(verifier, work, str(run), approved["developer"])
     node = dev_candidate.successful_run(verifier, work, str(candidates["runtime"]), approved["runtime"])
-    products = release.products()
+    products = release.products(version)
     archives = candidate_runs.select(tools, products.values(), node, starter=True)
     output = work / "review"
     paths.new_directory(output)

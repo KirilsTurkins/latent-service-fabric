@@ -154,7 +154,11 @@ def request(ingress, method, path, status):
 def website(app, projects, api):
     name = 'dashboard' if api else 'brochure'
     folder = projects / name
-    app.call(projects, 'web', 'new', name, *(['--api'] if api else []))
+    app.call(projects, 'web', 'new', name, *(['--api'] if api else []), approve=('download',))
+    restored = app.call(folder, 'restore', '--plan')
+    role = 'typescript' if api else 'typescript-site'
+    require(set(restored['roles']) == {'linux', role, 'native'} and restored['localReceipt'],
+            'wrong website package selection')
     plan = app.call(folder, 'web', 'plan')
     owned = [p.relative_to(folder).as_posix() for p in folder.rglob('*') if p.is_file()
              and p.relative_to(folder).parts[0] in ('site', 'api')]
