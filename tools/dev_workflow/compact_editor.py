@@ -218,11 +218,13 @@ def go_files(view, directory, folder, settings, files):
 
 
     if 'prepared/module/go.mod' in files:
+        from . import compact_go
+        compact_go.editor(files, view.spec.template)
         app = json.dumps(str(directory), ensure_ascii=False)
         files['go.work'] = ('go 1.27.5\n\nuse (\n\t' + app + '\n\t./prepared/module\n)\n\n'
             'replace go.bytecodealliance.org/pkg => ./prepared/runtime\n').encode()
         settings['go.toolsEnvVars']['GOWORK'] = str(folder / 'go.work')
-        if view.spec.template not in ('greeting', 'counter'):
+        if view.spec.profile == 'transaction' and view.spec.template != 'counter':
             settings['go.toolsEnvVars'].update(GOOS='wasip1', GOARCH='wasm', CGO_ENABLED='0')
 
 

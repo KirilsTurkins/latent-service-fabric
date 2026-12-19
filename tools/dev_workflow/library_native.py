@@ -82,7 +82,9 @@ def prepare(language, base, native, previous):
         if 'app/Cargo.lock' in previous:
             result['Cargo.lock'] = previous['app/Cargo.lock']
     elif language == 'go':
+        from . import compact_go
         raw = native['go.mod']
+        compact_go.module(raw)
         for target in re.findall(rb'=>\s+(\S+)', raw):
             if target.startswith((b'.', b'/')):
                 app_path(target.decode().removeprefix('./'))

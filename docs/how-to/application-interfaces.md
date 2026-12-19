@@ -162,3 +162,25 @@ with [the library commands](application-libraries.md).
 LSF reads this project as data. It refuses target imports, extra build
 properties, analyzers and local MSBuild hooks. If the rest of the solution
 needs those features, put the capsule in its own directory.
+
+### Go package names and tests
+
+Set your module name in `go.mod`, for example `module shop.example/orders/v2`.
+Keep the selected Go version. The three standard examples use ordinary
+arguments and return a value and an error. Place exported operations in one
+named package below the source directory. Additional packages can import
+one another using the application module path. The private export adapter
+selects the handler package by its functions. Keep the tests with the package
+when moving it. A module rename does not rename the service.
+
+Run `lsf test --native` on the standalone greeting, shipping and word-count
+examples, then `lsf test` to exercise the capsule on a node. Native tests
+run outside Wasm with a separate approval. An enclosing `go.work` cannot
+supply an undeclared package. Review changes to requirements, sums or
+local replacements through [the library commands](application-libraries.md).
+
+Aggregate and Order Draft use `package application` and import transaction
+types from `lsf.dev/sdk/api`, with capabilities under `lsf.dev/sdk/state`
+and `lsf.dev/sdk/intents`. Use `lsf editor --prepare --apply` for the
+matching private Go workspace. There is no public module to fetch at these
+paths. The component compiler uses its own generated package names.

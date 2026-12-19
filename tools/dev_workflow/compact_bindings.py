@@ -135,21 +135,21 @@ public final class Capsule implements Bindings.Exports {
 ''' + ''.join(blocks) + '}\n').encode()
 
 
-def go(surface):
+def go(surface, target):
     blocks = []
     for method in surface.methods:
         params, args, result = parts('go', method)
         name = pascal(method.name)
         blocks.append(f'''func {name}({params}) wit.Result[{result}, string] {{
-    lsfOutput, lsfError := greeting.{name}({args})
+    lsfOutput, lsfError := handler.{name}({args})
     if lsfError != nil {{
         return wit.Err[{result}, string](lsfError.Error())
     }}
     return wit.Ok[{result}, string](lsfOutput)
 }}
 ''')
-    return (f'package export_{surface.module}_api\n\n' + '''import (
-    "wit_component/src/greeting"
+    return (f'package export_{surface.module}_api\n\n' + f'''import (
+    handler "wit_component/{target}"
     wit "go.bytecodealliance.org/pkg/wit/types"
 )
 
@@ -202,9 +202,9 @@ static inline void lsf_{kind}(lsf_reply *reply, {t} value) {{
 def project(spec, sources, surface):
     lang = spec.language
     key = language.ENTRY[lang]
-    if lang in ('go', 'java'):
+    if lang == 'java':
         require(key not in sources, 'application shadows the generated entrypoint')
-        sources[key] = go(surface) if lang == 'go' else java(surface, sources)
+        sources[key] = java(surface, sources)
         return
     require(key in sources, f'{key}: missing handler')
     code = sources[key].decode()

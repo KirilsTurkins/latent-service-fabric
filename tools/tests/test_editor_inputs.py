@@ -147,6 +147,45 @@ class EditorInputs(unittest.TestCase):
         with self.assertRaisesRegex(DevError, 'MSBuild hooks'):
             project.observe(self.app, spec, kit.pins, self.home)
 
+    def test_go_custom_module_package_and_ordinary_handlers(self):
+        from tools.dev_workflow import compact_go
+        slot, inventory, _ = toolkit(self.root, 'go')
+        for kind in ('greeting', 'shipping', 'word-count'):
+            spec = model.Spec('sample', 'go', kind)
+            kit = selected(slot, inventory, spec)
+            source = kit.scaffold(spec)
+            module = b'module shop.example/team/orders/v2\n\ngo 1.27.5\n'
+            source['go.mod'] = module
+            self.assertNotIn('go.sum', source)
+            self.assertTrue(any(k.endswith('_test.go') for k in source))
+            for key, raw in list(source.items()):
+                if key.endswith('.go'):
+                    self.assertNotIn(b'wit_component', raw)
+                    self.assertNotIn(b'go.bytecodealliance', raw)
+                    self.assertNotIn(b'export_examples', raw)
+                    del source[key]
+                    source['src/pricing/' + key.rsplit('/', 1)[-1]] = raw.replace(
+                        b'package greeting', b'package price').replace(b'package handler', b'package price')
+            source['src/shared/more.go'] = b'package shared\nconst Value = 4\n'
+            source['src/pricing/price.go'] = (b'package price\nimport "shop.example/team/orders/v2/src/shared"\n'
+                    b'const note = "shop.example/team/orders/v2/src/shared"\nconst Value = shared.Value\n')
+            view = project.expand(spec, kit, source)
+            self.assertIn(b'handler "wit_component/src/pricing"', view.files['app/src/main.go'])
+            self.assertIn(b'import "wit_component/src/shared"', view.files['app/src/pricing/price.go'])
+            self.assertIn(b'const note = "shop.example/team/orders/v2/src/shared"', view.files['app/src/pricing/price.go'])
+            self.assertEqual(source['go.mod'], module)
+            self.assertEqual(view.files['app/go.mod'], kit.files['app/go.mod'])
+            for mod in (b'module wit_component\n', b'module lsf.dev/sdk\n', module + b'require other v1.0.0\n'):
+                with self.assertRaisesRegex(DevError, 'go.mod'):
+                    project.expand(spec, kit, {**source, 'go.mod': mod})
+            with self.assertRaisesRegex(DevError, 'mixed Go packages'):
+                project.expand(spec, kit, {**source, 'src/pricing/other.go': b'package wrong\n'})
+        text = 'package export_examples_order_draft_api\nimport (\n api "wit_component/examples_order_draft_api"\n)\n'
+        public = compact_go.transaction('order-draft', text, public=True)
+        self.assertIn('package application', public)
+        self.assertIn('"lsf.dev/sdk/api"', public)
+        self.assertEqual(compact_go.transaction('order-draft', public, public=False), text)
+
     def test_generated_inputs_refuse_other_languages_executables_and_links(self):
         for path in ('../elsewhere.java', 'generated/dev/latent/a.cs', 'generated/settings.json', 'tasks.json'):
             body = encode({path: 'YQ=='})

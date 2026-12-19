@@ -268,6 +268,9 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
         compact_counter.project(spec, files, inputs, descriptor, owner)
     else:
         compact_languages.project_sources(spec, files, inputs, surface)
+    if spec.language == 'go':
+        from . import compact_go
+        compact_go.local_imports(spec, files, authored)
     nullable = 'enable'
     if spec.language == 'dotnet':
         from . import compact_dotnet
