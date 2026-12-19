@@ -184,6 +184,18 @@ def repair(root, record):
     return {'verified': True, 'retained': retained.name if retained else None, 'network': False}
 
 
+def installed_source(root, source):
+    if any(row['source'] == source for row in references(root)[1].values()):
+        return True
+    # A client-only selection has a launcher receipt but never a compiler kit.
+    for file in root.glob('installed-*.json'):
+        selected = state.load(root, file.name)['selection']
+        require(file.name == versions.key(selected), 'damaged installation selector')
+        if selected['sourceCommit'] == source:
+            return True
+    return False
+
+
 def action(root, args, report):
     applied = args.apply
     if args.action in ('block', 'unblock'):
@@ -191,8 +203,7 @@ def action(root, args, report):
         require(source and versions.SOURCE.fullmatch(source), 'select a full --source commit')
         name = 'blocked-' + source + '.json'
         selected = {'sourceCommit': source}
-        require(any(installation['source'] == source for installation in references(root)[1].values()) or
-                versions.blocked(root, source), 'choose an installed source')
+        require(versions.blocked(root, source) or installed_source(root, source), 'choose an installed source')
         if applied:
             if args.action == 'block':
                 state.atomic(root, name, selected)

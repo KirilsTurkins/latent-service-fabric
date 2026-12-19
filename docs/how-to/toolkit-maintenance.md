@@ -84,9 +84,16 @@ counts local expansions. Untrusted or incomplete records prevent cleanup.
   Use `unpin` to release just that pin. Neither command removes the archive.
 - Review `lsf cache repair --bundle SHA256` and add `--apply` to reconstruct
   an SDK from a verified local archive. A damaged copy stays under the
-  reported private name. A damaged archive requires a new authenticated
-  transfer. Library packs may contain your only local copy. Keep a separate
-  [reviewed library backup](application-libraries.md).
+  reported private name. If the archive or launcher's selected frontend is
+  damaged too, run `lsf restore --repair --plan` in the pinned project.
+  Then run `lsf restore --repair` to fetch missing or damaged assets and
+  authenticate the entire selection. For a disconnected machine use
+  `lsf restore --repair --offline --from PATH` with a verified transfer.
+  Use the original release launcher for an older pin. This keeps the lock
+  and existing workspace data. A failed authentication leaves the prior
+  selection in place. The cache list reports retained distribution copies
+  separately. Review them before disposal. Library packs may contain your
+  only local copy. Keep a [reviewed backup](application-libraries.md).
 - To stop using a withdrawn toolkit, run `lsf cache block --source COMMIT --apply`
   with the full developer source from the local inventory. The decision is
   local to this user. Use `unblock` only after independent review. Offline

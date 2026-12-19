@@ -55,6 +55,10 @@ def run(app, projects):
     app.call(host, 'client', 'add', '--lang', 'go', '--apply')
     app.call(child, 'client', 'remove', '--apply')
     require(not list(child.iterdir()) and original.read_bytes() == b'package main\n', 'client removal changed host sources')
+    app.call(projects, 'cache', 'block', '--source', app.source, '--apply')
+    app.call(projects / 'orders-go', 'client', 'inspect', expect=2)
+    app.call(projects, 'cache', 'unblock', '--source', app.source, '--apply')
+    app.call(projects / 'orders-go', 'client', 'inspect')
     pack = projects.parent / 'offline-clients'
     sent = app.call(projects, 'offline', 'pack', '--backend', 'client', '--output', pack)
     proof = app.call(projects, 'offline', 'verify', '--backend', 'client', '--from', pack)

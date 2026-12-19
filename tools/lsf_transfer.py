@@ -198,6 +198,82 @@ def restore(source, directory, selection, verifier, starter, meta, lock=None):
     return {**receipt, 'selectionSha256': digest(encode(receipt)), **origin}
 
 
+def distribution(receipt, manifest, replica=0):
+    """Keep the original address for a healthy installation."""
+    require(type(replica) is int and 0 <= replica < bundle.MAX_CACHED_BUNDLES, 'invalid installation copy')
+    key = [receipt, manifest] if not replica else [receipt, manifest, replica]
+    return 'distribution-' + digest(encode(key))[7:]
+
+
+def identical(staged, previous):
+    """Compare only the known selection. Never follow entries from a damaged installation."""
+    import stat
+    try:
+        paths.private_root(previous)
+        pending = [staged]
+        while pending:
+            parent = pending.pop()
+            other = previous / parent.relative_to(staged)
+            with paths.directory(other):
+                if {p.name for p in other.iterdir()} != {p.name for p in parent.iterdir()}:
+                    return False
+                for item in parent.iterdir():
+                    known = item.lstat()
+                    if stat.S_ISDIR(known.st_mode):
+                        pending.append(item)
+                        continue
+                    paths.regular(known)
+                    old = (other / item.name).lstat()
+                    paths.regular(old)
+                    if known.st_mode != old.st_mode or known.st_size != old.st_size or (
+                            paths.digest_file(parent, item.name, bundle.MAX_BUNDLE)
+                            != paths.digest_file(other, item.name, bundle.MAX_BUNDLE)):
+                        return False
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def publish(root, staged, receipt, manifest):
+    """Place an authenticated copy before updating any reference to the current one."""
+    from tools.dev_workflow import state
+    state.atomic(staged, 'verified.json', receipt)
+    for replica in range(bundle.MAX_CACHED_BUNDLES):
+        target = root / distribution(receipt, manifest, replica)
+        if not os.path.lexists(target):
+            paths.publish_directory(staged, target, 'another-install-won')
+            return target, replica
+        if identical(staged, target):
+            return target, replica
+    raise ValueError('too many damaged copies, inspect lsf cache')
+
+
+def repair_expansion(root, folder, receipt, selection):
+    """An authenticated replacement archive can repair its own unpacked SDK only."""
+    from tools import lsf_cache
+    from tools.dev_workflow import state, toolkit_versions
+    if selection['backend'] == 'client':
+        return
+    lang, profile = selection['language'], selection['profile']
+    role = inputs.PROFILES[profile].directory(lang)
+    key = sha(receipt['bundles'][role])
+    slot = root / 'bundles' / key[7:]
+    if not os.path.lexists(slot):
+        return  # the normal frontend will install the missing expansion
+    directory = folder / 'inputs'
+    raw = paths.read(directory / role, 'developer-bundle.json', bundle.MAX_MANIFEST)
+    inventory = decode(raw, bundle.MAX_MANIFEST)
+    with state.lock(root, 'catalog.lock'), state.lock(root, 'bundle.lock'):
+        try:
+            bundle.executable_tree(slot, inventory)
+            bundle.verify_cache(slot, inventory)
+        except (ValueError, OSError):
+            with toolkit_versions.exclusive(root):
+                lsf_cache.repair(root, {'directory': str(directory), 'bundle': key, 'language': lang,
+                    'profile': profile, 'version': receipt['version'], 'source': receipt['sourceCommit'],
+                    'manifest': digest(encode(inventory)), 'receipt': receipt['selectionSha256']})
+
+
 class Downloads:
     """Restart at a verified asset boundary, under the installer's writer lock.
 
@@ -217,8 +293,13 @@ class Downloads:
                 (d / 'inputs' / role, row['name']) for d in self.store.iterdir()
                 if re.fullmatch('distribution-[a-f0-9]{64}', d.name))]:
             if os.path.lexists(parent / name):
-                if paths.digest_file(parent, name, bundle.MAX_BUNDLE) == expected:
-                    return parent, name
+                try:
+                    if paths.digest_file(parent, name, bundle.MAX_BUNDLE) == expected:
+                        return parent, name
+                except (ValueError, OSError):
+                    if parent == self.pending:
+                        raise
+                    continue  # never reuse or alter a damaged or linked installation
                 if parent == self.pending:
                     # Only an unreferenced, change-detected staging file is disposable.
                     (parent / name).unlink()

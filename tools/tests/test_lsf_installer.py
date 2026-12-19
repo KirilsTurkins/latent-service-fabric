@@ -138,6 +138,48 @@ class InstallerTests(unittest.TestCase):
             stream.write(b'changed')
         self.assertFalse(run('version', expected=2)['ok'])
 
+    def test_damaged_installer_is_left_in_place_until_full_authentication_and_replacement(self):
+        from tools.dev_workflow import toolkit_versions
+        selection = {'version': VERSION, 'sourceCommit': COMMIT, 'backend': 'client',
+                     'language': None, 'profile': None, 'channel': 'candidate'}
+        receipt = {'version': VERSION, 'sourceCommit': COMMIT, 'backend': 'client',
+                   'language': None, 'bundles': {'linux': 'sha256:' + 'b' * 64}}
+        key = toolkit_versions.key(selection)
+        original = b'authenticated installer'
+
+        def fetch(_selection, _meta, current, _verifier, _downloads):
+            paths.new_directory(current / 'inputs')
+            paths.write_new(current / 'inputs/asset', original)
+            return receipt
+
+        def install(again=False):
+            return lsf_launcher.install(self.store, key, selection, {}, None, None, repair=again)
+
+        with mock.patch.object(lsf_launcher, 'fetch', side_effect=fetch), \
+                mock.patch.object(lsf_launcher, 'frontend'), \
+                mock.patch.object(lsf_transfer.bundle, 'cached', return_value={}):
+            first = install()
+            old = self.store / first['folder'] / 'inputs/asset'
+            old.write_bytes(b'damaged')
+            with mock.patch.object(lsf_launcher, 'fetch', side_effect=DevError('authentication failed')):
+                with self.assertRaisesRegex(DevError, 'authentication failed'):
+                    install(True)
+            self.assertEqual(state.load(self.store, key), first)
+            self.assertEqual(old.read_bytes(), b'damaged')
+            fixed = install(True)
+            self.assertNotEqual(first['folder'], fixed['folder'])
+            self.assertEqual(state.load(self.store, key), fixed)
+            self.assertEqual(old.read_bytes(), b'damaged')
+            self.assertEqual((self.store / fixed['folder'] / 'inputs/asset').read_bytes(), original)
+            self.assertEqual(install(True), fixed)
+            self.assertEqual(len(list(self.store.glob('distribution-*'))), 2)
+            self.assertEqual(lsf_inventory.scan(self.store)['retainedDistributions'], 1)
+            for verb, expected in [('block', True), ('unblock', False)]:
+                lsf_inventory.cache([verb, '--source', COMMIT, '--apply'], self.store, lambda *a, **k: None)
+                self.assertEqual(toolkit_versions.blocked(self.store, COMMIT), expected)
+            with self.assertRaises(DevError):
+                lsf_transfer.distribution(receipt, first['manifest'], '../bad')
+
     def test_resume_only_publisher_matched_bytes_and_retain_other_selections(self):
         data = {'index': b'inventory', 'archive': b'compiler'}
         roles = [{'name': name, 'asset': name, 'size': len(raw), 'sha256': digest(raw)[7:]} for name, raw in data.items()]

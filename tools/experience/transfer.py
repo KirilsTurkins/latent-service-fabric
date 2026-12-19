@@ -45,20 +45,33 @@ def prepare(app, folder, language):
     history = measure.Project(directory, starter=False)
     include = directory / 'libraries/phrase/greeting.h'
     include.parent.mkdir(parents=True)
-    include.write_bytes(b'// SPDX-License-Identifier: MIT\n#define PREFIX "Aboard, "\n')
+    include.write_bytes(b'// SPDX-License-Identifier: MIT\n#include "words.h"\n#define PREFIX WELCOME\n')
+    words = include.with_name('words.h')
+    words.write_bytes(b'// SPDX-License-Identifier: MIT\n#define WELCOME "Aboard, "\n')
+    asset = directory / 'assets/message.txt'
+    asset.parent.mkdir()
+    asset.write_bytes(b'Local greeting fixture\n')
+    manifest = directory / 'lsf.toml'
+    manifest.write_bytes(manifest.read_bytes() + b'''
+[[resource]]
+source = "assets/message.txt"
+path = "public/message.txt"
+media = "text/plain"
+''')
     path = directory / 'src/main.c'
     before = path.read_bytes()
     require(b'"Hello, "' in before, 'C greeting source changed')
     path.write_bytes(b'#include "greeting.h"\n' + before.replace(b'"Hello, "', b'PREFIX'))
     cases = directory / 'tests/cases.toml'
     cases.write_bytes(cases.read_bytes().replace(b'Hello, ', b'Aboard, '))
-    history.commit('local-library-source', {'libraries/phrase/greeting.h', 'src/main.c', 'tests/cases.toml'})
+    history.commit('local-library-source', {'libraries/phrase/greeting.h', 'libraries/phrase/words.h',
+                                             'src/main.c', 'tests/cases.toml', 'lsf.toml', 'assets/message.txt'})
     resolve = ['library', 'add', 'phrase', '--path', 'libraries/phrase', '--license', 'MIT']
     app.call(directory, *resolve, approve=(*journey.BUILD, 'resolve'))
     app.call(directory, 'library', 'review')
-    include.write_bytes(include.read_bytes() + b'\n')
+    words.write_bytes(words.read_bytes() + b'\n')
     app.call(directory, 'library', 'review', '--apply', expect=2)
-    include.write_bytes(include.read_bytes()[:-1])
+    words.write_bytes(words.read_bytes()[:-1])
     app.call(directory, *resolve, approve=(*journey.BUILD, 'resolve'))
     app.call(directory, 'library', 'review')
     app.call(directory, 'library', 'review', '--apply')
@@ -72,6 +85,28 @@ def prepare(app, folder, language):
     offline = archive(root, directory, 'offline', donor)
     journey.stop(app, directory)
     return {'online': online, 'offline': offline, 'library': history.report()}
+
+
+def exercise_repair(app, directory, inputs, restored):
+    """Disturb only the received, isolated copies. Leave the authenticated donor transfer intact."""
+    command = ('restore', '--offline', '--frozen', '--repair', '--from', str(inputs))
+    app.call(directory, 'cache', 'block', '--source', app.source, '--apply')
+    app.call(directory, 'inspect', expect=2)
+    app.call(directory, 'cache', 'unblock', '--source', app.source, '--apply')
+    selected, = app.store.glob('distribution-*')
+    binary = selected / 'inputs/frontend/bin/latent-dev'
+    bundle = restored['pins']['bundle']
+    tools = app.store / 'bundles' / bundle[7:] / 'guest-tools.json'
+    for file in (binary, tools):
+        require(file.is_file() and not file.is_symlink() and file.stat().st_nlink == 1, 'not a private test copy')
+        file.write_bytes(b'damaged')
+    app.call(directory, 'inspect', expect=2)
+    recovered = app.call(directory, *command)
+    require(recovered['identity'] == restored['identity'] and tools.stat().st_size > 7 and
+            binary.read_bytes() == b'damaged', 'repair switched pins or overwrote the prior selection')
+    status = app.call(directory, 'cache', 'list')
+    require(status['retainedDistributions'] == 1 and status['retainedDamagedCopies'] == 1,
+            'replacement did not retain the interrupted installation')
 
 
 def receive(app, folder, mode, language):
@@ -98,7 +133,10 @@ def receive(app, folder, mode, language):
                 'offline test host must be disconnected')
         restored = app.call(directory, 'restore', '--offline', '--frozen', '--from', str(inputs))
         if language == 'c':
-            require(restored['pins'].get('dependencies') and restored['libraries'], 'missing local library selection')
+            require(restored['pins'].get('dependencies') and restored['libraries'] and
+                    [r['path'] for r in restored['resources']] == ['public/message.txt'],
+                    'missing local library or asset selection')
+            exercise_repair(app, directory, inputs, restored)
         prefix = 'Aboard, ' if language == 'c' else 'Hello, '
     require(restored['pins']['language'] == language, 'recipient restored a different language')
     app.call(directory, 'run', '--offline', expect=4)
