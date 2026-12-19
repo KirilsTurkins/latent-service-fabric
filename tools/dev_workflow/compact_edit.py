@@ -106,7 +106,8 @@ def adoption(store_root: Path, directory: Path, kit: project.Template, spec: mod
                     for p in allowed if p not in native), 'another package is present, add a separate member')
     require(not any(n.endswith(('.csproj', '.fsproj', '.sln', '.slnx')) and n != 'capsule.csproj' for n in names),
             'existing solution, add a separate capsule directory')
-    require(all(name in desired and inspect_path(directory, name) == desired[name] for name in existing),
+    require(all(name in desired and project.compact_languages.native_matches(
+                spec, name, inspect_path(directory, name), desired[name]) for name in existing),
             'custom native files, preserve them by creating a separate capsule with lsf new')
     if '.gitattributes' in names:
         desired.pop('.gitattributes')

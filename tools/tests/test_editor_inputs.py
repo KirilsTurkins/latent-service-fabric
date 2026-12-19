@@ -117,6 +117,36 @@ class EditorInputs(unittest.TestCase):
             with self.assertRaisesRegex(DevError, 'reserved'):
                 opts.check_packages(native)
 
+    def test_dotnet_nullable_belongs_to_the_sources_and_cannot_add_build_hooks(self):
+        slot, inventory, _ = toolkit(self.root, 'dotnet')
+        spec = model.Spec('sample', 'dotnet')
+        kit = selected(slot, inventory, spec)
+        authored = kit.scaffold(spec)
+        raw = authored['Capsule.csproj']
+        for mode in ('disable', 'warnings', 'annotations', 'enable'):
+            current = raw.replace(b'>enable<', b'>' + mode.encode() + b'<')
+            inputs = {**authored, 'Capsule.csproj': current}
+            view = project.expand(spec, kit, inputs)
+            name = next(k for k in inputs if k.endswith('.cs'))
+            private = view.files['app/' + name]
+            self.assertEqual(private.startswith(b'#nullable '), mode != 'enable')
+            self.assertEqual(kit.files['app/Capsule.csproj'], view.files['app/Capsule.csproj'])
+            self.assertFalse(view.files['app/src/LsfEntry.cs'].startswith(b'#nullable'))
+            projected, _ = compact_editor.projection(view, self.app, self.home)
+            self.assertIn(f'<Nullable>{mode}</Nullable>'.encode(), projected['Application.csproj'])
+            location = {'path': 'app/' + name, 'line': 1 if mode == 'enable' else 2, 'column': 1, 'message': ''}
+            self.assertEqual(author_locations.locate(view, location), (name, 1, 1))
+        for hook in (b'<Import Project="../other.targets" />', b'<ItemGroup><Analyzer Include="x" /></ItemGroup>',
+                     b'<Target Name="BeforeBuild"/>', b'<PropertyGroup><Nullable>disable</Nullable></PropertyGroup>',
+                     b'<ItemGroup><PackageReference Include="New" Version="[1.0.0]"/></ItemGroup>'):
+            project_file = raw.replace(b'</Project>', hook + b'</Project>')
+            with self.assertRaisesRegex(DevError, 'Capsule.csproj'):
+                project.expand(spec, kit, {**authored, 'Capsule.csproj': project_file})
+        project.create(self.app, authored)
+        (self.app / 'Directory.Build.targets').write_bytes(b'<Project />')
+        with self.assertRaisesRegex(DevError, 'MSBuild hooks'):
+            project.observe(self.app, spec, kit.pins, self.home)
+
     def test_generated_inputs_refuse_other_languages_executables_and_links(self):
         for path in ('../elsewhere.java', 'generated/dev/latent/a.cs', 'generated/settings.json', 'tasks.json'):
             body = encode({path: 'YQ=='})

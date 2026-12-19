@@ -214,10 +214,20 @@ public final class Capsule implements Bindings.Exports {{
 '''.encode()
 
 
+def native_matches(spec, name, actual, expected):
+    if actual == expected:
+        return True
+    if spec.language == 'dotnet' and name == 'Capsule.csproj':
+        from . import compact_dotnet
+        compact_dotnet.settings(actual, packages=False)
+        return True
+    return False
+
+
 def native_view(spec: Spec, files: dict, authored: dict) -> None:
     expected = native_files(spec, files)
     for name in NATIVE.get(spec.language, ()):
-        require(authored.get(name) == expected.get(name),
+        require(native_matches(spec, name, authored.get(name), expected.get(name)),
                 f'{name}: changed native inputs require dependency review')
     if spec.language != 'rust':
         return

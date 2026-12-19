@@ -101,6 +101,9 @@ def manifest(root: Path) -> tuple[Spec, Pins]:
 
 def native_roots(root, spec, private=None):
     roots = [p for p in compact_languages.NATIVE.get(spec.language, ()) if os.path.lexists(root / p)]
+    if spec.language == 'dotnet':
+        for name in ('Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props'):
+            require(not os.path.lexists(root / name), f'{name}: isolate this capsule from local MSBuild hooks')
     if spec.language != 'typescript' or not os.path.lexists(root / 'tsconfig.json'):
         return roots
     # The optional editor link contains an absolute path. Only an unchanged
@@ -195,6 +198,7 @@ class View:
     origins: dict = field(default_factory=dict)
     entries: tuple = ()
     originals: dict = field(default_factory=dict, repr=False, compare=False)
+    nullable: str = 'enable'
 
     @property
     def recipe(self) -> str:
@@ -264,6 +268,10 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
         compact_counter.project(spec, files, inputs, descriptor, owner)
     else:
         compact_languages.project_sources(spec, files, inputs, surface)
+    nullable = 'enable'
+    if spec.language == 'dotnet':
+        from . import compact_dotnet
+        nullable = compact_dotnet.apply(spec, files, authored)
     if spec.language == 'typescript' and 'tsconfig.json' in authored:
         from . import typescript_options
         checks = typescript_options.selected(authored['tsconfig.json'], spec.source)
@@ -300,7 +308,7 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
         origins['limits.' + k] = (MANIFEST if k in authored_keys.get('limits', {}) else
             'access profile' if spec.access and owner['limits'][k] != default_limits.get(k) else 'locked preset')
     return View(spec, template.pins, project.validate(descriptor), files, cases, snapshot_of(inputs)['identity'], surface,
-                compact_tests.locations(authored[spec.tests]), template.libraries, origins=origins,
+                compact_tests.locations(authored[spec.tests]), template.libraries, origins=origins, nullable=nullable,
                 entries=tuple(sorted(k for k in authored if k.startswith(spec.source + '/'))),
                 originals={k: v for k, v in authored.items() if k.startswith(spec.source + '/')})
 

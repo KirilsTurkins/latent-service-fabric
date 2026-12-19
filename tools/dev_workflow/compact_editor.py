@@ -194,7 +194,7 @@ public readonly struct Result<T, E>
     references = ''.join('<Reference Include=' + quoteattr(Path(n).stem) + ' HintPath=' + quoteattr(n) +
                          ' Private="false" />' for n in sorted(files) if n.endswith('.dll'))
     project_file = ('<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup><TargetFramework>net10.0</TargetFramework>'
-                    '<Nullable>enable</Nullable><EnableDefaultCompileItems>false</EnableDefaultCompileItems>'
+                    f'<Nullable>{view.nullable}</Nullable><EnableDefaultCompileItems>false</EnableDefaultCompileItems>'
                     '<AllowUnsafeBlocks>true</AllowUnsafeBlocks><RunAnalyzers>false</RunAnalyzers>'
                     '<DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>'
                     '<NuGetAudit>false</NuGetAudit></PropertyGroup>\n  <ItemGroup><Compile Include=' +

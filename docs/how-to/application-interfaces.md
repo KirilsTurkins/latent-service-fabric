@@ -149,3 +149,16 @@ follows an application `extends` path or changes the application file. Use
 static imports for the reserved `@lsf/` modules. The selected SDK supplies
 their declarations and runtime. A package, npm alias or `paths` override
 cannot replace them.
+
+### C# project settings
+
+Keep the application namespace and additional classes under the selected
+source directory. A `Capsule.csproj` can set `Nullable` to `enable`,
+`disable`, `annotations` or `warnings` alongside `TargetFramework` set to
+`net10.0`. The setting applies to your sources and the editor. The generated
+bridge retains its SDK settings. Review exact `PackageReference` versions
+with [the library commands](application-libraries.md).
+
+LSF reads this project as data. It refuses target imports, extra build
+properties, analyzers and local MSBuild hooks. If the rest of the solution
+needs those features, put the capsule in its own directory.

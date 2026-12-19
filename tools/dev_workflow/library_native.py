@@ -93,7 +93,9 @@ def prepare(language, base, native, previous):
         sums = native.get('go.sum', b'').splitlines() + base['app/go.sum'].splitlines()
         result['go.sum'] = b'\n'.join(sorted(set(sums))) + b'\n'
     elif language == 'dotnet':
+        from . import compact_dotnet
         draft = native['Capsule.csproj']
+        compact_dotnet.settings(draft, packages=True)
         rows = [r[0] for r in cs_refs(draft)]
         require(all(re.fullmatch(rb'<PackageReference Include="[A-Za-z0-9._-]+" Version="\[?[A-Za-z0-9.+-]+\]?"\s*/>',
                                  row) for row in rows), 'invalid-compact-package-reference')

@@ -74,6 +74,8 @@ def locate(view, value):
     adjusted = number
     if lang == 'c' and kind in ('word-count', 'shipping') and relative == 'main.c':
         adjusted -= 1
+    if lang == 'dotnet' and getattr(view, 'nullable', 'enable') != 'enable':
+        adjusted -= 1
     if lang == 'rust' and kind == 'counter' and relative == 'lib.rs' and physical.endswith(raw):
         adjusted -= physical[:-len(raw)].count(b'\n')
         if adjusted < 1:
