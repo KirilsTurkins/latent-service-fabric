@@ -78,6 +78,24 @@ def run(workspace: Path, connection, source: Path, tool_root: str | None, *, edi
             print(diagnostics.BUILD_END, file=sys.stderr, flush=True)
 
 
+def synchronize(connection, source, descriptor, identity, record, content, shared):
+    expected = identity, record['identity']
+    arguments = {"snapshot": record, "project": descriptor, "trustedRecipe": identity,
+                 "content": {name: base64.b64encode(raw).decode() for name, raw in content.items()
+                             if shared is None or not project.shared_source(name)}}
+    if shared is not None:
+        arguments['sdk'] = shared
+    if 'capturedInputs' in record:
+        from . import assets, captured_inputs
+        with tempfile.TemporaryDirectory(prefix='lsf-captured-transfer-') as temporary:
+            sources = captured_inputs.pack(source, record['capturedInputs'], Path(temporary) / 'inputs')
+            completed = assets.transfer(connection, sources, domain=captured_inputs.DOMAIN)
+            arguments['captureAsset'] = completed['identity']
+        require(selection(source) == expected, 'captured-inputs-changed-before-association')
+    synchronized = connection.call("snapshot", arguments, timeout=120)
+    return synchronized, sum(len(content[k]) for k in arguments['content'])
+
+
 def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, editor_diagnostics: bool,
          selected: tuple[str, str] | None, executable_approval=None, expected_snapshot=None, build_only=False,
         shared=None, unchanged=None, observe_identity=None) -> dict:
@@ -98,19 +116,7 @@ def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, ed
     if observe_identity is not None:
         observe_identity(*expected)
     require(selected is None or selected == expected, "guest-build-superseded")
-    arguments = {"snapshot": record, "project": descriptor, "trustedRecipe": identity,
-                 "content": {name: base64.b64encode(raw).decode() for name, raw in content.items()
-                             if shared is None or not project.shared_source(name)}}
-    if shared is not None:
-        arguments['sdk'] = shared
-    if 'capturedInputs' in record:
-        from . import assets, captured_inputs
-        with tempfile.TemporaryDirectory(prefix='lsf-captured-transfer-') as temporary:
-            sources = captured_inputs.pack(source, record['capturedInputs'], Path(temporary) / 'inputs')
-            completed = assets.transfer(connection, sources, domain=captured_inputs.DOMAIN)
-            arguments['captureAsset'] = completed['identity']
-        require(selection(source) == expected, 'captured-inputs-changed-before-association')
-    synchronized = connection.call("snapshot", arguments, timeout=120)
+    synchronized, sent = synchronize(connection, source, descriptor, identity, record, content, shared)
     # Build-only watch never dispatches a signing, publication or deployment
     # operation. The original signer and deploy checks still pin the exact build.
     if selected is not None and "signedTestSource" in synchronized and not build_only:
@@ -141,7 +147,7 @@ def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, ed
                 print(line, file=sys.stderr)
         raise
     if shared is not None:
-        result['transfer'] = {'sentBytes': sum(len(content[k]) for k in arguments['content']),
+        result['transfer'] = {'sentBytes': sent,
                               'sharedBytes': synchronized['sharedBytes']}
     result["diagnostics"] = diagnostics.for_host(result.get("diagnostics", []), source)
     if editor_diagnostics:

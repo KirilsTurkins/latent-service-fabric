@@ -109,8 +109,22 @@ application, private include paths, type declarations, JDK source path,
 .NET references, Cargo crate or Go module as appropriate. Editor tools are
 optional. Opening the folder cannot install tools or authorize a build.
 
+For exact generated types, run `lsf editor --prepare` to preview the
+additional decisions. With `--prepare --apply`, the selected guest tools
+operate on an isolated copy with external network access disabled.
+C receives the selected WIT headers. TypeScript gets generated declarations
+and local call types. Java gets a classpath and generated APIs. The C#
+design project gets the selected facades and compile references. Go uses
+a private workspace for generated packages and the SDK runtime. Rust uses
+the native Cargo project. Use `--member NAME` inside a shared workspace.
+Remote preparation still needs explicit backend approval. No test node or
+production credential is required for generating these files.
+
 Use `lsf editor check` to detect a stale view and `lsf editor --apply` to
-refresh it. For tools that need local discovery, `--link --apply` can add a
+refresh it. A handler edit reuses prepared declarations. If the interface,
+SDK or dependency lock changed, repeat `--prepare --apply`. Review the
+compiler location in the original handler on failure. For tools that
+need local discovery, `--link --apply` can add a
 `.clangd` or `tsconfig.json` pointer when that file is absent. Leave the
 pointer out of Git. Existing user settings are preserved. Run
 `lsf editor clean --apply` to remove the owned files. Edited files block

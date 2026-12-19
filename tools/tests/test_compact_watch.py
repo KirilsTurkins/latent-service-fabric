@@ -48,7 +48,8 @@ class CompactWatch(unittest.TestCase):
         connection.call.assert_called_once_with('cancel-build', {'buildId': '3' * 32, 'reason': 'superseded'}, timeout=10)
         values = [{'path': 'app/src/main.c', 'line': 2, 'column': 4, 'code': 'bad', 'severity': 'error',
                    'message': 'Invalid token', 'hostPath': '/private/build/cache'}]
-        self.assertEqual(project.author_diagnostics(SimpleNamespace(spec=spec), project_root, values),
+        view = project.expand(spec, kit, {**kit.scaffold(spec), 'src/main.c': handler.read_bytes()})
+        self.assertEqual(project.author_diagnostics(view, project_root, values),
                          [{**{k: v for k, v in values[0].items() if k != 'hostPath'}, 'path': 'src/main.c'}])
 
     def test_revisions_require_same_registered_owner_and_block_host_cleanup(self):

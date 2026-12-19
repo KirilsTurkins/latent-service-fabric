@@ -239,9 +239,7 @@ def transfer_identity(fd):
     return digest(encode([observed.st_dev, observed.st_ino, observed.st_size, observed.st_mtime_ns]))
 
 
-def serve(root: Path, arguments):
-    """The calling helper holds the host lock. At most one bounded result survives."""
-    dest = root / 'pending-libraries.lsf'
+def read_transfer(root, dest, arguments):
     if 'part' in arguments:
         members(arguments, {'part', 'transfer'})
         offset = arguments['part']
@@ -259,6 +257,14 @@ def serve(root: Path, arguments):
                     'library-transfer-replaced')
         dest.unlink()
         return {'removed': True}
+    raise DevError('select a transfer part or discard')
+
+
+def serve(root: Path, arguments):
+    """The calling helper holds the host lock. At most one bounded result survives."""
+    dest = root / 'pending-libraries.lsf'
+    if 'part' in arguments or 'discard' in arguments:
+        return read_transfer(root, dest, arguments)
     selected, identity = tool_install.inspect(root)
     tools = Path(selected['directory'])
     inventory = bundle.cached(tools)

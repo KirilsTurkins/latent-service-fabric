@@ -345,7 +345,7 @@ def dispatch(args, terminal):
 
 
 def application(args, terminal, root, directory, view, installation, command, *, controller_class=session.Session,
-                boundary=None):
+                boundary=None, check_inputs=None):
     """Run a fully selected member or standalone application using the same execution path."""
     from . import compact_api
     if command == 'access':
@@ -355,7 +355,8 @@ def application(args, terminal, root, directory, view, installation, command, *,
         return compact_api.dispatch(args, terminal, view, installation, directory, root)
     if command == 'editor':
         from . import compact_editor
-        return compact_editor.dispatch(args, view, directory, root)
+        return compact_editor.dispatch(args, view, directory, root, installation=installation,
+                                       terminal=terminal, check=check_inputs)
     if command in ('validate', 'inspect', 'restore', 'lock'):
         compact_api.validate(view, installation)
     if command == 'restore':

@@ -122,7 +122,7 @@ def project_view(site, kit, files, identity, port):
     case, docs = scenario(spec, site)
     selected.update(docs)
     view = project.View(spec, kit.pins, legacy.validate(descriptor), selected, [case], identity,
-                        entries=tuple(sorted(files)))
+                        entries=tuple(sorted(files)), originals=files)
     return access.apply(view, choices) if site.fixture else view
 
 

@@ -199,6 +199,7 @@ def invoke(binary, root, argv, *, quiet=False):
     environment = {k: v for k, v in os.environ.items()
                    if k.upper() not in ('GH_TOKEN', 'GITHUB_TOKEN', 'PYTHONPATH', 'PYTHONHOME', 'LD_PRELOAD',
                                         'LD_LIBRARY_PATH', 'NODE_OPTIONS', 'JAVA_TOOL_OPTIONS', 'MSBUILD_EXE_PATH')}
+    environment['LSF_INSTALLED_INTERPRETER'] = str(Path(sys.executable).absolute())
     result = subprocess.run([str(binary), 'app', '--state-root', str(root), *argv], env=environment,
                             stdout=subprocess.PIPE if quiet else None)
     if quiet and result.returncode:
@@ -477,7 +478,7 @@ def run(argv, meta, *, register_only=None, plans=None):
             return 0
         return invoke(binary, root, [*argv, '--inputs', str(folder / 'inputs'), '--selection-sha256',
                                     receipt['selectionSha256']])
-    if '--offline' in argv and argv[0] not in ('run', 'invoke', 'test', 'build', 'watch', 'restore', 'library', 'state', 'web', 'ci', 'package', 'update', 'rollback'):
+    if '--offline' in argv and argv[0] not in ('run', 'invoke', 'test', 'build', 'watch', 'restore', 'library', 'state', 'web', 'ci', 'package', 'update', 'rollback', 'editor'):
         argv.remove('--offline')
     link = 'current-' + language + '-' + profile + '.json'
     unpacked = root / 'bundles' / receipt['bundles'][inputs.PROFILES[profile].directory(language)][7:]
