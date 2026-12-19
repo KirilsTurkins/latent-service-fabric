@@ -51,6 +51,72 @@ class EditorInputs(unittest.TestCase):
             self.assertTrue(run('clean', '--apply')['applied'])
             self.assertEqual((self.app / 'lsf.lock').read_bytes(), authored['lsf.lock'])
 
+    def test_typescript_preserves_supported_checks_and_refuses_resolution_overrides(self):
+        from tools.dev_workflow import typescript_options as opts
+        slot, inventory, _ = toolkit(self.root, 'typescript')
+        spec = model.Spec('sample', 'typescript')
+        kit = selected(slot, inventory, spec)
+        project.create(self.app, kit.scaffold(spec))
+        raw = b'''{
+  // Type checking only
+  "$schema": "https://example.invalid/tsconfig.json",
+  "compilerOptions": {
+    "moduleResolution": "bundler", "strict": true, /* keep */
+    "noUncheckedIndexedAccess": true,
+    "noImplicitReturns": true,
+  },
+  "include": ["./src/**/*.ts",],
+}'''
+        config = self.app / opts.CONFIG
+        config.write_bytes(raw)
+
+        def refresh(*args):
+            record, files = project.observe(self.app, spec, kit.pins, self.home)
+            view = project.expand(spec, kit, files)
+            self.assertEqual(record['identity'], view.authored)
+            parameters = compact_cli.parser().parse_args(['editor', *args])
+            result = compact_editor.dispatch(parameters, view, self.app, self.home)
+            return view, Path(result['editor']).parent
+
+        view, folder = refresh('--apply')
+        expected = {'noUncheckedIndexedAccess': True, 'noImplicitReturns': True}
+        self.assertEqual(decode(view.files['app/' + opts.FILE]), expected)
+        self.assertFalse(any('tsconfig' in name for name in view.files))
+        options = decode((folder / 'tsconfig.json').read_bytes())['compilerOptions']
+        self.assertEqual({k: options[k] for k in expected}, expected)
+        self.assertEqual(options['moduleResolution'], 'Bundler')
+        self.assertEqual(options['paths']['@lsf/contract'], ['./contract.d.ts'])
+        with self.assertRaisesRegex(DevError, 'already exists'):
+            refresh('--link', '--apply')
+        self.assertEqual(config.read_bytes(), raw)
+        for setting in (b'{"paths":{"@lsf/contract":["./shadow"]}}', b'{"strict":false}',
+                        b'{"noEmit":true,"noEmit":false}', b'{"noImplicitReturns":0}',
+                        b'{"customConditions":["node"]}', b'{"types":["node"]}'):
+            config.write_bytes(b'{"compilerOptions":' + setting + b'}')
+            with self.assertRaisesRegex(DevError, 'tsconfig.json'):
+                refresh('--apply')
+        config.unlink()
+        view, folder = refresh('--link', '--apply')
+        self.assertTrue(config.is_file())
+        after, _ = refresh('check')
+        self.assertEqual(after.authored, view.authored)
+        self.assertNotIn('app/' + opts.FILE, after.files)
+        self.assertNotIn(str(self.home).encode(), b''.join(after.files.values()))
+        config.write_bytes(config.read_bytes() + b' ')
+        with self.assertRaisesRegex(DevError, 'edited editor link'):
+            refresh('check')
+
+    def test_typescript_multiline_sdk_reexports_and_shadowing(self):
+        from tools.dev_workflow import compact_languages as language, typescript_options as opts
+        text = "export {\n  trim\n} from '@lsf/text';\nconst label = '@lsf/text';\n"
+        projected = language.typescript(text, 'greeting', public=False, depth=2)
+        self.assertIn("from '../../vendor/lsf/sdk/typescript-guest/runtime/text.js'", projected)
+        self.assertIn("const label = '@lsf/text'", projected)
+        for native in ({'package.json': b'{"dependencies":{"@lsf/text":"npm:other"}}'},
+                       {'package-lock.json': b'{"packages":{"node_modules/a/node_modules/@lsf/text":{}}}'}):
+            with self.assertRaisesRegex(DevError, 'reserved'):
+                opts.check_packages(native)
+
     def test_generated_inputs_refuse_other_languages_executables_and_links(self):
         for path in ('../elsewhere.java', 'generated/dev/latent/a.cs', 'generated/settings.json', 'tasks.json'):
             body = encode({path: 'YQ=='})

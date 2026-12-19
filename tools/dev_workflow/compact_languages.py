@@ -109,7 +109,8 @@ def typescript(code: str, template: str, *, public: bool, package=None, depth=1,
         require(not spec.startswith('@lsf/') or spec in modules, f'unknown SDK module {spec[:80]}')
         return match[1] + modules.get(spec, spec) + match[3]
 
-    return re.sub(r"""(?m)^(\s*import\s+[^;\n]+?\s+from\s+['"])([^'"\n]+)(['"])""", replace, code)
+    declaration = r"""(?m)^([ \t]*(?:import|export)\s+(?:[^;'"]+?\bfrom\s+)?['"])([^'"\n]+)(['"])"""
+    return re.sub(declaration, replace, code)
 
 
 def rust_parts(raw: bytes):
@@ -257,7 +258,8 @@ def project_sources(spec: Spec, files: dict[str, bytes], authored: dict[str, byt
             del files[path]
     if lang == 'typescript':
         for path, raw in list(sources.items()):
-            require('/node_modules/' not in path and '/@lsf/' not in path, f'{path}: reserved SDK module')
+            require(not {'node_modules', '@lsf'}.intersection(path.casefold().split('/')),
+                    f'{path}: reserved SDK module')
             if path != entry:
                 sources[path] = typescript(raw.decode(), kind, public=False,
                     package=surface.path.replace(':', '-') if surface else None, depth=path.count('/'),

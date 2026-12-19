@@ -156,7 +156,7 @@ class Session:
         require(store.project_home(self.root, self.directory) == self.home and
                 store.lookup(self.root, self.view.spec, self.view.pins) == self.installation,
                 'project location or toolkit changed during review')
-        record, _ = project.observe(self.directory, self.view.spec, self.view.pins)
+        record, _ = project.observe(self.directory, self.view.spec, self.view.pins, self.root)
         require(record['identity'] == self.view.authored, 'source changed, review the current revision')
 
     def check(self):

@@ -129,3 +129,23 @@ need local discovery, `--link --apply` can add a
 pointer out of Git. Existing user settings are preserved. Run
 `lsf editor clean --apply` to remove the owned files. Edited files block
 cleanup so you can keep your changes.
+
+### TypeScript project settings
+
+You can keep a `tsconfig.json` with comments at the project root. For example,
+`{"compilerOptions":{"noUncheckedIndexedAccess":true,"noImplicitReturns":true}}`
+applies both checks to the guest build and private editor project. You can
+also set `exactOptionalPropertyTypes`, `noImplicitOverride`,
+`noFallthroughCasesInSwitch`, `noPropertyAccessFromIndexSignature`,
+`noUnusedLocals`, `noUnusedParameters`, `allowUnreachableCode`,
+`allowUnusedLabels`, `noUncheckedSideEffectImports` and
+`forceConsistentCasingInFileNames`. Use boolean values.
+
+The selected compiler uses strict ES2022, ESNext modules, Bundler resolution,
+the ES2022 library, no ambient types and no emit. An explicit `include` must
+cover the source directory. Keep other editor preferences in a separate
+configuration. LSF names unsupported options before compiling. It never
+follows an application `extends` path or changes the application file. Use
+static imports for the reserved `@lsf/` modules. The selected SDK supplies
+their declarations and runtime. A package, npm alias or `paths` override
+cannot replace them.

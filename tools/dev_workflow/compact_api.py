@@ -176,7 +176,7 @@ def add(args, terminal):
 def change(args, terminal, view, installation, directory, root):
     action = args.api_action
     spec, pins = view.spec, view.pins
-    before, authored = project.observe(directory, spec, pins)
+    before, authored = project.observe(directory, spec, pins, root)
     require(view.authored == before['identity'], 'source changed, inspect again')
     kit = store.select(root, spec, pins)
     surface = current(view)
@@ -220,7 +220,7 @@ def change(args, terminal, view, installation, directory, root):
     if installation.get('frontendManifest'):
         result['comparison'] = inspect_world(installation, request(candidate), request(view))['comparison']
     if args.apply:
-        require(project.observe(directory, spec, pins)[0] == before, 'source changed, preview again')
+        require(project.observe(directory, spec, pins, root)[0] == before, 'source changed, preview again')
         if action == 'use':
             require(paths.read(directory, path, 65536) == sources[path], 'WIT changed during review')
         compact_edit.apply(directory, store.project_home(root, directory, create=True), changes, action='api-' + action)

@@ -50,8 +50,8 @@ def register(sub):
         action.add_argument('--offline', action='store_true')
 
 
-def observe(directory, spec, pins):
-    _, files = project.observe(directory, spec, pins)
+def observe(directory, spec, pins, root=None):
+    _, files = project.observe(directory, spec, pins, root)
     if not pins.dependencies and os.path.lexists(directory / 'libraries'):
         _, local = snapshot.observe(directory, ['libraries'], editor_noise=True)
         files.update(local)
@@ -84,9 +84,9 @@ def base_view(spec, kit, files):
 def proposal(args, root, directory, spec, pins, installation, terminal):
     home = store.project_home(root, directory, create=True)
     kit = project.Template.cached(root, spec, pins)
-    files = observe(directory, spec, pins)
+    files = observe(directory, spec, pins, root)
     def check():
-        require(observe(directory, spec, pins) == files and store.project_home(root, directory) == home,
+        require(observe(directory, spec, pins, root) == files and store.project_home(root, directory) == home,
                 'inputs changed while resolving, previous lock retained')
         require(store.lookup(root, spec, pins) == installation, 'toolkit changed while resolving')
 
@@ -167,7 +167,7 @@ def review(root, directory, spec, pins, apply):
         if pending['previous'] else None
     target = replace(pins, dependencies=candidate.identity, library_bytes=str(candidate.size),
                      library_origin=candidate.index['origin'])
-    current = observe(directory, spec, pins)
+    current = observe(directory, spec, pins, root)
     original = pending['before']
     after = {**candidate.native, model.LOCK: target.render()}
     identity = digest(encode([pending['identity'], original, pending['request']]))
@@ -195,7 +195,7 @@ def review(root, directory, spec, pins, apply):
     changes = display(previous, candidate)
     if apply:
         require(pending.get('reviewed') == identity, 'read lsf library review before applying this exact selection')
-        require(state.load(home, PROPOSAL) == pending and current == observe(directory, spec, pins),
+        require(state.load(home, PROPOSAL) == pending and current == observe(directory, spec, pins, root),
                 'a newer library proposal or edit exists')
         if not interrupted or journal.get('pending'):
             compact_edit.apply(directory, home, actions, action='libraries-' + identity,

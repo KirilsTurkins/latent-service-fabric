@@ -96,6 +96,11 @@ def adoption(store_root: Path, directory: Path, kit: project.Template, spec: mod
                                     'makefile', 'directory.build.targets', 'directory.build.props')),
             'existing build system, add a separate member with lsf new')
     native = project.compact_languages.NATIVE.get(spec.language, ())
+    options = []
+    if spec.language == 'typescript' and 'tsconfig.json' in names and model.MANIFEST not in names:
+        from . import typescript_options
+        typescript_options.selected(paths.read(directory, 'tsconfig.json', 65536), spec.source)
+        options.append('tsconfig.json')
     existing = [name for name in native if inspect_path(directory, name) is not None]
     require(not any(paths.alias(p) in names for allowed in project.compact_languages.NATIVE.values()
                     for p in allowed if p not in native), 'another package is present, add a separate member')
@@ -111,7 +116,7 @@ def adoption(store_root: Path, directory: Path, kit: project.Template, spec: mod
     if adopt and model.MANIFEST not in names and not journal.get('pending'):
         from . import snapshot
         require(os.path.lexists(directory / spec.source), 'no existing handler, omit --adopt to create one')
-        selected = [spec.source]
+        selected = [spec.source, *options]
         if inspect_path(directory, model.CASES) is not None:
             selected.append(model.CASES)
         if os.path.lexists(directory / 'tests/data'):

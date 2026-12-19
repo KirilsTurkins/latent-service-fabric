@@ -104,6 +104,8 @@ def prepare(language, base, native, previous):
             result['packages.lock.json'] = native['packages.lock.json']
     elif language == 'typescript':
         if 'package.json' in native:
+            from . import typescript_options
+            typescript_options.check_packages(native)
             doc = json.loads(native['package.json'])
             for section in ('dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'):
                 for value in doc.get(section, {}).values():

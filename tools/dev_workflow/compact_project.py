@@ -99,7 +99,26 @@ def manifest(root: Path) -> tuple[Spec, Pins]:
     return spec, Pins.load(paths.read(root, LOCK, MAX_LOCK), spec)
 
 
-def observe(root: Path, spec: Spec, pins: Pins) -> tuple[dict, dict[str, bytes]]:
+def native_roots(root, spec, private=None):
+    roots = [p for p in compact_languages.NATIVE.get(spec.language, ()) if os.path.lexists(root / p)]
+    if spec.language != 'typescript' or not os.path.lexists(root / 'tsconfig.json'):
+        return roots
+    # The optional editor link contains an absolute path. Only an unchanged
+    # link installed for this checkout is presentation, never a build input.
+    if private is not None:
+        from . import compact_store, state
+        home = compact_store.project_home(private, root)
+        if (home / 'editor.json').is_file():
+            link = state.load(home, 'editor.json').get('link')
+            if link and link.get('name') == 'tsconfig.json':
+                raw = paths.read(root, 'tsconfig.json', 65536)
+                require(link.get('digest') == digest(raw),
+                        'tsconfig.json: edited editor link, restore it before lsf editor clean')
+                return roots
+    return [*roots, 'tsconfig.json']
+
+
+def observe(root: Path, spec: Spec, pins: Pins, private=None) -> tuple[dict, dict[str, bytes]]:
     inputs = [MANIFEST, LOCK, spec.tests, spec.source]
     if os.path.lexists(root / 'tests/data'):
         inputs.append('tests/data')
@@ -110,7 +129,7 @@ def observe(root: Path, spec: Spec, pins: Pins) -> tuple[dict, dict[str, bytes]]
     inputs.extend(sorted({entry.source for entry in spec.resources}))
     if pins.dependencies and os.path.lexists(root / 'libraries'):
         inputs.append('libraries')
-    inputs.extend(name for name in compact_languages.NATIVE.get(spec.language, ()) if os.path.lexists(root / name))
+    inputs.extend(native_roots(root, spec, private))
     record, authored = snapshot.observe(root, inputs, editor_noise=True)
     require(Spec.load(authored[MANIFEST]) == spec and Pins.load(authored[LOCK], spec) == pins,
             'project changed during selection, inspect again')
@@ -245,6 +264,11 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
         compact_counter.project(spec, files, inputs, descriptor, owner)
     else:
         compact_languages.project_sources(spec, files, inputs, surface)
+    if spec.language == 'typescript' and 'tsconfig.json' in authored:
+        from . import typescript_options
+        checks = typescript_options.selected(authored['tsconfig.json'], spec.source)
+        if checks:
+            files['app/' + typescript_options.FILE] = encode(checks)
     if spec.access:
         requirements.adapters(spec, files)
     if template.libraries:
@@ -284,7 +308,7 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
 def resolve(root: Path, state: Path) -> View:
     spec, pins = manifest(root)
     kit = Template.cached(state, spec, pins)
-    record, authored = observe(root, spec, pins)
+    record, authored = observe(root, spec, pins, state)
     result = expand(spec, kit, authored)
     require(record['identity'] == result.authored, 'source changed during selection')
     if spec.access:

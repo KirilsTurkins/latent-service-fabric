@@ -140,9 +140,13 @@ def typescript_files(view, directory, folder, settings, files):
         elif name.startswith('prepared/node_modules/'):
             public = name.removeprefix('prepared/node_modules/').removesuffix('.d.ts')
             mapping.setdefault(public.removesuffix('/index'), ['./' + name])
+    from . import typescript_options as checks
+    from .common import decode
+    options = checks.verified(decode(view.files.get('app/' + checks.FILE, b'{}')))
+    if view.libraries:
+        options['customConditions'] = view.libraries.summary()['selection']['conditions']
     files['tsconfig.json'] = document({'compilerOptions': {
-        'strict': True, 'noEmit': True, 'module': 'ESNext', 'moduleResolution': 'Bundler',
-        'types': [], 'target': 'ES2022', 'lib': ['ES2023', 'ESNext.Disposable'], 'paths': mapping},
+        **checks.FIXED, **options, 'paths': mapping},
         'include': [(directory / view.spec.source).as_posix() + '/**/*.ts']})
     settings['typescript.tsdkPrompt'] = False
     return 'tsconfig.json', document({'extends': str(folder / 'tsconfig.json')})
@@ -266,7 +270,7 @@ def dispatch(args, view, directory, root, *, installation=None, terminal=None, c
     if not check:
         def check():
             if args.action != 'clean':
-                require(project.observe(directory, view.spec, view.pins)[0]['identity'] == view.authored,
+                require(project.observe(directory, view.spec, view.pins, root)[0]['identity'] == view.authored,
                         'project changed, preview again')
     home = store.project_home(root, directory, create=args.apply)
     folder = home / 'editor'

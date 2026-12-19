@@ -165,6 +165,9 @@ const options = {
       if (args.kind === 'dynamic-import' || args.kind.startsWith('require') && !captured && args.namespace !== 'lsf-owned-node-stream') {
         return { errors: [{ text: 'dynamic module loading or uncaptured CommonJS is unsupported' }] };
       }
+      if (args.path.toLowerCase().startsWith('@lsf/')) {
+        return { errors: [{ text: 'reserved SDK module, use a static import of a selected @lsf binding' }] };
+      }
       if (args.path === borrowProbeBuiltin) {
         return borrowProbe ? {path: args.path, external: true} :
           {errors: [{text: 'compiler-owned-borrow-probe-not-selected'}]};
