@@ -6,9 +6,9 @@ applies only to its named version. Obtain authorization for the selected release
 and keep CI, artifact authentication, VM acceptance and environment reviews in place.
 
 See the [native release gate](../development/native-release-gate.md) for the
-published release identities. Beta.0 changes the engine and host ABI from
-alpha.5. Its [stateless upgrade](../../packaging/linux/INSTALL.md#upgrade-a-stateless-alpha5-node-to-beta0) requires
-an independently reviewed transition and no pre-existing transaction store.
+published release identities. The [beta.0 upgrade](../../packaging/linux/INSTALL.md#upgrade-from-beta0-to-beta1)
+retains compatible transaction state and requires an independently
+reviewed patch transition.
 
 ## 1. Prepare and review development
 
@@ -24,8 +24,12 @@ Select `development_test_node: true` for the latter. Independently select the
 repository, workflow, source ref, commit, version and candidate purpose before
 consuming their attestations.
 
-Run `Packaged developer qualification` for all hosts with those approved
-policies and successful run IDs. Wait for every Linux and Windows/WSL2 job.
+Run `Packaged developer qualification` with the approved policies and run IDs.
+Select `all` for the complete installation matrix and `applications` for
+the installed launcher, small repositories and offline checks. Wait for
+both Linux and Windows/WSL2. Use the successful `all` run to prepare the
+selection. Keep the application reports for the release review.
+
 Use Python 3.13 and an independently installed GitHub CLI 2.96 or later
 with read access. Set `Source` to the approved development commit, `ToolsRun`
 to its developer run, `QualificationRun` to that packaged run, `Policies` to
@@ -44,15 +48,20 @@ The command reads the test-node run from the approved installation records.
 It checks the installed runtime, six transaction compiler identities and
 six client selections against the signed candidates. Inspect
 `$Review/developer-selection.json` and the printed selection digest.
-The 18 groups include the starter, two frontends, WSL image, six standard
-and six transaction toolchains, the client bundle and the disposable node.
-The 71 files under `$Review/assets` retain the original bytes and proofs.
-Only their public names have a `dev-<role>-` prefix.
+The 19 groups include the starter and wheel, two frontends, WSL image, six
+standard and six transaction toolchains, the static-site tools, client
+bundle and disposable node. Review all 76 files under `$Review/assets`.
+The wheel keeps its Python package filename. Other public names start
+with `dev-<role>-`.
 
 Review the version, original source, run IDs and license hashes. Put the
-exact selection in `packaging/dev/release-selection.json` through a reviewed
-PR. Keep the assets outside Git for comparison in step 4. Save the approved
-`selectionSha256`, including its `sha256:` prefix, separately from the checkout.
+exact selection in `packaging/dev/release-selection.json` and commit its
+matching `packaging/dev/lsf-requirements.txt` in the same reviewed PR.
+Generate the latter with `tools.lsf_wheel.requirements` from that exact
+selection. The release gate checks both inputs before publication. Keep
+the assets outside Git for comparison in step 4. Save the independently
+reviewed `selectionSha256` separately from the checkout.
+
 Preparation creates no tag or release. The original signed inputs and host
 receipts must still be available at dispatch. If any have expired, rebuild
 and qualify a fresh selection before promotion.
@@ -79,7 +88,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Toolkit review failed.' }
 
 Compare the returned source, run IDs and file counts with your review.
 The command checks the exact ELv2 text and the checkout's NOTICE against
-the selection, then hashes each of the 71 named files. Missing, extra,
+the selection, then hashes each of the 76 named files. Missing, extra,
 renamed or changed material fails the check. It requires no GitHub credentials
 and leaves the directory untouched. This verifies the transferred bytes.
 The initial verification of the signed inputs and the protected publisher's
@@ -99,14 +108,10 @@ Require the release workflow's tag/source/signer identities and check every
 listed digest before running downloaded code. The predecessor entry in
 `packaging/linux/compatibility.json` must match the authenticated manifest.
 
-For the alpha.5 to beta.0 transition, start with the authenticated stateless
-echo publication. On both systemd and rootless installations, verify the same
-publication after upgrade, then enable protected state with the **target**
-counter. Commit a change, reject a second command, refuse the reverse
-transition and verify the original results and minimum-view read. The
-predecessor has no transaction store. This tests first enablement only.
+For a stateless predecessor, retain the authenticated echo deployment
+across upgrade, enable state explicitly and exercise a new counter.
+Also exercise an existing compatible transaction store.
 
-For a predecessor with compatible state, also run the already-enabled path.
 Commit and reject updates with the original signed application before replacing
 the runtime. Check its original component and command identities, both outcomes
 and the minimum-view read after upgrading and after a refused downgrade. Run

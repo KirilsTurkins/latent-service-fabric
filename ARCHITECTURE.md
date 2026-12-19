@@ -47,7 +47,7 @@ measurements are collected in [engineering records](docs/development/engineering
 ## Execution, delivery and authority
 
 Start with the overview, then follow the owner of the behavior being changed.
-The [beta guide](docs/start/development-changes.md) lists changes since alpha.5.
+The [beta guide](docs/start/development-changes.md) covers compact projects, verified tools and upgrades.
 Accepted ADRs record design decisions. The implementation and qualification
 pages describe the supported profiles and limits.
 

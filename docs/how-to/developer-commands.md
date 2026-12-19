@@ -1,9 +1,35 @@
 # Developer commands
 
-Use `latent-dev` on a development node. For production, see the
-[Operator CLI](../reference/operator-cli.md).
+Use `lsf` with a small project. Run `lsf --help` to list commands and
+`lsf doctor` to check prerequisites. Use `latent-dev` when you need explicit
+control of the developer workspace. Production tasks use the
+[operator CLI](../reference/operator-cli.md).
 
-For a new project with `lsf.toml`, use the [small application commands](small-application-projects.md).
+## Installed application commands
+
+`lsf help` lists commands. Use `lsf help library add` or `lsf library add --help`
+to see arguments and choices before installing a guest SDK. Help is packaged
+with the launcher. It works offline and outside a project. Use `lsf version` to
+identify the installed command and `lsf doctor --lang rust` for host readiness.
+Run the command first and put options after it.
+
+
+| Task | Start with | Guide |
+| --- | --- | --- |
+| Create, inspect, edit and test | `lsf new hello --lang c`, then `lsf run` inside `hello` | [Small projects](small-application-projects.md) |
+| Define a method or prepare the editor | `lsf api inspect` or `lsf editor --prepare` | [Application interfaces](application-interfaces.md) |
+| Add a library or bind a resource | `lsf library review` or `lsf access plan` | [Libraries](application-libraries.md) and [access](application-access.md) |
+| Keep state and recover one update | `lsf state plan` | [Counters and effects](application-state.md) |
+| Work on multiple services | `lsf workspace plan` | [Workspaces](application-workspaces.md) |
+| Serve a website | `lsf web plan` | [Sites and HTTP APIs](application-web.md) |
+| Transfer a tested package | `lsf package --out ../product` | [CI and delivery](application-delivery.md) |
+| Install a client or try a server | `lsf client new orders --lang go` or `lsf server plan` | [Choose a role](install-lsf.md) |
+| Import, restore or upgrade | `lsf migrate`, `lsf restore --plan` or `lsf update --plan` | [Migration](migrate-capsule.md) and [maintenance](toolkit-maintenance.md) |
+
+Use `--json` for a machine-readable result. The terminal prints the
+requested scope before any approval. A build decision cannot authorize a
+deployment to a real target. The remaining sections document the
+underlying controller.
 
 ## Explicit workflow
 
@@ -295,6 +321,26 @@ a fresh name. For a completed setup with a lost reply,
 using `--reopen` without consent flags. Use `dev recover` for unresolved application commands.
 
 ## Configure an SSH backend
+
+For a compact project, specify the same backend when you create, restore,
+run or update the project. Get `PATH` from the administrator. Replace it
+with the absolute path to the connection document outside the project.
+The doctor and plan inspect local inputs. They do not authenticate the
+remote host. Check the planned destination, provisioning and download
+before proceeding.
+
+```bash
+lsf doctor --lang rust --backend ssh --ssh-backend PATH
+lsf new remote --lang rust --backend ssh --ssh-backend PATH --plan
+lsf new remote --lang rust --backend ssh --ssh-backend PATH
+cd remote
+lsf run --backend ssh --ssh-backend PATH
+lsf stop --backend ssh --ssh-backend PATH
+```
+
+An explicit [container frontend](../component-development/devcontainer.md)
+uses `--backend devcontainer` inside Linux, with SSH paths in the container.
+For direct Linux and managed WSL2, omit both options.
 
 The administrator supplies a dedicated account, private identity file,
 known-hosts file checked through another trusted channel, and matching helper

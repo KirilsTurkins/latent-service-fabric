@@ -1,5 +1,9 @@
 # Creating a capsule
 
+This guide uses `latent-dev` for direct control of compiler inputs, tests
+and deployment. For the smaller `lsf.toml` layout, follow
+[Application development](../start/application-development.md).
+
 Create a small program and run it on your development node. Start with a greeting,
 then try a word counter or shipping calculator. Each accepts typed input and
 returns either an answer or a helpful application error.

@@ -29,6 +29,10 @@ def probe(destination):
     modules.extend('experience/' + path.stem for path in sorted((ROOT / 'tools/experience').glob('*.py'))
                    if path.name not in ('package.py', 'linux_host.py'))
     files = {'tools/' + name + '.py': (ROOT / 'tools' / (name + '.py')).read_bytes() for name in modules}
+    from . import article
+    for language in article.LANGUAGES:
+        article.example(language)
+    files['tools/experience/' + article.GUIDE] = article.guide().encode()
     files.update({'tools/__init__.py': b'', '__main__.py':
         b'from tools.experience.main import main\nraise SystemExit(main())\n',
         'LICENSE': (ROOT / 'LICENSE').read_bytes(), 'NOTICE': (ROOT / 'NOTICE').read_bytes()})

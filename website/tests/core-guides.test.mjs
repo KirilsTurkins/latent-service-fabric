@@ -15,8 +15,8 @@ test('Start leads to packaged application development and retains the source-nod
     ['start/index', 'start/application-development', 'start/developer-setup', 'start/development-workspace']);
   const expected = {
     start: ['start/index', 'start/application-development', 'start/developer-setup', 'start/first-node'],
-    learn: ['learn/author-your-first-capsule', 'learn/deliver-and-recover-a-capsule'],
-    howTo: ['how-to/operate-and-contribute'],
+    learn: ['learn/author-your-first-capsule', 'learn/application-recipes', 'learn/deliver-and-recover-a-capsule'],
+    howTo: ['how-to/operate-and-contribute', 'how-to/install-lsf', 'how-to/toolkit-maintenance'],
   };
   for (const [group, ids] of Object.entries(expected)) {
     for (const id of ids) {

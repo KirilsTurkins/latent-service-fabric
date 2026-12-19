@@ -154,12 +154,13 @@ try {
       assert.match(await page.locator('[data-guide="later-phase-boundary"] h2').innerText(), /single-node transactions/);
       await page.getByLabel('SDK language', {exact: true}).selectOption('Go');
       assert.deepEqual((await page.locator('[data-guide]').evaluateAll(nodes => nodes.map(node => node.dataset.guide))).sort(),
-        ['application-libraries', 'author-capsule', 'client-go', 'libraries-go', 'order-draft', 'packaged-resources', 'transaction-client',
-          'transaction-recovery', 'transactional-guest']);
+        ['adopt-project', 'application-delivery', 'application-libraries', 'author-capsule', 'client-go',
+          'counter', 'create-application', 'libraries-go', 'order-draft', 'packaged-resources', 'quote-orders',
+          'restore-offline', 'transaction-client', 'transaction-recovery', 'transactional-guest']);
       await page.getByLabel('Topic', {exact: true}).selectOption('angular-browser');
       await page.getByRole('status').getByText(/No tasks match/).waitFor();
       await page.getByRole('link', {name: 'Clear filters', exact: true}).click();
-      await page.getByRole('status').getByText(/58 tasks/).waitFor();
+      await page.getByRole('status').getByText(/66 tasks/).waitFor();
       await page.getByLabel('Topic', {exact: true}).selectOption('static-web-delivery');
       await page.locator('[data-guide="deliver-website"]').getByRole('link', {name: 'Deliver a website', exact: true}).click();
       await page.waitForURL(`${prefix}docs/how-to/deliver-a-website/`);
@@ -204,8 +205,19 @@ try {
       await page.goto(`${prefix}docs/start/`, {waitUntil: 'networkidle'});
       await page.locator('main').getByRole('link', {name: 'Application development', exact: true}).click();
       await page.waitForURL(`${prefix}docs/start/application-development/`);
+      const start = page.locator('main');
+      await start.getByRole('tab', {name: 'Windows', exact: true}).click();
+      await start.locator('pre:visible').filter({hasText: 'lsf-requirements.txt'}).first().waitFor();
+      await start.getByRole('tab', {name: 'Ubuntu', exact: true}).click();
+      await start.getByRole('tab', {name: 'C#/.NET', exact: true}).click();
+      await start.locator('pre:visible').filter({hasText: 'lsf new hello --lang dotnet'}).waitFor();
+      await start.locator('a[href*="/docs/learn/application-recipes/"]').first().click();
+      await page.locator('main pre:visible').filter({hasText: 'lsf new quotes --lang dotnet'}).waitFor();
+      await page.locator('main pre:visible').filter({hasText: 'public static Result<uint, string> Quote'}).waitFor();
+      await page.goto(`${prefix}docs/start/application-development/`, {waitUntil: 'networkidle'});
       await audit('application-choices');
       const applicationPages = [
+        ['learn/application-recipes', 'Build a quotation service'],
         ['start/development-workspace', 'Set up your development workspace'],
         ['component-development/creating-a-capsule', 'Creating a capsule'],
         ['learn/deliver-and-recover-a-capsule', 'Edit, deploy and recover a capsule'],

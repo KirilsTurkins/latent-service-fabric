@@ -6,7 +6,7 @@ select the publication for GET and HEAD, and retain enough information to roll
 back. Static requests use the node's shared HTTP listener without starting a
 capsule activation.
 
-Use the `0.1.0-beta.0` CLI and matching Node.js and Python helpers.
+Use the `0.1.0-beta.1` CLI and matching Node.js and Python helpers.
 Run these commands on Linux or inside WSL2. For capsule source code, see
 [developer commands](developer-commands.md).
 
@@ -35,7 +35,7 @@ Install Node.js 24 and Python 3.13. After verifying the release, check out
 the matching helpers and compare the commit with the verified source.
 
 ```sh
-git clone --branch 0.1.0-beta.0 --depth 1 https://github.com/KirilsTurkins/latent-service-fabric.git lsf-tools
+git clone --branch 0.1.0-beta.1 --depth 1 https://github.com/KirilsTurkins/latent-service-fabric.git lsf-tools
 cd lsf-tools
 git rev-parse HEAD
 ```

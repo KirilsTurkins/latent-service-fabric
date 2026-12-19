@@ -56,10 +56,26 @@ const operatorTasks = [
 ];
 
 const integrationGuides = [
-  ['development-changes', 'Choose workflows added since alpha.5', 'evaluate-install-contribute', ['capsule-author', 'operator', 'contributor'], [],
+  ['create-application', 'Install LSF and make your first call', 'evaluate-install-contribute',
+    ['evaluator', 'capsule-author'], Object.values(languages), ['start/application-development', 'how-to/install-lsf']],
+  ['quote-orders', 'Add a typed operation and test a rejected order', 'application-inputs',
+    ['capsule-author'], Object.values(languages), ['learn/application-recipes.mdx', 'how-to/application-interfaces']],
+  ['adopt-project', 'Adopt existing code or convert a beta project', 'application-inputs',
+    ['capsule-author'], Object.values(languages), ['how-to/small-application-projects', 'how-to/migrate-capsule']],
+  ['restore-offline', 'Restore a clone, update tools and reclaim disk space', 'application-inputs',
+    ['capsule-author'], Object.values(languages), ['how-to/toolkit-maintenance', 'how-to/application-libraries']],
+  ['counter', 'Keep state and recover one update without a broker', 'transactions-effects',
+    ['capsule-author'], Object.values(languages), ['how-to/application-state']],
+  ['service-pair', 'Connect two services with a shared contract', 'application-inputs',
+    ['capsule-author'], ['TypeScript', 'C'], ['how-to/application-workspaces', 'how-to/application-access']],
+  ['web-preview', 'Preview a site with an optional HTTP API', 'static-web-delivery',
+    ['web-developer', 'capsule-author'], ['TypeScript'], ['how-to/application-web']],
+  ['application-delivery', 'Hand a tested package to an operator', 'evaluate-install-contribute',
+    ['capsule-author', 'operator'], Object.values(languages), ['how-to/application-delivery']],
+  ['development-changes', 'See what changed in beta.1', 'evaluate-install-contribute', ['capsule-author', 'operator', 'contributor'], [],
     ['start/development-changes']],
   ['application-libraries', 'Add, review and update application libraries', 'application-inputs', ['capsule-author'], Object.values(languages),
-    ['how-to/add-application-libraries']],
+    ['how-to/application-libraries', 'how-to/add-application-libraries']],
   ...[['rust', 'Rust', 'rust-library-authoring'], ['c', 'C', 'c-dependencies'],
     ['typescript', 'TypeScript', 'typescript-library-authoring'], ['go', 'Go', 'go-library-authoring'],
     ['java', 'Java', 'java-dependencies'], ['dotnet', 'C#/.NET', 'dotnet-dependencies']]

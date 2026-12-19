@@ -1,10 +1,13 @@
 # Get the developer tools
 
-Build an application without an LSF checkout or a local guest compiler.
-For **0.1.0-beta.0**, use the [signed release](#download-your-toolkit) or
+For a small project, [install the launcher and run a capsule](application-development.md).
+Use this guide when you need the underlying `latent-dev` controller,
+explicit workspace setup or a separately authenticated offline selection.
+
+For **0.1.0-beta.1**, use the [signed release](#download-your-toolkit) or
 [approved Development candidates](#download-development-candidates).
 Keep the toolkit, test node and compiler from the same selection.
-If you have alpha.5, use its versioned guide for stateless work.
+Choose the versioned guide for a different release.
 
 | Goal | Selection | Next step |
 | --- | --- | --- |
@@ -46,7 +49,7 @@ import hashlib, json, os, re, subprocess, sys
 from pathlib import Path
 
 repo = 'KirilsTurkins/latent-service-fabric'
-version = '0.1.0-beta.0'
+version = '0.1.0-beta.1'
 if len(sys.argv) != 2 or not re.fullmatch('[a-f0-9]{40}', sys.argv[1]):
     raise SystemExit('Supply the approved release commit.')
 commit = sys.argv[1]

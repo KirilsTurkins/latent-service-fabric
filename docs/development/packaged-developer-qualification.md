@@ -1,5 +1,26 @@
 # Packaged developer qualification
 
+## Qualify the installed command
+
+Use the [candidate procedure](../how-to/verify-candidate.md) for a pair of
+reviewed developer and native test-node runs from the same commit. In the
+packaged qualification workflow select `applications` for all six languages
+on both Linux and Windows. Select `applications-linux` or
+`applications-windows` to diagnose one host. The separate `all` selection
+exercises the expanded toolkit, including its SSH and devcontainer checks.
+Release preparation consumes that full qualification as well.
+
+The application jobs install an exact candidate wheel in an empty account
+or runner directory. They exercise interactive setup, the greeting and edit,
+a typed service from the guide, small project limits, negative controls,
+migration, source changes and cold restores. Linux also exercises a reviewed
+transfer on a disconnected container. Per-language result artifacts carry
+the timings and project measurements. A missing host, skipped operation or
+portable-only test cannot establish a working installed node.
+
+Use [Application libraries](../how-to/application-libraries.md) for a
+compact project. The explicit commands below apply to expanded projects.
+
 ## Move a reviewed application to an offline build directory
 
 In the development frontend, run `latent-dev dev dependencies` after reviewing

@@ -157,8 +157,9 @@ def lifecycle(app, directory, history, *, persistent=False):
 
 
 def standard(app, work, language, template):
-    directory = work / template
-    app.call(work, 'new', template, '--lang', language, '--template', template)
+    directory = work / ('quotes' if template == 'blank' else template)
+    app.call(work, 'new', directory.name, '--lang', language, '--template', template,
+             *(['--package', 'shop:quotes'] if template == 'blank' else []))
     info = app.call(directory, 'inspect')
     count = len(info['cases'])
     history = measure.Project(directory, cases=count)
@@ -169,19 +170,8 @@ def standard(app, work, language, template):
     editor(app, directory, history)
     lifecycle(app, directory, history)
     if template == 'blank':
-        change = ['api', 'add', 'calculate', '--arg', 'items:u32', '--returns', 'u32']
-        app.call(directory, *change)
-        history.capture('api-preview')
-        app.call(directory, *change, '--apply')
-        actual = app.call(directory, 'api', 'inspect', '--exact')
-        require('calculate' in str(actual), 'new exported function missing')
-        changed = app.call(directory, 'run', '2', '--operation', 'calculate', approve=TEST)
-        require(changed['passed'] and changed['response']['activation']
-                and changed['response']['values'] == [{'ok': 2}], 'new operation omitted')
-        app.call(directory, 'api', 'export', '--use', '--apply')
-        require((directory / 'api.wit').is_file(), 'explicit WIT missing')
-        app.call(directory, 'api', 'inline', '--apply')
-        require(app.call(directory, 'test', approve=TEST)['passed'], 'declared application cases failed')
+        from . import article
+        article.quote(app, directory, language, history, TEST)
     stop(app, directory)
     if template != 'blank':
         history.capture('stopped')
