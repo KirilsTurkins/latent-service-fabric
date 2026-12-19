@@ -49,6 +49,21 @@ class Projects(unittest.TestCase):
         self.store = self.root / 'home'
         paths.new_directory(self.store)
 
+    def test_checkout_identity_preserves_a_reopen_and_distinguishes_a_replaced_repository(self):
+        checkout = self.root / 'shop'
+        metadata = checkout / '.git'
+        metadata.mkdir(parents=True)
+        (metadata / 'config').write_bytes(b'[core]\n\tbare = false\n')
+        selected = compact_store.location(checkout)
+        self.assertEqual(selected, compact_store.location(checkout))
+        metadata.rename(self.root / 'prior-repository')
+        metadata.mkdir()
+        (metadata / 'config').write_bytes(b'[core]\n\tbare = false\n')
+        self.assertNotEqual(selected, compact_store.location(checkout))
+        second = compact_store.location(checkout)
+        (metadata / 'config').write_bytes(b'[core]\n\tbare = true\n')
+        self.assertNotEqual(second, compact_store.location(checkout))
+
     def test_all_starters_include_cases_and_meet_each_individual_budget(self):
         visited = set()
         for abi in (HOST_ABI, TRANSACTION_HOST_ABI):
