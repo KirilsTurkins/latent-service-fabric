@@ -154,9 +154,7 @@ def scan(root, *, explicit=None, verify=False):
             'scope': 'local desktop only, excludes backend and native server storage'}
 
 
-def cache(argv, root, report, *, default=False):
-    from tools import lsf_cache
-    from tools.dev_workflow import toolkit_versions as versions
+def cache_parser():
     parser = argparse.ArgumentParser(prog='lsf cache', allow_abbrev=False)
     parser.add_argument('action', nargs='?', default='list',
                         choices=('list', 'prune', 'pin', 'unpin', 'repair', 'block', 'unblock'))
@@ -164,7 +162,13 @@ def cache(argv, root, report, *, default=False):
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--bundle')
     parser.add_argument('--source')
-    args = parser.parse_args(argv)
+    return parser
+
+
+def cache(argv, root, report, *, default=False):
+    from tools import lsf_cache
+    from tools.dev_workflow import toolkit_versions as versions
+    args = cache_parser().parse_args(argv)
     require(not args.apply or args.action != 'list', 'choose-what-to-prune')
     require(not args.source or versions.SOURCE.fullmatch(args.source), 'provide an exact --source commit')
     if args.source and default:

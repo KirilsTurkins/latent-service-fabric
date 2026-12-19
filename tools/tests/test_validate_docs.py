@@ -63,6 +63,21 @@ class DocumentationValidationTests(unittest.TestCase):
         self.assertGreaterEqual(report["commands"], 25)
         self.assertEqual(report["errors"], [])
 
+    def test_installed_examples_use_only_public_options_and_current_commands(self):
+        def sample(*commands):
+            return "```bash\n" + "\n".join(commands) + "\n```\n"
+        report = validator.launcher_examples({
+            "docs/how-to/demo.md": sample("lsf new demo --lang java --plan", "lsf client new orders --lang go",
+                                         "lsf library add example --paths libraries/foo", "lsf run --guess",
+                                         "lsf client inspect --inputs private", "lsf new demo --lang basic"),
+            "website/versioned_docs/old/doc.md": sample("lsf historical"),
+            "examples/compact-ci/build.sh": 'lsf ci build --policy "$P" --out "$OUT" --offline',
+        })
+        self.assertEqual(report["commands"], 7)
+        self.assertEqual(len(report["errors"]), 4, report)
+        for option in ("--paths", "--guess", "--inputs", "basic"):
+            self.assertIn(option, " ".join(report["errors"]))
+
     def test_application_command_drift_is_rejected_without_executing_examples(self) -> None:
         source = "docs/start/development-workspace.md"
         examples = {

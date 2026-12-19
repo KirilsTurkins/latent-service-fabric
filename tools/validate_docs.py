@@ -33,6 +33,39 @@ APPLICATION_GUIDES = frozenset({"docs/start/application-development.md",
     "docs/learn/call-a-stateful-capsule.mdx"})
 
 
+def launcher_examples(documents: dict[str, str]) -> dict:
+    """Parse current shell examples without resolving paths, running a shell or accessing a node."""
+    import contextlib
+    import io
+    import shlex
+    from tools.build_lsf_commands import public_parser, normalize
+
+    parser = public_parser()
+    errors, count = [], 0
+    for source, document in documents.items():
+        if source.startswith('website/versioned_docs/'):
+            continue
+        blocks = ([document] if source.endswith('.sh') else
+                  re.findall(r"^```(?:sh|powershell|bash|shell)(?: lsf-command=(?:guest|client))?\n(.*?)^```",
+                             document, re.M | re.S))
+        for block in blocks:
+            for line in re.sub(r"[`\\]\n\s*", " ", block).splitlines():
+                if not line.lstrip().startswith("lsf "):
+                    continue
+                count += 1
+                output = io.StringIO()
+                try:
+                    args = shlex.split(line, comments=True)[1:]
+                    with contextlib.redirect_stderr(output), contextlib.redirect_stdout(output):
+                        parser.parse_args(normalize(args))
+                except (ValueError, SystemExit) as exc:
+                    if isinstance(exc, SystemExit) and exc.code == 0:
+                        continue
+                    reason = output.getvalue().strip().splitlines() or [str(exc)]
+                    errors.append(f"{source}: {line.strip()!r} does not match the installed launcher. {reason[-1]}")
+    return {"commands": count, "errors": errors}
+
+
 def application_guide_contracts(documents: dict[str, str]) -> dict:
     """Check displayed command names/options against the actual frontend parser.
 
@@ -316,7 +349,7 @@ def validate_docs(root: Path = ROOT, tracked_paths: Iterable[str] | None = None,
                 if not content.strip():
                     errors.append(f"{name}: empty Markdown document")
                 documents[name] = prose(content, name, errors)
-                if name in APPLICATION_GUIDES:
+                if name in APPLICATION_GUIDES or ("lsf " in content and not name.startswith("website/versioned_docs/")):
                     application_guides[name] = content
                 if name.startswith("website/versioned_docs/"):
                     if registered_snapshot_document(root, name, tracked):
@@ -365,6 +398,12 @@ def validate_docs(root: Path = ROOT, tracked_paths: Iterable[str] | None = None,
                     pass
     errors.extend(svg_errors(root, svgs, require_documents))
     application = application_guide_contracts(application_guides) if application_guides else {"commands": 0, "errors": []}
+    example = "examples/compact-ci/build.sh"
+    if example in tracked and ordinary_path(root, example):
+        application_guides[example] = (root / example).read_text(encoding="utf-8")
+    launcher = launcher_examples(application_guides) if application_guides else {"commands": 0, "errors": []}
+    application["commands"] += launcher["commands"]
+    errors.extend(launcher["errors"])
     errors.extend(application["errors"])
     return {"documents": len(documents), "versioned_documents": len(snapshots), "svgs": len(svgs), "local_links": checked_links,
             "anchors": checked_anchors, "application_commands": application["commands"], "errors": errors}
