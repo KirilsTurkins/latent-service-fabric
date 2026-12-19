@@ -26,6 +26,32 @@ class CompactWatch(unittest.TestCase):
         with self.assertRaisesRegex(DevError, 'invalid-coordination-file'), state.lock(self.root, 'run.lock'):
             pass
 
+    def test_signed_run_uses_the_bound_profile_without_executing_test_cases(self):
+        from contextlib import nullcontext
+        import base64
+
+        owner = object.__new__(session.Session)
+        owner.ws = self.root
+        owner.view = SimpleNamespace(recipe='recipe', access=None)
+        owner.check, owner.save, owner.step = Mock(), Mock(), lambda stage: nullcontext()
+        owner.item = {'admission': 'signed-fixture', 'build': {
+            'source': 'edited', 'buildKey': 'build', 'artifacts': {'component': 'compiled'}},
+            'deployment': {'publication': 'reviewed', 'generation': '1'}}
+        observed = {'publication': 'reviewed', 'generation': '2', 'revision': {'releaseDigest': 'compiled'}}
+        answer = {'outcomeKnown': True, 'category': 'success', 'data': {'resolvedRevision': observed['revision'],
+                  'payload': {'data': base64.b64encode(encode([{'ok': 'Morning, Mira!'}]))}, 'activationId': 'one'}}
+        owner.connection = Mock()
+        owner.connection.call.side_effect = [observed, answer, observed | {'publication': 'stale'}]
+        owner.prepare_invocation()
+        self.assertEqual(owner.item['deployment']['generation'], '2')
+        result = owner.invoke({'function': 'hello'})
+        self.assertEqual(result['values'], [{'ok': 'Morning, Mira!'}])
+        self.assertEqual([x.args for x in owner.connection.call.call_args_list], [
+            ('test', {'expectedProject': {'recipe': 'recipe', 'source': 'edited'}, 'prepareInvocation': True}),
+            ('invoke', {'function': 'hello', 'applicationBuild': 'build'})])
+        with self.assertRaisesRegex(DevError, 'another build'):
+            owner.prepare_invocation()
+
     def test_handler_edits_cancel_only_their_own_build(self):
         spec = model.Spec('sample', 'c')
         slot, inventory, _ = toolkit(self.root)

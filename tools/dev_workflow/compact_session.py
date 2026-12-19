@@ -385,10 +385,30 @@ class Session:
                                     'required capability denied on this publication')
             return compact_tests.explain(self.view, result)
 
+    def prepare_invocation(self):
+        # A normal run makes one call. Applying runtime policies must never
+        # replay the user's suite or make its previous expected values a gate.
+        with self.step('grants'), state.lock(self.ws):
+            self.check()
+            expected = {'recipe': self.view.recipe, 'source': self.item['build']['source']}
+            access = self.connection.call('test', {'expectedProject': expected, 'prepareInvocation': True},
+                                          timeout=165)
+            require(access['publication'] == self.item['deployment']['publication'] and
+                    access['revision']['releaseDigest'] == self.item['build']['artifacts']['component'],
+                    'grants observed on another build')
+            if self.view.access:
+                for need in self.view.spec.access:
+                    if not need.optional:
+                        require(access['grants'].get(need.contract, {}).get('effect') == 'allow',
+                                'required capability denied on this publication')
+                self.item['access'] = access
+            self.item['deployment']['generation'] = access['generation']
+            self.save('ready')
+
     def invoke(self, payload):
         with self.step('invoke'), state.lock(self.ws):
             self.check()
-            if self.view.access:
+            if self.item['admission'] == 'signed-fixture':
                 payload = {**payload, 'applicationBuild': self.item['build']['buildKey']}
             answer = self.connection.call('invoke', payload, timeout=160)
             require(answer['outcomeKnown'], 'unknown invocation result')
@@ -456,13 +476,7 @@ class Session:
                                 result.update(passed=report['passed'], tests=report['results'], environment='node')
                             elif command in ('run', 'invoke'):
                                 if self.item['admission'] == 'signed-fixture':
-                                    # The test owner publishes the required runtime policies
-                                    # and restores normal grants after denial assertions.
-                                    checks = self.test([])
-                                    if not checks['passed']:
-                                        result.update(passed=False, tests=checks['results'])
-                                        self.save('rejected', passed=False)
-                                        return result
+                                    self.prepare_invocation()
                                 result['response'] = self.invoke(payload)
                                 result['passed'] = result['response']['category'] == 'success'
                             if result['passed']:

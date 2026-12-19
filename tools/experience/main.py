@@ -114,7 +114,7 @@ def run(args, support):
     app = invocations.Commands(installed, env, projects, source, backend, ssh=args.ssh,
                                state=work / 'remote-store' if remote else None)
     require(not app.store.exists(), 'a retained workspace cannot qualify a first use')
-    report = {'source': source, 'developerRun': selected['developer']['id'], 'runtimeRun': selected['runtime']['id'],
+    report = {'source': source, 'developerRun': selected['developer']['id'], 'nativeRun': selected['runtime']['id'],
               'version': plan['version'], 'language': args.language, 'backend': backend,
               'host': measure.host(), 'installation': setup, 'commands': app.rows, 'completed': False}
     started = time.monotonic()

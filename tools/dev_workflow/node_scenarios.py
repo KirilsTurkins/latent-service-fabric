@@ -76,9 +76,58 @@ def _collect_node_observations(collector, client, selectors, deadline):
         collector.observe_node(case, observed, activation, service, unavailable=reason)
 
 
+def apply_execution(root, descriptor, receipt, deployed, grants, installed, execution, cli, journal, deadline):
+    from .helper import deploy
+
+    recovery = None
+    effective = {}
+    if execution is not None:
+        selected = node_test_grants.selection(root, descriptor, deployed["publication"], execution, installed, cli, journal)
+        if grants != selected:
+            # A lost reply is resolved against this deployment's original journal entry.
+            recovery = node_deployment.switch(cli, journal,
+                lambda: deploy(root, test_grants=selected, deadline=deadline), deadline)
+    deployed, revision, grants = node_tests.target(root, descriptor, receipt, cli)
+    if execution is not None:
+        require(selected == grants, "test-effective-policy-selection-changed")
+        effective = {grant["capability"]: {"policy": grant["policy"], "effect":
+            "deny" if grant["capability"] in execution.get("deniedCapabilities", []) else "allow"}
+            for grant in grants}
+    return deployed, revision, grants, effective, recovery
+
+
+def prepare_invocation(root, saved):
+    """Apply the authenticated application profile without invoking any test inputs."""
+    from . import node_test_signing
+    from .helper import client
+
+    descriptor = saved["descriptor"]
+    require(root.name.startswith("test-") and descriptor["hostAbi"] != TRANSACTION_HOST_ABI
+            and "transactionProfile" not in descriptor and len(descriptor["scenarios"]) == 1,
+            "stateless-test-application-required")
+    source, receipt = build.accepted(root, saved)
+    node_test_signing.selected(root, receipt)
+    installed = node_test_profile.installed(root, descriptor, service.request(root, "status"))
+    # Select the normal application grants from the accepted projection. A
+    # caller cannot provide policy data, select a denial case or add a provider.
+    cases = scenarios.validate(decode(paths.read(source, descriptor["scenarios"][0])), "node")["scenarios"]
+    require(cases and cases[0]["service"] == descriptor["service"]
+            and not cases[0]["id"].endswith(("-runtime-denied", "-after-runtime-denial")),
+            "application-execution-profile-required")
+    execution = cases[0].get("execution", {"grants": []})
+    deadline = time.monotonic() + 150
+    cli, journal = client(root, deadline=deadline)
+    deployed, _, grants = node_tests.target(root, descriptor, receipt, cli)
+    deployed, revision, _, effective, _ = apply_execution(
+        root, descriptor, receipt, deployed, grants, installed, execution, cli, journal, deadline)
+    return {"publication": deployed["publication"], "generation": deployed["generation"],
+            "revision": revision, "grants": effective,
+            "providers": {row["capability"]: row["profile"] for row in installed.values()}}
+
+
 def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=None):
     from tools import guest_compatibility_outcomes
-    from .helper import client, deploy, installation
+    from .helper import client, installation
     members(arguments, {"environment", "selection"}, {"allowTransactionCommands", "measureRuntime"})
     measure = arguments.get("measureRuntime", False)
     require(type(measure) is bool, "runtime-measurement-invalid")
@@ -148,22 +197,10 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
                 return node_transaction_command.execute(root, app, journal, case, raw, budget, revision, caller=caller)
             return node_transaction_query.execute(root, app, case, raw, budget)
         execution = case.get("execution", {"grants": []}) if installed is not None else None
-        if execution is not None:
-            selected = node_test_grants.selection(root, descriptor, deployed["publication"], execution, installed, cli, journal)
-            if current_grants != selected:
-                # Apply once, then reconcile only its original durable receipt
-                # on response loss. The target is re-observed before Invoke.
-                recovery = node_deployment.switch(cli, journal,
-                    lambda: deploy(root, test_grants=selected, deadline=deadline), deadline)
-                if recovery is not None:
-                    deployment_recoveries.append({"case": case["id"], **recovery})
-                current_grants = selected
-        deployed, revision, current_grants = node_tests.target(root, descriptor, build_receipt, cli)
-        if execution is not None:
-            require(selected == current_grants, "test-effective-policy-selection-changed")
-            effective = {grant["capability"]: {"policy": grant["policy"], "effect":
-                "deny" if grant["capability"] in execution.get("deniedCapabilities", []) else "allow"}
-                for grant in current_grants}
+        deployed, revision, current_grants, effective, recovery = apply_execution(
+            root, descriptor, build_receipt, deployed, current_grants, installed, execution, cli, journal, deadline)
+        if recovery is not None:
+            deployment_recoveries.append({"case": case["id"], **recovery})
         path = root / "test-input.json"
         if path.exists():
             paths.read(root, path.name, 1048576)

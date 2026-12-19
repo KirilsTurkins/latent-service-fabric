@@ -498,6 +498,11 @@ def test(root: Path, arguments: dict) -> dict:
             require(digest(raw) == receipt["artifacts"]["capsule"], "different-capsule-manifest")
             return {"imports": sorted(row["contract"] for row in decode(raw)["imports"]),
                     "component": receipt["artifacts"]["component"]}
+        if "prepareInvocation" in arguments:
+            from .node_scenarios import prepare_invocation
+            members(arguments, {"prepareInvocation"})
+            require(arguments["prepareInvocation"] is True, "explicit-invocation-preparation-required")
+            return prepare_invocation(root, saved)
         if "counter" in arguments:
             from .counter_transactions import perform
             members(arguments, {"counter"})
