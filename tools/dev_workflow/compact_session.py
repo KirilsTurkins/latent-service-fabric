@@ -337,7 +337,10 @@ class Session:
                 self.check()
                 preparation = {'consent': True, 'admission': self.item['admission']}
                 if self.view.access and self.view.access.fixtures:
-                    preparation['fixtures'] = self.view.access.fixtures
+                    preparation['fixtures'] = dict(self.view.access.fixtures)
+                    if self.item.get('provider'):
+                        child = preparation['fixtures']['localService']
+                        preparation['fixtures']['localService'] = {**child, 'providerReceipt': self.item['provider']}
                 if self.view.spec.template == 'task-delay':
                     preparation['fixtures'] = decode(self.view.files['app/task-delay-fixtures.json'])
                 result = self.connection.call('prepare-test', preparation, timeout=105)
@@ -383,6 +386,8 @@ class Session:
     def invoke(self, payload):
         with self.step('invoke'), state.lock(self.ws):
             self.check()
+            if self.view.access:
+                payload = {**payload, 'applicationBuild': self.item['build']['buildKey']}
             answer = self.connection.call('invoke', payload, timeout=160)
             require(answer['outcomeKnown'], 'unknown invocation result')
             if answer['category'] not in ('success', 'declared-error'):
@@ -396,6 +401,13 @@ class Session:
             result = data if answer['category'] == 'success' else data['declaredError']
             return {'category': answer['category'], 'activation': data['activationId'],
                     'values': decode(base64.b64decode(result['payload']['data'], validate=True), 1048576)}
+
+    def record_checks(self, suite, passed, count):
+        self.item['tests'] = {'revision': self.view.identity, 'suite': suite, 'count': count,
+                              'selection': {'build': (self.item.get('build') or {}).get('buildKey'),
+                                            'site': self.item.get('package')},
+                              'status': 'passed' if passed else 'failed'}
+        self.save()
 
     def promote(self):
         self.check()
@@ -436,7 +448,9 @@ class Session:
                             self.activate()
                             alive()
                             if command == 'test':
+                                self.record_checks('node', False, 0)
                                 report = self.test(selection)
+                                self.record_checks('node', report['passed'] and not selection, len(report['results']))
                                 result.update(passed=report['passed'], tests=report['results'], environment='node')
                             elif command in ('run', 'invoke'):
                                 if self.item['admission'] == 'signed-fixture':

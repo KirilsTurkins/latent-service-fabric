@@ -44,13 +44,15 @@ def maintained(language='rust'):
 
 
 class DetachedSelection(unittest.TestCase):
-    def test_default_cache_identity_is_byte_identical_and_selected_keys_are_isolated(self):
+    def test_sbom_cache_rejects_old_entries_and_isolates_selected_keys(self):
         value, record = maintained(), {'identity': common.digest(b'source')}
         recipe, host, packager = project.trust_identity(value), 'linux-x86_64', common.digest(b'packager')
-        original = common.digest(common.encode({'observationProfile': 'compiler-and-controller-v1',
+        key = {'observationProfile': 'compiler-and-controller-sbom-v2',
             'source': record['identity'], 'recipe': recipe, 'tools': value['build']['tools'],
             'hostAbi': value['hostAbi'], 'controllerHostAbi': common.HOST_ABI,
-            'host': host, 'target': value['build']['target'], 'packager': packager}))
+            'host': host, 'target': value['build']['target'], 'packager': packager}
+        original = common.digest(common.encode(key))
+        self.assertNotEqual(original, common.digest(common.encode(dict(key, observationProfile='compiler-and-controller-v1'))))
         self.assertEqual(build_cache.identity(record, value, recipe, host, packager), original)
         self.assertEqual(build_cache.identity(record, value, recipe, host, packager, executable_approval=None), original)
         self.assertEqual(len({original, *(build_cache.identity(record, value, recipe, host, packager,

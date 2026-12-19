@@ -90,7 +90,7 @@ def source(raw: bytes) -> str:
     return re.sub(r'(?m)^// lsf-example-(?:begin|end): [^\n]*\n?', '', raw.decode()).strip() + '\n'
 
 
-def typescript(code: str, template: str, *, public: bool, package=None, depth=1) -> str:
+def typescript(code: str, template: str, *, public: bool, package=None, depth=1, local=False) -> str:
     """Only rewrite module specifiers in import declarations, never handler text."""
     package = package or 'examples-' + template
     modules = {'@lsf/contract': f'../generated/interfaces/{package}-api.js'}
@@ -104,6 +104,8 @@ def typescript(code: str, template: str, *, public: bool, package=None, depth=1)
 
     def replace(match):
         spec = match[2]
+        if spec == '@lsf/local' and local:
+            return match[0]
         require(not spec.startswith('@lsf/') or spec in modules, f'unknown SDK module {spec[:80]}')
         return match[1] + modules.get(spec, spec) + match[3]
 
@@ -258,7 +260,8 @@ def project_sources(spec: Spec, files: dict[str, bytes], authored: dict[str, byt
             require('/node_modules/' not in path and '/@lsf/' not in path, f'{path}: reserved SDK module')
             if path != entry:
                 sources[path] = typescript(raw.decode(), kind, public=False,
-                    package=surface.path.replace(':', '-') if surface else None, depth=path.count('/')).encode()
+                    package=surface.path.replace(':', '-') if surface else None, depth=path.count('/'),
+                    local=any(n.name == 'call' for n in spec.access)).encode()
     if lang == 'dotnet' and spec.profile == 'standard':
         from . import compact_bindings, compact_methods
         package = surface.path if surface else 'examples:' + kind
@@ -295,6 +298,6 @@ def project_sources(spec: Spec, files: dict[str, bytes], authored: dict[str, byt
             operation = 'quote' if kind == 'shipping' else 'count'
             code = f'#define {operation} exports_examples_{kind.replace("-", "_")}_api_{operation}\n' + code
         elif lang == 'typescript':
-            code = typescript(code, kind, public=False)
+            code = typescript(code, kind, public=False, local=any(n.name == 'call' for n in spec.access))
         sources[entry] = code.encode()
     files.update({'app/' + path: raw for path, raw in sources.items()})

@@ -28,6 +28,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             &args[3..],
         );
     }
+    if (3..=4).contains(&args.len()) && args[0] == "demo-sign-static" {
+        return authoring::sign_static(
+            std::path::Path::new(&args[1]),
+            std::path::Path::new(&args[2]),
+            args.get(3).map(std::path::Path::new),
+        );
+    }
+    if args.len() == 4 && args[0] == "demo-sign-update" {
+        return authoring::sign_update(
+            std::path::Path::new(&args[1]),
+            std::path::Path::new(&args[2]),
+            std::path::Path::new(&args[3]),
+        );
+    }
     if args.len() == 3 && args[0] == "demo-sign-rust-transaction" {
         return authoring::sign_rust_transaction(
             std::path::Path::new(&args[1]),

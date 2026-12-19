@@ -107,6 +107,10 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
     if (root / "test-profile-plan.json").exists():
         paths.read(root, "test-profile-plan.json")
         (root / "test-profile-plan.json").unlink()
+    if (root / 'browser').exists():
+        require(root.name.startswith('test-') and (root / 'web-intent.json').is_file(), 'site-owner-required')
+        paths.read(root, 'web-intent.json')
+        files.remove_tree(root / 'browser', maximum=4096)
     if (root / "test-signing").exists():
         require(root.name.startswith("test-") and (root / "test-signing-intent.json").exists(), "test-signing-owner-required")
         paths.read(root, "test-signing-intent.json")

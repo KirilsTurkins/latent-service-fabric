@@ -19,7 +19,7 @@ OWNER = 'revision-owner.json'
 ALLOWED = frozenset(('status', 'logs', 'up', 'down', 'recover', 'purge', 'doctor', 'snapshot',
                      'build', 'build-status', 'cancel-build', 'deploy', 'invoke', 'test', 'prepare-test',
                      'executable-approval-request', 'capture-begin', 'capture-chunk', 'capture-finish',
-                     'preflight', 'install'))
+                     'preflight', 'install', 'web', 'handoff'))
 
 
 def validate(value):

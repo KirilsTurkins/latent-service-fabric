@@ -105,17 +105,25 @@ lsf client inspect
 lsf client build
 ```
 
-Ask the service operator for its verified native release manifest, current
-namespace incarnation, publication, route and a restricted application
-credential. Use an authenticated tunnel for a remote service. This profile
-accepts only loopback HTTP. A local manifest check establishes compatibility
-with the selected runtime, not the identity of a remote tunnel. In Bash,
-set the non-secret shell variables below from the operator's instructions.
+Ask the Order Draft operator for a connection file, a verified native
+release manifest and a private application credential. Keep all three
+outside the checkout. For this example they are in `$HOME/orders-access`.
+Use a separately authenticated tunnel for a remote service. The application
+connects to IPv4 loopback. Verify the tunnel independently of the manifest.
 
 ```sh
-lsf client connect --endpoint "$ENDPOINT" --runtime-manifest "$MANIFEST" --incarnation "$INCARNATION" --route "$ROUTE" --publication "$PUBLICATION" --apply
+lsf client connect --connection-file "$HOME/orders-access/service.toml" --runtime-manifest "$HOME/orders-access/release.json"
+lsf client connect --connection-file "$HOME/orders-access/service.toml" --runtime-manifest "$HOME/orders-access/release.json" --apply
+TOKEN_FILE="$HOME/orders-access/application.token"
 lsf client check --credential "$TOKEN_FILE"
 ```
+
+The operator supplies `format = 1`, the fully qualified `service`,
+`contract`, `endpoint`, decimal string `incarnation`, `publication` and
+the `runtime` digest of the manifest in that file. Credentials and management
+settings are refused there. Individual connection arguments remain available
+through `lsf client connect --help`. Use a separate `--connection NAME`
+for another service.
 
 Use a private token file outside the repository. The check makes one
 read-only query. It reports transport, authorization, compatibility, target
@@ -127,7 +135,14 @@ After a lost reply run
 process. Do not send a second edit. Use `lsf client check` again with the
 credential for a fresh view. `lsf client disconnect --apply` removes the
 local connection and keeps original command identities available for
-recovery. See [transaction clients](../development/transaction-clients.md)
+recovery. Use `lsf client remove` in the generated directory to preview
+removal. Adding `--apply` removes only unchanged files created by this
+installation. Other project files and recovery records remain.
+
+Use `lsf client build --offline` once the chosen native compiler and its
+locked dependencies are available. An offline client bundle transfers the
+verified SDKs. Native toolchains and their language-specific caches are
+separate. See [transaction clients](../development/transaction-clients.md)
 for additional operations.
 
 ## Try a native server

@@ -110,7 +110,7 @@ def trust_identity(project: dict) -> str:
 
 
 def shared_source(name: str) -> bool:
-    return name.startswith(("app/vendor/lsf/", "app/wit/deps/"))
+    return name.removeprefix("callee/").startswith(("app/vendor/lsf/", "app/wit/deps/"))
 
 
 def shared_object(template_root: Path, row: dict) -> Path:

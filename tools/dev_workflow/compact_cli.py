@@ -25,7 +25,14 @@ def parser():
     command.add_argument('--state-root', type=Path, help='private per-user installation directory')
     command.add_argument('--approve', action='append', default=[], metavar='SCOPE=IDENTITY',
                          help='one exact decision from lsf review --json')
+    from . import compact_workspace
+    compact_workspace.options(command)
     sub = command.add_subparsers(dest='command', required=True)
+    compact_workspace.register(sub, LANGUAGES)
+    from . import compact_web
+    compact_web.register(sub)
+    from . import compact_ci
+    compact_ci.register(sub)
     from . import compact_api, compact_client, compact_editor
     from . import compact_access, compact_library, compact_state
     compact_access.register(sub)
@@ -85,6 +92,11 @@ def parser():
             item.add_argument('--wit', action='store_true')
             item.add_argument('--export', type=Path, help='write expanded inputs outside the project')
             item.add_argument('--include-private', action='store_true', help='include private library bytes in the export')
+    pack = sub.add_parser('package', help='transfer a previously observed build without rebuilding or signing')
+    pack.add_argument('--out', type=Path, required=True)
+    pack.add_argument('--frozen', action='store_true')
+    pack.add_argument('--offline', action='store_true')
+    pack.add_argument('--unchecked', action='store_true', help='export a build without passing tests for inspection only')
     for name, description in (('build', 'build a frozen project'), ('run', 'run a sample on a private node'),
                               ('watch', 'rebuild on save, Ctrl+C to stop'),
                               ('test', 'run application and runtime tests'), ('invoke', 'call with typed arguments')):
@@ -283,8 +295,19 @@ def dispatch(args, terminal):
                                           in_place=args.in_place, undo=args.undo)
     if command in ('new', 'init'):
         return scaffold(args, root)
+    from . import compact_workspace
+    from . import compact_web
+    if command == 'web' and args.action in ('new', 'init'):
+        return compact_web.create(args, root)
+    if command == 'workspace' and args.action == 'new':
+        return compact_workspace.new(args, root)
     directory = model.discover(args.project)
     require(not root.is_relative_to(directory), 'choose a private store outside the project')
+    if command == 'workspace' or compact_workspace.detect(directory):
+        return compact_workspace.dispatch(args, root, directory, terminal)
+    require(not (args.member or args.affected or args.all_members), 'member selection requires a workspace')
+    if command == 'web' or compact_web.detect(directory):
+        return compact_web.dispatch(args, root, directory, terminal)
     if command == 'state' and args.action == 'effects':
         from .compact_effects import select
         return select(root, directory, args)
@@ -310,6 +333,12 @@ def dispatch(args, terminal):
         compact_library.restore(root, directory, spec, pins, source=args.libraries,
                                 registry=args.registry, offline=args.offline)
     view = project.resolve(directory, root)
+    return application(args, terminal, root, directory, view, installation, command)
+
+
+def application(args, terminal, root, directory, view, installation, command, *, controller_class=session.Session,
+                boundary=None):
+    """Run a fully selected member or standalone application using the same execution path."""
     from . import compact_api
     if command == 'access':
         from . import compact_access
@@ -336,7 +365,7 @@ def dispatch(args, terminal):
             result['wit'] = view.files['app/wit/world.wit'].decode()
         if getattr(args, 'export', None):
             path = args.export.absolute()
-            require(not path.is_relative_to(directory) and not path.is_relative_to(root),
+            require(not path.is_relative_to(boundary or directory) and not path.is_relative_to(root),
                     'choose a new export outside the project and installation')
             require(not view.libraries or view.pins.library_origin == 'public' or args.include_private,
                     'add --include-private to export application-owned libraries to a trusted directory')
@@ -350,6 +379,14 @@ def dispatch(args, terminal):
                 choices.append(compact_native.decision(view, installation))
             result['decisions'] = [dict(d.request(home), approved=d.granted(home)) for d in choices]
         return result
+    if command == 'ci':
+        from . import compact_ci
+        return compact_ci.dispatch(args, terminal, root, directory, view, installation)
+    if command == 'package':
+        from . import compact_package
+        owner = controller_class(root, directory, view, ask=terminal.ask, progress=terminal.progress, execute=False)
+        return compact_package.dispatch(args, root, directory, view, installation, terminal,
+                                        boundary=boundary, check=owner.check_inputs)
     if command == 'state' or view.spec.template == 'counter':
         from . import compact_state
         return compact_state.dispatch(args, root, directory, view, installation, terminal, command)
@@ -360,7 +397,7 @@ def dispatch(args, terminal):
     if command == 'test' and args.native:
         require(not names, 'native unit tests run the full package, omit scenario names')
         command = 'native'
-    controller = session.Session(root, directory, view, ask=terminal.ask, progress=terminal.progress,
+    controller = controller_class(root, directory, view, ask=terminal.ask, progress=terminal.progress,
                                  execute=command not in ('build', 'native'))
     controller.raw = getattr(args, 'raw', False)
     if controller.raw:
@@ -374,6 +411,16 @@ def dispatch(args, terminal):
 
 
 def human(result):
+    if result.get('transfer') and 'fileCount' in result:
+        print('Unsigned transfer', result['transfer'], result['fileCount'], 'files', result['bytes'], 'bytes')
+        print('Checks', result['checks']['status'])
+    if 'site' in result and 'routes' in result:
+        from . import compact_web
+        compact_web.show(result)
+    if 'members' in result and 'workspace' in result:
+        from .compact_workspace import show
+        show(result)
+        return
     if 'code' in result:
         print(result['code'].replace('-', ' ') if re.fullmatch('[a-z-]+', result['code']) else result['code'])
         if 'request' in result:
@@ -491,9 +538,9 @@ def normalize(argv):
         if value == '--':
             after.extend([value, *items])
             break
-        if value in ('--json', '--no-prompt'):
+        if value in ('--json', '--no-prompt', '--affected', '--all'):
             before.append(value)
-        elif value in ('--state-root', '--project', '--approve'):
+        elif value in ('--state-root', '--project', '--approve', '--member'):
             before.extend((value, next(items, '')))
         else:
             after.append(value)

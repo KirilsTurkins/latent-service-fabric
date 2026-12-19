@@ -160,7 +160,12 @@ class State(unittest.TestCase):
             applied = compact_effects.select(self.home, directory, args)
             self.assertEqual(applied['destinations'], proposal['destinations'])
             self.assertEqual([x['binding'] for x in applied['destinations']], ['draft-change', 'draft-http'])
-            self.assertIn('app/deferred-event-requirements.json', project.resolve(directory, self.home).files)
+            service = project.resolve(directory, self.home)
+            self.assertIn('app/deferred-event-requirements.json', service.files)
+            for case in service.cases:
+                scope = case.get('transactionQuery') or case['transactionCommand']
+                self.assertEqual((scope['namespace'], scope['entity'], scope['route']),
+                                 ('order-drafts-alice', 'alice', 'order-draft-c-alice'))
             args.event_inspection = args.http_inspection = None
             args.clear = True
             compact_effects.select(self.home, directory, args)
