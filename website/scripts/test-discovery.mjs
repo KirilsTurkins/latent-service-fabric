@@ -57,10 +57,12 @@ async function waitForDevelopmentSearch(page, observation, errors) {
 }
 
 const output = generatedDirectory('.generated/discovery-review');
-const results = [];
+let results;
 const browser = await chromium.launch({headless: true, timeout: 15000});
 try {
-  for (const variant of ['project', 'root']) {
+  // The two builds have separate servers, browser contexts and evidence paths.
+  // Wait for cleanup in both contexts even if the other one fails.
+  const checks = await Promise.allSettled(['project', 'root'].map(async variant => {
     const directory = path.join(websiteRoot, 'build', variant);
     const built = validateBuiltSite(directory);
     const server = await serveBuiltSite(directory, built.manifest.baseUrl);
@@ -274,18 +276,22 @@ try {
       await page.locator('.pagination-nav__link--prev').click();
       await page.waitForURL(url => url.pathname === original);
       assert.deepEqual(errors, []);
-      results.push({variant, sourceRevision: built.manifest.revision, search: built.search,
+      return {variant, sourceRevision: built.manifest.revision, search: built.search,
         firstGuide: true, selectedVersionSearch: true, queryUrl: true, noResults: true, missingVersion: true,
         filteredCatalogue: true, previousNext: true, directReload: true, keyboardSearch: true,
         applicationGuides: applicationPages.map(([slug]) => slug),
         setupDownloads,
-        mobileWidth: 390, reflowWidth: 640, reducedMotion: true, externalRequests: 0, browserErrors: 0, accessibility});
+        mobileWidth: 390, reflowWidth: 640, reducedMotion: true, externalRequests: 0, browserErrors: 0, accessibility};
     } finally {
       await context.unrouteAll({behavior: 'wait'});
       await context.close();
       await server.close();
     }
-  }
+  }));
+  results = checks.map(check => {
+    if (check.status === 'rejected') throw check.reason;
+    return check.value;
+  });
 } finally { await browser.close(); }
 fs.writeFileSync(path.join(output, 'evidence.json'), JSON.stringify({schema: 1, browser: browser.version(), results}, null, 2) + '\n');
 console.log(JSON.stringify(results));
