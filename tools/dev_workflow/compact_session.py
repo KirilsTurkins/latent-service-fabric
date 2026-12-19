@@ -172,7 +172,7 @@ class Session:
             if self.execute:
                 self.view.access.ready()
         for d in self.decisions:
-            d.confirm(self.home, ask=self.ask, check=self.check_inputs, duration=3600 if d.scope in ('fixture', 'access') else 86400)
+            d.confirm(self.home, ask=self.ask, check=self.check_inputs, duration=3600 if d.scope in ('fixture', 'access', 'portable') else 86400)
         self.check()
 
     def save(self, stage=None, **changes):
@@ -456,6 +456,12 @@ class Session:
                           'backend': self.installation['backend'], 'timingsMillis': self.timings}
                 with foreground.lease(self.connection) as alive:
                     result['build'] = self.compile()
+                    if command == 'portable':
+                        from . import compact_portable
+                        with self.step('portable'), state.lock(self.ws):
+                            result.update(compact_portable.exercise(self, result['build'], selection or []))
+                            self.save('tested-portable', passed=result['passed'])
+                            return result
                     if command == 'native':
                         from . import compact_native
                         with self.step('native'), state.lock(self.ws):

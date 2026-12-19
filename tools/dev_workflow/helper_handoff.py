@@ -13,7 +13,10 @@ OBSERVED = ('BUILD-COMPLETE.json', 'build-observation.json', 'compiler-build-obs
 
 
 def selection(root, requested):
-    members(requested, {'build', 'site'}, {'provider'})
+    members(requested, {'build', 'site'}, {'provider', 'portable'})
+    if 'portable' in requested:
+        require(requested['portable'] is True and requested['build'] and requested['site'] is None
+                and 'provider' not in requested, 'portable-build-required')
     if 'provider' in requested:
         require(requested['provider'] is True and requested['build'] and not requested['site'], 'provider-build-required')
     require(requested['build'] or requested['site'], 'no-owned-package')
@@ -36,6 +39,12 @@ def selection(root, requested):
         package = receipt['package']
         application = {k: sha(package[k]) for k in ('packageDigest', 'componentDigest', 'sbomInventoryDigest')}
         require(application['componentDigest'] == receipt['artifacts']['component'], 'different-build-output')
+        if requested.get('portable'):
+            names = ('output/component.wasm', 'output/capsule.json', 'output/contracts.json')
+            require(tuple(saved['descriptor']['artifacts'][key] for key in ('component', 'capsule', 'contracts'))
+                    == names, 'portable-output-boundary')
+            add('application', source, names)
+            return entries, application, None
         recipe = decode(paths.read(output, 'package-source.json'))
         names = [paths.relative(item['source']) for item in recipe['layers']]
         require(all(name.split('/')[0] not in ('logs', 'package') for name in names), 'unportable-recipe')

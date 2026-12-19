@@ -152,6 +152,24 @@ def lifecycle(app, directory, history, *, persistent=False):
     history.capture('reopened')
 
 
+def desktop_check(app, directory, history):
+    # The C shipping component has no provider dependencies. Run its actual
+    # bytes in the separate portable host before allowing node admission.
+    plan = app.call(directory, 'review', '--portable')
+    scopes = {entry['scope'] for entry in plan['decisions']}
+    require('portable' in scopes and 'fixture' not in scopes, 'unexpected portable permissions')
+    result = app.call(directory, 'test', '--portable', '--raw', 'shipping-0', approve=(*BUILD, 'portable'))
+    require(result['passed'] and result['environment'] == 'portable' and result['productionNode'] is False
+            and result['cleanup'] == 'owned-native-host-reaped'
+            and 'deployment' in result['excludedChecks'] and len(result['tests']) == 1
+            and result['tests'][0]['id'] == 'shipping-0'
+            and result['tests'][0]['observed']['typed'] == [{'ok': 650}], 'portable execution missing')
+    output = directory.parent / 'unqualified-transfer'
+    refusal = app.call(directory, 'package', '--out', str(output), expect=2)
+    require('full lsf test' in refusal['code'] and not output.exists(), 'portable result qualified a deployment')
+    history.capture('portable-only')
+
+
 def standard(app, work, language, template):
     directory = work / ('quotes' if template == 'blank' else template)
     app.call(work, 'new', directory.name, '--lang', language, '--template', template,
@@ -159,6 +177,8 @@ def standard(app, work, language, template):
     info = app.call(directory, 'inspect')
     count = len(info['cases'])
     history = measure.Project(directory, cases=count)
+    if language == 'c' and template == 'shipping':
+        desktop_check(app, directory, history)
     sample = app.call(directory, 'run', approve=TEST)
     require(sample['passed'] and sample['response']['activation'], 'no example response')
     history.capture('first-reply')

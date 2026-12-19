@@ -17,6 +17,12 @@ from . import public_options
 LANGUAGES = ('rust', 'c', 'typescript', 'go', 'java', 'dotnet')
 
 
+def add_environment(item):
+    modes = item.add_mutually_exclusive_group()
+    modes.add_argument('--native', action='store_true', help='run native Rust or Go unit tests with separate consent')
+    modes.add_argument('--portable', action='store_true', help='check the built component locally without node admission')
+
+
 def parser():
     command = public_options.Parser(prog='lsf', description='Build and run small LSF applications.')
     command.add_argument('--json', action='store_true', help='machine-readable results, no prompts')
@@ -92,7 +98,7 @@ def parser():
     ):
         item = sub.add_parser(name, help=description)
         if name == 'review':
-            item.add_argument('--native', action='store_true')
+            add_environment(item)
         if name == 'inspect':
             item.add_argument('--wit', action='store_true')
             item.add_argument('--export', type=Path, help='write expanded inputs outside the project')
@@ -118,7 +124,7 @@ def parser():
             item.add_argument('values', nargs='*')
         if name == 'test':
             item.add_argument('--list', action='store_true')
-            item.add_argument('--native', action='store_true', help='run native Rust or Go unit tests with separate consent')
+            add_environment(item)
             item.add_argument('--raw', action='store_true', help='include bounded typed replies in JSON')
             item.add_argument('names', nargs='*')
     return command
@@ -311,6 +317,10 @@ def dispatch(args, terminal):
     if command in ('update', 'rollback'):
         from . import compact_upgrade
         return compact_upgrade.dispatch(args, root, directory, terminal)
+    if getattr(args, 'portable', False):
+        require(not compact_web.detect(directory) and not compact_workspace.detect(directory),
+                'portable tests need a standalone capsule')
+        require(not getattr(args, 'list', False), 'use lsf test --list to see all project tests')
     if command == 'workspace' or compact_workspace.detect(directory):
         return compact_workspace.dispatch(args, root, directory, terminal)
     require(not (args.member or args.affected or args.all_members), 'member selection requires a workspace')
@@ -363,6 +373,13 @@ def application(args, terminal, root, directory, view, installation, command, *,
         store.pin(root, directory, installation)
     if getattr(args, 'offline', False):
         require(installation['backend'] in ('linux', 'wsl2'), 'offline mode refuses remote backends')
+    extra = None
+    if command in ('test', 'review') and getattr(args, 'portable', False):
+        from . import compact_portable
+        extra = compact_portable.decision(view, installation)
+    elif command in ('test', 'review') and getattr(args, 'native', False) and not getattr(args, 'list', False):
+        from . import compact_native
+        extra = compact_native.decision(view, installation)
     if command in ('review', 'inspect', 'validate', 'restore', 'lock') or getattr(args, 'list', False):
         result = describe(view, installation)
         if view.access:
@@ -383,11 +400,10 @@ def application(args, terminal, root, directory, view, installation, command, *,
             view.export(path)
         if command == 'review':
             home = store.project_home(root, directory)
-            choices = session.decisions(view, installation, execute=not args.native, provision=installation['backend'] == 'wsl2'
-                                        and not (root / 'wsl.json').exists())
-            if args.native:
-                from . import compact_native
-                choices.append(compact_native.decision(view, installation))
+            provision = installation['backend'] == 'wsl2' and not (root / 'wsl.json').exists()
+            choices = session.decisions(view, installation, execute=extra is None, provision=provision)
+            if extra:
+                choices.append(extra)
             result['decisions'] = [dict(d.request(home), approved=d.granted(home)) for d in choices]
         return result
     if command == 'ci':
@@ -405,19 +421,18 @@ def application(args, terminal, root, directory, view, installation, command, *,
     names = getattr(args, 'names', [])
     require(not set(names) - {c['id'] for c in view.cases}, 'unknown test, run lsf test --list')
     terminal.progress(f'{view.spec.service} on {installation["backend"]} ({session.admission(view)})')
-    if command == 'test' and args.native:
-        require(not names, 'native unit tests run the full package, omit scenario names')
-        command = 'native'
+    if extra:
+        require(extra.scope != 'native' or not names, 'native unit tests run the full package, omit scenario names')
+        command = extra.scope
     controller = controller_class(root, directory, view, ask=terminal.ask, progress=terminal.progress,
-                                 execute=command not in ('build', 'native'))
+                                 execute=command != 'build' and extra is None)
     controller.raw = getattr(args, 'raw', False)
     if controller.raw:
         require(not view.access, 'fixture values stay private, omit --raw')
-        require(args.json and command == 'test' and installation.get('frontendManifest'),
+        require(args.json and command in ('test', 'portable') and installation.get('frontendManifest'),
                 'use lsf test --raw --json with the installed command')
-    if command == 'native':
-        from . import compact_native
-        controller.decisions.append(compact_native.decision(view, installation))
+    if extra:
+        controller.decisions.append(extra)
     return controller.run(command, payload=payload, selection=names)
 
 
@@ -548,6 +563,8 @@ def human(result):
         print(result['wit'])
     if result.get('environment'):
         print('Environment', result['environment'])
+        if result['environment'] == 'portable':
+            print('Local Wasmtime test only. Run lsf test to check node admission and deployment.')
     for row in result.get('tests', []):
         print('  ', row['id'], row['status'], row.get('category', ''))
         if 'reproduce' in row:
@@ -620,6 +637,8 @@ def main(argv=None):
         elif hasattr(exc, 'request'):
             next_step = ('Review the build tool request and approve this command again for the same source'
                          if exc.request['scope'] == 'build-tools' else 'lsf review --json')
+            if exc.request['scope'] in ('portable', 'native'):
+                next_step = 'lsf review --' + exc.request['scope'] + ' --json'
         elif 'access' in code or 'capabilit' in code:
             next_step = 'lsf access plan'
         elif 'libraries missing' in code:

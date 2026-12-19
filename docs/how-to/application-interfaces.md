@@ -100,6 +100,30 @@ command. The node observer compares the reply from that call. It never
 reissues an invocation to obtain a diff. Use `lsf test --raw --json` locally
 for typed replies up to 8 KiB. Keep sensitive payloads out of test logs.
 
+### Test the built component locally
+
+For a standalone application without provider grants, the installed Linux
+or Windows launcher can run a supported case on the local Wasmtime test
+host. A Windows build still uses its managed WSL2 compiler. For example,
+from a C shipping project, run the following commands.
+
+```bash
+lsf test --list
+lsf review --portable
+lsf test --portable shipping-0
+lsf test
+```
+
+Portable execution requires separate consent for this exact revision.
+The host checks the compiled component, manifest and contracts without
+deploying to a node. Unsupported cases cannot pass. Add `--raw --json`
+to inspect the bounded typed result locally. Use the final command
+to check real node admission and deployment before packaging. Stateful
+tests, provider grants, sites, workspaces and remote builds require the
+corresponding node workflow.
+
+### Run language unit tests
+
 Rust and Go handlers can run ordinary unit tests with `lsf test --native`.
 This separate decision permits the exact reviewed code to run under the
 Linux workspace account outside WebAssembly. Use a disposable backend and

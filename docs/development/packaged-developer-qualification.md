@@ -44,6 +44,10 @@ also uses Edge to click the page button and verify the API response,
 missing route and rejected method. A browser result requires the real
 page and capsule.
 
+On both hosts the C shipping project runs `shipping-0` first in the local
+Wasmtime test host. The schedule checks the actual typed reply, then verifies
+that packaging is still blocked until the full suite passes on a real node.
+
 Per-language result artifacts carry timings and project measurements.
 A missing host, skipped operation or portable-only test cannot establish
 a working installed node.
