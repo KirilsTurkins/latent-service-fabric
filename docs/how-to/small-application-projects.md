@@ -36,7 +36,7 @@ Never retry a mutation to find out what happened.
 | [Review a toolkit change](toolkit-maintenance.md) or undo it | `lsf update` or `lsf rollback` |
 | Preview adding files to an existing directory | `lsf init hello --lang java` |
 | Inspect a beta project for conversion into a separate directory | `lsf migrate` |
-| Stop the node or remove its disposable workspace | `lsf stop` or `lsf clean` |
+| Stop the node or [free a workspace slot](toolkit-maintenance.md#free-a-workspace-slot) | `lsf stop` or `lsf clean` |
 
 Preview commands need `--apply` to write. A migration compares the
 original signed template with the actual working files. Changes it cannot

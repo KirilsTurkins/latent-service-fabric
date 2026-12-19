@@ -56,6 +56,6 @@ listener. The generator and original inputs are removed before ordinary componen
 Generated request-dependent UTF-16 string-length results are then checked in three fresh signed
 invocations, with the full selected revision, process reaping, original physical-owner samples and
 idle providers. The normal tutorial, fault and HTTP programme remains required. A second offline
-build must preserve source/SDK identities and exact generated-input provenance. Local source and
-approval controls pass; real containment, compilation and signed results require the retained hosted
-campaign receipt. This does not claim pending Promise support or close #685 by itself.
+build must preserve source and SDK identities and the exact generated-input
+provenance. Check containment, compilation and execution separately for
+each signed candidate.

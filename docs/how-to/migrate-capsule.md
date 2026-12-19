@@ -1,8 +1,12 @@
 # Move an existing capsule to a small project
 
-Development. You can continue using a beta.0 project with its matching
-`latent-dev dev` installation. Keep that installation and the working
-project until you have compared the new application on your test node.
+Migration requires the beta.1 launcher. On Development, check for the
+matching [release](https://github.com/KirilsTurkins/latent-service-fabric/releases)
+or use an [approved candidate](../start/developer-setup.md#install-the-candidate-launcher).
+
+You can continue using a beta.0 project with its matching `latent-dev dev`
+installation. Keep that installation and the working project until you
+have compared the new application on your test node.
 
 ## Preview a project
 

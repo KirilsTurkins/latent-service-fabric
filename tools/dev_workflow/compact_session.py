@@ -209,6 +209,9 @@ class Session:
         active, pending = self.data.get('active'), self.data.get('pending')
         if self.data.get('retiring'):
             self.retire()
+        if pending and compact_revisions.unallocated(self.root, pending):
+            self.save(pending=None)
+            pending = None
         if pending and self.needs_fresh(pending):
             require(pending.get('installed'), 'unfinished setup, run lsf recover on the original project')
             self.save(retiring=pending, pending=None)
@@ -225,14 +228,26 @@ class Session:
                     pending['revision'] = True
                 self.save('reserved', pending=pending)
             item = pending
+        if not item.get('installed'):
+            try:
+                self.install(item)
+            except DevError as error:
+                if (not error.uncertain and self.data.get('pending') is item
+                        and error.code in (state.WORKSPACE_LIMIT, state.WSL_LIMIT, state.CANDIDATE_CONFLICT)
+                        and compact_revisions.unallocated(self.root, item, refused=True)):
+                    self.save(pending=None)
+                raise
+        with self.step('verify'):
+            self.ws, self.connection = verify_workspace(self.root, item, self.installation)
+        self.item = item
+
+    def install(self, item):
         name = item['workspace']
-        if item.get('revision') and not item.get('installed'):
-            with self.step('provision'):
+        with self.step('provision'):
+            if item.get('revision'):
                 compact_revisions.install(self.root, self.installation, item, provision=self.provision,
                                           check=self.check, allocate_port=port)
-                self.save('installed')
-        if not item.get('installed'):
-            with self.step('provision'):
+            else:
                 existing = os.path.lexists(self.root / name)
                 complete = existing and state.setup_stage(state.workspace(self.root, name)) == 'complete'
                 args = store.options(self.installation, workspace=name, port=item['port'],
@@ -248,10 +263,7 @@ class Session:
                 else:
                     candidate_setup.install(self.root, args, plan)
                 item['installed'] = True
-                self.save('installed')
-        with self.step('verify'):
-            self.ws, self.connection = verify_workspace(self.root, item, self.installation)
-        self.item = item
+            self.save('installed')
 
     def retire(self):
         old = self.data.get('retiring')

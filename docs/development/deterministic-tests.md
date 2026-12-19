@@ -1,27 +1,17 @@
 # Deterministic timing and cancellation tests
 
-Use committed state and explicitly owned futures as readiness witnesses. A sleep,
-a yield count, a sent cancellation request, or a historical arrival is not proof
-that work is currently queued, executing, or retired. These helpers are test-only;
-production scheduling, deadline enforcement, resource receipts and phase gates do
-not depend on them.
+Use committed state and explicitly owned futures to establish when work
+is ready. A sleep, a yield count or a cancellation request cannot tell you
+whether a task is still queued, executing or retired. The helpers in this
+guide are for tests only.
 
-## Existing coordination inventory and the first migration
+## Choose a coordination mechanism
 
-Reviewed against `50f003dd006e0786494936c49e55dc683cf26fd6` on `development`.
-This is a bounded migration, not a replacement of all timing or containment tests.
-
-| Owner | Existing mechanism | Decision |
-| --- | --- | --- |
-| `latent-testkit/src/deterministic.rs` | Deterministic IDs, raw nanosecond `ManualClock`, temporary directories, thread-parking `block_on` | Reuse IDs and executor. Preserve `ManualClock` for raw counters; its freely settable nanos are **not** an `ActivationClock` monotonic domain. Pair parked futures with a finite watchdog. |
-| `latent-admission/src/tests/stress.rs` | A 75 ms policy sleep expires a 50 ms live admission deadline | Replace this one deadline suite with shared `TestClock`, eight exact policy-time/wall-jump combinations, the production injected-clock path, unchanged deadline and quota assertions. |
-| `latent-admission/src/tests/incoming.rs` | Local clock with read/sample counters and deadline diagnostic observations | Retain specialized observer/read-count tests. Shared helpers do not add hidden clock reads or replace these diagnostics. |
-| `latent-scheduler/src/fixed_pool/tests/races.rs` | Repeated barrier races, one explicit first-poll handshake, bounded yield-loop settling | Migrate the entire race suite. Explicitly poll the actual acquisition, assert live queue/accounting state, exercise both linearization orders and join cancelled owners. Add retained native-work/buffer ownership after client abandonment. |
-| `latent-scheduler/src/fixed_pool/tests/support.rs` | Private wall-clock adapter and observation/yield helpers used by other suites | Keep legacy wall-clock and real timer coverage outside this selection. Do not pretend that advancing `TestClock` controls these Tokio timers. |
-| `latent-scheduler/src/fixed_pool/mod.rs` | Committed test-transition history and coalescing production change notifications | Preserve both production seams. A transition notification alone does not prove a task is still blocked; resample live state. |
-| `latent-node/tests/activation_runner_race_support/backend_and_pools.rs` | Entry/proceed barriers, backend and disposition doubles, finite rendezvous timeout | Retain activation-runner integration. Future migrations can use the same stages without importing the node into low-level tests. |
-| `latent-core/src/deadline_wait_observer.rs` | Affine counters around the actual manager-owned deadline wait | Retain this production-boundary observer; manual timer registrations are a different measurement and never substitute for it. |
-| `latent-wasmtime/tests/containment_backend/rendezvous.rs` | Mixed-memory guest arrivals plus explicit unfinished-task verification, timeout/failure cleanup | Retain native containment: its current-liveness requirement informs the shared pause contract. No real Wasmtime or physical-resource test is replaced with a mock or virtual-time result. |
+| Situation | Test mechanism |
+| --- | --- |
+| Admission after a policy lookup | Set the budget to 50 ms, advance the test clock by 0, 39, 50 and 75 ms and repeat with a different wall clock. Check the permit or refusal at each boundary. |
+| Fixed pool with an explicit cancellation or task abort | Observe a committed wait. Exercise both orders of release and cancellation. Check capacity and owner retirement on single-thread and multithreaded runtimes. |
+| Activation runner or native backend | Use its entry and proceed barriers and observe unfinished work at the execution boundary. A manual clock cannot force a native transition. |
 
 The [local measurement script](../../tools/measure_deterministic_tests.py)
 uses `admission.policy-deadline` and `scheduler.fixed-pool-races`. Compare
@@ -151,89 +141,33 @@ cargo test -p latent-testkit --lib --test test_support_compatibility --locked
 The guard first invokes the existing foundation validator over **all** workspace
 manifest edges, including optional, development, build and target-specific edges.
 Only then does it inspect independently selected Cargo graphs, including their
-test dependencies. The Python regressions reconstruct the originally missed
-admission/testkit/node, scheduler/testkit/node, and
-capability/state/testkit/node cycles and require failure
-before Cargo is invoked. They also cover aliases, optional/target/build edges,
-missing feature selection, empty graphs and heavyweight dependencies. CI runs
-these regressions and the guard before the expensive workspace build; it does
-not weaken or bypass the foundation validator.
+test dependencies. The Python regressions exercise admission, scheduler and
+capability cycles through the testkit. They also cover aliases, optional,
+target-specific and build edges, feature selection, empty graphs and
+heavyweight dependencies.
 
-The relocated tests retain fixed IDs, explicit wakeups, missing readiness,
+The tests cover fixed IDs, explicit wakeups, missing readiness,
 stale/recycled/foreign tickets, premature retirement, buffer ownership, capacity
 limits, abort, panic and real watchdog expiry. Both current-thread and
 multi-thread Tokio runtimes exercise the controlled scripts. Re-export tests
 ensure both import surfaces use identical types and shared clock state. Existing
 ignored resource/qualification tests keep their separate explicit entrypoints.
 
-## Before/after execution evidence
+## Measure the selected tests
 
-Build both source revisions before measuring the selected prebuilt test binaries.
-On the same host, run:
+To compare the controlled tests with the original sleep and barrier tests,
+use a clean checkout of each revision on the same host. The original source
+commit must be available locally. Choose a new worktree directory.
 
 ```sh
-git worktree add /tmp/lsf-before-433 50f003dd006e0786494936c49e55dc683cf26fd6
+git worktree add --detach ../timing-baseline 50f003dd006e0786494936c49e55dc683cf26fd6
 python3 tools/measure_deterministic_tests.py \
-  --baseline /tmp/lsf-before-433 --output target/deterministic-tests.json
+  --baseline ../timing-baseline --output target/deterministic-tests.json
 ```
 
-The script verifies nonempty discovery and exact expected test counts, then runs
-five required passing repetitions with one and four libtest threads. Each suite
-contains its own current-/multi-thread runtime cases where applicable. Baseline
-admission has one test with the live sleep; the migrated test has eight controlled
-subcases. Scheduler grows from three tests with 128 probabilistic race repetitions
-to seven tests covering both orders and owner-lifetime boundaries. Compilation is
-excluded from the reported process execution durations; startup and teardown are
-included. This does not claim equivalent interleavings or a whole-CI speedup.
-Failed/partial runs are retained as failed evidence, not included in success
-claims. There is no timing threshold and no retry-to-green policy.
-
-### Retained run on September 20, 2026
-
-The [raw execution receipt](../../benchmarks/ci/deterministic-tests/2026-09-20.json)
-is retained byte-for-byte from artifact `10606779086` in successful
-[validation run 35516638297](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35516638297).
-Both source trees were clean. The runner was Ubuntu 24.04.5, x86-64 Linux,
-with Rust 1.97.1. All five repetitions of each selection passed; no failed
-execution was discarded or retried by the measurement script.
-
-| Suite | Libtest threads | Before tests | After tests | Before median (ms) | After median (ms) |
-| --- | --- | --- | --- | --- | --- |
-| Admission policy deadline | 1 | 1 | 1 (8 controlled subcases) | 76.846 | 1.956 |
-| Admission policy deadline | 4 | 1 | 1 (8 controlled subcases) | 76.986 | 1.928 |
-| Scheduler fixed-pool races | 1 | 3 | 7 | 27.138 | 5.648 |
-| Scheduler fixed-pool races | 4 | 3 | 7 | 17.460 | 4.247 |
-
-The before revision is `50f003dd006e0786494936c49e55dc683cf26fd6`; the tested and
-measured after revision is `b27113253dfaead86f549087fa31363c8bc43cda`. The Actions
-run was triggered at `e1fe49d941550e404e8c5fb8a110bf43f21a872b` and committed
-formatting before executing its checks. The receipt records the actual checked-out
-revision, rather than mistaking the trigger revision for the measured source.
-
-That run also passed 42 no-default-feature testkit tests under each of one and four
-libtest threads, 52 admission tests, 43 scheduler tests, 61 default-feature testkit
-tests, five Python tests, and both executable contributor examples. The admission
-and scheduler commands each retained one existing ignored qualification test;
-these were not counted as passes. The doctest command succeeded with zero cases.
-The independently selected dependency graphs had 21, 33 and 35 nodes for neutral
-testkit, admission and scheduler respectively, with no forbidden runtime/provider
-dependencies. Strict testkit/admission Clippy checks and documentation validation
-passed. Scheduler Clippy retained existing warnings outside the migrated module;
-the migrated module independently denies `clippy::all` and `clippy::pedantic`.
-
-The temporary branch-only, write-enabled formatting/validation workflow was
-removed after retaining this evidence. Ordinary repository CI remains unchanged;
-the scoped run does not replace full PR, native-runtime or containment validation.
-
-### Dependency-cycle correction
-
-The initial `b6ae23b` publication failed the unconditional foundation graph:
-`latent-admission -> latent-testkit -> latent-node -> latent-admission`, with
-corresponding scheduler cycles. The earlier feature-selected 21/33/35-node graph
-observations below were not evidence of workspace acyclicity. The retained
-receipt is historical execution evidence for its named revisions, not a passing
-foundation result or a measurement of this corrected revision. The correction
-moves the shared implementation and all 21 helper tests into feature-gated core,
-removes both upstream testkit edges, and preserves the measured admission and
-scheduler case bodies apart from import paths. Testkit's remaining library counts
-therefore change; the original receipt and its source identities are not rewritten.
+The runner builds before timing and checks the exact test selectors and
+counts. Admission selects one test with eight controlled cases in the current
+tree. The scheduler selects seven tests here and three on the baseline.
+Each group runs five times with one and four libtest threads. Execution
+includes process startup and teardown. A failed or partial run cannot be
+used for a timing comparison. The timings apply to these tests only.

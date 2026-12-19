@@ -65,6 +65,25 @@ still match the accepted update. This changes neither the running service
 nor a deployed revision. Use the [operator workflow](application-delivery.md)
 for delivery rollback.
 
+## Free a workspace slot
+
+`lsf doctor` shows the local host and revision reservations in an existing
+installation. Each registry accepts eight at a time. A stopped node still
+has a workspace. A pending operation keeps its slot until the helper confirms
+what happened. An SSH account can have a different set of reservations.
+The check does not contact the remote host.
+
+If a build reports `workspace-count-limit` or `wsl-workspace-count-limit`,
+choose a disposable project you no longer need. In **that** project,
+check `lsf status`, run `lsf stop`, then review `lsf clean`. Retry the
+original build. A refused reservation leaves the previous deployment
+available. If the connection dropped and the outcome is uncertain, use
+`lsf recover` and the original project and backend before retrying setup.
+
+`lsf clean` protects retained application state. Do not delete the storage
+directory or unregister the distribution to free a slot. Pruning SDK files
+also leaves the workspace reservations in place.
+
 ## Inspect and recover storage
 
 Run `lsf cache list --json`. Shared bytes count local installation files

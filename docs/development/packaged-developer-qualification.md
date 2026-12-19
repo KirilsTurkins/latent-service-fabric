@@ -52,21 +52,22 @@ Per-language result artifacts carry timings and project measurements.
 A missing host, skipped operation or portable-only test cannot establish
 a working installed node.
 
-## Observe a first use
+## Check the rendered guide
 
-Give a new reader the rendered [first application page](../start/application-development.md)
-and an ordinary supported account with the stated prerequisites. For a
-Development trial, the operator supplies the independently verified
-[installer input](../start/developer-setup.md#install-the-candidate-launcher)
-instead of the release URL. Keep the maintainer checkout out of the session.
+Open the [first application page](../start/application-development.md)
+on a clean supported account with the stated prerequisites. For a Development
+trial, use the independently verified [candidate installer input](../start/developer-setup.md#install-the-candidate-launcher)
+in place of the release URL. Keep the maintainer checkout out of the session.
 
-Ask the reader to choose a language, get a reply, find the handler,
-change the greeting, explain a failed assertion, fix it, stop and reopen
-the application. Let them choose the next action. Record the host, selection,
-commands, prompts, first unexpected result and where a hint was needed.
-Repeat any affected step after correcting the guide or the product.
-Keep private paths and credentials out of the issue. Report the observed
-session separately from the automated command and browser runs.
+Follow the selected host and language instructions. Get a reply, find the
+handler, change the greeting and check that the failed assertion identifies
+the old expectation and its location. Fix the test, stop the application and
+reopen it from a new terminal. Check the clone and troubleshooting steps.
+Fix and repeat any step that needs an undocumented command.
+
+Report the host, selection, commands, prompts and results. Check language
+services separately from command and browser runs. Omit private paths and
+credentials.
 
 ## Choose a host schedule
 

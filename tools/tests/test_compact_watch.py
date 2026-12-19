@@ -105,6 +105,47 @@ class CompactWatch(unittest.TestCase):
         state.atomic(revision, 'lifecycle.json', {'state': 'purged', 'dataRetained': False, 'reaped': True})
         helper_revision.protect(host)
 
+    def test_capacity_refusal_releases_only_the_pending_revision_and_keeps_the_old_node(self):
+        host = state.new_workspace(self.root, 'test-' + 'e' * 24)
+        state.atomic(host, state.CANDIDATE_SETUP, {'claim': digest(b'controller'), 'stage': 'complete'})
+        state.atomic(host, 'revision-assets.json', {'identity': digest(b'assets')})
+        link = SimpleNamespace(workspace=host.name, cwd=host, config={'kind': 'linux'}, call=Mock())
+        install = {'receipt': digest(b'receipt'), 'origin': {'runtime': digest(b'node')}, 'directory': str(host),
+                   'language': 'c', 'profile': 'standard', 'manifest': digest(b'compiler')}
+        owner = object.__new__(session.Session)
+        owner.root, owner.installation = self.root, install
+        owner.home = self.root / 'application'
+        paths.new_directory(owner.home)
+        owner.provision, owner.progress, owner.check = False, Mock(), Mock()
+        owner.timings = {}
+        original = {'workspace': 'test-' + '1' * 24, 'installed': True}
+        item = {'workspace': 'test-' + '2' * 24, 'revision': True, 'port': 15638, 'selection': install['receipt']}
+        owner.data = {'active': original, 'pending': item}
+        registry = self.root / 'revisions'
+        with patch.object(revisions, 'obtain', return_value=(host, link)) as obtain:
+            with patch.object(state, 'MAX_WORKSPACES', 0), self.assertRaisesRegex(DevError, state.WORKSPACE_LIMIT):
+                owner.prepare()
+            obtain.assert_not_called()
+            self.assertIsNone(session.load(owner.home)['pending'])
+            owner.save(pending=item)
+            for uncertain in (True, False):
+                link.call.side_effect = DevError(state.WORKSPACE_LIMIT, uncertain=uncertain)
+                with self.assertRaisesRegex(DevError, state.WORKSPACE_LIMIT):
+                    owner.prepare()
+                saved = session.load(owner.home)
+                self.assertEqual(saved['active'], original)
+                self.assertEqual(saved['pending'], item if uncertain else None)
+                self.assertEqual(state._occupies_slot(registry / item['workspace']), uncertain)
+            self.assertEqual([call.args[0] for call in link.call.call_args_list], ['install', 'install'])
+        # A refusal receipt can never be used to purge the host, or to
+        # release a different revision that acquired data in the meantime.
+        revisions.remove(self.root, item, reap_host=True)
+        self.assertEqual(state.setup_stage(host), 'complete')
+        child = registry / item['workspace']
+        paths.write_new(child / 'tool-selection.json', b'{}')
+        self.assertTrue(state._occupies_slot(child))
+        self.assertFalse(revisions.unallocated(self.root, item))
+
     def test_expiring_or_changed_revision_never_replaces_previous_node_in_place(self):
         owner = object.__new__(session.Session)
         owner.installation = {'receipt': 'original'}

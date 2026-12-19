@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 
 from . import candidate_setup, candidate_workspace, cli, compact_store as store, paths, state, tool_install
-from .common import digest, encode, require
+from .common import DevError, digest, encode, identifier, require
 from .helper_revision import CONTEXT, validate
 
 
@@ -27,16 +27,27 @@ def index(installation):
         'backend', 'helper', 'receipt', 'bundle', 'manifest', 'sshDigest')}) + '.json'
 
 
+def unallocated(root, item, *, refused=False):
+    """Only forget an unused name after an explicit refusal, never on a lost response."""
+    if item.get('installed') or item.get('host') or item.get('persistent') or item.get('original'):
+        return False
+    registry = store.child(root, 'revisions') if item.get('revision') else root
+    name = identifier(item['workspace'])
+    if not os.path.lexists(registry / name):
+        return refused
+    return state.unallocated(state.workspace(registry, name))
+
+
 def obtain(root, installation, *, provision, check, allocate_port):
     """Cold parents are reserved before guest transfer. An interrupted reservation can resume."""
     from .compact_session import verify_workspace
     name = index(installation)
-    if os.path.lexists(root / name):
-        selected = state.load(root, name)
-    else:
+    selected = state.load(root, name) if os.path.lexists(root / name) else None
+    if selected is not None:
+        require(selected['selection'] == installation['receipt'], 'host selection changed')
+    if selected is None or unallocated(root, selected):
         selected = {'workspace': store.allocate(), 'port': allocate_port(), 'selection': installation['receipt']}
         state.atomic(root, name, selected)
-    require(selected['selection'] == installation['receipt'], 'host selection changed')
     if not selected.get('installed'):
         workspace = root / selected['workspace']
         complete = workspace.exists() and state.setup_stage(state.workspace(root, workspace.name)) == 'complete'
@@ -59,9 +70,11 @@ def obtain(root, installation, *, provision, check, allocate_port):
 def install(root, installation, item, *, provision, check, allocate_port):
     label = index(installation)
     with state.lock(root, label + '.lock', timeout=1):
-        parent, connection = obtain(root, installation, provision=provision, check=check, allocate_port=allocate_port)
         registry = store.child(root, 'revisions', create=True)
         name = item['workspace']
+        if not os.path.lexists(registry / name):
+            state.require_capacity(registry)
+        parent, connection = obtain(root, installation, provision=provision, check=check, allocate_port=allocate_port)
         if not os.path.lexists(registry / name):
             state.new_workspace(registry, name)
         workspace = state.workspace(registry, name)
@@ -80,7 +93,12 @@ def install(root, installation, item, *, provision, check, allocate_port):
                 state.atomic(workspace, 'revision.json', context)
             if state.setup_stage(workspace) != 'complete':
                 check()
-                result = revision.call('install', {'createRevision': True}, timeout=180)
+                try:
+                    result = revision.call('install', {'createRevision': True}, timeout=180)
+                except DevError as error:
+                    if not error.uncertain and error.code == state.WORKSPACE_LIMIT:
+                        state.atomic(workspace, state.CANDIDATE_SETUP, {**intent, 'stage': 'conflict'})
+                    raise
                 tools = tool_install.selection(result['tools'])
                 require(result['workspace'] == name and result['claim'] == digest(encode(context))
                         and tools == state.load(parent, 'tool-selection.json'), 'different installed revision')
@@ -105,6 +123,8 @@ def open_workspace(root, item):
 
 def remove(root, item, *, reap_host=False):
     from .compact_session import purge
+    if unallocated(root, item):
+        return
     if not item.get('host'):
         require(not item.get('revision'), 'resume the interrupted revision before cleanup')
         return purge(root, item['workspace'])
@@ -121,7 +141,7 @@ def remove(root, item, *, reap_host=False):
                 state.atomic(workspace, 'purged.json', result)
         if reap_host:
             for other in workspace.parent.iterdir():
-                if other.name == 'registry.lock':
+                if other.name == 'registry.lock' or state.unallocated(other):
                     continue
                 if not (other / 'purged.json').exists():
                     if state.load(other, 'revision.json')['host'] == item['host']:

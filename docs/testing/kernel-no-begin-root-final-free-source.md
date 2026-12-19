@@ -83,8 +83,7 @@ time was 9.632 seconds. The three command maxima are not additive. Smaller origi
 deadline/command limits remain binding, and both limits are restored on exit.
 Aggregate expiry refuses success even if the final process returned normally.
 
-This completes the initial-only constructor prerequisite, advancing #738
-criteria 4/6. Unknown failed/uncertain births, application/device-used banks,
-general cancellation reclamation, native quota release, complete allocation and
-bootstrap closure, installed stream qualification and production enablement
-remain open. No whole acceptance criterion or ticket is closed by this receipt.
+This check covers the initial constructor path only. It cannot establish
+reclamation after device use, an uncertain birth, cancellation or quota
+release. Check those paths independently before relying on physical
+retirement in an installed service.
