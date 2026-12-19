@@ -399,7 +399,7 @@ whose PATH contains only Windows System32. Python runs the separate conductor.
 ### Check qualification inputs before scheduling hosts
 
 From a maintainer checkout with Python 3.13 and GitHub CLI read access,
-compare the proposed [policy file](../how-to/developer-commands.md#candidate-selection)
+compare the proposed [policy file](../how-to/verify-candidate.md#candidate-selection)
 with the two workflow runs. Set `Policies`, `ToolsRun` and `RuntimeRun` as in
 [developer setup](../start/developer-setup.md#download-development-candidates).
 The runtime run must contain the development test node.

@@ -277,92 +277,11 @@ the scoped grant with the operator.
 
 ## Candidate selection
 
-The [Development downloader](../start/developer-setup.md#download-development-candidates)
-requires the maintainer's approved selection. This example shows the file
-shape. Replace both placeholders in each object with the approved values.
-
-```json
-{
-  "developer": {
-    "schemaVersion": "latent.native-publisher-policy.v1",
-    "repository": "KirilsTurkins/latent-service-fabric",
-    "workflow": ".github/workflows/developer-tools.yml",
-    "sourceRef": "refs/heads/development",
-    "sourceCommit": "APPROVED_COMMIT",
-    "version": "APPROVED_VERSION",
-    "purpose": "candidate"
-  },
-  "runtime": {
-    "schemaVersion": "latent.native-publisher-policy.v1",
-    "repository": "KirilsTurkins/latent-service-fabric",
-    "workflow": ".github/workflows/native-runtime.yml",
-    "sourceRef": "refs/heads/development",
-    "sourceCommit": "APPROVED_COMMIT",
-    "version": "APPROVED_VERSION",
-    "purpose": "candidate"
-  }
-}
-```
-
-Download `--profile standard` for `dev setup-standard` or `--profile transaction`
-for `dev setup-transaction`. Use a fresh `test-` name. [Recheck copied
-inputs](verify-candidate.md) and [verify the setup script](../start/developer-setup.md#verify-the-workspace-script).
-It passes `--inputs`, `--selection-sha256`, `--language`, `--port` and
-`--consent-install`. Windows also needs `--windows-verifier` and
-`--windows-verifier-sha256`. Use `--consent-provision` for a new WSL2 image
-or `--ssh-backend` for an approved remote host.
-
-Setup verifies the selection and returns tool, template and runtime IDs.
-Trust the project and start the node separately. Check `dev status --workspace NAME`
-after interruption. For `setup-pending`, [resume](../development/windows-developer-workflow.md#resume-candidate-setup)
-with `--resume` and omit `--consent-provision`. For `setup-conflict`, choose
-a fresh name. For a completed setup with a lost reply,
-[reopen the workspace](../development/windows-developer-workflow.md#reopen-a-completed-candidate)
-using `--reopen` without consent flags. Use `dev recover` for unresolved application commands.
+Use the [approved policy file and setup recovery steps](verify-candidate.md#candidate-selection)
+for an explicitly selected Development build. The published launcher selects
+the release inputs for you.
 
 ## Configure an SSH backend
 
-For a compact project, specify the same backend when you create, restore,
-run or update the project. Get `PATH` from the administrator. Replace it
-with the absolute path to the connection document outside the project.
-The doctor and plan inspect local inputs. They do not authenticate the
-remote host. Check the planned destination, provisioning and download
-before proceeding.
-
-```bash
-lsf doctor --lang rust --backend ssh --ssh-backend PATH
-lsf new remote --lang rust --backend ssh --ssh-backend PATH --plan
-lsf new remote --lang rust --backend ssh --ssh-backend PATH
-cd remote
-lsf run --backend ssh --ssh-backend PATH
-lsf stop --backend ssh --ssh-backend PATH
-```
-
-An explicit [container frontend](../component-development/devcontainer.md)
-uses `--backend devcontainer` inside Linux, with SSH paths in the container.
-For direct Linux and managed WSL2, omit both options.
-
-The administrator supplies a dedicated account, private identity file,
-known-hosts file checked through another trusted channel, and matching helper
-at `/opt/latent-dev/helper.pyz` with `/usr/local/bin/python3.13` (3.13.17).
-Use the selected `helperSha256`. Keep these inputs outside the project.
-
-```json
-{
-  "kind": "ssh",
-  "helperSha256": "sha256:REPLACE_WITH_SELECTED_HELPER_DIGEST",
-  "host": "dev.example.test",
-  "port": 22,
-  "user": "lsfdev",
-  "identityFile": "C:\\LSF Private\\id_ed25519",
-  "knownHosts": "C:\\LSF Private\\known_hosts",
-  "ssh": "C:\\Windows\\System32\\OpenSSH\\ssh.exe"
-}
-```
-
-Use absolute Linux paths and `/usr/bin/ssh` on Linux. Use literal paths without
-OpenSSH substitutions. The frontend disables agents, forwarding and proxies.
-A missing identity, untrusted host key or different helper stops setup.
-`dev connect --workspace NAME --backend-config FILE --require-backend ssh`
-selects SSH alone on a current frontend. Skip that command when using
-`setup-standard` or `setup-transaction`. Both connect as part of installation.
+Ask your administrator for the [connection file](install-lsf.md#configure-an-ssh-backend).
+Use the same explicit backend for every command that connects.

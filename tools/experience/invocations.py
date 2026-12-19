@@ -122,7 +122,8 @@ class Commands:
                 require(isinstance(payload, dict), 'non-object command response')
             except (ValueError, UnicodeError):
                 raise ValueError(f'{phase}: missing result, status {result.returncode}') from None
-            if result.returncode == expect:
+            if result.returncode == expect and (expect != 4 or
+                    payload.get('request', {}).get('scope') not in approve):
                 break
             failure = payload.get('code') or payload.get('error') or 'refused'
             if not isinstance(failure, str) or not re.fullmatch(r'[A-Za-z0-9._ -]{1,140}', failure):

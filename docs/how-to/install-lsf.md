@@ -11,7 +11,7 @@ For an earlier release use its versioned documentation.
 | --- | --- | --- |
 | Run a capsule locally on Windows x86-64 | `lsf new hello --lang c` followed by `lsf run` inside `hello` | WSL2 available for a managed Linux distribution |
 | Run directly on Linux x86-64 | The same commands | An ordinary account, supported kernel, private storage and the Linux helper interpreter at `/usr/local/bin/python3.13` |
-| Use a provisioned Linux host | `lsf restore --backend ssh --ssh-backend PATH` | [Pinned SSH connection](developer-commands.md#configure-an-ssh-backend) and provisioned helper. Keep selecting the same backend. |
+| Use a provisioned Linux host | `lsf restore --backend ssh --ssh-backend PATH` | [Pinned SSH connection](#configure-an-ssh-backend) and provisioned helper. Keep selecting the same backend. |
 | Use a development container | Inside the [Linux container](../component-development/devcontainer.md), use `lsf restore --backend devcontainer --ssh-backend PATH` | Explicit container provisioning and SSH host identity |
 | Call an installed service from Linux | `lsf client new orders --lang go` | An operator profile, an application credential and the native tools for the chosen SDK |
 | Try a standalone Linux server | `lsf server evaluate` | A released native archive and a free loopback port |
@@ -181,3 +181,50 @@ authorizing `--apply`. Starting and enabling the service are separate
 choices. Follow the [native installer reference](../../packaging/linux/INSTALL.md)
 for transition prechecks, recovery, storage, policy and the lower-level
 commands. The launcher never runs sudo or changes a firewall.
+
+## Configure an SSH backend
+
+For a compact project, specify the same backend when you create, restore,
+run or update the project. Get `PATH` from the administrator. Replace it
+with the absolute path to the connection document outside the project.
+The doctor and plan inspect local inputs. They do not authenticate the
+remote host. Check the planned destination, provisioning and download
+before proceeding.
+
+```bash
+lsf doctor --lang rust --backend ssh --ssh-backend PATH
+lsf new remote --lang rust --backend ssh --ssh-backend PATH --plan
+lsf new remote --lang rust --backend ssh --ssh-backend PATH
+cd remote
+lsf run --backend ssh --ssh-backend PATH
+lsf stop --backend ssh --ssh-backend PATH
+```
+
+An explicit [container frontend](../component-development/devcontainer.md)
+uses `--backend devcontainer` inside Linux, with SSH paths in the container.
+For direct Linux and managed WSL2, omit both options.
+
+The administrator supplies a dedicated account, private identity file,
+known-hosts file checked through another trusted channel, and matching helper
+at `/opt/latent-dev/helper.pyz` with `/usr/local/bin/python3.13` (3.13.17).
+Use the selected `helperSha256`. Keep these inputs outside the project.
+
+```json
+{
+  "kind": "ssh",
+  "helperSha256": "sha256:REPLACE_WITH_SELECTED_HELPER_DIGEST",
+  "host": "dev.example.test",
+  "port": 22,
+  "user": "lsfdev",
+  "identityFile": "C:\\LSF Private\\id_ed25519",
+  "knownHosts": "C:\\LSF Private\\known_hosts",
+  "ssh": "C:\\Windows\\System32\\OpenSSH\\ssh.exe"
+}
+```
+
+Use absolute Linux paths and `/usr/bin/ssh` on Linux. Use literal paths without
+OpenSSH substitutions. The frontend disables agents, forwarding and proxies.
+A missing identity, untrusted host key or different helper stops setup.
+`dev connect --workspace NAME --backend-config FILE --require-backend ssh`
+selects SSH alone on a current frontend. Skip that command when using
+`setup-standard` or `setup-transaction`. Both connect as part of installation.

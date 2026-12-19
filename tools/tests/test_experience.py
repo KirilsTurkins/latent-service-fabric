@@ -49,6 +49,21 @@ class Measurements(unittest.TestCase):
                 transition.predecessor(app, self.root / 'early')
             self.assertEqual(run.call_count, 1)
 
+    def test_refused_edge_follows_only_the_allowed_preparation(self):
+        from tools.dev_workflow.common import encode
+        app = invocations.Commands('lsf', {}, self.root, 'a' * 40, 'linux')
+        def ask(scope):
+            return subprocess.CompletedProcess(['lsf'], 4, encode(
+                {'request': {'scope': scope, 'identity': 'sha256:' + 'a' * 64}}), b'')
+        with patch.object(subprocess, 'run', side_effect=[ask('workspace'), ask('access')]) as run:
+            blocked = app.call(self.root, 'run', '2', approve=('workspace',), expect=4)
+            self.assertEqual(blocked['request']['scope'], 'access')
+            self.assertEqual(run.call_args.args[0][-2:], ['--approve', 'workspace=sha256:' + 'a' * 64])
+        with patch.object(subprocess, 'run', return_value=ask('workspace')) as run:
+            with self.assertRaises(DevError):
+                app.call(self.root, 'run', '2', approve=('workspace',), expect=4)
+            self.assertEqual(run.call_count, 2)
+
     def test_counter_dispatch_is_single_shot_with_no_terminal_reply(self):
         app = invocations.Commands(self.root / 'lsf', {}, self.root, 'a' * 40, 'linux')
         def check(command, **kw):

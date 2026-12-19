@@ -8,7 +8,7 @@ For a **compact project**, start in a separately provisioned Linux
 container. Install the [launcher and its prerequisites](../how-to/install-lsf.md)
 in that environment. Keep the private installation on a persistent volume
 and the host key, identity file and SSH configuration outside the project.
-Use the [SSH instructions](../how-to/developer-commands.md#configure-an-ssh-backend)
+Use the [SSH instructions](../how-to/install-lsf.md#configure-an-ssh-backend)
 with `--backend devcontainer`. For example, from a clone inside the
 container, replace `PATH` with the absolute Linux configuration path.
 

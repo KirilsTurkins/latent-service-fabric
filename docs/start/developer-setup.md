@@ -23,7 +23,7 @@ take place on Linux. Downloading starts no service and imports no WSL image.
 ### If you use Windows
 
 Use PowerShell with WSL2 for local work, or an approved
-[SSH backend](../how-to/developer-commands.md#configure-an-ssh-backend).
+[SSH backend](../how-to/install-lsf.md#configure-an-ssh-backend).
 [Portable Windows tests](../component-development/portable-tests.md) can run
 a prebuilt stateless component. They cannot exercise transaction storage.
 
@@ -150,7 +150,7 @@ Obtain these values from a maintainer over a trusted channel.
 - Guests also need `RuntimeRun`, its successful Native runtime run ID
   with `development_test_node=true`.
 - `Policies` is the absolute path to the approved
-  [policy file](../how-to/developer-commands.md#candidate-selection).
+  [policy file](../how-to/verify-candidate.md#candidate-selection).
   Check both policies against the reviewed commit and version.
   Client-only downloads need just `developer`. Never infer approval from artifacts.
 

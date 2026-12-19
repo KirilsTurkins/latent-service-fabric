@@ -33,7 +33,7 @@ selection. Keep the application reports for the release review.
 Use Python 3.13 and an independently installed GitHub CLI 2.96 or later
 with read access. Set `Source` to the approved development commit, `ToolsRun`
 to its developer run, `QualificationRun` to that packaged run, `Policies` to
-the [approved policy file](../how-to/developer-commands.md#candidate-selection)
+the [approved policy file](../how-to/verify-candidate.md#candidate-selection)
 and `Review` to a new directory outside the checkout. Allow enough space
 for all compilers, the root image and the test node.
 
