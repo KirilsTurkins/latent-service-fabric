@@ -79,15 +79,8 @@ def discover(start: Path) -> Path:
             legacy = any(os.path.lexists(candidate / item) for item in LEGACY)
             if os.path.lexists(candidate / MANIFEST):
                 require(not legacy, 'conflicting compact and legacy descriptors, select a single project')
-                if not os.path.lexists(candidate / '.git'):
-                    for number, parent in enumerate(candidate.parents):
-                        require(number < 64, 'project search too deep')
-                        if os.path.lexists(parent / MANIFEST):
-                            data = paths.read(parent, MANIFEST, MAX_MANIFEST)
-                            require('workspace' not in parse(data, MANIFEST), 'nested project inside a workspace')
-                            break
-                        if os.path.lexists(parent / '.git'):
-                            break
+                from . import author_tree
+                author_tree.boundary(candidate)
                 return candidate
             require(not legacy, 'beta project found, use lsf migrate to create a separate compact copy')
             if os.path.lexists(candidate / '.git') or os.path.lexists(candidate / LOCK):

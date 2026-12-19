@@ -84,6 +84,8 @@ def apply(directory: Path, home: Path, changes: dict[str, tuple[bytes | None, by
 
 def adoption(store_root: Path, directory: Path, kit: project.Template, spec: model.Spec, *, commit: bool, adopt=False):
     """Add missing files in place only after preview. Leave native files untouched."""
+    from . import author_tree
+    author_tree.boundary(directory)
     desired = kit.scaffold(spec)
     home = store.project_home(store_root, directory, create=commit)
     journal = state.load(home, JOURNAL) if (home / JOURNAL).exists() else {}
@@ -103,14 +105,6 @@ def adoption(store_root: Path, directory: Path, kit: project.Template, spec: mod
             'custom native files, preserve them by creating a separate capsule with lsf new')
     if '.gitattributes' in names:
         desired.pop('.gitattributes')
-    if '.gitignore' in names:
-        rules = paths.read(directory, '.gitignore', 65536).decode().splitlines()
-        from fnmatch import fnmatchcase
-        for rule in rules:
-            pattern = rule.strip().strip('/')
-            if pattern and not pattern.startswith(('#', '!')):
-                require(not any(fnmatchcase(n, pattern) or any(fnmatchcase(p, pattern) for p in n.split('/'))
-                                for n in desired), 'ignore rule may hide application files, use a separate directory')
     for name in existing:
         desired.pop(name)
     adoption = None
@@ -145,6 +139,7 @@ def adoption(store_root: Path, directory: Path, kit: project.Template, spec: mod
             with paths.directory(directory / spec.source):
                 require(not any((directory / spec.source).iterdir()),
                         'existing sources, choose --source for a dedicated capsule directory')
+    author_tree.visible(directory, {*desired, *existing})
     changes = {name: (None, raw) for name, raw in desired.items() if name != model.MANIFEST}
     changes[model.MANIFEST] = (None, desired[model.MANIFEST])
     if commit:

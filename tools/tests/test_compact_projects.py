@@ -180,6 +180,57 @@ class Projects(unittest.TestCase):
         directory.rename(self.root / 'moved')
         self.assertFalse(request.granted(compact_store.project_home(self.store, self.root / 'moved')))
 
+    def test_new_and_adopt_honor_parent_and_nested_ignores_without_running_git(self):
+        slot, inventory, _ = toolkit(self.root)
+        spec = model.Spec('service', 'c')
+        kit = selected(slot, inventory, spec)
+        names = kit.scaffold(spec)
+        repo = self.root / 'monorepo'
+        (repo / '.git/info').mkdir(parents=True)
+        ignore = repo / '.gitignore'
+        local = repo / '.git/info/exclude'
+        app = repo / 'apps/service'
+        app.parent.mkdir()
+        ignore.write_text('/apps/**/lsf.lock\n')
+        with self.assertRaisesRegex(DevError, 'gitignore:1 hides apps/service/lsf.lock'):
+            project.create(app, names)
+        self.assertFalse(app.exists())
+        ignore.write_text('**/*.lock\n!apps/service/lsf.lock\n')
+        local.write_text('apps/service/src/\n')
+        app.mkdir()
+        with self.assertRaisesRegex(DevError, 'exclude:1 hides apps/service/src'):
+            compact_edit.adoption(self.store, app, kit, spec, commit=False)
+        self.assertFalse(list(app.iterdir()))
+        local.write_text('')
+        (app / 'tests').mkdir()
+        (app / 'tests/.gitignore').write_text('cases.*\n')
+        with self.assertRaisesRegex(DevError, 'tests/.gitignore:1 hides'):
+            compact_edit.adoption(self.store, app, kit, spec, commit=True)
+        self.assertFalse((app / model.MANIFEST).exists())
+        (app / 'tests/.gitignore').write_text('/other.toml\n')
+        self.assertTrue(compact_edit.adoption(self.store, app, kit, spec, commit=False)['preview'])
+
+    def test_two_creators_publish_once_and_reject_a_competing_root(self):
+        from concurrent.futures import ThreadPoolExecutor
+        directory = self.root / 'new project'
+        values = {model.MANIFEST: b'name="hello"\nlanguage="c"\n', 'src/main.c': b'hello\n'}
+        def create(number):
+            try:
+                project.create(directory, {**values, 'src/test.c': bytes([number])})
+                return number
+            except (DevError, FileExistsError):
+                return None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(create, [1, 2]))
+        winner, = [v for v in outcomes if v is not None]
+        self.assertEqual((directory / 'src/test.c').read_bytes(), bytes([winner]))
+        self.assertFalse(list(self.root.glob('.lsf-new-*')))
+        with self.assertRaisesRegex(DevError, 'another application'):
+            project.create(directory / 'sibling', values)
+        (directory / 'src/lsf.toml').write_bytes(values[model.MANIFEST])
+        with self.assertRaisesRegex(DevError, 'another application'):
+            model.discover(directory / 'src')
+
     def test_adopt_without_replacing_user_files_and_scope_cli_requests(self):
         slot, inventory, _ = toolkit(self.root)
         spec = model.Spec('hello', 'c')

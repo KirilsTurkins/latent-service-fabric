@@ -137,6 +137,14 @@ def create(destination: Path, files: dict[str, bytes]) -> None:
     destination = paths.absolute(destination.absolute())
     require(not os.path.lexists(destination), 'destination exists, use lsf init or choose a new directory')
     paths.relative(destination.name)
+    from . import author_tree
+    with paths.directory(destination.parent):
+        require(not any(paths.alias(entry.name) == paths.alias(destination.name)
+                        for entry in destination.parent.iterdir()),
+                'destination has a spelling or case conflict, choose a new directory')
+        if MANIFEST in files:
+            author_tree.boundary(destination)
+        author_tree.visible(destination, files)
     with paths.directory(destination.parent), tempfile.TemporaryDirectory(
             dir=destination.parent, prefix='.lsf-new-') as scratch:
         staging = Path(scratch) / 'project'

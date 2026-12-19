@@ -256,6 +256,8 @@ class Projects:
                    (model.MANIFEST, model.LOCK, '.gitattributes')}
         changes[model.LOCK] = self.lock, after
         changes[model.MANIFEST] = self.manifest, raw
+        from . import author_tree
+        author_tree.visible(self.workspace, changes)
         if args.apply:
             home = store.project_home(self.root, self.workspace, create=True)
             apply_workspace(self.workspace, home, changes, action='add-member-' + name)

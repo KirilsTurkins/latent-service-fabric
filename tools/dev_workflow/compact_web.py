@@ -50,6 +50,9 @@ def create(args, root):
         output = web_capture.discover(where, args.site)
         site, files = web_project.starter(root, args.name or where.name, output, existing=True, api=args.api)
         require(not os.path.lexists(where / 'latent.project.json'), 'use a separate directory for the website')
+        from . import author_tree
+        author_tree.boundary(where)
+        author_tree.visible(where, files)
         public = web_capture.assets(where / output)
         require(site.entry[1:] in public, 'missing entry document')
         for path in files:
