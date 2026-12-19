@@ -124,11 +124,24 @@ def typescript_files(view, directory, folder, settings, files):
     for part in ('state', 'result', 'intents', 'http', 'secrets', 'service'):
         if 'sdk/capabilities/' + part + '.ts' in files:
             mapping['@lsf/' + part] = [f'./sdk/capabilities/{part}.ts']
+    if view.spec.resources and sum(len(view.files[f'app/content/{i}']) for i in range(len(view.spec.resources))) <= 65536:
+        from . import compact_languages
+        files['resources.d.ts'] = compact_languages.packaged_module(view.spec)
+        mapping['@lsf/resources'] = ['./resources.d.ts']
     if 'app/src/lsf-local.ts' in view.files:
         header = re.search(rb'(?m)^export function [^{]+', view.files['app/src/lsf-local.ts'])
         require(header, 'local provider signature unavailable')
         files['local.d.ts'] = header[0].rstrip() + b';\n'
         mapping['@lsf/local'] = ['./local.d.ts']
+    # Match the aliases that the selected compiler actually prepared. Do not
+    # infer support for node:fs from the presence of a resource alone.
+    for module in ('buffer', 'net', 'fs', 'events', 'stream', 'stream/promises', 'crypto', 'zlib', 'util',
+                   'timers', 'timers/promises', 'path', 'path/posix', 'url', 'querystring', 'tls'):
+        stem = {'path/posix': 'path-runtime', 'timers': 'timers', 'timers/promises': 'timer-promises'}.get(
+            module, module.replace('/', '-') + '-runtime')
+        declaration = 'prepared/generated/' + stem + '.d.ts'
+        if declaration in files:
+            mapping[module] = mapping['node:' + module] = ['./' + declaration]
     for name in sorted(files):
         if name.startswith('prepared/generated/interfaces/'):
             identity = re.match(rb'/\*\* @module Interface ([a-z0-9:@./-]+) ', files[name])
@@ -147,7 +160,7 @@ def typescript_files(view, directory, folder, settings, files):
         options['customConditions'] = view.libraries.summary()['selection']['conditions']
     files['tsconfig.json'] = document({'compilerOptions': {
         **checks.FIXED, **options, 'paths': mapping},
-        'include': [(directory / view.spec.source).as_posix() + '/**/*.ts']})
+        'include': [(directory / view.spec.source).as_posix() + '/**/*.ts', 'prepared/generated/**/*.d.ts']})
     settings['typescript.tsdkPrompt'] = False
     return 'tsconfig.json', document({'extends': str(folder / 'tsconfig.json')})
 

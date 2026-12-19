@@ -90,17 +90,22 @@ def source(raw: bytes) -> str:
     return re.sub(r'(?m)^// lsf-example-(?:begin|end): [^\n]*\n?', '', raw.decode()).strip() + '\n'
 
 
-def typescript(code: str, template: str, *, public: bool, package=None, depth=1, local=False) -> str:
+TS_DECLARATION = re.compile(r"""(?m)^([ \t]*(?:import|export)\s+(?:[^;'"]+?\bfrom\s+)?['"])([^'"\n]+)(['"])""")
+
+
+def typescript(code: str, template: str, *, public: bool, package=None, depth=1, local=False, resources=False) -> str:
     """Only rewrite module specifiers in import declarations, never handler text."""
     package = package or 'examples-' + template
     modules = {'@lsf/contract': f'../generated/interfaces/{package}-api.js'}
     for part in ('runtime/text', 'capabilities/state', 'capabilities/result', 'capabilities/intents',
                  'capabilities/http', 'capabilities/secrets', 'capabilities/service'):
         modules['@lsf/' + part.split('/')[-1]] = '../vendor/lsf/sdk/typescript-guest/' + part + '.js'
+    if resources and not public:
+        modules['@lsf/resources'] = './lsf-resources.js'
     if public:
         modules = {v: k for k, v in modules.items()}
     elif depth > 1:
-        modules = {key: '../' * (depth - 1) + value for key, value in modules.items()}
+        modules = {key: '../' * (depth - 1) + value.removeprefix('./') for key, value in modules.items()}
 
     def replace(match):
         spec = match[2]
@@ -109,8 +114,38 @@ def typescript(code: str, template: str, *, public: bool, package=None, depth=1,
         require(not spec.startswith('@lsf/') or spec in modules, f'unknown SDK module {spec[:80]}')
         return match[1] + modules.get(spec, spec) + match[3]
 
-    declaration = r"""(?m)^([ \t]*(?:import|export)\s+(?:[^;'"]+?\bfrom\s+)?['"])([^'"\n]+)(['"])"""
-    return re.sub(declaration, replace, code)
+    return TS_DECLARATION.sub(replace, code)
+
+
+def packaged_module(spec, authored=None):
+    """Lower small declared assets to pure literals for the synchronous guest."""
+    import json
+    from .common import DevError
+    require(spec.resources, 'declare [[resource]] before importing @lsf/resources')
+    require(authored is None or sum(len(authored[r.source]) for r in spec.resources) <= 65536,
+            '@lsf/resources supports up to 64 KiB, use the packaged filesystem profile for larger data')
+    strings, binary = {}, {}
+    for entry in spec.resources:
+        data = authored[entry.source] if authored is not None else b''
+        key = json.dumps(entry.path)
+        binary[key] = 'new Uint8Array([' + ','.join(map(str, data)) + '])'
+        if entry.media.startswith('text/') or entry.media == 'application/json':
+            try:
+                strings[key] = json.dumps(data.decode('utf-8'), ensure_ascii=True)
+            except UnicodeError:
+                raise DevError(entry.source + ': use UTF-8 text or declare a binary media type') from None
+    lines = []
+    for name, result, values in [('readBytes', 'Uint8Array', binary), ('readText', 'string', strings)]:
+        names = ' | '.join(sorted(values)) or 'never'
+        signature = f'export function {name}(path: {names}): {result}'
+        if authored is None:
+            lines.append(signature + ';')
+            continue
+        lines.append(signature + ' {')
+        for path, data in sorted(values.items()):
+            lines.append(f'  if (path === {path}) return {data};')
+        lines.extend(['  throw new Error("unknown packaged resource");', '}'])
+    return ('\n'.join(lines) + '\n').encode()
 
 
 def rust_parts(raw: bytes):
@@ -275,13 +310,18 @@ def project_sources(spec: Spec, files: dict[str, bytes], authored: dict[str, byt
         if path.startswith('app/src/'):
             del files[path]
     if lang == 'typescript':
+        if any(m[2] == '@lsf/resources' for raw in sources.values() if b'@lsf/resources' in raw
+               for m in TS_DECLARATION.finditer(raw.decode())):
+            require(not any(path.casefold().startswith('src/lsf-resources.') for path in sources),
+                    'src/lsf-resources is reserved for the generated resource reader')
+            files['app/src/lsf-resources.ts'] = packaged_module(spec, authored)
         for path, raw in list(sources.items()):
             require(not {'node_modules', '@lsf'}.intersection(path.casefold().split('/')),
                     f'{path}: reserved SDK module')
             if path != entry:
                 sources[path] = typescript(raw.decode(), kind, public=False,
                     package=surface.path.replace(':', '-') if surface else None, depth=path.count('/'),
-                    local=any(n.name == 'call' for n in spec.access)).encode()
+                    local=any(n.name == 'call' for n in spec.access), resources=bool(spec.resources)).encode()
     if lang == 'dotnet' and spec.profile == 'standard':
         from . import compact_bindings, compact_methods
         package = surface.path if surface else 'examples:' + kind
@@ -318,6 +358,7 @@ def project_sources(spec: Spec, files: dict[str, bytes], authored: dict[str, byt
             operation = 'quote' if kind == 'shipping' else 'count'
             code = f'#define {operation} exports_examples_{kind.replace("-", "_")}_api_{operation}\n' + code
         elif lang == 'typescript':
-            code = typescript(code, kind, public=False, local=any(n.name == 'call' for n in spec.access))
+            code = typescript(code, kind, public=False, local=any(n.name == 'call' for n in spec.access),
+                              resources=bool(spec.resources))
         sources[entry] = code.encode()
     files.update({'app/' + path: raw for path, raw in sources.items()})

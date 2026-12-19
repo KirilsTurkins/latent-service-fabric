@@ -34,7 +34,9 @@ def probe(destination):
     from . import article
     for language in article.LANGUAGES:
         article.example(language)
-    files['tools/experience/' + article.GUIDE] = article.guide().encode()
+    article.scoped_inputs()
+    for name in (article.GUIDE, article.ACCESS):
+        files['tools/experience/' + name] = article.guide(name).encode()
     files.update({'tools/__init__.py': b'', '__main__.py':
         b'from tools.experience.main import main\nraise SystemExit(main())\n',
         'LICENSE': (ROOT / 'LICENSE').read_bytes(), 'NOTICE': (ROOT / 'NOTICE').read_bytes()})

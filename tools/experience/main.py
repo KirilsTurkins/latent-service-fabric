@@ -84,7 +84,8 @@ def schedule(app, projects, language, report, *, part, support):
                     report['handoff'] = handoff.build(app, projects)
                 report['transfer'] = transfer.prepare(app, projects, language)
             if language == 'typescript' and app.backend in ('linux', 'wsl2'):
-                from . import browser, composition
+                from . import article, browser, composition
+                report['access'] = article.scoped_request(app, projects, journey.TEST)
                 report['site'] = composition.website(app, projects, False)
                 observer = browser.prepare(support) if app.backend == 'wsl2' else None
                 report['siteApi'] = composition.website(app, projects, True, observe=observer)

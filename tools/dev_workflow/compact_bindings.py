@@ -213,7 +213,8 @@ def project(spec, sources, surface):
     elif lang == 'c':
         code = c(surface, code)
     elif lang == 'typescript':
-        code = language.typescript(code, spec.template, public=False, package=surface.path.replace(':', '-'))
+        code = language.typescript(code, spec.template, public=False, package=surface.path.replace(':', '-'),
+                                  local=any(n.name == 'call' for n in spec.access), resources=bool(spec.resources))
     sources[key] = code.encode()
 
 

@@ -133,7 +133,17 @@ def observe(root: Path, spec: Spec, pins: Pins, private=None) -> tuple[dict, dic
     if pins.dependencies and os.path.lexists(root / 'libraries'):
         inputs.append('libraries')
     inputs.extend(native_roots(root, spec, private))
-    record, authored = snapshot.observe(root, inputs, editor_noise=True)
+    try:
+        record, authored = snapshot.observe(root, inputs, editor_noise=True)
+    except FileNotFoundError as exc:
+        # Report only a declared relative path. Avoid exposing a host path or
+        # a private compiler directory if a snapshot changed during capture.
+        missing = Path(exc.filename) if exc.filename else None
+        for name in inputs:
+            path = paths.filesystem_path(root / name)
+            if path == missing or missing in path.parents:
+                raise DevError(f'{name}: missing project input, restore the file or update lsf.toml') from None
+        raise DevError('project inputs changed while reading, inspect again') from None
     require(Spec.load(authored[MANIFEST]) == spec and Pins.load(authored[LOCK], spec) == pins,
             'project changed during selection, inspect again')
     require(manifest(root) == (spec, pins), 'project changed while reading files')
