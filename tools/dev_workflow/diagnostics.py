@@ -134,3 +134,64 @@ def editor_lines(values: list, *, compiler: bool = False) -> list[str]:
             severity = "info" if value["severity"] == "note" else value["severity"]
             result.append(f"LSF {path}:{value['line']}:{value['column']}: {severity} {value['code']}: {value['message']}")
     return result
+
+
+def from_capture(output: Path, language: str):
+    """Project relative and absolute compiler locations through the recorded input set."""
+    from .common import decode
+
+    require(language in ("typescript", "c"), "unsupported source map")
+    if not (output / "diagnostic-source.json").exists():
+        return
+    MAX_FILES, MAX_DOCUMENT = 32768, 16 * 1024**2
+    mapping = decode(paths.read(output, "diagnostic-source.json", 16384))
+    members(mapping, {"capturedSource", "requestedSource"})
+    require(all(type(mapping[key]) is str and Path(mapping[key]).is_absolute()
+                for key in mapping), "compiler-diagnostic-source")
+    captured, requested = Path(mapping["capturedSource"]), Path(mapping["requestedSource"])
+    inventory = decode(paths.read(output, "source-inputs.json", MAX_DOCUMENT), MAX_DOCUMENT,
+                       maximum_items=MAX_FILES * 4)
+    require(type(inventory) is dict and 0 < len(inventory) <= MAX_FILES, "compiler-diagnostic-inputs")
+    if language == "typescript":
+        inputs = {paths.relative(name[4:]) for name in inventory if name.startswith("src/")}
+        patterns, working = ("*-bundle.*.txt", "*-typecheck.*.txt"), captured.parent
+    else:
+        inputs = {paths.relative(name) for name in inventory if name.endswith((".c", ".h", ".inc"))}
+        patterns, working = ("*-zig.stderr.txt",), captured
+    require(bool(inputs), "compiler-diagnostic-inputs")
+    logs = sorted({path for pattern in patterns
+                   for path in (output / "logs").glob(pattern)})
+    require(len(logs) <= (4 if language == "typescript" else 64), "compiler-diagnostic-log-count")
+    values, seen = [], set()
+    for path in logs:
+        rows = []
+        for line in paths.read(path.parent, path.name, 4 * 1024 * 1024).decode("utf-8", errors="replace").splitlines()[:4096]:
+            if len(line) > 16384:
+                continue
+            line = ANSI.sub("", line).strip()
+            match = PARENS.fullmatch(line) or COLON.fullmatch(line)
+            if match and match.group(6):
+                rows.append(line)
+        for value in collect(b"", "\n".join(rows).encode("utf-8"), captured, working, inputs):
+            value["message"] = clean(value["message"].replace(str(captured), str(requested)))
+            key = tuple(value.values())
+            if key not in seen and len(values) < MAX_DIAGNOSTICS:
+                values.append(value)
+                seen.add(key)
+    retained = 0
+    for line in editor_lines(for_host(values, requested), compiler=True):
+        raw = (line + "\n").encode("utf-8")
+        retained += len(raw)
+        if retained > 128 * 1024:
+            return
+        yield raw
+
+
+def forward_capture(output: Path, language: str) -> None:
+    import sys
+    try:
+        for record in from_capture(output, language):
+            sys.stderr.buffer.write(record)
+    except (ValueError, OSError, TypeError, KeyError, RecursionError):
+        # A malformed map cannot replace the original compiler failure.
+        return

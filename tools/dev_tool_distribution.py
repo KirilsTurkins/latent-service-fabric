@@ -176,6 +176,7 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
     if language == "c":
         from tools.c_guest.threading import RECIPE as C_THREADING_RECIPE
         from tools.c_guest.threading_compatibility import RECIPE as C_THREADING_COMPATIBILITY_RECIPE
+        names.add("tools/dev_workflow/diagnostics.py")
         names.update(C_THREADING_RECIPE)
         names.update(C_THREADING_COMPATIBILITY_RECIPE)
         names.update(c_capsule_project.authoring_inputs(ROOT))

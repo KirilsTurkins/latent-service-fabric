@@ -184,7 +184,7 @@ def counter(app, work, language):
     history = measure.Project(path, cases=len(app.call(path, 'inspect')['cases']))
     approved = (*TEST, 'storage', 'namespace', 'state-access')
     zero = app.call(path, 'run', approve=approved)
-    require(zero['fresh'] and zero['count'] == 0, 'fresh counter missing')
+    require(zero['fresh'] and zero['count'] == '0', 'fresh counter missing')
     history.capture('first-reply')
     # Each mutation has its own stable name and exactly one dispatch. Reopen
     # the stopped node in a new process for each subsequent inspection.
@@ -196,7 +196,7 @@ def counter(app, work, language):
         require(recovery['committed'] is expected and recovery['disposition'] == added['disposition'],
                 'recovery changed the original result')
     final = app.call(path, 'test')
-    require(final['count'] == 3 and final['fresh'], 'rejected or recovered command changed the value')
+    require(final['count'] == '3' and final['fresh'], 'rejected or recovered command changed the value')
     history.capture('recovered')
     app.call(path, 'clean', expect=2)
     app.call(path, 'state', 'remove', '--apply', approve=('remove-state',))

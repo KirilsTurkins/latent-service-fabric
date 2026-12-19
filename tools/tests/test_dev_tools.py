@@ -559,6 +559,41 @@ class RustCompilerDiagnostics(unittest.TestCase):
 
 
 class ManagedCompilerInputs(unittest.TestCase):
+    def test_zig_relative_line_directive_and_absolute_locations_are_limited_to_captured_inputs(self):
+        import io
+        from types import SimpleNamespace
+        from tools import dev_guest_recipe
+        from tools.dev_workflow import common, diagnostics
+
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name).resolve()
+            project, captured, output = folder / 'app', folder / 'private', folder / 'output'
+            logs = output / 'logs'
+            logs.mkdir(parents=True)
+            (output / 'diagnostic-source.json').write_bytes(common.encode({
+                'capturedSource': str(captured), 'requestedSource': str(project)}))
+            (output / 'source-inputs.json').write_bytes(common.encode({'src/main.c': {}, 'include/msg.h': {}}))
+            (logs / '06-zig.stderr.txt').write_text(
+                "src/main.c:10:1: error: unknown type name 'this'\n"
+                "   10 | PRIVATE-SOURCE\n"
+                f"{captured / 'include/msg.h'}:2:5: warning: missing terminator\n"
+                "src/other.c:1:1: error: PRIVATE-FILE\n"
+                "../escape.c:1:1: error: PRIVATE-ESCAPE\n", encoding='utf-8')
+            sink = io.BytesIO()
+            with patch.object(sys, 'stderr', SimpleNamespace(buffer=sink)):
+                dev_guest_recipe.diagnostics(output, 'c')
+            data = sink.getvalue()
+            self.assertNotIn(b'PRIVATE-', data)
+            self.assertNotIn(str(captured).encode(), data)
+            values = diagnostics.collect(b'', data, folder, project, {'app/src/main.c', 'app/include/msg.h'})
+            self.assertEqual([(v['path'], v['line'], v['column']) for v in values],
+                             [('app/src/main.c', 10, 1), ('app/include/msg.h', 2, 5)])
+            (output / 'source-inputs.json').write_bytes(b'{')
+            sink = io.BytesIO()
+            with patch.object(sys, 'stderr', SimpleNamespace(buffer=sink)):
+                dev_guest_recipe.diagnostics(output, 'c')
+            self.assertEqual(sink.getvalue(), b'')
+
     def test_original_bundle_failure_forwards_only_captured_locations_through_the_installed_recipe(self):
         import io
         import json
