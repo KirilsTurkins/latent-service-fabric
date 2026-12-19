@@ -95,6 +95,17 @@ permission is accepted. For the Linux client distribution, use
 `--backend client` on both sides. A native package manager may still need
 its own approved offline dependencies.
 
+### Reopen after restarting WSL
+
+Open the same checkout and run `lsf status` and `lsf run`. On filesystems
+with persistent directory handles, LSF can recognize the original storage
+when Linux assigns a different device number. It checks the filesystem,
+directory generation, inode and owner before reuse or removal. Older
+installations and filesystems without those handles require an exact
+device match. If LSF reports a changed installation root, keep the data
+and check the original distribution and storage mount. Never edit the
+installation receipt to bypass the check.
+
 ## Connect a standalone application
 
 Choose `rust`, `c`, `typescript` (Node), `go`, `java` or `dotnet`. The sample
