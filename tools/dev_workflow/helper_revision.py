@@ -103,7 +103,11 @@ def route(request, controller):
     require(state.load(host, 'owner.json').get('candidateClaim') == context['hostClaim'],
             'revision-host-claim-changed')
     registry = controller / DIRECTORY
-    if request['operation'] == 'install':
+    prepare_state = request['operation'] == 'install' and 'prepareStateRoots' in arguments
+    if prepare_state:
+        members(arguments, {'prepareStateRoots'})
+        require(arguments['prepareStateRoots'] is True, 'explicit-state-root-preparation-required')
+    elif request['operation'] == 'install':
         members(arguments, {'createRevision'})
         require(arguments['createRevision'] is True, 'explicit-revision-installation-required')
         return install(host, registry, context)
@@ -112,5 +116,5 @@ def route(request, controller):
     if request['operation'] == 'status' and 'candidateSetup' in arguments:
         from . import candidate_workspace
         return candidate_workspace.observe(root, arguments)
-    return helper.operate({**request, 'workspace': root.name, 'arguments': arguments}, root, False,
+    return helper.operate({**request, 'workspace': root.name, 'arguments': arguments}, root, prepare_state,
                           request['operation'] == 'status' and 'transaction' in arguments)

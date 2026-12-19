@@ -17,7 +17,7 @@ SESSION = 'session.json'
 
 
 def admission(view):
-    if view.spec.profile != 'standard':
+    if view.spec.profile != 'standard' or getattr(view, 'access', None):
         return 'signed-fixture'
     return 'trusted-local' if view.spec.language in PROVIDER_FREE else 'signed-fixture'
 
@@ -43,6 +43,11 @@ def decisions(view, installation, *, execute, provision):
         text = ('Create expiring signed test fixtures for reviewed builds' if policy == 'signed-fixture'
                 else 'Allow provider-free trusted-local tests')
         choices.append(store.Decision('fixture', text + ' on a private loopback node', {**scope, 'admission': policy}))
+    if execute and getattr(view, 'access', None):
+        choices.append(view.access.decision(view, installation))
+    if execute and view.spec.template == 'counter':
+        from .compact_state import storage
+        choices.append(storage(view, installation))
     return choices
 
 
@@ -58,9 +63,16 @@ def arguments(view, operation=None, values=None, fixture=None):
     """Only allow ordinary request/reply calls. A transaction has a separate owner."""
     require(view.spec.profile == 'standard', 'use an explicit transaction query or command')
     operations = {c['function']: c for c in reversed(view.cases) if not compact_tests.automatic(c)}
-    require(operation in operations or (operation is None and len(operations) == 1),
+    declared = [m.name for m in view.surface.methods] if view.surface else list(operations)
+    require(operation in declared or (operation is None and len(declared) == 1),
             'select a public operation with --operation')
-    case = operations[operation] if operation else next(iter(operations.values()))
+    name = operation or declared[0]
+    case = operations.get(name)
+    if not case:
+        require(view.surface and (not view.surface.operation(name).args or values or fixture is not None),
+                'provide arguments for the selected operation, it has no example case')
+        case = {'function': name, 'contract': view.surface.contract, 'service': view.spec.service,
+                'mediaType': 'application/vnd.latent.wit-values.v1+json'}
     require(not (values and fixture is not None), 'choose arguments or --input')
     params, _ = (view.surface.operation(case['function']).types if view.surface else
                  compact_tests.SIGNATURES[view.spec.template])
@@ -80,7 +92,7 @@ def arguments(view, operation=None, values=None, fixture=None):
                 require(value.isascii() and value.isdecimal() and len(value) <= 10, 'expected a WIT unsigned integer')
                 args.append(int(value))
     else:
-        args = decode(view.files[case['input']])
+        args = decode(view.files[case['input']]) if 'input' in case else []
     require(type(args) is list and len(args) == len(params)
             and all(compact_tests.check_type(x, t) for x, t in zip(args, params)), 'invalid operation arguments')
     return {**{k: case[k] for k in ('function', 'service', 'contract', 'mediaType')},
@@ -151,8 +163,14 @@ class Session:
         require(all(d.granted(self.home) for d in self.decisions), 'approval expired, run lsf review')
 
     def approve(self):
+        if self.view.access:
+            from .compact_requirements import incompatible
+            conflicts = incompatible(self.view)
+            require(not conflicts, 'source-incompatible access: ' + ', '.join(conflicts))
+            if self.execute:
+                self.view.access.ready()
         for d in self.decisions:
-            d.confirm(self.home, ask=self.ask, check=self.check_inputs, duration=3600 if d.scope == 'fixture' else 86400)
+            d.confirm(self.home, ask=self.ask, check=self.check_inputs, duration=3600 if d.scope in ('fixture', 'access') else 86400)
         self.check()
 
     def save(self, stage=None, **changes):
@@ -172,6 +190,10 @@ class Session:
             self.timings[action] = round((time.monotonic() - started) * 1000)
 
     def needs_fresh(self, item):
+        if item and item.get('persistent'):
+            require(self.view.spec.template == 'counter' and item['selection'] == self.installation['receipt'],
+                    'retained state requires its original toolkit, migrate before changing its identity')
+            return False
         if not item or item['selection'] != self.installation['receipt']:
             return True
         if not item.get('configured'):
@@ -234,6 +256,48 @@ class Session:
             compact_revisions.remove(self.root, old)
             self.save(retiring=None)
 
+    def run_compiler(self, source, shared):
+        # The captured object domain and the private descriptor are part of
+        # the snapshot. Hashing just the generated source files omits both.
+        expected = None
+
+        def remember(recipe, identity):
+            nonlocal expected
+            require(recipe == self.view.recipe and expected in (None, identity),
+                    'private build inputs changed during review')
+            expected = identity
+
+        def invoke(approval=None):
+            result = build_client.run(self.ws, self.connection, source, None, shared=shared,
+                unchanged=self.unchanged, observe_identity=remember, executable_approval=approval)
+            require(expected and result['recipe'] == self.view.recipe and result['source'] == expected
+                    and result.get('executableApproval') == approval, 'compiler returned a different build')
+            return result
+
+        try:
+            return invoke()
+        except DevError as exc:
+            tools = self.view.descriptor.get('dependencyInputs', {}).get('executableInputs')
+            if not (tools and expected and not exc.uncertain and
+                    exc.code == 'guest-build-failed-last-deployment-retained'):
+                raise
+            try:
+                refused = self.connection.call('executable-approval-request', {}, timeout=180)
+            except DevError:
+                raise exc from None
+        require(refused['executionApproved'] is False and refused['source'] == expected
+                and refused['trustedRecipe'] == self.view.recipe, 'build tool request no longer matches')
+        request = refused['request']
+        from tools.build_snapshot import canonical
+        require(request['identity'] == digest(canonical(request['specification'])), 'invalid build tool request')
+        prompt = store.Decision('build-tools', 'Run these dependency tools in the isolated compiler for this '
+            'revision only ' + ', '.join(tools), {'source': expected, 'recipe': self.view.recipe,
+            'backend': self.installation['backend'], 'remote': self.installation.get('sshDigest'),
+            'graph': self.view.pins.dependencies, 'request': request['identity'], 'tools': tools})
+        prompt.confirm(self.home, ask=self.ask, check=self.check, duration=3600)
+        self.check()
+        return invoke(request['identity'])
+
     def compile(self):
         view = self.view
         self.check()
@@ -244,16 +308,12 @@ class Session:
             state.atomic(self.ws, 'trust.json', {'project': str(source), 'recipe': view.recipe})
             try:
                 from . import shared_sources
-                result = build_client.run(self.ws, self.connection, source, None,
-                                          shared=shared_sources.reference(self.root, view.pins),
-                                          unchanged=self.unchanged)
+                result = self.run_compiler(source, shared_sources.reference(self.root, view.pins))
             except DevError as exc:
                 exc.diagnostics = project.author_diagnostics(view, self.directory, exc.diagnostics)
                 raise
             finally:
                 state.atomic(self.ws, 'trust.json', {'expired': True})
-            require(result['recipe'] == view.recipe and result['source'] == project.snapshot_of(view.files)['identity'],
-                    'compiler returned a different build')
             self.check()
             build = {key: result[key] for key in ('attempt', 'buildKey', 'source', 'recipe', 'artifacts')}
             if 'transfer' in result:
@@ -261,6 +321,13 @@ class Session:
             if result.get('diagnostics'):
                 build['diagnostics'] = project.author_diagnostics(view, self.directory, result['diagnostics'])
             self.item.update(identity=view.identity, build=build)
+            if view.access:
+                summary = self.connection.call('test', {'expectedProject': {
+                    'recipe': view.recipe, 'source': build['source']}, 'imports': True}, timeout=180)
+                require(summary['component'] == build['artifacts']['component'], 'component changed after build')
+                self.item['imports'] = summary['imports']
+                self.save('inspected')
+                view.access.check_imports(view, summary['imports'])
             self.save('built')
             return build
 
@@ -269,6 +336,8 @@ class Session:
             with self.step('prepare'), state.lock(self.ws):
                 self.check()
                 preparation = {'consent': True, 'admission': self.item['admission']}
+                if self.view.access and self.view.access.fixtures:
+                    preparation['fixtures'] = self.view.access.fixtures
                 if self.view.spec.template == 'task-delay':
                     preparation['fixtures'] = decode(self.view.files['app/task-delay-fixtures.json'])
                 result = self.connection.call('prepare-test', preparation, timeout=105)
@@ -296,9 +365,19 @@ class Session:
             self.check()
             arguments = {'environment': 'node', 'selection': selection or [],
                          'expectedProject': {'recipe': self.view.recipe, 'source': self.item['build']['source']}}
-            if self.view.spec.profile == 'standard' and self.installation.get('frontendManifest'):
+            if self.view.spec.profile == 'standard' and not self.view.access and self.installation.get('frontendManifest'):
                 arguments['compareValues'] = 'raw' if getattr(self, 'raw', False) else 'errors'
             result = self.connection.call('test', arguments, timeout=315)
+            if self.view.access:
+                access = result['identity']['access']
+                require(access['publication'] == self.item['deployment']['publication'], 'grants observed on another build')
+                self.item['access'] = access
+                self.save()
+                if not selection and result['passed']:
+                    for need in self.view.spec.access:
+                        if not need.optional:
+                            require(access['grants'].get(need.contract, {}).get('effect') == 'allow',
+                                    'required capability denied on this publication')
             return compact_tests.explain(self.view, result)
 
     def invoke(self, payload):
@@ -311,6 +390,9 @@ class Session:
             data = answer['data']
             require(data['resolvedRevision']['releaseDigest'] == self.item['build']['artifacts']['component'],
                     'reply came from a different revision')
+            if self.view.access and 'secrets' in self.view.access.fixtures:
+                return {'category': answer['category'], 'activation': data['activationId'],
+                        'values': ['Response withheld for a secret-enabled fixture. Check a public result with lsf test.']}
             result = data if answer['category'] == 'success' else data['declaredError']
             return {'category': answer['category'], 'activation': data['activationId'],
                     'values': decode(base64.b64decode(result['payload']['data'], validate=True), 1048576)}

@@ -18,7 +18,7 @@ import zipfile
 HERE = Path(__file__).absolute().parent
 STARTER = HERE / 'get-lsf-candidate.pyz'
 READ_ONLY = ('review', 'inspect', 'status', 'logs', 'doctor', 'validate', 'stop', 'clean', 'recover', 'version')
-PROJECT_ACTIONS = ('run', 'build', 'test', 'invoke', 'restore', 'editor', 'watch', 'api')
+PROJECT_ACTIONS = ('run', 'build', 'test', 'invoke', 'restore', 'editor', 'watch', 'api', 'library', 'state', 'access')
 LANGUAGES = ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')
 TRANSACTIONS = ('transactional-aggregate', 'order-draft', 'counter')
 
@@ -190,7 +190,7 @@ def invoke(binary, root, argv, *, quiet=False):
     return result.returncode
 
 
-def install(root, key, selection, meta, verifier, ssh, *, incoming=None):
+def install(root, key, selection, meta, verifier, ssh, *, incoming=None, lock=None):
     """Prepare a separate version, then switch the current receipt atomically."""
     from tools.dev_workflow import bundle, paths, state
     from tools.dev_workflow.common import digest, encode, require
@@ -205,7 +205,7 @@ def install(root, key, selection, meta, verifier, ssh, *, incoming=None):
             paths.new_directory(directory)
             if incoming:
                 from tools.lsf_transfer import restore
-                receipt = restore(incoming, directory, selection, verifier, STARTER, meta)
+                receipt = restore(incoming, directory, selection, verifier, STARTER, meta, lock)
             else:
                 receipt = fetch(selection, meta, directory, verifier, downloads)
             manifest = digest(encode(bundle.cached(directory / 'inputs/frontend')))
@@ -283,6 +283,10 @@ def run(argv, meta):
             report(machine, ok=True, languages=', '.join(LANGUAGES), next='lsf new hello --lang java')
             return 0
         require(language in LANGUAGES, 'unknown-project-language')
+        if argv[:2] == ['state', 'enable']:
+            require(lock and lock['source'] == meta['sourceCommit'] and lock['language'] == language,
+                    'select-the-project-toolkit-before-changing-transaction-profile')
+            template, lock = 'counter', None
         profile = 'transaction' if template in TRANSACTIONS else 'standard'
     require(not root.is_relative_to(project) or argv[0] == 'new' or lock is None and argv[0] == 'restore',
             'private-store-outside-project-required')
@@ -293,6 +297,7 @@ def run(argv, meta):
     roles = [r.directory for r in products] + ([] if client else ['native'])
     selection = {'version': meta['version'], 'sourceCommit': meta['sourceCommit'], 'backend': backend,
                  'language': language, 'profile': profile, 'channel': meta['mode']}
+    library_lock = lock if lock and lock.get('dependencies') else None
     key = 'installed-' + digest(encode(selection))[7:] + '.json'
     if root.exists():
         paths.private_root(root)
@@ -300,12 +305,12 @@ def run(argv, meta):
     if argv[0] == 'offline' and len(argv) > 1 and argv[1] in ('inspect', 'verify'):
         from tools.lsf_transfer import inspect, restore
         source = Path(argument(argv, '--from')).absolute()
-        index = inspect(source, selection)
+        index = inspect(source, selection, library_lock)
         if argv[1] == 'verify':
             with tempfile.TemporaryDirectory(prefix='lsf-verification-') as scratch:
                 folder = Path(scratch) / 'verified'
                 paths.new_directory(folder)
-                check = restore(source, folder, selection, independent_verifier(project), STARTER, meta)
+                check = restore(source, folder, selection, independent_verifier(project), STARTER, meta, library_lock)
                 if lock:
                     require(commit_matches(lock, check, profile, language), 'different-offline-project-lock')
         report(machine, ok=True, files=len(index['files']), bytes=sum(r['size'] for r in index['files'].values()),
@@ -319,6 +324,10 @@ def run(argv, meta):
                releaseCommit=lock.get('release') if lock else None, version=meta['version'],
                selection=lock.get('selection') if lock else None, channel=meta['mode'], profile=profile,
                applicationDependencies=lock.get('dependencies') if lock else None,
+               libraryBytes=int(lock.get('library_bytes', '0')) if lock else 0,
+               libraryOrigin=lock.get('library_origin') if lock else None,
+               libraryAvailable=bool(lock and re.fullmatch('sha256:[0-9a-f]{64}', lock.get('dependencies', ''))
+                                     and (root / ('graph-' + lock['dependencies'][7:] + '.lsf')).is_file()),
                authorization='separate approval for network, private packages and execution')
         return 0
     incoming = argument(argv, '--from', consume=True) if argv[0] == 'restore' else None
@@ -337,7 +346,7 @@ def run(argv, meta):
         if not root.exists():
             paths.new_directory(root)
         active = install(root, key, selection, meta, verifier, Path(ssh).absolute() if ssh else None,
-                         incoming=Path(incoming).absolute() if incoming else None)
+                         incoming=Path(incoming).absolute() if incoming else None, lock=library_lock)
     else:
         active = state.load(root, key)
     require(active['selection'] == selection and re.fullmatch('distribution-[a-f0-9]{64}', active['folder']),
@@ -360,7 +369,8 @@ def run(argv, meta):
         target = Path(argument(argv, '--output')).absolute()
         require(not target.is_relative_to(project) and not target.is_relative_to(root),
                 'export-outside-checkout-and-installation')
-        result = export(folder, target, selection, STARTER, meta)
+        result = export(folder, target, selection, STARTER, meta, library_lock,
+                        include_private='--include-private' in argv)
         report(machine, ok=True, **result)
         return 0
     if client:
@@ -369,7 +379,7 @@ def run(argv, meta):
             return 0
         return invoke(binary, root, [*argv, '--inputs', str(folder / 'inputs'), '--selection-sha256',
                                     receipt['selectionSha256']])
-    if '--offline' in argv and argv[0] not in ('run', 'invoke', 'test', 'build', 'restore'):
+    if '--offline' in argv and argv[0] not in ('run', 'invoke', 'test', 'build', 'watch', 'restore', 'library', 'state'):
         argv.remove('--offline')
     link = 'current-' + language + '-' + profile + '.json'
     if not (root / link).exists() or incoming or argv[0] == 'restore':
@@ -386,8 +396,16 @@ def run(argv, meta):
         if status or standalone:
             return status
     if argv[0] == 'restore':
-        return invoke(binary, root, ['restore', '--project', str(project),
-                                    *[v for v in ('--json', '--offline', '--no-prompt') if v in argv]])
+        options = [v for v in ('--json', '--offline', '--no-prompt', '--frozen') if v in argv]
+        if incoming and library_lock:
+            from tools.dev_workflow import library_wire
+            require('--libraries' not in argv and '--registry' not in argv, 'choose-one-library-transfer')
+            options.extend(['--libraries', str(Path(incoming).absolute() / library_wire.TRANSFER)])
+        for name in ('--libraries', '--registry'):
+            value = argument(argv, name)
+            if value:
+                options.extend([name, value])
+        return invoke(binary, root, ['restore', '--project', str(project), *options])
     return invoke(binary, root, argv)
 
 

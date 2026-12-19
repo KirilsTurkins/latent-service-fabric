@@ -265,6 +265,21 @@ fn sign_checked(
     )
 }
 
+pub(super) fn sign_transaction_revision(generation: u64, output: &Path, path: &Path) -> Result<()> {
+    if generation < 2 {
+        return Err("select a new transaction fixture generation".into());
+    }
+    sign_generation(
+        output,
+        vec![inputs::load_transaction(path)?],
+        false,
+        None,
+        FixtureTenants::Examples,
+        None,
+        generation,
+    )
+}
+
 fn sign_checked_scoped(
     output: &Path,
     builds: Vec<inputs::Build>,
@@ -272,6 +287,26 @@ fn sign_checked_scoped(
     compiler_source: Option<&str>,
     tenants: FixtureTenants<'_>,
     web: Option<reference::WebBuild>,
+) -> Result<()> {
+    sign_generation(
+        output,
+        builds,
+        separate_builders,
+        compiler_source,
+        tenants,
+        web,
+        1,
+    )
+}
+
+fn sign_generation(
+    output: &Path,
+    builds: Vec<inputs::Build>,
+    separate_builders: bool,
+    compiler_source: Option<&str>,
+    tenants: FixtureTenants<'_>,
+    web: Option<reference::WebBuild>,
+    generation: u64,
 ) -> Result<()> {
     if !output.is_absolute() || output.exists() || builds.is_empty() || builds.len() > 16 {
         return Err("choose a fresh absolute fixture output and bounded checked builds".into());
@@ -330,7 +365,7 @@ fn sign_checked_scoped(
         _ => TENANT,
     };
     let (mut policy, mut policy_document) =
-        policy::create_for_builders(tenant, now, &publisher_public, &assignments)?;
+        policy::create_for_builders(tenant, now, &publisher_public, &assignments, generation)?;
     if !matches!(
         tenants,
         FixtureTenants::Examples | FixtureTenants::Application(_)

@@ -13,7 +13,7 @@ ENTRY = {'java': JAVA, 'go': 'src/main.go', 'typescript': 'src/main.ts',
 EXTENSIONS = {'rust': ('.rs',), 'c': ('.h', '.c'), 'java': ('.java',),
               'dotnet': ('.cs',), 'go': ('.go',), 'typescript': ('.ts', '.js', '.mts', '.mjs')}
 NATIVE = {'rust': ('Cargo.toml', 'Cargo.lock'), 'go': ('go.mod', 'go.sum'),
-          'dotnet': ('Capsule.csproj',), 'typescript': ('package.json', 'package-lock.json')}
+          'dotnet': ('Capsule.csproj', 'packages.lock.json'), 'typescript': ('package.json', 'package-lock.json')}
 
 # The author owns the logic. The SDK owns the C ABI, UTF-8 input lifetime and
 # exact result buffer. A view can be borrowed only until reply() returns.
@@ -94,7 +94,8 @@ def typescript(code: str, template: str, *, public: bool, package=None, depth=1)
     """Only rewrite module specifiers in import declarations, never handler text."""
     package = package or 'examples-' + template
     modules = {'@lsf/contract': f'../generated/interfaces/{package}-api.js'}
-    for part in ('runtime/text', 'capabilities/state', 'capabilities/result', 'capabilities/intents'):
+    for part in ('runtime/text', 'capabilities/state', 'capabilities/result', 'capabilities/intents',
+                 'capabilities/http', 'capabilities/secrets', 'capabilities/service'):
         modules['@lsf/' + part.split('/')[-1]] = '../vendor/lsf/sdk/typescript-guest/' + part + '.js'
     if public:
         modules = {v: k for k, v in modules.items()}
@@ -131,7 +132,7 @@ def native_files(spec: Spec, files: dict[str, bytes]):
     if spec.language == 'go':
         module = files['app/go.mod'].decode().splitlines()
         module[0] = f'module {spec.name}'
-        if spec.template == 'greeting':
+        if spec.template in ('greeting', 'counter'):
             return {'go.mod': ('\n'.join(module[:3]) + '\n').encode()}
         return {'go.mod': ('\n'.join(module) + '\n').encode(), 'go.sum': files['app/go.sum']}
     return {}
@@ -288,7 +289,8 @@ def project_sources(spec: Spec, files: dict[str, bytes], authored: dict[str, byt
             if '#include "lsf/handler.h"' in code:
                 code = compact_bindings.c(compact_methods.from_wit(preset, preset), code)
             else:
-                require('bool exports_examples_greeting_api_greet(' in code, 'src/main.c: include lsf/handler.h')
+                require('bool exports_examples_greeting_api_greet(' in code or
+                        'exports_examples_greeting_api_greet_callback(' in code, 'src/main.c: include lsf/handler.h')
         elif lang == 'c' and kind in STANDARD:
             operation = 'quote' if kind == 'shipping' else 'count'
             code = f'#define {operation} exports_examples_{kind.replace("-", "_")}_api_{operation}\n' + code

@@ -218,7 +218,9 @@ def edit(project: Path, operation: str, *, identity: str, version: str | None = 
 
 
 def create_lock(project: Path, *, go: Path | None = None, proxy_config: Path | None = None,
-                tags: list[str] | None = None, reviewed_downloads: native.VerifiedInputs | None = None) -> dict:
+                tags: list[str] | None = None,
+                reviewed_downloads: native.VerifiedInputs | native.InstalledDownloads | None = None,
+                keep_direct: bool = False) -> dict:
     selected = native.selection({'tags': tags or []})
     with authoring.transaction(project) as (owner, app, private, sdk):
         before = authoring.source_files(app)
@@ -266,6 +268,17 @@ def create_lock(project: Path, *, go: Path | None = None, proxy_config: Path | N
             # Both commands select metadata/download bytes only. Neither invokes
             # go generate, application code, a toolchain installer or a compiler.
             command(go, ['mod', 'tidy'], work, environment, fetch=True)
+            if keep_direct:
+                # A declaration can be reviewed before its first import. Keep
+                # explicit roots that tidy did not observe, never downgrade one
+                # already selected by Go's minimal version selection.
+                now = declaration(go, work, environment)
+                selected_names = {r['Path'] for r in now.get('Require') or []}
+                missing = [row for row in root.get('Require') or [] if not row.get('Indirect')
+                           and row['Path'] not in selected_names]
+                if missing:
+                    command(go, ['mod', 'edit', *['-require=' + row['Path'] + '@' + row['Version']
+                                                  for row in missing]], work, environment)
             runtime_declarations(declaration(go, work, environment), runtime_modules)
             # Ordinary source may not import WIT helpers until the compiler
             # creates bindings. Keep their immutable SDK dependency explicit

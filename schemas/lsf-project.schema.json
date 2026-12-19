@@ -43,6 +43,7 @@
         "shipping",
         "transactional-aggregate",
         "order-draft",
+        "counter",
         "task-delay"
       ],
       "default": "greeting"
@@ -55,6 +56,32 @@
     "api": {
       "type": "string",
       "pattern": "\\.wit$"
+    },
+    "draft": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 32
+    },
+    "tests": {
+      "type": "string",
+      "pattern": "^tests/[^/]+[.]toml$"
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "type": "string",
+          "pattern": "\\.toml$"
+        },
+        "operations": {
+          "const": [
+            "query",
+            "update",
+            "scan"
+          ]
+        }
+      }
     },
     "limits": {
       "type": "object",
@@ -115,6 +142,130 @@
           "quote(items: u32, express: bool) -> u32"
         ]
       ]
+    },
+    "resource": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "media",
+          "path",
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "media": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 256,
+      "uniqueItems": true
+    },
+    "access": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "log": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "trace",
+              "debug",
+              "info",
+              "warn",
+              "error"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true
+        },
+        "secrets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^dev-[a-z0-9-]{1,60}$"
+          },
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true
+        },
+        "http": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "destination",
+            "method",
+            "path"
+          ],
+          "properties": {
+            "destination": {
+              "$ref": "#/$defs/name"
+            },
+            "method": {
+              "enum": [
+                "GET",
+                "HEAD",
+                "POST",
+                "PUT",
+                "DELETE"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/[A-Za-z0-9/_.-]{0,255}$"
+            }
+          }
+        },
+        "call": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contract",
+            "function",
+            "service"
+          ],
+          "properties": {
+            "service": {
+              "type": "string",
+              "minLength": 1
+            },
+            "contract": {
+              "type": "string",
+              "minLength": 1
+            },
+            "function": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "optional": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "log",
+              "http",
+              "secrets",
+              "call"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true
+        }
+      }
     }
   },
   "allOf": [

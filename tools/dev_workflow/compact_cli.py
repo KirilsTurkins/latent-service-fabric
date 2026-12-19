@@ -27,6 +27,10 @@ def parser():
                          help='one exact decision from lsf review --json')
     sub = command.add_subparsers(dest='command', required=True)
     from . import compact_api, compact_client, compact_editor
+    from . import compact_access, compact_library, compact_state
+    compact_access.register(sub)
+    compact_state.register(sub)
+    compact_library.register(sub)
     compact_editor.register(sub)
     compact_client.register(sub)
     compact_api.register(sub)
@@ -35,6 +39,7 @@ def parser():
         new.add_argument('name', nargs=None if name == 'new' else '?')
         new.add_argument('--lang', choices=LANGUAGES)
         new.add_argument('--template', default='greeting', choices=(*model.STANDARD, 'blank', 'task-delay', *model.TRANSACTIONS))
+        new.add_argument('--draft', help='named Order Draft, for example alice')
         new.add_argument('--operation', help='blank service operation (default echo)')
         new.add_argument('--package', help='blank service identity, for example shop:billing')
         new.add_argument('--source', default='src')
@@ -53,6 +58,9 @@ def parser():
     restore.add_argument('--frontend-manifest', help=argparse.SUPPRESS)
     restore.add_argument('--ssh-backend', type=Path)
     restore.add_argument('--offline', action='store_true')
+    restore.add_argument('--frozen', action='store_true', help='require exact committed pins (the default)')
+    restore.add_argument('--libraries', type=Path, help='independently reviewed library transfer')
+    restore.add_argument('--registry', type=Path, help='explicit HTTPS library mirror policy')
     sub.add_parser('version', help='show the current installed toolkits')
     sub.add_parser('doctor', help='show local host requirements without installing or starting anything')
     for name in ('lock', 'update', 'rollback'):
@@ -76,6 +84,7 @@ def parser():
         if name == 'inspect':
             item.add_argument('--wit', action='store_true')
             item.add_argument('--export', type=Path, help='write expanded inputs outside the project')
+            item.add_argument('--include-private', action='store_true', help='include private library bytes in the export')
     for name, description in (('build', 'build a frozen project'), ('run', 'run a sample on a private node'),
                               ('watch', 'rebuild on save, Ctrl+C to stop'),
                               ('test', 'run application and runtime tests'), ('invoke', 'call with typed arguments')):
@@ -144,15 +153,18 @@ def selections(root):
 def describe(view, installation):
     owner = decode(view.files['app/capsule-project.json'])
     return {'service': view.spec.service, 'language': view.spec.language, 'version': view.spec.version,
-            'source': view.spec.source, 'testFile': model.CASES, 'profile': view.spec.profile,
+            'source': view.spec.source, 'testFile': view.spec.tests, 'profile': view.spec.profile,
             'template': view.spec.template, 'contract': owner['world'], 'limits': owner['limits'],
             'backend': installation['backend'], 'admission': session.admission(view),
-            'requests': owner.get('capabilities', []), 'grants': None, 'execution': None,
+            'requests': view.access.request(view)['requirements'] if view.access else [],
+            'resources': [vars(entry) for entry in view.spec.resources], 'grants': None, 'execution': None,
             'runtimeImports': re.findall(r'(?m)^\s*import\s+([^;]+);', view.files['app/wit/world.wit'].decode()),
+            'origins': view.origins, 'entry': view.entries[0] if len(view.entries) == 1 else view.spec.source, 'artifacts': view.descriptor['artifacts'],
             'pins': vars(view.pins), 'recipe': view.recipe, 'inputs': view.authored, 'identity': view.identity,
             'operations': sorted({case['function'] for case in view.cases}),
-            'cases': [{'name': c['id'], 'origin': 'runtime' if compact_tests.automatic(c) else model.CASES}
-                      for c in view.cases], 'next': 'lsf run' if view.spec.profile == 'standard' else 'lsf build'}
+            'cases': [{'name': c['id'], 'origin': 'runtime' if compact_tests.automatic(c) else view.spec.tests}
+                      for c in view.cases], 'next': 'lsf state plan' if view.spec.template == 'counter' else
+                              'lsf run' if view.spec.profile == 'standard' else 'lsf build'}
 
 
 def scaffold(args, root):
@@ -160,7 +172,13 @@ def scaffold(args, root):
     name = model.label(args.name or where.name)
     if not args.lang:
         return {'languages': list(LANGUAGES), 'next': f'lsf {args.command} {name} --lang java'}
-    if args.template == 'blank':
+    if getattr(args, 'draft', None):
+        require(args.template == 'order-draft', 'use --draft with the Order Draft template')
+    if args.template == 'order-draft':
+        from .order_draft import names
+        draft = args.draft or 'demo'
+        spec = model.Spec(names(args.lang, draft)[0], args.lang, args.template, source=args.source, draft=draft)
+    elif args.template == 'blank':
         from . import compact_api
         spec = compact_api.blank(args, name)
     else:
@@ -175,7 +193,8 @@ def scaffold(args, root):
         return compact_edit.adoption(root, where, kit, spec, commit=args.apply, adopt=args.adopt)
     project.create(where / name, files)
     return {'service': spec.service, 'language': spec.language, 'files': sorted(files),
-            'next': 'cd ' + name + '  then  lsf ' + ('run' if spec.profile == 'standard' else 'build')}
+            'next': 'cd ' + name + '  then  lsf ' + ('state plan' if spec.template == 'counter' else
+                    'run' if spec.profile == 'standard' else 'build')}
 
 
 def status(args, root, directory, terminal):
@@ -204,6 +223,8 @@ def status(args, root, directory, terminal):
     with state.lock(home):
         require(current == session.load(home), 'workspace changed, inspect status again')
         if clean:
+            require(not any((current.get(role) or {}).get('persistent') for role in ('active', 'pending', 'retiring')),
+                    'retained state is protected, use lsf state remove after reviewing the data owner')
             require(not result['uncertain'], 'inspect unresolved operations before cleanup')
             store.Decision('clean', 'Remove the listed disposable nodes, tool copies and local data', result).confirm(
                 home, ask=terminal.ask, check=lambda: require(current == session.load(home), 'state changed'), duration=1)
@@ -264,6 +285,12 @@ def dispatch(args, terminal):
         return scaffold(args, root)
     directory = model.discover(args.project)
     require(not root.is_relative_to(directory), 'choose a private store outside the project')
+    if command == 'state' and args.action == 'effects':
+        from .compact_effects import select
+        return select(root, directory, args)
+    if command == 'state' and args.action == 'enable':
+        from .compact_state import enable
+        return enable(root, directory, args)
     if command == 'watch' or getattr(args, 'watch', False):
         from .compact_watch import Watch
         return Watch(root, directory, terminal, args).run()
@@ -275,8 +302,18 @@ def dispatch(args, terminal):
         return compact_edit.update_lock(root, directory, action=command, commit=args.apply)
     spec, pins = project.manifest(directory)
     installation = store.lookup(root, spec, pins)
+    if command == 'library':
+        from . import compact_library
+        return compact_library.dispatch(args, root, directory, spec, pins, installation, terminal)
+    if command == 'restore' and (args.libraries or args.registry):
+        from . import compact_library
+        compact_library.restore(root, directory, spec, pins, source=args.libraries,
+                                registry=args.registry, offline=args.offline)
     view = project.resolve(directory, root)
     from . import compact_api
+    if command == 'access':
+        from . import compact_access
+        return compact_access.dispatch(args, root, directory, view, installation)
     if command == 'api':
         return compact_api.dispatch(args, terminal, view, installation, directory, root)
     if command == 'editor':
@@ -288,6 +325,11 @@ def dispatch(args, terminal):
         require(installation['backend'] in ('linux', 'wsl2'), 'offline mode refuses remote backends')
     if command in ('review', 'inspect', 'validate', 'restore', 'lock') or getattr(args, 'list', False):
         result = describe(view, installation)
+        if view.access:
+            from . import compact_access
+            result['access'] = compact_access.observe(view, store.project_home(root, directory), installation)['access']
+        if view.libraries:
+            result['libraries'] = view.libraries.summary()
         if view.surface:
             result.update(compact_api.summary(view))
         if getattr(args, 'wit', False):
@@ -296,7 +338,9 @@ def dispatch(args, terminal):
             path = args.export.absolute()
             require(not path.is_relative_to(directory) and not path.is_relative_to(root),
                     'choose a new export outside the project and installation')
-            project.create(path, {**view.files, 'latent.project.json': encode(view.descriptor)})
+            require(not view.libraries or view.pins.library_origin == 'public' or args.include_private,
+                    'add --include-private to export application-owned libraries to a trusted directory')
+            view.export(path)
         if command == 'review':
             home = store.project_home(root, directory)
             choices = session.decisions(view, installation, execute=not args.native, provision=installation['backend'] == 'wsl2'
@@ -306,6 +350,9 @@ def dispatch(args, terminal):
                 choices.append(compact_native.decision(view, installation))
             result['decisions'] = [dict(d.request(home), approved=d.granted(home)) for d in choices]
         return result
+    if command == 'state' or view.spec.template == 'counter':
+        from . import compact_state
+        return compact_state.dispatch(args, root, directory, view, installation, terminal, command)
     payload = session.arguments(view, args.operation, args.values, args.input) if command in ('run', 'invoke') else None
     names = getattr(args, 'names', [])
     require(not set(names) - {c['id'] for c in view.cases}, 'unknown test, run lsf test --list')
@@ -317,6 +364,7 @@ def dispatch(args, terminal):
                                  execute=command not in ('build', 'native'))
     controller.raw = getattr(args, 'raw', False)
     if controller.raw:
+        require(not view.access, 'fixture values stay private, omit --raw')
         require(args.json and command == 'test' and installation.get('frontendManifest'),
                 'use lsf test --raw --json with the installed command')
     if command == 'native':
@@ -334,6 +382,56 @@ def human(result):
               'system', 'architecture', 'frontendPython', 'helperPython', 'remote', 'lastFailure', 'outcome', 'commandId', 'attemptId'):
         if result.get(k):
             print(k[0].upper() + k[1:], str(result[k]))
+    if 'count' in result:
+        print('Current count', result['count'])
+    if 'previousSources' in result:
+        print('Existing code and tests remain at', result['previousSources'], 'and', result['previousTests'])
+        print('The counter has a new application contract. Port your business rules before deployment.')
+    if 'destinations' in result:
+        for item in result['destinations']:
+            print(item['kind'], item['provider'], item['binding'], item['attempts'], 'attempts over', item['ageMillis'], 'ms')
+        print('No delivery grants are active. Recovery finds the original command. Delivery may repeat.')
+    if 'mutation' in result:
+        mutation = result['mutation']
+        print('Operation', mutation['name'], 'adds', mutation['delta'],
+              'with rejection' if mutation['reject'] else '', 'if empty' if mutation['empty'] else '')
+    if 'disposition' in result:
+        print('Operation', result['operation'], result['disposition'])
+    if 'storage' in result:
+        print('Protected local storage', result['storage']['description'])
+    if result.get('grants'):
+        print('Requested grants', ', '.join(result['grants']))
+    for problem in result.get('incompatibilities', []):
+        print('Source incompatible', problem)
+    if result.get('origins'):
+        for field in ('source', 'template', 'tenant', 'version', 'tests', 'api', 'recipe', 'backend'):
+            print('  ', field, 'from', result['origins'][field])
+    if result.get('limits'):
+        print('Limits', ', '.join(k + '=' + str(v) for k, v in result['limits'].items() if v))
+    for row in result.get('resources', ()):
+        print('  ', row['path'], row['media'], 'from', row['source'])
+    for row in result.get('access', ()):
+        print('  ', row['name'], 'optional' if row['optional'] else 'required', row['scope'], row['status'],
+              'import', row['imported'] if row['imported'] is not None else 'unobserved',
+              'provider', row['provider'] or 'unobserved')
+    if 'bindings' in result:
+        for name in sorted(set(result['previous']) | set(result['bindings'])):
+            print('  ', name, result['previous'].get(name, 'unset'), '->', result['bindings'].get(name, 'revoked'))
+        print('Retire', result['retire'])
+    if 'operatorRequest' in result:
+        for row in result['operatorRequest']['requirements']:
+            print('  ', row['contract'], row['operation'], row['scope'], row['profile'])
+    if 'libraries' in result:
+        lib = result['libraries']
+        print('Library inputs', lib['origin'], lib['bytes'], 'bytes in', lib['objects'], 'objects')
+        for label in ('direct', 'added', 'removed', 'resources', 'executables'):
+            if lib.get(label):
+                print(' ', label.capitalize(), ', '.join(lib[label]))
+        for row in lib['packages']:
+            print(' ', row['name'], row.get('version') or '', row.get('license') or 'license unknown')
+        if lib['selection']:
+            print('  Native selection', lib['selection'])
+        print('  Keep an independent mirror or transfer for a cold clone. No executable or runtime grant is included.')
     if 'watch' in result:
         print('Watch', result['watch']['stage'], result['watch'].get('endpoint', ''))
     for diagnostic in result.get('diagnostics', ()):
@@ -356,7 +454,7 @@ def human(result):
     for row in result.get('cases', []):
         print('  ', row['name'], '(' + row['origin'] + ')')
     for row in result.get('decisions', []):
-        print('  ', 'Approved' if row['approved'] else 'Needs approval', row['description'])
+        print('  ', 'Approved' if row.get('approved') else 'Needs approval', row['description'])
     for key, change in result.get('changes', {}).items():
         print('  ', key, change['from'] or 'unset', '->', change['to'] or 'unset')
     for signature in result.get('signatures', []):
@@ -414,10 +512,19 @@ def main(argv=None):
         status = 5 if exc.uncertain else 4 if hasattr(exc, 'request') else 2
         code = exc.code
         next_step = 'lsf recover' if exc.uncertain else 'lsf inspect'
-        if args.command == 'client':
+        if args.command == 'state' and args.action == 'add' and getattr(args, 'apply', False) and exc.uncertain:
+            next_step = 'lsf state recover ' + args.name
+        elif args.command == 'client':
             next_step = 'lsf client lookup --key KEY --credential PATH' if exc.uncertain else 'lsf client inspect'
         elif hasattr(exc, 'request'):
-            next_step = 'lsf review --json'
+            next_step = ('Review the build tool request and approve this command again for the same source'
+                         if exc.request['scope'] == 'build-tools' else 'lsf review --json')
+        elif 'access' in code or 'capabilit' in code:
+            next_step = 'lsf access plan'
+        elif 'libraries missing' in code:
+            next_step = 'lsf library restore --from PACK'
+        elif 'library inputs changed' in code:
+            next_step = 'lsf library resolve'
         elif 'toolkit' in code or 'selection absent' in code or 'tools missing' in code:
             next_step = 'lsf restore'
         elif 'workspace' in code or 'node' in code or 'port' in code:

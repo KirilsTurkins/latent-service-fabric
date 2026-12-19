@@ -111,7 +111,7 @@ def typescript_files(view, directory, folder, settings, files):
                   and p.endswith('.ts') and p[len(prefix):].startswith(('runtime/', 'capabilities/'))})
     files['contract.d.ts'] = declarations(view)
     mapping = {'@lsf/contract': ['./contract.d.ts'], '@lsf/text': ['./sdk/runtime/text.ts']}
-    for part in ('state', 'result', 'intents'):
+    for part in ('state', 'result', 'intents', 'http', 'secrets', 'service'):
         if 'sdk/capabilities/' + part + '.ts' in files:
             mapping['@lsf/' + part] = [f'./sdk/capabilities/{part}.ts']
     files['tsconfig.json'] = document({'compilerOptions': {

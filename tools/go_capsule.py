@@ -13,6 +13,21 @@ from tools.go_capsule_project import ROOT, AUTHORING_TEMPLATES, create
 from tools.go_capsule_build import build
 
 
+def offline_options(args, go):
+    if not args.offline_sdk:
+        return {}
+    from tools.go_application_dependencies import InstalledDownloads
+    from tools import dev_managed_tools, go_dependency_authoring
+    from tools.dev_workflow import tool_inventory
+    from tools.dev_workflow.common import decode, require
+    recipe = Path(dev_managed_tools.__file__).absolute().parents[1]
+    _, _, (_, _, descriptor) = go_dependency_authoring.seal(args.project)
+    require(recipe.name == 'recipe' and descriptor is not None and go is not None and
+            tool_inventory.check(recipe.parent, decode(descriptor), 'linux-x86_64'),
+            'go-offline-requires-installed-project-and-compiler')
+    return {'reviewed_downloads': InstalledDownloads(go, recipe.parent / 'sdk')}
+
+
 def resolver_arguments(command) -> None:
     resolver = command.add_mutually_exclusive_group()
     resolver.add_argument('--go', type=Path, help='Exact pinned native Go executable')
@@ -48,12 +63,15 @@ def parser() -> argparse.ArgumentParser:
     resolver_arguments(lock)
     lock.add_argument('--tag', action='append', default=[])
     lock.add_argument('--proxy-config', type=Path)
+    lock.add_argument('--offline-sdk', action='store_true', help='Use only the authenticated installed Go cache')
+    lock.add_argument('--keep-direct', action='store_true', help='Retain new direct declarations before first import')
     resolve_ = commands.add_parser("resolve", help="Explicitly fetch and capture a locked native module graph")
     resolve_.add_argument("project", type=Path)
     resolve_.add_argument("--candidate", type=Path, required=True)
     resolver_arguments(resolve_)
     resolve_.add_argument("--tag", action="append", default=[])
     resolve_.add_argument("--proxy-config", type=Path)
+    resolve_.add_argument('--offline-sdk', action='store_true', help='Use only the authenticated installed Go cache')
     review = commands.add_parser("review-lock", help="Accept an exact reviewed immutable Go module closure")
     review.add_argument("project", type=Path)
     review.add_argument("--candidate", type=Path, required=True)
@@ -131,7 +149,9 @@ def main(argv: list[str] | None = None) -> int:
                 from tools import go_native_authoring as native
                 with native.resolver(args.project, args.go, args.installed_go) as go:
                     if args.command == 'lock':
-                        result = native.create_lock(args.project, go=go, proxy_config=args.proxy_config, tags=args.tag)
+                        result = native.create_lock(args.project, go=go, proxy_config=args.proxy_config, tags=args.tag,
+                            **({'keep_direct': True} if args.keep_direct else {}),
+                            **offline_options(args, go))
                     else:
                         result = native.edit(args.project, args.command, identity=args.identity, go=go,
                                              version=getattr(args, 'version', None), local=getattr(args, 'path', None))
@@ -152,7 +172,8 @@ def main(argv: list[str] | None = None) -> int:
                     raise DependencyError('go-dependency-candidate-use-fresh-attempt')
                 from tools import go_native_authoring as native
                 with native.resolver(args.project, args.go, args.installed_go) as go:
-                    lock = resolve(args.project, candidate, go=go, selected={'tags': args.tag}, proxy_config=args.proxy_config)
+                    lock = resolve(args.project, candidate, go=go, selected={'tags': args.tag},
+                                   proxy_config=args.proxy_config, **offline_options(args, go))
                 result = dependencies.resolved(args.project, candidate, lock)
                 paths.write_new(candidate.with_name(candidate.name + '.receipt.json'), canonical(result) + b'\n')
             elif args.command == 'review-lock':

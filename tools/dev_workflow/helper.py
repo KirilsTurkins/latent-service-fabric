@@ -157,10 +157,11 @@ def deploy(root: Path, *, test_grants: list | None = None, deadline: float | Non
             from .transaction_profile import review_deployment
             reviewed = review_deployment(descriptor, source)
     signing = None
-    signer = signing_root or root
+    from .node_test_signing import location
+    signer = signing_root or location(root, node)
     if (signer / "test-signing-receipt.json").exists():
         from .node_test_signing import selected, dependency_selected
-        signing = dependency_selected(signer, receipt) if signing_root is not None else selected(root, receipt)
+        signing = dependency_selected(signer, receipt) if signing_root is not None else selected(signer, receipt)
         require(node["supplyChain"] == {"mode": "enforced", "policyFile": str(signer / "test-signing/policy.json")},
                 "signed-test-profile-changed")
     require(descriptor["tenant"] == journal.tenant, "project-tenant-does-not-match-workspace-credential")
@@ -328,6 +329,9 @@ def operate(request, root, prepare_state_roots, transaction_status):
         require(operation == "purge" or not state.helper_purged(root), "workspace-purged-create-new-workspace")
         require(operation == "purge" or not state.purge_pending(root),
                 "workspace-purge-pending-confirm-original-workspace")
+        if operation == "library":
+            from .helper_library import serve
+            return serve(root, arguments)
         if operation.startswith('capture-'):
             from .assets import receive
             from .captured_inputs import DOMAIN
@@ -381,6 +385,10 @@ def operate(request, root, prepare_state_roots, transaction_status):
             members(arguments, set(), {"publishOnly"})
             return deploy(root, publish_only=arguments.get("publishOnly", False))
         if operation == "prepare-test":
+            if "counter" in arguments:
+                from .counter_operator import perform
+                members(arguments, {"counter"})
+                return perform(root, arguments["counter"])
             if "aggregate" in arguments:
                 from .aggregate_operator import perform
                 members(arguments, {"aggregate"})
@@ -455,6 +463,18 @@ def test(root: Path, arguments: dict) -> dict:
             # The broker starts before node_scenarios.run checks the build.
             build.accepted(root, saved)
         arguments = {key: value for key, value in arguments.items() if key != "expectedProject"}
+        if "imports" in arguments:
+            members(arguments, {"imports"})
+            require(arguments["imports"] is True, "explicit-import-inspection-required")
+            source, receipt = build.accepted(root, saved)
+            raw = paths.read(source, saved["descriptor"]["artifacts"]["capsule"])
+            require(digest(raw) == receipt["artifacts"]["capsule"], "different-capsule-manifest")
+            return {"imports": sorted(row["contract"] for row in decode(raw)["imports"]),
+                    "component": receipt["artifacts"]["component"]}
+        if "counter" in arguments:
+            from .counter_transactions import perform
+            members(arguments, {"counter"})
+            return perform(root, saved, arguments["counter"])
         if arguments.get("environment") == "native":
             from . import compact_native
             return compact_native.run(root, saved, arguments)

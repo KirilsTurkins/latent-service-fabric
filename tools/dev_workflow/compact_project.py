@@ -10,7 +10,7 @@ import tempfile
 
 from . import bundle, compact_languages, compact_methods, compact_tests, paths, project, snapshot, transaction_binding
 from .common import DevError, MAX_DOCUMENT, decode, digest, encode, require
-from .compact_model import CASES, LEGACY, LOCK, MANIFEST, MAX_LOCK, MAX_MANIFEST, Pins, Spec
+from .compact_model import LEGACY, LOCK, MANIFEST, MAX_LOCK, MAX_MANIFEST, Pins, Spec
 
 
 @dataclass(frozen=True)
@@ -18,11 +18,12 @@ class Template:
     pins: Pins
     recipe: dict
     files: dict[str, bytes]
+    libraries: object = None
 
     @classmethod
     def load(cls, slot: Path, inventory: dict, spec: Spec, **origin) -> Template:
         """inventory comes from bundle.authenticate or the reviewed install record."""
-        language, template = spec.language, spec.template
+        language, template = spec.language, spec.preset
         root = slot / 'templates' / language / template
         prefix = f'templates/{language}/{template}/'
         entries = {item['path']: item for item in inventory['files']}
@@ -44,6 +45,10 @@ class Template:
                 item = entries.get(f'templates/{language}/_sdk/' + row['sha256'][7:])
             require(item and not item['executable'] and (item['size'], item['sha256']) == (row['size'], row['sha256']),
                     'template input missing from verified toolkit inventory')
+        if spec.draft:
+            from .order_draft import select
+            recipe = select({**recipe, 'transactionProfile': {'draftId': spec.draft}}, files)
+            recipe.pop('transactionProfile')
         return cls(Pins.selected(spec, inventory, selected['sha256'], **origin), recipe, files)
 
     @classmethod
@@ -54,22 +59,32 @@ class Template:
         require(digest(encode(inventory)) == pins.manifest and inventory['archive']['sha256'] == pins.bundle,
                 'toolkit changed, restore the pinned selection')
         result = cls.load(slot, inventory, spec, release=pins.release, selection=pins.selection,
-                          runtime=pins.runtime, dependencies=pins.dependencies)
+                          runtime=pins.runtime, dependencies=pins.dependencies,
+                          library_bytes=pins.library_bytes, library_origin=pins.library_origin)
         require(result.pins == pins, 'toolkit does not match lsf.lock, review the project update')
-        return result
+        return result.with_libraries(state, spec)
+
+    def with_libraries(self, state, spec):
+        if not self.pins.dependencies:
+            return self
+        from .compact_graph import Graph
+        return Template(self.pins, self.recipe, self.files, Graph.cached(state, spec, self.pins))
 
     def scaffold(self, spec: Spec) -> dict[str, bytes]:
         require((spec.language, spec.template, spec.abi) == (self.pins.language, self.pins.template, self.pins.abi),
                 'template does not match the requested project')
         cases = compact_tests.render(self.files)
-        if spec.methods:
+        if spec.template == 'counter':
+            from . import compact_counter
+            sources = compact_counter.starter(spec, self.files)
+        elif spec.methods:
             from .compact_bindings import blank
             surface = compact_methods.declared(spec.package, spec.methods)
             sources = blank(spec, self.files, surface)
             cases = b''.join(compact_tests.example(method) for method in surface.methods)
         else:
             sources = compact_languages.starter(spec, self.files)
-        return {MANIFEST: spec.render(), LOCK: self.pins.render(), CASES: cases,
+        return {MANIFEST: spec.render(), LOCK: self.pins.render(), spec.tests: cases,
                 '.gitattributes': b'* text=auto eol=lf\n*.wasm binary\n*.jar binary\n',
                 **sources}
 
@@ -82,11 +97,16 @@ def manifest(root: Path) -> tuple[Spec, Pins]:
 
 
 def observe(root: Path, spec: Spec, pins: Pins) -> tuple[dict, dict[str, bytes]]:
-    inputs = [MANIFEST, LOCK, CASES, spec.source]
+    inputs = [MANIFEST, LOCK, spec.tests, spec.source]
     if os.path.lexists(root / 'tests/data'):
         inputs.append('tests/data')
     if spec.api:
         inputs.append(spec.api)
+    if spec.state_schema:
+        inputs.append(spec.state_schema)
+    inputs.extend(sorted({entry.source for entry in spec.resources}))
+    if pins.dependencies and os.path.lexists(root / 'libraries'):
+        inputs.append('libraries')
     inputs.extend(name for name in compact_languages.NATIVE.get(spec.language, ()) if os.path.lexists(root / name))
     record, authored = snapshot.observe(root, inputs, editor_noise=True)
     require(Spec.load(authored[MANIFEST]) == spec and Pins.load(authored[LOCK], spec) == pins,
@@ -140,6 +160,10 @@ class View:
     authored: str
     surface: compact_methods.Surface | None = None
     locations: dict = field(default_factory=dict)
+    libraries: object = None
+    access: object = None
+    origins: dict = field(default_factory=dict)
+    entries: tuple = ()
 
     @property
     def recipe(self) -> str:
@@ -153,7 +177,19 @@ class View:
     def materialize(self, destination: Path) -> None:
         snapshot.materialize(destination, snapshot_of(self.files), self.files)
         paths.write_new(destination / 'latent.project.json', encode(self.descriptor))
+        if self.libraries:
+            self.libraries.materialize(destination)
         require(project.load(destination)[0] == self.descriptor, 'project changed during preparation')
+
+    def export(self, destination: Path):
+        """Publish the complete, replayable compiler projection or no directory at all."""
+        path = paths.absolute(destination.absolute())
+        paths.relative(path.name)
+        require(not os.path.lexists(path), 'choose an empty export destination')
+        with paths.directory(path.parent), tempfile.TemporaryDirectory(dir=path.parent) as scratch:
+            staging = Path(scratch) / 'project'
+            self.materialize(staging)
+            paths.publish_directory(staging, path, 'export destination created concurrently')
 
     @contextmanager
     def private(self, state: Path):
@@ -175,8 +211,26 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
     owner.update(name=spec.name, version=spec.version, tenant=spec.tenant, service=spec.service)
     owner['limits'].update(spec.limits)
     surface = compact_methods.apply(spec, files, authored, owner)
+    from . import compact_requirements as requirements
+    requirements.resources(spec, authored, files, descriptor)
+    requirements.world(spec, files, owner)
     files['app/capsule-project.json'] = encode(owner)
-    compact_languages.project_sources(spec, files, authored, surface)
+    inputs = authored
+    if template.pins.dependencies:
+        require(template.libraries and template.libraries.identity == template.pins.dependencies,
+                'restore the exact library selection before building')
+        native = compact_languages.NATIVE.get(spec.language, ())
+        inputs = {k: v for k, v in authored.items() if k not in native}
+        inputs.update(compact_languages.native_files(spec, files))
+    if spec.template == 'counter':
+        from . import compact_counter
+        compact_counter.project(spec, files, inputs, descriptor, owner)
+    else:
+        compact_languages.project_sources(spec, files, inputs, surface)
+    if spec.access:
+        requirements.adapters(spec, files)
+    if template.libraries:
+        template.libraries.bind(authored, files, descriptor)
     if spec.profile == 'transaction':
         key = 'app/transaction-binding.json'
         binding = decode(files[key])
@@ -187,10 +241,25 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
             marker = decode(files['app/order-draft-source.json'])
             marker['sourceDigest'] = digest(files['app/' + marker['source']])
             files['app/order-draft-source.json'] = encode(marker)
-    cases = compact_tests.expand(spec, files, authored[CASES], surface, authored)
+    cases = compact_tests.expand(spec, files, authored[spec.tests], surface, authored)
     inputs = {k: v for k, v in authored.items() if k != '.gitattributes'}
+    from .compact_model import parse
+    authored_keys = parse(authored[MANIFEST], MANIFEST)
+    defaults = ('source', 'template', 'tenant', 'version', 'tests', 'api')
+    origins = {k: MANIFEST if k in authored_keys else 'locked preset' for k in defaults}
+    if spec.methods:
+        origins['api'] = MANIFEST + ' methods'
+    if 'tenant' not in authored_keys and spec.package:
+        origins['tenant'] = 'application package'
+    origins.update({'language': MANIFEST, 'service': 'application identity',
+                    'recipe': LOCK, 'backend': 'private installation'})
+    default_limits = decode(template.files['app/capsule-project.json'])['limits']
+    for k in owner['limits']:
+        origins['limits.' + k] = (MANIFEST if k in authored_keys.get('limits', {}) else
+            'access profile' if spec.access and owner['limits'][k] != default_limits.get(k) else 'locked preset')
     return View(spec, template.pins, project.validate(descriptor), files, cases, snapshot_of(inputs)['identity'], surface,
-                compact_tests.locations(authored[CASES]))
+                compact_tests.locations(authored[spec.tests]), template.libraries, origins=origins,
+                entries=tuple(sorted(k for k in authored if k.startswith(spec.source + '/'))))
 
 
 def resolve(root: Path, state: Path) -> View:
@@ -199,6 +268,12 @@ def resolve(root: Path, state: Path) -> View:
     record, authored = observe(root, spec, pins)
     result = expand(spec, kit, authored)
     require(record['identity'] == result.authored, 'source changed during selection')
+    if spec.access:
+        from . import compact_access
+        result = compact_access.selected(root, state, result)
+    if spec.template in ('transactional-aggregate', 'order-draft'):
+        from . import compact_effects
+        return compact_effects.selected(root, state, result)
     return result
 
 

@@ -8,6 +8,7 @@ import re
 from . import paths
 from .common import TRANSACTION_HOST_ABI, decode, identifier, members, require
 
+COUNTER_PROFILE = "latent.dev.counter.v1"
 DRAFT_PROFILE = "latent.dev.order-draft-profile.v1"
 DRAFT_SOURCE = "order-draft-source.json"
 STATE = "latent:state/key-value@0.2.0"
@@ -27,11 +28,25 @@ OPERATIONS = {
 }
 
 
+# Only the mandatory imports on the delivered transactional-aggregate.
+# The built descriptor and the published package are checked again at review.
+SUPPORT = {'c': (), 'typescript': (), 'rust': (), 'dotnet': ('clockMonotonic',),
+           'java': ('clockMonotonic', 'clockWall'), 'go': ('clockMonotonic', 'clockWall', 'random')}
+
+
+def runtime_policies(language):
+    require(language in SUPPORT, 'unsupported-transaction-guest')
+    return {key: 'aggregate-' + key.lower() for key in SUPPORT[language]}
+
+
 def policies(descriptor):
     require(descriptor["hostAbi"] == TRANSACTION_HOST_ABI, "transaction-profile-requires-transaction-abi")
     selected = descriptor["transactionProfile"]
     require(isinstance(selected, dict), "transaction-profile-object-required")
-    if selected.get("schemaVersion") == DRAFT_PROFILE:
+    counter = selected.get("schemaVersion") == COUNTER_PROFILE
+    if counter:
+        members(selected, {"schemaVersion", "policies"})
+    elif selected.get("schemaVersion") == DRAFT_PROFILE:
         from .order_draft import names
         members(selected, {"schemaVersion", "draftId", "eventProfile", "httpProfile", "policies"})
         names(descriptor["language"], selected["draftId"])
@@ -43,10 +58,11 @@ def policies(descriptor):
         members(selected, {"schemaVersion", "idempotencyProfile", "policies"})
         require(selected["schemaVersion"] == "latent.dev.transaction-profile.v1", "unknown-transaction-profile")
         event = selected["idempotencyProfile"]
-    require(isinstance(event, str) and re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event),
-            "reviewed-transaction-event-profile-required")
+    if not counter:
+        require(isinstance(event, str) and re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event),
+                "reviewed-transaction-event-profile-required")
     language = descriptor["language"]
-    names = {"state", "staging"}
+    names = {"state"} if counter else {"state", "staging"}
     if language in {"java", "dotnet", "go"}:
         names.add("clockMonotonic")
     if language in {"java", "go"}:
@@ -99,6 +115,11 @@ def inputs(descriptor, project_raw, companion, *, draft=None, initializing=False
         return draft_inputs(descriptor, owner, companion, draft, initializing=initializing)
     require(draft is None and owner.get("world") != REFERENCE_WORLD, "aggregate-template-required")
     language = descriptor["language"]
+    if descriptor["transactionProfile"]["schemaVersion"] == COUNTER_PROFILE:
+        require(owner.get("world") == "examples:transactional-aggregate/service@1.0.0"
+                and owner["limits"]["effectCount"] == owner["limits"]["outboundRequests"] == 0,
+                "counter-must-be-state-only")
+        return {}
     profile = descriptor["transactionProfile"]["idempotencyProfile"]
     event = current_event_requirements(owner, companion, profile)
     marker = {"schemaVersion": f"latent.{language}.current-event-source-input.v1", "idempotencyProfile": profile}
@@ -120,7 +141,7 @@ def deployment_grants(descriptor, source: Path):
     for name, value in expected.items():
         require(paths.read(app, name, 8192) == value, "transaction-profile-edited-reselect-required")
     recipe = decode(paths.read(source, artifacts["packageSource"]))
-    assets = {EVENT_REQUIREMENTS, HTTP_REQUIREMENTS} if draft else {EVENT_REQUIREMENTS}
+    assets = set(expected) & {EVENT_REQUIREMENTS, HTTP_REQUIREMENTS}
     layers = [row for row in recipe.get("layers", []) if row.get("path") in {EVENT_REQUIREMENTS, HTTP_REQUIREMENTS}]
     require(len(layers) == len(assets) and {row["path"] for row in layers} == assets,
             "transaction-package-effect-assets-required")

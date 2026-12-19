@@ -34,6 +34,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             std::path::Path::new(&args[2]),
         );
     }
+    if args.len() == 4 && args[0] == "demo-sign-transaction-revision" {
+        return authoring::sign_transaction_revision(
+            args[1].to_str().ok_or("fixture generation")?.parse()?,
+            std::path::Path::new(&args[2]),
+            std::path::Path::new(&args[3]),
+        );
+    }
     if (3..=18).contains(&args.len()) && args[0] == "demo-sign-transaction" {
         return authoring::sign_transaction(std::path::Path::new(&args[1]), &args[2..]);
     }
