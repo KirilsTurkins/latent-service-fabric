@@ -641,7 +641,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "latent-component-bindings"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "wasmtime",
  "wit-bindgen",
@@ -649,7 +649,7 @@ dependencies = [
 
 [[package]]
 name = "latent-guest"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "latent-component-bindings",
  "latent-standard-network",
@@ -659,14 +659,14 @@ dependencies = [
 
 [[package]]
 name = "latent-standard-network"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "wit-bindgen",
 ]
 
 [[package]]
 name = "latent-standard-stdio"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "latent-component-bindings",
 ]

@@ -20,7 +20,7 @@
         "dependencies": {
           "Google.Protobuf": "[3.37.0, )",
           "Grpc.Core.Api": "[2.85.0, )",
-          "Latent.Sdk": "[0.1.0-beta.0, )"
+          "Latent.Sdk": "[0.1.0-beta.1, )"
         }
       }
     }

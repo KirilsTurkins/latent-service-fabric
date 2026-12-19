@@ -506,7 +506,7 @@ dependencies = [
 
 [[package]]
 name = "latent-component-bindings"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "wasmtime",
  "wit-bindgen",
@@ -514,7 +514,7 @@ dependencies = [
 
 [[package]]
 name = "latent-guest"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "latent-component-bindings",
  "latent-standard-network",
@@ -524,14 +524,14 @@ dependencies = [
 
 [[package]]
 name = "latent-standard-network"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "wit-bindgen",
 ]
 
 [[package]]
 name = "latent-standard-stdio"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "latent-component-bindings",
 ]

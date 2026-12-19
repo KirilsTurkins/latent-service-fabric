@@ -54,8 +54,8 @@ def compare(prior: tuple[dict, dict], target: tuple[dict, dict], receipts: Path)
             and previous["sourceCommit"] != manifest["sourceCommit"]
             and identity in manifest["compatibility"]["upgradeFrom"], "exact-declared-native-candidate-pair-required")
     guest = next((item["sha256"] for item in previous["files"] if item["path"] == "examples/counter/component.wasm"), None)
+    transition.check_engine(previous, manifest)
     if transition.first_state(identity, manifest):
-        transition.check_engine(previous, manifest)
         require(guest is None, "stateless-predecessor-required")
     else:
         require(guest, "both-packaged-counters-required")
