@@ -38,24 +38,35 @@ def automatic(case):
     return 'execution' in case and case['id'].endswith(('-runtime-denied', '-after-runtime-denial'))
 
 
-def render(files: dict[str, bytes]) -> bytes:
+def render(files: dict[str, bytes], *, explicit=False, fixtures=None) -> bytes:
     document = scenarios.validate(decode(files[SCENARIOS]), 'node')
+    def formatted(value, suffix):
+        if fixtures is not None and type(value) is str and len(value.encode()) > 1024:
+            name = 'tests/data/' + identifier(case['id']) + '-' + suffix + '.txt'
+            fixtures[name] = value.encode()
+            return {'file': name}
+        return value
+
     rows = []
     for case in document['scenarios']:
         if automatic(case):
             continue
         rows.extend(['[[case]]', 'name = ' + quoted(case['id'])])
+        if explicit:
+            rows.append('operation = ' + quoted(case['function']))
         args = decode(files[case['input']])
         if len(args) == 1 and isinstance(args[0], str) and len(args[0]) > 512 and len(set(args[0])) == 1:
             rows.extend(['args = ' + literal([args[0][0]]), f'repeat = {len(args[0])}'])
         else:
+            if 'function' in case:
+                args = [formatted(value, f'arg-{i}') for i, value in enumerate(args)]
             rows.append('args = ' + literal(args))
         expect = case['expect']
         if 'payload' in expect:
             result = decode(files[expect['payload']])
             variant = 'ok' if expect['category'] == 'success' else 'err'
             require(len(result) == 1 and set(result[0]) == {variant}, 'unrecognized test result')
-            rows.append(('returns' if variant == 'ok' else 'error') + ' = ' + literal(result[0][variant]))
+            rows.append(('returns' if variant == 'ok' else 'error') + ' = ' + literal(formatted(result[0][variant], variant)))
         else:
             rows.append('outcome = ' + quoted(expect['category']))
         rows.append('')

@@ -95,7 +95,7 @@ def reopen(directory, root, *, undo, apply):
         return execute(directory, home, state.load(home, JOURNAL), undo=undo, apply=apply)
 
 
-def begin(directory, root, report, files):
+def begin(directory, root, report, files, *, check):
     home = store.project_home(root, directory, create=True)
     require(home.stat().st_dev == directory.stat().st_dev, 'choose a sibling migration across filesystem boundaries')
     with state.lock(home):
@@ -105,10 +105,10 @@ def begin(directory, root, report, files):
         project.create(archive / 'compact', files)
         names = {path.split('/')[0] for path in files}
         incoming = {name: inventory(archive / 'compact', name) for name in names}
-        original = {name: inventory(directory, name) for name in ('app', 'tests', OUTER, '.gitignore', 'snapshot.json')
-                    if os.path.lexists(directory / name)}
-        from . import snapshot
-        require(snapshot.observe(directory, ['app', 'tests'])[0]['identity'] == report['inputs'],
+        original = {name: inventory(directory, name) for name in report['legacyRoots']}
+        require(all(original.values()), 'inputs missing after migration preview')
+        require(check(),
                 'beta inputs changed during migration')
         journal = {'backup': archive.name, 'legacy': original, 'compact': incoming, 'state': 'legacy'}
-        return {**report, **execute(directory, home, journal, undo=False, apply=True)}
+        result = execute(directory, home, journal, undo=False, apply=True)
+        return {**result, 'movedRoots': result['files'], **report}

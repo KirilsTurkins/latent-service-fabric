@@ -17,7 +17,7 @@ import zipfile
 
 HERE = Path(__file__).absolute().parent
 STARTER = HERE / 'get-lsf-candidate.pyz'
-READ_ONLY = ('review', 'inspect', 'status', 'logs', 'doctor', 'validate', 'stop', 'clean', 'recover', 'version')
+READ_ONLY = ('review', 'inspect', 'status', 'logs', 'doctor', 'validate', 'stop', 'clean', 'recover', 'version', 'migrate')
 PROJECT_ACTIONS = ('run', 'build', 'test', 'invoke', 'restore', 'editor', 'watch', 'api', 'library', 'state', 'access', 'web', 'package', 'ci')
 LANGUAGES = ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')
 TRANSACTIONS = ('transactional-aggregate', 'order-draft', 'counter')
@@ -429,7 +429,10 @@ def run(argv, meta, *, register_only=None, plans=None):
     require(not updating or existing or staging, 'preview download with lsf update --plan, then lsf update --stage')
     require(not older or existing, 'previous toolkit missing, restore it with the original launcher')
     if not existing or incoming:
-        require(staging or argv[0] in ('new', 'init', 'migrate', 'client', *PROJECT_ACTIONS)
+        if argv[0] == 'migrate':
+            profile = ' --template order-draft' if template == 'order-draft' else ''
+            raise DevError(f'restore the matching toolkit first with lsf restore --lang {language}{profile}')
+        require(staging or argv[0] in ('new', 'init', 'client', *PROJECT_ACTIONS)
                 or argv[:2] in (['workspace', 'new'], ['workspace', 'add']), 'tools-missing-use-lsf-restore')
         require(incoming or '--offline' not in argv, 'offline-toolkit-missing-use-lsf-restore-from')
         require((backend in ('ssh', 'devcontainer')) == bool(ssh), 'choose-explicit-ssh-backend')

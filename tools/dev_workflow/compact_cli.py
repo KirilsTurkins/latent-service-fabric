@@ -479,7 +479,7 @@ def human(result):
     if 'operatorRequest' in result:
         for row in result['operatorRequest']['requirements']:
             print('  ', row['contract'], row['operation'], row['scope'], row['profile'])
-    if 'libraries' in result:
+    if result.get('libraries'):
         lib = result['libraries']
         print('Library inputs', lib['origin'], lib['bytes'], 'bytes in', lib['objects'], 'objects')
         for label in ('direct', 'added', 'removed', 'resources', 'executables'):
