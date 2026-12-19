@@ -21,6 +21,22 @@ portable-only test cannot establish a working installed node.
 Use [Application libraries](../how-to/application-libraries.md) for a
 compact project. The explicit commands below apply to expanded projects.
 
+## Observe a first use
+
+Give a new reader the rendered [first application page](../start/application-development.md)
+and an ordinary supported account with the stated prerequisites. For a
+Development trial, the operator supplies the independently verified
+[installer input](../start/developer-setup.md#install-the-candidate-launcher)
+instead of the release URL. Keep the maintainer checkout out of the session.
+
+Ask the reader to choose a language, get a reply, find the handler,
+change the greeting, explain a failed assertion, fix it, stop and reopen
+the application. Let them choose the next action. Record the host, selection,
+commands, prompts, first unexpected result and where a hint was needed.
+Repeat any affected step after correcting the guide or the product.
+Keep private paths and credentials out of the issue. Report the observed
+session separately from the automated command and browser runs.
+
 ## Move a reviewed application to an offline build directory
 
 In the development frontend, run `latent-dev dev dependencies` after reviewing

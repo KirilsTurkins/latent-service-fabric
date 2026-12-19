@@ -1,5 +1,11 @@
 # Java compiler and runtime profile
 
+Use `lsf new hello --lang java` for [a small application](../start/application-development.md).
+Edit the application class in `src/app/Handler.java`. For a second example,
+[implement a typed quotation service](../learn/application-recipes.mdx).
+The commands below explain [expanded projects](creating-a-capsule.md)
+and the compiler profile behind the packaged tools.
+
 For application Maven/local JARs and their separately reviewed offline closure,
 follow [Java application JARs](java-dependencies.md). The source-only workflow
 below remains supported.
@@ -8,10 +14,6 @@ For ordinary `HttpServer` registration with a compiler-generated web entrypoint,
 see the [Java server profile](java-httpserver.md). Check its supported members
 and ingress lifecycle separately from typed RPCs. To exercise a Java guest
 through the installed toolkit, follow the [stateful walkthrough](../learn/create-a-stateful-capsule.mdx).
-
-For application development, use [Creating a capsule](creating-a-capsule.md).
-That shared tutorial has all six language choices and uses `dev init`, `build`,
-`deploy` and `test`. You do not need the source-build commands below for it.
 
 For IDE roots and the offline javac check, use the
 [installed editor command](../development/editor-task-integration.md#java) after `dev init`.

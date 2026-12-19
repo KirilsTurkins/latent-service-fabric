@@ -1,5 +1,9 @@
 # Transactional aggregate guest
 
+For a compact project start with [a broker-free counter](../how-to/application-state.md).
+The aggregate described here adds an operator-approved destination for
+durable events.
+
 For a complete walkthrough using the downloaded toolkit, start with
 [Create a stateful capsule](../learn/create-a-stateful-capsule.mdx).
 

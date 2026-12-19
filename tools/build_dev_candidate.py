@@ -16,7 +16,7 @@ from tools.dev_workflow.candidate_inputs import WORKSPACE_SCRIPTS
 from tools.prepare_dev_packaged_probe import TRUSTED_ROOT_SHA, VERIFIERS
 
 MODULES = (
-    "tools/dev_candidate", "tools/lsf_launcher", "tools/lsf_commands", "tools/dev_workflow/toolkit_versions", "tools/lsf_inventory", "tools/lsf_cache", "tools/lsf_host", "tools/lsf_transfer", "tools/lsf_native", "tools/dev_workflow/candidate_inputs", "tools/dev_workflow/candidate_review",
+    "tools/dev_candidate", "tools/lsf_launcher", "tools/lsf_commands", "tools/lsf_wheel", "tools/dev_workflow/toolkit_versions", "tools/lsf_inventory", "tools/lsf_cache", "tools/lsf_host", "tools/lsf_transfer", "tools/lsf_native", "tools/dev_workflow/candidate_inputs", "tools/dev_workflow/candidate_review",
     "tools/lsf_delivery", "tools/dev_workflow/handoff_files", "tools/dev_workflow/delivery_policy",
     "tools/dev_workflow/delivery_operator", "tools/dev_workflow/client", "tools/dev_workflow/effects",
     "tools/dev_workflow/journal", "tools/dev_workflow/operation_observation", "tools/dev_workflow/transaction_binding",

@@ -1,5 +1,9 @@
 # Set up your editor for a capsule
 
+For a project with `lsf.toml`, use [the installed editor commands](../how-to/application-interfaces.md#work-in-an-editor).
+Preview `lsf editor --prepare --tasks` before applying it. The generated
+workspace lives outside your checkout.
+
 Start with a [standard development project](../component-development/creating-a-capsule.md#use-a-standard-development-candidate)
 created by `dev init`. The installed SDK can generate language-service files
 before you build a component. The frontend can also add VS Code tasks for

@@ -13,7 +13,7 @@ from tools.dev_workflow.common import digest, encode, require
 
 
 def write(directory: Path, starter: Path, approved: dict, *, estimates: dict,
-          developer_run: int, native_run: int, candidate=False) -> Path:
+          developer_run: int, native_run: int, candidate=False, linux_pin=None) -> Path:
     version = approved['developer']['version']
     commit = approved['developer']['sourceCommit']
     require(approved['runtime']['version'] == version and approved['runtime']['sourceCommit'] == commit,
@@ -29,8 +29,10 @@ def write(directory: Path, starter: Path, approved: dict, *, estimates: dict,
         code = archive.read('tools/lsf_launcher.py')
         license_text = archive.read('LICENSE')
         notice = archive.read('NOTICE')
-    from tools.prepare_dev_packaged_probe import VERIFIERS
-    metadata = {'linuxVerifier': VERIFIERS['linux'], 'version': version, 'sourceCommit': commit, 'starter': digest(data),
+    if linux_pin is None:
+        from tools.prepare_dev_packaged_probe import VERIFIERS
+        linux_pin = VERIFIERS['linux']
+    metadata = {'linuxVerifier': linux_pin, 'version': version, 'sourceCommit': commit, 'starter': digest(data),
                 'mode': 'candidate' if candidate else 'release', 'bytesByRole': estimates,
                 'developerRun': developer_run, 'nativeRun': native_run, 'policies': approved}
     files = {

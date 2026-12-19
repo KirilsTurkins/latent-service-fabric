@@ -162,6 +162,27 @@ gh run download "$ToolsRun" --repo KirilsTurkins/latent-service-fabric --name "d
 gh attestation verify starter/get-lsf-candidate.pyz --bundle starter/attestation.json --repo KirilsTurkins/latent-service-fabric --cert-identity https://github.com/KirilsTurkins/latent-service-fabric/.github/workflows/developer-tools.yml@refs/heads/development --source-ref refs/heads/development --source-digest "$Source" --signer-digest "$Source" --deny-self-hosted-runners
 ```
 
+### Install the candidate launcher
+
+For the compact workflow, use both policies and both run IDs. Choose a fresh
+user-owned Python 3.13 environment on PATH. The authenticated starter
+checks the selected pair and the original signed setup artifact before
+writing a local wheel and a hash-pinned requirement. No compiler or test
+node is downloaded during this step.
+
+```shell
+python -I -B starter/get-lsf-candidate.pyz launcher --policies "$Policies" --developer-run "$ToolsRun" --runtime-run "$RuntimeRun" --output candidate
+cd candidate
+python -I -m pip install --no-deps --no-index --only-binary=:all: --require-hashes -r install.txt
+lsf version
+```
+
+Check the candidate channel, source and run IDs. Open a new terminal with
+the same environment on PATH and follow [Make your first call](application-development.md#make-your-first-call)
+in a clean directory. Approval covers this candidate only. An expired
+artifact requires another reviewed selection. Use the published launcher
+in a separate environment for release projects.
+
 ### Download transaction candidates
 
 Use [`--profile standard`](../component-development/creating-a-capsule.md#use-a-standard-development-candidate)

@@ -1,8 +1,10 @@
 # C# compiler and runtime profile
 
-For application development, use [Creating a capsule](creating-a-capsule.md).
-That shared tutorial has all six language choices and uses `dev init`, `build`,
-`deploy` and `test`. You do not need the source-build commands below for it.
+Use `lsf new hello --lang dotnet` for [a small application](../start/application-development.md).
+Edit the C# handler in the application project. For a second example,
+[implement a typed quotation service](../learn/application-recipes.mdx).
+The commands below explain [expanded projects](creating-a-capsule.md)
+and the compiler profile behind the packaged tools.
 
 For the Roslyn design-time project, use the
 [installed editor command](../development/editor-task-integration.md#c-and-net) after `dev init`.

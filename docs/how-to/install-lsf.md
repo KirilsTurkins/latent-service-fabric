@@ -52,6 +52,9 @@ replaces the launcher. It can select an earlier installed compact release
 from an exact local receipt. See [Update a project](toolkit-maintenance.md). `python -I -m pip uninstall latent-service-fabric`
 removes the command. It leaves local projects, state and servers alone.
 
+For a separate Development trial, use the [verified candidate installer](../start/developer-setup.md#download-development-candidates)
+with an explicitly approved pair of runs and a fresh Python environment.
+
 ## Prepare only what you use
 
 Run `lsf restore --lang c --plan` to see the selected packages without a

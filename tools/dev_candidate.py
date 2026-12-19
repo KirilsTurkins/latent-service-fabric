@@ -238,6 +238,60 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
     return {**receipt, "selectionSha256": digest(encode(receipt)), **(release.identity if release else {})}
 
 
+def launcher_options() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="get-lsf-candidate.pyz launcher", allow_abbrev=False,
+        description="Build a candidate-only lsf wheel from this authenticated Development starter.")
+    parser.add_argument("--policies", required=True, type=Path, help="independently approved policy pair")
+    parser.add_argument("--developer-run", required=True, help="exact successful developer tools run")
+    parser.add_argument("--runtime-run", required=True, help="exact successful development test-node run")
+    parser.add_argument("--output", required=True, type=Path, help="new directory outside your application")
+    return parser.parse_args(sys.argv[2:])
+
+
+def launcher(args, starter: Path, commit: str, linux_pin) -> dict:
+    """Authenticate the selected starter again before producing any installable bytes."""
+    from tools import lsf_wheel
+    from tools.dev_workflow import candidate_release
+
+    target = paths.absolute(args.output.absolute())
+    require(not os.path.lexists(target), "new-launcher-directory-required")
+    approved = policies(args.policies.absolute(), commit, runtime=True)
+    version = approved["developer"]["version"]
+    require(candidate_release.has_launcher(version), "candidate-has-no-launcher")
+    location = shutil.which("gh")
+    require(location, "install-github-cli-first")
+    verifier = Path(location).resolve(strict=True)
+    identity, _ = paths.digest_file(verifier.parent, verifier.name, 134217728)
+    with paths.directory(target.parent), tempfile.TemporaryDirectory(
+            dir=target.parent, prefix=".lsf-candidate-") as temporary:
+        root = Path(temporary)
+        dev = successful_run(verifier, root, args.developer_run, approved["developer"])
+        runtime = successful_run(verifier, root, args.runtime_run, approved["runtime"])
+        products = candidate_release.products(version)
+        selected = candidate_runs.select(dev, products.values(), runtime, starter=True)
+        setup = root / "setup"
+        download(verifier, setup, selected.pop("setup"))
+        name = candidate_release.STARTER
+        signed = paths.read(setup, name, candidate_release.MAX_STARTER)
+        require(signed == paths.read(starter.parent, starter.name, candidate_release.MAX_STARTER),
+                "different-starter-from-reviewed-run")
+        with zipfile.ZipFile(io.BytesIO(signed)) as source:
+            roots = root / "trusted_root.jsonl"
+            paths.write_new(roots, source.read("trusted_root.jsonl"))
+        bundle.verify_inventory(signed, paths.read(setup, "attestation.json", 1048576), approved["developer"],
+                                roots, verifier, identity, subject=name)
+        build = root / "launcher"
+        paths.new_directory(build)
+        wheel = lsf_wheel.write(build, setup / name, approved, candidate=True, linux_pin=linux_pin,
+                                developer_run=int(dev.number), native_run=int(runtime.number),
+                                estimates={role: item["size"] for role, item in selected.items()})
+        checksum = digest(wheel.read_bytes())
+        paths.write_new(build / "install.txt", f"{wheel.name} --hash=sha256:{checksum[7:]}\n".encode("ascii"))
+        paths.publish_directory(build, target, "launcher output changed during verification")
+    return {"version": version, "channel": "candidate", "sourceCommit": dev.source, "wheel": wheel.name,
+            "sha256": checksum, "developerRun": dev.number, "runtimeRun": runtime.number}
+
+
 def download_options() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__,
         epilog="To recheck downloaded inputs offline, see verify --help.")
@@ -272,8 +326,12 @@ def verify_options() -> argparse.Namespace:
 
 def main(commit: str, linux_pin: tuple[str, str]) -> int:
     offline = sys.argv[1:2] == ["verify"]
-    args = verify_options() if offline else download_options()
     try:
+        if sys.argv[1:2] == ["launcher"]:
+            receipt = launcher(launcher_options(), Path(sys.argv[0]).absolute(), commit, linux_pin)
+            print(encode(receipt).decode(), end="")
+            return 0
+        args = verify_options() if offline else download_options()
         with zipfile.ZipFile(sys.argv[0]) as source:
             roots = source.read("trusted_root.jsonl")
             if not offline:
