@@ -73,6 +73,7 @@ def remove(root, directory, source, lock, apply):
         for name in names:
             require(entries[name] == store.file_identity(directory, name), f'{name}: keep the changed client project')
         if apply:
+            require(os.name == 'posix', 'client-cleanup-requires-linux')
             state.atomic(home, 'generated.json', {**record, 'pending': True})
             with paths.directory(directory) as anchor:
                 for name in names:

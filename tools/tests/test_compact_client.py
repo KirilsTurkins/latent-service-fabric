@@ -59,12 +59,16 @@ class ClientProject(unittest.TestCase):
             connection.remove(self.store, self.app, 'main.go', client.LOCK, True)
         self.assertEqual(paths.read(self.app, client.LOCK), files[client.LOCK])
 
-    @unittest.skipUnless(os.name == 'posix', 'Client-only distributions use Linux')
     def test_only_owned_samples_removed(self):
         files = {'main.go': b'example', client.LOCK: b'lock'}
         for name, value in files.items():
             paths.write_new(self.app / name, value)
         paths.write_new(self.app / 'README.md', b'mine')
         connection.created(self.store, self.app, files)
-        connection.remove(self.store, self.app, 'main.go', client.LOCK, True)
-        self.assertEqual(list(self.app.iterdir()), [self.app / 'README.md'])
+        if os.name == 'posix':
+            connection.remove(self.store, self.app, 'main.go', client.LOCK, True)
+            self.assertEqual(list(self.app.iterdir()), [self.app / 'README.md'])
+        else:
+            with self.assertRaisesRegex(DevError, 'client-cleanup-requires-linux'):
+                connection.remove(self.store, self.app, 'main.go', client.LOCK, True)
+            self.assertEqual({p.name for p in self.app.iterdir()}, {*files, 'README.md'})
