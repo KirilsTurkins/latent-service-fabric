@@ -68,10 +68,11 @@ def schedule(app, projects, language, report, *, part):
             if app.backend == 'linux':
                 from . import transfer
                 if language == 'c':
-                    from . import composition, transition
+                    from . import composition, handoff, transition
                     repeat_apps(app, projects, report)
                     report['toolkitUpgrade'] = transition.run(app, projects)
                     report['mixed'] = composition.mixed(app, projects)
+                    report['handoff'] = handoff.build(app, projects)
                 report['transfer'] = transfer.prepare(app, projects, language)
             if language == 'typescript' and app.backend == 'linux':
                 from . import composition
@@ -125,6 +126,9 @@ def run(args, support):
         if args.receive:
             from . import transfer
             report['received'] = transfer.receive(app, projects, args.receive, args.language)
+            if args.language == 'c' and args.receive == 'online':
+                from . import operator
+                report['delivery'] = operator.run(app, projects)
         else:
             schedule(app, projects, args.language, report, part=args.part)
         version = app.call(projects, 'version')

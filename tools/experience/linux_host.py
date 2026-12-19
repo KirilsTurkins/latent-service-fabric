@@ -23,6 +23,9 @@ def recipient(image, flags, mode, transfer, expected, scratch, language):
             raise ValueError('test handoff changed')
     transfer.chmod(0o644)
     network = ['--network', 'none'] if mode == 'offline' else ['--env', 'GH_TOKEN']
+    if mode == 'online' and language == 'c':
+        for name in ('delivery.tar', 'receipts.json'):
+            network.extend(['--mount', f'type=bind,src={scratch / name},dst=/{name},readonly'])
     cid = command('docker', 'create', '--init', '--user', '23002:23002', '--workdir', '/home/lsfremote',
                   '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '2048',
                   '--mount', 'type=volume,dst=/home', *flags, *network, '--env', 'HOME=/home/lsfremote',
@@ -92,6 +95,17 @@ def main(language):
             result = json.loads((results / 'application.json').read_bytes())
             if completed.returncode or not result.get('completed'):
                 raise ValueError('installed Linux application schedule failed')
+            if language == 'c':
+                for name in ('delivery.tar', 'receipts.json'):
+                    path = context / name
+                    command('docker', 'cp', f'{cid}:/home/lsfqa/first-use/{name}', path, deadline=120)
+                    if path.is_symlink() or not path.is_file():
+                        raise ValueError('invalid delivery inputs')
+                    with path.open('rb') as raw:
+                        actual = {'bytes': path.stat().st_size, 'sha256': hashlib.file_digest(raw, 'sha256').hexdigest()}
+                    if actual != result['handoff'][path.stem]:
+                        raise ValueError('delivery input changed')
+                    path.chmod(0o644)
             for mode in ('online', 'offline'):
                 command('docker', 'cp', f'{cid}:/home/lsfqa/first-use/{mode}.tar', context / (mode + '.tar'), deadline=300)
         finally:
@@ -105,6 +119,8 @@ def main(language):
             report = recipient(image, flags, mode, context / (mode + '.tar'), result['transfer'][mode], context, language)
             if (report['source'], report['version']) != (result['source'], result['version']):
                 raise ValueError('different recipient toolkit')
+            if mode == 'online' and language == 'c' and report['delivery']['packages'] != result['handoff']['packages']:
+                raise ValueError('received different application artifacts')
             result['recipients'][mode] = report
         result['completed'] = True
         output.write_text(json.dumps(result, indent=2) + '\n', 'utf-8')
