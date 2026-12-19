@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 
 from tools import static_site
-from . import (helper, node_test_profile, paths, project, service, state, tool_install, tool_inventory,
+from . import (helper, node_test_profile, project, service, state, tool_install, tool_inventory,
                web_assembly as assembly, web_capture as web, web_routes as routes)
 from .common import digest, encode, integer, members, require
 

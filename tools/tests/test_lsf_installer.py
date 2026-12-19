@@ -117,6 +117,13 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(result.returncode, expected, result.stderr)
             return json.loads(result.stdout)
         self.assertEqual(run('version')['version'], VERSION)
+        self.assertEqual(run('--backend=ssh', 'new', 'hello', '--lang=c', '--plan')['backend'], 'ssh')
+        for action in ('offline', 'cache', 'delivery'):
+            reply = run(action, 'private-bad-option', expected=2)
+            self.assertEqual(reply['code'], 'invalid-command-line')
+            self.assertNotIn('private-bad-option', str(reply))
+            self.assertEqual(reply['next'], 'lsf ' + action + ' --help')
+        self.assertEqual(run('new', 'hello', '--lang', expected=2)['code'], 'invalid-command-line')
         home = run('help')
         for action in ('workspace', 'server', 'delivery', 'cache', 'client', 'web', 'library', 'state', 'watch'):
             self.assertIn(action, home['subcommands'])
@@ -137,6 +144,41 @@ class InstallerTests(unittest.TestCase):
         with (package / release.STARTER).open('ab') as stream:
             stream.write(b'changed')
         self.assertFalse(run('version', expected=2)['ok'])
+
+    def test_literal_sample_values_never_act_as_launcher_flags_or_approvals(self):
+        from tools.dev_workflow import compact_cli, public_options
+        literal = ['--json', '--approve', 'download=private', '--state-root', 'elsewhere', '--help']
+        head, tail = public_options.route(['--project=here', '--backend', 'linux', 'run', '--', *literal])
+        self.assertEqual(head, ['run', '--project', 'here', '--backend', 'linux'])
+        self.assertEqual(tail, ['--', *literal])
+        self.assertIsNone(lsf_launcher.argument(head, '--state-root'))
+        parsed = compact_cli.parser().parse_args(compact_cli.normalize(['run', *tail]))
+        self.assertFalse(parsed.json)
+        self.assertFalse(parsed.approve)
+        self.assertEqual(parsed.values, literal)
+
+    def test_bad_arguments_are_data_only_and_do_not_echo_the_value(self):
+        cli = Path(__file__).resolve().parents[1] / 'lsf.py'
+        marker = 'https://reader' + ':local-placeholder' + '@invalid.test/private-path'
+        for args in (['api', 'add', 'price', '--returns', marker],
+                     ['state', 'remove', '--app'], ['--project'], [marker]):
+            with self.subTest(command=args[0]):
+                result = subprocess.run([sys.executable, '-I', '-B', cli, *args, '--json'],
+                                        capture_output=True, timeout=30)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stderr, b'')
+                self.assertNotIn(marker.encode(), result.stdout)
+                payload = json.loads(result.stdout)
+                self.assertEqual(payload['code'], 'invalid-command-line')
+                self.assertFalse(payload['ok'])
+                if args[0] == 'api':
+                    self.assertIn('--returns', payload['error'])
+                    self.assertEqual(payload['next'], 'lsf api add --help')
+        result = subprocess.run([sys.executable, '-I', '-B', cli, 'new', 'hello', '--lang', marker],
+                                capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn(marker.encode(), result.stdout + result.stderr)
+        self.assertIn(b'lsf new --help', result.stderr)
 
     def test_damaged_installer_is_left_in_place_until_full_authentication_and_replacement(self):
         from tools.dev_workflow import toolkit_versions

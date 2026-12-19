@@ -1,7 +1,6 @@
 """Read-only local host and receipt inspection, plus guarded transfer reclamation."""
 from __future__ import annotations
 
-import argparse
 from contextlib import contextmanager, ExitStack
 import errno
 import os
@@ -13,6 +12,7 @@ import stat
 import sys
 import time
 
+from tools.dev_workflow.public_options import Parser
 from tools.dev_workflow import bundle, paths, state
 from tools.dev_workflow.common import DevError, digest, encode, require, sha
 
@@ -160,7 +160,7 @@ def scan(root, *, explicit=None, verify=False):
 
 
 def cache_parser():
-    parser = argparse.ArgumentParser(prog='lsf cache', allow_abbrev=False)
+    parser = Parser(prog='lsf cache')
     parser.add_argument('action', nargs='?', default='list',
                         choices=('list', 'prune', 'pin', 'unpin', 'repair', 'block', 'unblock'))
     parser.add_argument('--apply', action='store_true')

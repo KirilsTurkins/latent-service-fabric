@@ -6,7 +6,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import handoff_files, paths, snapshot, state
+from . import handoff_files, paths, state
 from .common import decode, digest, encode, require, sha
 
 

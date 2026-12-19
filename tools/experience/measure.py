@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from collections import Counter
 import os
-from pathlib import Path
 import platform
 import re
 import statistics

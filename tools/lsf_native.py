@@ -1,7 +1,6 @@
 """Guided native installation. Verification and lifecycle stay in lsf-install."""
 from __future__ import annotations
 
-import argparse
 import os
 from pathlib import Path
 import secrets
@@ -13,6 +12,7 @@ import sys
 import tempfile
 import zipfile
 
+from tools.dev_workflow.public_options import Parser
 from tools.dev_workflow import bundle, candidate_release, paths, state
 from tools.dev_workflow.common import DevError, decode, digest, encode, require
 from tools.native_runtime import verify
@@ -22,7 +22,7 @@ EXTERNAL = 'external-capsule-v1'
 
 
 def parser():
-    command = argparse.ArgumentParser(prog='lsf server', allow_abbrev=False)
+    command = Parser(prog='lsf server')
     command.add_argument('action', choices=('plan', 'verify', 'install', 'evaluate', 'serve', 'status',
                                            'readiness', 'remove', 'purge'))
     where = command.add_mutually_exclusive_group()

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from tools.dev_workflow import (compact_cli as cli, compact_model as model, compact_project as project,
                                 compact_session as session, compact_store as store,
                                 paths, state, toolkit_versions as versions)
-from tools.dev_workflow.common import DevError, digest, encode
+from tools.dev_workflow.common import DevError, digest
 from tools.tests import test_compact_projects as starters
 
 

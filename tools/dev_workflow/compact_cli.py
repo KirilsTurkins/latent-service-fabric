@@ -12,13 +12,13 @@ import sys
 from . import (cli, compact_edit, compact_model as model, compact_project as project,
                compact_session as session, compact_store as store, compact_tests, paths, state)
 from .common import DevError, decode, encode, require
+from . import public_options
 
 LANGUAGES = ('rust', 'c', 'typescript', 'go', 'java', 'dotnet')
 
 
 def parser():
-    command = argparse.ArgumentParser(prog='lsf', description='Build and run small LSF applications.',
-                                      allow_abbrev=False)
+    command = public_options.Parser(prog='lsf', description='Build and run small LSF applications.')
     command.add_argument('--json', action='store_true', help='machine-readable results, no prompts')
     command.add_argument('--no-prompt', action='store_true')
     command.add_argument('--project', type=Path, default=Path.cwd(), help='directory inside the application')
@@ -573,7 +573,10 @@ def normalize(argv):
         if value in ('--json', '--no-prompt', '--affected', '--all'):
             before.append(value)
         elif value in ('--state-root', '--project', '--approve', '--member'):
-            before.extend((value, next(items, '')))
+            argument = next(items, None)
+            if not argument or argument.startswith('--') or (value != '--approve' and value in before):
+                raise public_options.Usage(message='Supply one value for ' + value)
+            before.extend((value, argument))
         else:
             after.append(value)
     return before + after
@@ -581,7 +584,17 @@ def normalize(argv):
 
 def main(argv=None):
     raw = sys.argv[1:] if argv is None else argv
-    args = parser().parse_args(normalize(raw))
+    try:
+        args = parser().parse_args(normalize(raw))
+    except public_options.Usage as error:
+        result = error.result()
+        if '--json' in public_options.split(raw)[0]:
+            sys.stdout.buffer.write(encode({'schemaVersion': 'latent.app.result.v1',
+                                           'command': error.command,
+                                           **result}))
+        else:
+            print(result['error'] + '. Run ' + result['next'], file=sys.stderr)
+        return error.code
     try:
         from .toolkit_versions import reader
         if args.command in ('doctor', 'version'):

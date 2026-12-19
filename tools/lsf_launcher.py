@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import platform
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,8 +43,10 @@ def argument(argv, flag, default=None, *, consume=False):
     if flag not in argv:
         return default
     index = argv.index(flag)
-    if argv.count(flag) != 1 or len(argv) <= index + 1 or argv[index + 1].startswith('--'):
-        raise ValueError('invalid option')
+    if (argv.count(flag) != 1 or len(argv) <= index + 1 or not argv[index + 1]
+            or argv[index + 1].startswith('--')):
+        from tools.dev_workflow.public_options import Usage
+        raise Usage(message='Supply one value for ' + flag)
     value = argv[index + 1]
     if consume:
         del argv[index:index + 2]
@@ -260,6 +261,8 @@ def commit_matches(lock, receipt, profile, language):
 def run(argv, meta, *, register_only=None, plans=None):
     from tools.dev_workflow import paths, state, candidate_inputs as inputs
     from tools.dev_workflow.common import DevError, decode, digest, encode, require
+    from tools.dev_workflow import public_options
+    argv, literal = public_options.route(argv)
     machine = '--json' in argv
     require(platform.machine().lower() in ('x86_64', 'amd64') and sys.platform in ('win32', 'linux'),
             'supported-windows-or-linux-x86-64-required')
@@ -526,11 +529,11 @@ def run(argv, meta, *, register_only=None, plans=None):
             if value:
                 options.extend([name, value])
         return invoke(binary, root, ['restore', '--project', argument(argv, '--project', os.getcwd()), *options])
-    return invoke(binary, root, argv)
+    return invoke(binary, root, argv + literal)
 
 
 def isolated(argv):
-    machine = '--json' in argv
+    machine = '--json' in (argv[:argv.index('--')] if '--' in argv else argv)
     try:
         meta = json.loads((HERE / 'install.json').read_bytes())
         if ('sha256:' + hashlib.sha256(STARTER.read_bytes()).hexdigest() != meta['starter']
@@ -539,8 +542,11 @@ def isolated(argv):
         sys.path.insert(0, str(STARTER))
         from tools.dev_workflow.common import DevError
         from tools.native_runtime.common import InstallError
+        from tools.dev_workflow.public_options import Usage
         try:
             return run(argv, meta)
+        except Usage as error:
+            report(machine, **error.result())
         except (DevError, InstallError) as error:
             report(machine, ok=False, error=str(error), next='lsf doctor')
     except KeyboardInterrupt:

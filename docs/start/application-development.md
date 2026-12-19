@@ -30,7 +30,7 @@ You see the download request before it starts. To check beforehand, add
 These commands target **0.1.0-beta.1**. On the Development channel, first
 check that the [release](https://github.com/KirilsTurkins/latent-service-fabric/releases)
 contains the launcher for this version. Until publication use only an
-[approved candidate](developer-setup.md#download-development-candidates) or the guide matching
+[approved candidate](developer-setup.md#install-the-candidate-launcher) or the guide matching
 your installed release. Older toolkits have their own [workspace setup](developer-setup.md).
 
 The command reads the package location and hash from the project's

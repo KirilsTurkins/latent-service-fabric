@@ -22,7 +22,7 @@ MODULES = (
     "tools/dev_workflow/journal", "tools/dev_workflow/operation_observation", "tools/dev_workflow/transaction_binding",
     "tools/dev_workflow/library_wire", "tools/dev_workflow/workspace_selector", "tools/dev_workflow/candidate_release", "tools/dev_workflow/candidate_runs", "tools/build_process",
     "tools/build_process_signals", "tools/build_process_linux", "tools/build_process_windows",
-    "tools/dev_workflow/__init__", "tools/dev_workflow/common", "tools/dev_workflow/process",
+    "tools/dev_workflow/__init__", "tools/dev_workflow/common", "tools/dev_workflow/public_options", "tools/dev_workflow/process",
     "tools/dev_workflow/paths", "tools/dev_workflow/windows", "tools/dev_workflow/state", "tools/dev_workflow/bundle",
     "tools/native_runtime/__init__", "tools/native_runtime/common", "tools/native_runtime/files",
     "tools/native_runtime/verify",

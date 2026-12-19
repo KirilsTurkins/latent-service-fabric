@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 import os
-from pathlib import Path
 import secrets
 import sys
 import time

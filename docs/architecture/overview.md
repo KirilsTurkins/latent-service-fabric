@@ -11,7 +11,9 @@ shared HTTP ingress, static-site delivery and the supported Angular SSR profile.
 An explicitly selected Phase 4 configuration also installs protected state,
 transactional commands, fresh queries and durable deferred effects. See the
 [beta guide](../start/development-changes.md) for installation, recovery and limits.
-See [Run your first node](../start/first-node.md) for a working local example.
+Use [application development](../start/application-development.md) to try a
+service with the installed tools. [Run your first node](../start/first-node.md)
+walks through the individual steps from a source checkout.
 
 ## From source to service
 

@@ -5,7 +5,7 @@ from dataclasses import replace
 import re
 
 from . import compact_project as project, compact_store as store, paths, state, transaction_profile as profiles
-from .common import decode, digest, encode, identifier, members, require
+from .common import decode, digest, identifier, members, require
 
 RECORD = 'destinations.json'
 
