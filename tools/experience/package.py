@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SUPPORT = ('compact_budget', 'application_dependencies', 'application_dependency_store', 'build_process',
            'build_process_signals', 'build_process_windows', 'build_process_linux', 'build_snapshot',
            'guest_resources', 'rust_capsule_project')
-VALIDATION = ('__init__', 'common', 'compact_model', 'compact_methods', 'compact_requirements', 'dependencies',
+VALIDATION = ('__init__', 'common', 'beta0_templates', 'compact_model', 'compact_methods', 'compact_requirements', 'dependencies',
               'project', 'paths', 'process', 'state', 'windows', 'snapshot', 'transaction_binding',
               'http_fixture', 'secret_fixture', 'local_service_fixture', 'resource_inputs', 'diagnostics',
               'build', 'build_cache', 'build_artifacts', 'tool_inventory', 'tool_manifest', 'order_draft')

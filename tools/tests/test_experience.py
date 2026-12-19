@@ -54,6 +54,40 @@ class Measurements(unittest.TestCase):
         self.assertEqual(probe.history[-1]['files'], ['index.html'])
         self.assertEqual(measure.blobs(probe.clone(self.root / 'cold clone')), probe.original)
 
+    def test_recipient_archive_uses_only_tracked_history_and_selected_export(self):
+        import tarfile
+        from tools.experience import transfer
+
+        app = self.root / 'donor'
+        app.mkdir()
+        (app / 'handler.c').write_bytes(b'int main(void) { return 0; }\n')
+        history = measure.Project(app, starter=False)
+        (app / 'local.secret').write_bytes(b'should not cross accounts')
+        record = transfer.archive(self.root, app, 'online')
+        self.assertGreater(record['repositoryBytes'], 0)
+        target = self.root / 'isolated'
+        target.mkdir()
+        with tarfile.open(self.root / 'online.tar') as tar:
+            self.assertEqual(tar.getnames(), ['git.bundle'])
+            tar.extractall(target, filter='data')
+        measure.git(target, 'clone', '--quiet', '--branch', 'main', 'git.bundle', 'cloned')
+        self.assertEqual(measure.blobs(target / 'cloned'), history.original)
+        inputs = self.root / 'transfer'
+        inputs.mkdir()
+        (inputs / 'manifest').write_bytes(b'owned')
+        transfer.archive(self.root, app, 'offline', inputs)
+        with tarfile.open(self.root / 'offline.tar') as tar:
+            self.assertEqual(tar.getnames(), ['git.bundle', 'inputs/manifest'])
+
+    def test_old_project_metadata_requires_authenticated_template_digest(self):
+        from tools.experience import predecessor
+
+        stub = self.root / 'wrong.zip'
+        with zipfile.ZipFile(stub, 'x') as archive:
+            archive.writestr('templates/c/greeting/template.json', b'{"project":{"language":"c"}}')
+        with zipfile.ZipFile(stub) as archive, self.assertRaisesRegex(DevError, 'digest mismatch'):
+            predecessor.read_fixture(archive, 'c', 'greeting')
+
     def test_retained_bytes_and_measured_regression_thresholds(self):
         (self.root / 'bundles').mkdir()
         (self.root / 'distribution-test').mkdir()

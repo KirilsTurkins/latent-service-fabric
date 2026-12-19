@@ -38,27 +38,18 @@ def repeat_apps(app, folder, report):
     app.call(folder, 'new', 'types', '--lang', 'typescript', approve=('download',))
     require(app.rows[-1]['downloadBytes'] > 0, 'different language was not fetched')
     report['secondLanguage'] = measure.storage(app.store)
-
-
-def disconnected(app, folder, report):
-    original = folder / 'hello'
-    donor = folder / 'offline input'
-    app.call(original, 'offline', 'pack', '--output', str(donor))
-    app.call(original, 'offline', 'verify', '--from', str(donor))
-    clone = folder / 'out of office'
-    measure.git(original, 'clone', '-q', '--no-local', '--no-hardlinks', str(original), str(clone))
-    receiver = invocations.Commands(app.binary, {k: v for k, v in app.env.items() if k != 'GH_TOKEN'},
-        folder, app.source, app.backend, state=folder / 'standalone-store')
-    receiver.call(clone, 'restore', '--offline', '--frozen', expect=2)
-    require(not receiver.store.exists(), 'failed restoration provisioned a workspace')
-    receiver.call(clone, 'restore', '--offline', '--frozen', '--from', str(donor))
-    receiver.call(clone, 'run', '--offline', expect=4)
-    restored = receiver.call(clone, 'run', 'Disconnected', '--offline', approve=journey.TEST)
-    invocations.reply(restored, 'Hello, Disconnected!')
-    require(measure.blobs(original) == measure.blobs(clone), 'disconnected restoration changed the checkout')
-    require(not any(row['downloadBytes'] for row in receiver.rows), 'offline path fetched a product')
-    journey.stop(receiver, clone)
-    report['offline'] = {'transferBytes': measure.storage(donor)['bytes'], 'observations': receiver.rows}
+    # A default that has not been used by a project can be explicitly
+    # reclaimed. Rehydrate only from the locally authenticated archive.
+    other = folder / 'types'
+    key = app.call(other, 'inspect')['pins']['bundle']
+    app.call(folder, 'cache', 'pin', '--bundle', key, '--apply')
+    app.call(folder, 'cache', 'prune', '--bundle', key, '--apply', expect=2)
+    app.call(folder, 'cache', 'unpin', '--bundle', key, '--apply')
+    dropped = app.call(folder, 'cache', 'prune', '--bundle', key, '--apply')
+    restored = app.call(other, 'restore', '--offline', '--frozen')
+    require(dropped['reclaimedBytes'] > 0 and not app.rows[-1]['downloadBytes'] and
+            restored['pins']['bundle'] == key, 'cache reclamation or local re-expansion failed')
+    report['releasedBytes'] = dropped['reclaimedBytes']
 
 
 def schedule(app, projects, language, report, *, part):
@@ -76,10 +67,19 @@ def schedule(app, projects, language, report, *, part):
                 report[template] = journey.standard(app, projects, language, template)
             if language == 'c' and app.backend == 'linux':
                 repeat_apps(app, projects, report)
-                disconnected(app, projects, report)
+                from . import composition, transfer
+                report['mixed'] = composition.mixed(app, projects)
+                report['transfer'] = transfer.prepare(app, projects)
+            if language == 'typescript' and app.backend == 'linux':
+                from . import composition
+                report['site'] = composition.website(app, projects, False)
+                report['siteApi'] = composition.website(app, projects, True)
         journey.stop(app, projects / 'hello')
     if part in ('all', 'transaction'):
         report['transaction'] = journey.transactions(app, projects, language)
+    if part == 'all' and app.backend == 'linux':
+        from . import predecessor
+        report['migration'] = predecessor.run(app, projects, language)
 
 
 def run(args, support):
@@ -119,7 +119,11 @@ def run(args, support):
               'host': measure.host(), 'installation': setup, 'commands': app.rows, 'completed': False}
     started = time.monotonic()
     try:
-        schedule(app, projects, args.language, report, part=args.part)
+        if args.receive:
+            from . import transfer
+            report['received'] = transfer.receive(app, projects, args.receive)
+        else:
+            schedule(app, projects, args.language, report, part=args.part)
         version = app.call(projects, 'version')
         for field in ('version', 'developerRun', 'nativeRun'):
             require(version[field] == report[field], 'unexpected ' + field)
@@ -143,5 +147,6 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--backend', choices=('ssh', 'devcontainer'))
     parser.add_argument('--ssh', type=Path)
+    parser.add_argument('--receive', choices=('online', 'offline'))
     args = parser.parse_args()
     run(args, Path(sys.argv[0]).resolve().parent)

@@ -97,6 +97,10 @@ def greeting(app, work, language):
     handler.write_bytes(before)
     history.commit('source-recovery', {name})
     invocations.reply(app.call(directory, 'run', label='recovery', approve=TEST), 'Hello, Ada!')
+    events = []
+    if language in ('c', 'typescript') and app.backend in ('linux', 'wsl2'):
+        from . import composition
+        events = composition.watch(app, directory, name, history)
     stop(app, directory, remove=False)
     history.capture('stopped')
     clone = history.clone(work / 'second checkout')
@@ -115,7 +119,41 @@ def greeting(app, work, language):
     history.capture('second-clone-cleanup')
     return {'journey': history.report(), 'warmMillis': timings, 'warm': measure.distribution(timings),
             'firstApplication': before_second, 'secondApplication': after_second, 'cases': names,
-            'workspaceDistinct': True, 'handler': name}
+            'workspaceDistinct': True, 'handler': name, 'watchEvents': events}
+
+
+def lifecycle(app, directory, history, *, persistent=False):
+    """Measure edit, failure, repair and clone separately from the semantic greeting edit."""
+    info = app.call(directory, 'inspect')
+    # Pick a real compile unit, never a lock, expected value or native test.
+    relative = next(file.relative_to(directory).as_posix() for file in sorted((directory / 'src').rglob('*'))
+                    if file.is_file() and file.suffix in ('.rs', '.c', '.go', '.java', '.ts', '.cs')
+                    and not file.name.endswith(('_test.go', '.d.ts')))
+    path = directory / relative
+    original = path.read_bytes()
+    path.write_bytes(original + b'\n// Application edit\n')
+    history.commit('source-edit', {relative})
+    # Never run an unapproved transaction or change a persistent namespace
+    # to measure source churn. This path only compiles the new snapshot.
+    if not persistent:
+        built = app.call(directory, 'build', approve=BUILD)
+        require(built['build']['buildKey'], 'missing rebuilt capsule')
+        history.capture('rebuilt')
+        path.write_bytes(path.read_bytes() + b'\nthis is not valid guest code ! ! !\n')
+        failure = app.call(directory, 'build', label='rejected-edit', expect=2)
+        require(not failure.get('uncertain') and failure.get('diagnostics'), 'no compiler diagnostic for failed edit')
+        history.capture('failed-build', changed={relative}, clean=False)
+    path.write_bytes(original)
+    history.commit('source-recovery', {relative})
+    if not persistent:
+        ready = app.call(directory, 'build', approve=BUILD)
+        require(ready['build']['buildKey'], 'cannot restore original working build')
+        history.capture('recovered-build')
+    clone = history.clone(directory.with_name(directory.name + '-clone'))
+    restored = app.call(clone, 'restore', '--offline', '--frozen')
+    require(restored['identity'] == info['identity'] and measure.blobs(clone) == history.original,
+            'restored clone differs from the accepted project')
+    history.capture('reopened')
 
 
 def standard(app, work, language, template):
@@ -128,6 +166,8 @@ def standard(app, work, language, template):
     require(sample['passed'] and sample['response']['activation'], 'no example response')
     history.capture('first-reply')
     suite(app, directory, history)
+    editor(app, directory, history)
+    lifecycle(app, directory, history)
     if template == 'blank':
         change = ['api', 'add', 'calculate', '--arg', 'items:u32', '--returns', 'u32']
         app.call(directory, *change)
@@ -136,7 +176,8 @@ def standard(app, work, language, template):
         actual = app.call(directory, 'api', 'inspect', '--exact')
         require('calculate' in str(actual), 'new exported function missing')
         changed = app.call(directory, 'run', '2', '--operation', 'calculate', approve=TEST)
-        require(changed['passed'] and changed['response']['activation'], 'new operation omitted')
+        require(changed['passed'] and changed['response']['activation']
+                and changed['response']['values'] == [{'ok': 2}], 'new operation omitted')
         app.call(directory, 'api', 'export', '--use', '--apply')
         require((directory / 'api.wit').is_file(), 'explicit WIT missing')
         app.call(directory, 'api', 'inline', '--apply')
@@ -170,6 +211,8 @@ def counter(app, work, language):
     app.call(path, 'clean', expect=2)
     app.call(path, 'state', 'remove', '--apply', approve=('remove-state',))
     history.capture('removed')
+    editor(app, path, history)
+    lifecycle(app, path, history, persistent=True)
     return history.report()
 
 
@@ -185,6 +228,11 @@ def transactions(app, work, language):
         result = app.call(path, 'build', approve=BUILD)
         require(result['build']['buildKey'], 'missing transaction build')
         history.capture('built')
+        listing = app.call(path, 'test', '--list')
+        require(listing['cases'] == description['cases'], 'transaction scenarios disappeared')
+        history.capture('test-list')
+        editor(app, path, history)
+        lifecycle(app, path, history)
         stop(app, path)
         history.capture('stopped')
         reports[template] = history.report()

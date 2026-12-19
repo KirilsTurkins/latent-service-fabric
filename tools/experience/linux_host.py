@@ -1,5 +1,6 @@
 """Run a single installed guest against a fresh unprivileged Ubuntu home on ext4."""
 from pathlib import Path
+import hashlib
 import json
 import os
 import re
@@ -11,6 +12,35 @@ import tempfile
 
 def command(*args, deadline=60):
     return subprocess.check_output(args, timeout=deadline, text=True).strip()
+
+
+def recipient(image, flags, mode, transfer, expected, scratch):
+    """Use a new volume and a different UID. Only the offline leg sees donor products."""
+    if mode not in ('online', 'offline') or not transfer.is_file() or transfer.is_symlink():
+        raise ValueError('invalid test handoff')
+    with transfer.open('rb') as raw:
+        if expected['sha256'] != hashlib.file_digest(raw, 'sha256').hexdigest() or expected['bytes'] != transfer.stat().st_size:
+            raise ValueError('test handoff changed')
+    transfer.chmod(0o644)
+    network = ['--network', 'none'] if mode == 'offline' else ['--env', 'GH_TOKEN']
+    cid = command('docker', 'create', '--init', '--user', '23002:23002', '--workdir', '/home/lsfremote',
+                  '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '2048',
+                  '--mount', 'type=volume,dst=/home', *flags, *network, '--env', 'HOME=/home/lsfremote',
+                  '--mount', f'type=bind,src={transfer},dst=/transfer.tar,readonly',
+                  image, '/usr/local/bin/python3.13', '-I', '-B', '/probe/experience.pyz',
+                  '--work', 'independent', '--output', 'report', '--language', 'c', '--receive', mode)
+    if not re.fullmatch(r'[0-9a-f]{64}', cid):
+        raise ValueError('missing isolated recipient')
+    try:
+        completed = subprocess.run(['docker', 'start', '--attach', cid], timeout=2700)
+        path = scratch / (mode + '.json')
+        command('docker', 'cp', f'{cid}:/home/lsfremote/report/application.json', path)
+        report = json.loads(path.read_bytes())
+        if completed.returncode or not report.get('completed') or report['received']['mode'] != mode:
+            raise ValueError('fresh recipient failed')
+        return report
+    finally:
+        subprocess.run(['docker', 'rm', '--force', '--volumes', cid], check=True, timeout=90)
 
 
 def main(language):
@@ -62,8 +92,24 @@ def main(language):
             result = json.loads((results / 'application.json').read_bytes())
             if completed.returncode or not result.get('completed'):
                 raise ValueError('installed Linux application schedule failed')
+            if language == 'c':
+                for mode in ('online', 'offline'):
+                    command('docker', 'cp', f'{cid}:/home/lsfqa/first-use/{mode}.tar', context / (mode + '.tar'), deadline=180)
         finally:
             subprocess.run(['docker', 'rm', '--force', '--volumes', cid], check=True, timeout=90)
+        if language == 'c':
+            # Destroy the donor volume before either consumer sees its export.
+            result['completed'] = False
+            result['recipients'] = {}
+            output = results / 'application.json'
+            output.write_text(json.dumps(result, indent=2) + '\n', 'utf-8')
+            for mode in ('online', 'offline'):
+                report = recipient(image, flags, mode, context / (mode + '.tar'), result['transfer'][mode], context)
+                if (report['source'], report['version']) != (result['source'], result['version']):
+                    raise ValueError('different recipient toolkit')
+                result['recipients'][mode] = report
+            result['completed'] = True
+            output.write_text(json.dumps(result, indent=2) + '\n', 'utf-8')
 
 
 if __name__ == '__main__':
