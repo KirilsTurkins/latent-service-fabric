@@ -188,6 +188,8 @@ class Session:
             yield
         finally:
             self.timings[action] = round((time.monotonic() - started) * 1000)
+            from .common import timing
+            timing(action, started)
 
     def needs_fresh(self, item):
         if item and item.get('persistent'):

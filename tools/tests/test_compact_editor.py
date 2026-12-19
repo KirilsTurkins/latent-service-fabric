@@ -72,7 +72,9 @@ class SmallRepository(unittest.TestCase):
         project.create(self.app, original)
         paths.new_directory(self.app / '.git')
         (self.app / '.git/config').write_bytes(b'[core]\n')
-        report = {'inputs': snapshot.observe(self.app, ['app', 'tests'])[0]['identity']}
+        def current():
+            return snapshot.observe(self.app, ['app', 'tests'])[0]['identity']
+        report = {'inputs': current(), 'legacyRoots': ['app', 'tests', 'latent.project.json']}
         real = paths.rename_new
         events = []
         def interrupt(*args):
@@ -81,7 +83,7 @@ class SmallRepository(unittest.TestCase):
                 raise OSError('simulated interruption')
             return real(*args)
         with patch.object(paths, 'rename_new', side_effect=interrupt), self.assertRaises(OSError):
-            compact_backup.begin(self.app, self.install, report, self.files)
+            compact_backup.begin(self.app, self.install, report, self.files, check=lambda: current() == report['inputs'])
         resumed = compact_backup.reopen(self.app, self.install, undo=False, apply=True)
         self.assertEqual(resumed['stage'], 'compact')
         source = self.app / 'src/main.c'
