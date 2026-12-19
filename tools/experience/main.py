@@ -122,7 +122,7 @@ def run(args, support):
     projects.mkdir(mode=0o700)
     require(not any(os.path.lexists(p / '.git') for p in (work, *work.parents)), 'probe cannot run in a checkout')
     installed, env, setup = invocations.install(support, work)
-    backend = args.backend or ('wsl2' if windows else 'linux')
+    backend = 'client' if args.receive == 'client' else args.backend or ('wsl2' if windows else 'linux')
     remote = backend in journey.REMOTE
     require(remote == bool(args.ssh) and remote == (args.part == 'transport'), 'explicit transport required')
     app = invocations.Commands(installed, env, projects, source, backend, ssh=args.ssh,
@@ -133,7 +133,10 @@ def run(args, support):
               'host': measure.host(), 'installation': setup, 'commands': app.rows, 'completed': False}
     started = time.monotonic()
     try:
-        if args.receive:
+        if args.receive == 'client':
+            from . import clients
+            report['received'] = clients.run(app, projects)
+        elif args.receive:
             from . import transfer
             report['received'] = transfer.receive(app, projects, args.receive, args.language)
             if args.language == 'c' and args.receive == 'online':
@@ -164,6 +167,6 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--backend', choices=('ssh', 'devcontainer'))
     parser.add_argument('--ssh', type=Path)
-    parser.add_argument('--receive', choices=('online', 'offline'))
+    parser.add_argument('--receive', choices=('online', 'offline', 'client'))
     args = parser.parse_args()
     run(args, Path(sys.argv[0]).resolve().parent)

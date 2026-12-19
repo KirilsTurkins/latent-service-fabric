@@ -26,6 +26,24 @@ checks a sibling project offline and restores the original lock after a
 successful upgrade. The installed frontend reads the earlier verified SDK
 directly because beta.0 predates the compact launcher.
 
+The same C job sends two frozen packages to the online recipient for an
+isolated signing, deployment and rollback exercise. It verifies both
+responses and refuses substituted packages, stale operations and the use
+of a demonstration identity on the production route. Another empty home
+selects only the Linux frontend and external clients. It checks all six
+two-file projects, relocates each clone, exercises add and removal in an
+existing project and verifies a client-only offline transfer. This checks
+installation and project ownership. Native clients still need their own
+language tools and a separate authenticated service for the call and
+lost-reply exercise.
+
+The mixed-language exercise starts the C provider and TypeScript caller.
+It checks a denied call, incompatible interface, short deadline and a
+provider-only edit. The web exercise runs on both hosts. On Windows it
+also uses Edge to click the page button and verify the API response,
+missing route and rejected method. A browser result requires the real
+page and capsule.
+
 Per-language result artifacts carry timings and project measurements.
 A missing host, skipped operation or portable-only test cannot establish
 a working installed node.

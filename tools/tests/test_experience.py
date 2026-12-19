@@ -185,6 +185,33 @@ class Measurements(unittest.TestCase):
         with zipfile.ZipFile(stub) as archive, self.assertRaisesRegex(DevError, 'digest mismatch'):
             predecessor.read_fixture(archive, 'c', 'greeting')
 
+    def test_external_client_checks_the_portable_pin_and_rejects_an_ignored_sdk(self):
+        from tools.dev_workflow import compact_client
+        from tools.experience import clients
+        directory = self.root / 'orders'
+        directory.mkdir()
+        source = '3' * 40
+        bundle = 'sha256:' + '4' * 64
+        package = {'version': '0.1.0-beta.1', 'sourceCommit': source, 'archive': {'sha256': bundle}}
+        choice = {'version': package['version'], 'bundle': bundle, 'contract': compact_client.API,
+                  'operations': compact_client.OPERATIONS, 'source': 'main.go'}
+        (directory / 'lsf-client.lock').write_bytes(compact_client.reference('go', package, {'profile': 'current'}, []))
+        (directory / 'main.go').write_bytes(b'package main\n')
+        with self.assertRaisesRegex(DevError, 'wrong client profile'):
+            clients.sample(directory, 'go', choice, '5' * 40)
+        with tempfile.TemporaryDirectory(dir=directory):
+            with self.assertRaisesRegex(DevError, 'other than a source and lock'):
+                clients.sample(directory, 'go', choice, source)
+        checkout = clients.sample(directory, 'go', choice, source)
+        self.assertEqual(checkout.capture('after')['files'], 2)
+        checkout.clone(self.root / 'other')
+        self.assertEqual(len(checkout.history), 1)
+
+    def test_client_host_cannot_mount_a_guest_transfer(self):
+        from tools.experience import linux_host
+        with self.assertRaisesRegex(ValueError, 'without donor inputs'):
+            linux_host.recipient('image', [], 'client', self.root / 'data', None, self.root, 'c')
+
     def test_retained_bytes_and_measured_regression_thresholds(self):
         (self.root / 'bundles').mkdir()
         (self.root / 'distribution-test').mkdir()
