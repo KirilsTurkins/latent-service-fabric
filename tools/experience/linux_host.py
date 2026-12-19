@@ -14,7 +14,7 @@ def command(*args, deadline=60):
     return subprocess.check_output(args, timeout=deadline, text=True).strip()
 
 
-def recipient(image, flags, mode, transfer, expected, scratch):
+def recipient(image, flags, mode, transfer, expected, scratch, language):
     """Use a new volume and a different UID. Only the offline leg sees donor products."""
     if mode not in ('online', 'offline') or not transfer.is_file() or transfer.is_symlink():
         raise ValueError('invalid test handoff')
@@ -28,7 +28,7 @@ def recipient(image, flags, mode, transfer, expected, scratch):
                   '--mount', 'type=volume,dst=/home', *flags, *network, '--env', 'HOME=/home/lsfremote',
                   '--mount', f'type=bind,src={transfer},dst=/transfer.tar,readonly',
                   image, '/usr/local/bin/python3.13', '-I', '-B', '/probe/experience.pyz',
-                  '--work', 'independent', '--output', 'report', '--language', 'c', '--receive', mode)
+                  '--work', 'independent', '--output', 'report', '--language', language, '--receive', mode)
     if not re.fullmatch(r'[0-9a-f]{64}', cid):
         raise ValueError('missing isolated recipient')
     try:
@@ -92,24 +92,22 @@ def main(language):
             result = json.loads((results / 'application.json').read_bytes())
             if completed.returncode or not result.get('completed'):
                 raise ValueError('installed Linux application schedule failed')
-            if language == 'c':
-                for mode in ('online', 'offline'):
-                    command('docker', 'cp', f'{cid}:/home/lsfqa/first-use/{mode}.tar', context / (mode + '.tar'), deadline=180)
+            for mode in ('online', 'offline'):
+                command('docker', 'cp', f'{cid}:/home/lsfqa/first-use/{mode}.tar', context / (mode + '.tar'), deadline=300)
         finally:
             subprocess.run(['docker', 'rm', '--force', '--volumes', cid], check=True, timeout=90)
-        if language == 'c':
-            # Destroy the donor volume before either consumer sees its export.
-            result['completed'] = False
-            result['recipients'] = {}
-            output = results / 'application.json'
-            output.write_text(json.dumps(result, indent=2) + '\n', 'utf-8')
-            for mode in ('online', 'offline'):
-                report = recipient(image, flags, mode, context / (mode + '.tar'), result['transfer'][mode], context)
-                if (report['source'], report['version']) != (result['source'], result['version']):
-                    raise ValueError('different recipient toolkit')
-                result['recipients'][mode] = report
-            result['completed'] = True
-            output.write_text(json.dumps(result, indent=2) + '\n', 'utf-8')
+        # Destroy the donor volume before either consumer sees its export.
+        result['completed'] = False
+        result['recipients'] = {}
+        output = results / 'application.json'
+        output.write_text(json.dumps(result, indent=2) + '\n', 'utf-8')
+        for mode in ('online', 'offline'):
+            report = recipient(image, flags, mode, context / (mode + '.tar'), result['transfer'][mode], context, language)
+            if (report['source'], report['version']) != (result['source'], result['version']):
+                raise ValueError('different recipient toolkit')
+            result['recipients'][mode] = report
+        result['completed'] = True
+        output.write_text(json.dumps(result, indent=2) + '\n', 'utf-8')
 
 
 if __name__ == '__main__':

@@ -27,10 +27,19 @@ def archive(root, folder, name, transfer=None):
                 'repositoryBytes': bundle.stat().st_size}
 
 
-def prepare(app, folder):
+def prepare(app, folder, language):
     require(os.getuid() == 23001, 'donor requires a clean primary account')
     root = folder.parent
-    online = archive(root, folder / 'hello', 'online')
+    source = folder / 'hello'
+    online = archive(root, source, 'online')
+    donor = folder / 'offline input'
+    if language != 'c':
+        before = measure.blobs(source)
+        app.call(source, 'offline', 'pack', '--output', str(donor))
+        app.call(source, 'offline', 'verify', '--from', str(donor))
+        offline = archive(root, source, 'offline', donor)
+        require(before == measure.blobs(source), 'transfer changed the source project')
+        return {'online': online, 'offline': offline}
     app.call(folder, 'new', 'supply', '--lang', 'c')
     directory = folder / 'supply'
     history = measure.Project(directory, starter=False)
@@ -56,7 +65,6 @@ def prepare(app, folder):
     history.commit('dependency-selection', {'lsf.lock'})
     invocations.reply(app.call(directory, 'run', 'Sam', approve=journey.TEST), 'Aboard, Sam!')
     require(app.call(directory, 'test', approve=journey.TEST)['passed'], 'local dependency suite failed')
-    donor = folder / 'offline input'
     app.call(directory, 'offline', 'pack', '--output', str(donor), expect=2)
     app.call(directory, 'offline', 'pack', '--output', str(donor), '--include-private')
     app.call(directory, 'offline', 'verify', '--from', str(donor))
@@ -66,7 +74,7 @@ def prepare(app, folder):
     return {'online': online, 'offline': offline, 'library': history.report()}
 
 
-def receive(app, folder, mode):
+def receive(app, folder, mode, language):
     require(os.getuid() == 23002 and mode in ('online', 'offline'), 'separate recipient account required')
     source = Path('/transfer.tar')
     with tarfile.open(source, 'r:') as stream:
@@ -89,8 +97,10 @@ def receive(app, folder, mode):
         require('GH_TOKEN' not in app.env and set(os.listdir('/sys/class/net')) == {'lo'},
                 'offline test host must be disconnected')
         restored = app.call(directory, 'restore', '--offline', '--frozen', '--from', str(inputs))
-        require(restored['pins'].get('dependencies') and restored['libraries'], 'missing local library selection')
-        prefix = 'Aboard, '
+        if language == 'c':
+            require(restored['pins'].get('dependencies') and restored['libraries'], 'missing local library selection')
+        prefix = 'Aboard, ' if language == 'c' else 'Hello, '
+    require(restored['pins']['language'] == language, 'recipient restored a different language')
     app.call(directory, 'run', '--offline', expect=4)
     result = app.call(directory, 'run', 'Morgan', '--offline', approve=journey.TEST)
     invocations.reply(result, prefix + 'Morgan!')

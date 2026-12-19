@@ -21,6 +21,45 @@ class Measurements(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
 
+    def test_upgrade_uses_selected_setup_and_current_binary_before_any_legacy_project(self):
+        from types import SimpleNamespace
+        from tools.dev_workflow.common import digest, encode
+        from tools.experience import transition
+        app = SimpleNamespace(store=self.root, env={}, source='a' * 40)
+        app.call = lambda *_: {'pins': {'source': app.source, 'language': 'c'}}
+        record = {'selection': {'language': 'c', 'profile': 'standard', 'sourceCommit': app.source},
+                  'folder': 'distribution-' + 'e' * 64}
+        parent = self.root / record['folder'] / 'inputs/frontend'
+        (parent / 'bin').mkdir(parents=True)
+        binary = parent / 'bin/latent-dev'
+        binary.write_bytes(b'current frontend')
+        inventory = {'sourceCommit': app.source, 'files': [
+            {'path': 'bin/latent-dev', 'executable': True, 'sha256': digest(binary.read_bytes())}]}
+        (parent / 'verified-bundle.json').write_bytes(encode(inventory))
+        (self.root / 'installed-test.json').write_bytes(encode({**record, 'manifest': digest(encode(inventory))}))
+        self.assertEqual(transition.frontend(app, self.root), binary)
+        binary.write_bytes(b'changed')
+        with self.assertRaisesRegex(DevError, 'different installed'):
+            transition.frontend(app, self.root)
+        def download(command, **_):
+            self.assertEqual(command[:4], ['gh', 'release', 'download', '0.1.0-beta.0'])
+            Path(command[-1]).write_bytes(b'unverified setup')
+        with patch.object(subprocess, 'run', side_effect=download) as run:
+            with self.assertRaisesRegex(DevError, 'wrong beta.0 installer'):
+                transition.predecessor(app, self.root / 'early')
+            self.assertEqual(run.call_count, 1)
+
+    def test_counter_dispatch_is_single_shot_with_no_terminal_reply(self):
+        app = invocations.Commands(self.root / 'lsf', {}, self.root, 'a' * 40, 'linux')
+        def check(command, **kw):
+            self.assertEqual(command[1:6], ['state', 'add', 'accepted', '3', '--apply'])
+            self.assertEqual(kw['stdout'], subprocess.DEVNULL)
+            return subprocess.CompletedProcess(command, 0, None, b'')
+        with patch.object(subprocess, 'run', side_effect=check) as run:
+            app.discard_counter_reply(self.root / 'inventory')
+            self.assertEqual(run.call_count, 1)
+        self.assertEqual(app.rows[-1]['stage'], 'discarded-counter-reply')
+
     def test_isolated_zipapp_imports_without_project_code_sdk_or_checkout(self):
         binary = self.root / 'experience.pyz'
         package.probe(binary)

@@ -166,7 +166,7 @@ def standard(app, work, language, template):
     sample = app.call(directory, 'run', approve=TEST)
     require(sample['passed'] and sample['response']['activation'], 'no example response')
     history.capture('first-reply')
-    suite(app, directory, history)
+    suite(app, directory, history, include_native=language == 'go' and template in ('shipping', 'word-count'))
     editor(app, directory, history)
     lifecycle(app, directory, history)
     if template == 'blank':
@@ -188,13 +188,18 @@ def counter(app, work, language):
     history.capture('first-reply')
     # Each mutation has its own stable name and exactly one dispatch. Reopen
     # the stopped node in a new process for each subsequent inspection.
-    for name, args, expected in (('accepted', (), True), ('rejected', ('--reject',), False)):
-        added = app.call(path, 'state', 'add', name, '3', *args, '--apply')
-        require(added['committed'] is expected and added['operation'] == name, 'counter outcome mismatch')
-        app.call(path, 'stop')
-        recovery = app.call(path, 'state', 'recover', name)
-        require(recovery['committed'] is expected and recovery['disposition'] == added['disposition'],
-                'recovery changed the original result')
+    app.discard_counter_reply(path)
+    app.call(path, 'stop')
+    committed = app.call(path, 'state', 'recover', 'accepted')
+    require(committed['committed'] and committed['operation'] == 'accepted', 'original result missing')
+    app.call(path, 'state', 'add', 'accepted', '9', '--apply', expect=2, label='duplicate-name')
+    again = app.call(path, 'state', 'recover', 'accepted')
+    require(again['committed'] and again['disposition'] == committed['disposition'], 'duplicate changed outcome')
+    rejected = app.call(path, 'state', 'add', 'rejected', '3', '--reject', '--apply')
+    app.call(path, 'stop')
+    recovery = app.call(path, 'state', 'recover', 'rejected')
+    require(not rejected['committed'] and not recovery['committed'] and recovery['operation'] == 'rejected'
+            and recovery['disposition'] == rejected['disposition'], 'recovery changed a rejected result')
     final = app.call(path, 'test')
     require(final['count'] == '3' and final['fresh'], 'rejected or recovered command changed the value')
     history.capture('recovered')

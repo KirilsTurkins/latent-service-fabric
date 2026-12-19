@@ -13,10 +13,22 @@ Release preparation consumes that full qualification as well.
 The application jobs install an exact candidate wheel in an empty account
 or runner directory. They exercise interactive setup, the greeting and edit,
 a typed service from the guide, small project limits, negative controls,
-migration, source changes and cold restores. Linux also exercises a reviewed
-transfer on a disconnected container. Per-language result artifacts carry
-the timings and project measurements. A missing host, skipped operation or
-portable-only test cannot establish a working installed node.
+migration, source changes and cold restores. The counter test discards the
+first command's terminal output, recovers it after stopping, refuses a
+changed command under the same name and checks the final value.
+
+Each Linux guest exports a Git bundle and a reviewed offline transfer.
+After removing the donor volume, two new accounts rebuild independently
+with and without network access. The C application includes local library
+bytes on the disconnected leg. The C job also compares a verified beta.0
+SDK and the selected SDK, tests a declined update and a compiler failure,
+checks a sibling project offline and restores the original lock after a
+successful upgrade. The installed frontend reads the earlier verified SDK
+directly because beta.0 predates the compact launcher.
+
+Per-language result artifacts carry timings and project measurements.
+A missing host, skipped operation or portable-only test cannot establish
+a working installed node.
 
 Use [Application libraries](../how-to/application-libraries.md) for a
 compact project. The explicit commands below apply to expanded projects.
