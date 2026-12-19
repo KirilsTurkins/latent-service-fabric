@@ -107,6 +107,10 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
     if (root / "test-profile-plan.json").exists():
         paths.read(root, "test-profile-plan.json")
         (root / "test-profile-plan.json").unlink()
+    for transfer in ('pending-editor.lsf', 'pending-libraries.lsf'):
+        if (root / transfer).exists():
+            paths.regular((root / transfer).lstat())
+            (root / transfer).unlink()
     if (root / 'browser').exists():
         require(root.name.startswith('test-') and (root / 'web-intent.json').is_file(), 'site-owner-required')
         paths.read(root, 'web-intent.json')

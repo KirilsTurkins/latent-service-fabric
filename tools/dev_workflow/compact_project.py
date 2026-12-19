@@ -164,6 +164,7 @@ class View:
     access: object = None
     origins: dict = field(default_factory=dict)
     entries: tuple = ()
+    originals: dict = field(default_factory=dict, repr=False, compare=False)
 
     @property
     def recipe(self) -> str:
@@ -259,7 +260,8 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
             'access profile' if spec.access and owner['limits'][k] != default_limits.get(k) else 'locked preset')
     return View(spec, template.pins, project.validate(descriptor), files, cases, snapshot_of(inputs)['identity'], surface,
                 compact_tests.locations(authored[spec.tests]), template.libraries, origins=origins,
-                entries=tuple(sorted(k for k in authored if k.startswith(spec.source + '/'))))
+                entries=tuple(sorted(k for k in authored if k.startswith(spec.source + '/'))),
+                originals={k: v for k, v in authored.items() if k.startswith(spec.source + '/')})
 
 
 def resolve(root: Path, state: Path) -> View:
@@ -278,19 +280,5 @@ def resolve(root: Path, state: Path) -> View:
 
 
 def author_diagnostics(view, directory, values):
-    """Report only application paths, never the transient SDK or build directory."""
-    from . import diagnostics
-    translated = []
-    for value in values:
-        row = {k: v for k, v in value.items() if k != 'hostPath'}
-        path = row['path'].removeprefix('app/')
-        if not path.startswith('src/'):
-            continue
-        target = view.spec.source + '/' + path.removeprefix('src/')
-        if not (directory / target).is_file():
-            continue
-        if view.spec.language == 'c' and view.spec.template in ('word-count', 'shipping') and path == 'src/main.c':
-            row['line'] = max(1, row['line'] - 1)
-        if row['line'] <= 1 + paths.read(directory, target).count(b'\n'):
-            translated.append({**row, 'path': target})
-    return diagnostics.validate(translated)
+    from . import author_locations
+    return author_locations.translate(view, directory, values)

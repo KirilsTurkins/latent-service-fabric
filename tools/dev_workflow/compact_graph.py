@@ -50,8 +50,8 @@ def fields(language, records):
     require(sum(r['size'] for r in records) <= 48 * 1024**2, 'library-files-limit')
 
 
-def create(destination, spec, pins, native, files, local, objects, *, direct, origin):
-    """Only callable on a candidate previously verified by the language owner."""
+def layout(spec, pins, native, files, local, *, direct, origin):
+    """The preview and wire format have exactly one content identity."""
     public = {'native/' + k: v for k, v in native.items()}
     texts = dict(files, **public)
     records = [{'path': k, 'size': len(v), 'digest': digest(v)} for k, v in sorted(texts.items())]
@@ -63,14 +63,25 @@ def create(destination, spec, pins, native, files, local, objects, *, direct, or
                     'origin': origin, 'objects': rows})
     require(len(index) <= INDEX_MAX and sum(r['size'] for r in rows) <= capture.MAX_CLOSURE_BYTES,
             'library-selection-too-large')
+    return index, texts, rows
+
+
+def serialize(index, texts, rows, objects):
+    yield MAGIC
+    yield len(index).to_bytes(4, 'big')
+    yield index
+    for name in sorted(texts):
+        yield texts[name]
+    for row in rows:
+        yield objects.get(row['digest'], row['size'])
+
+
+def create(destination, spec, pins, native, files, local, objects, *, direct, origin):
+    """Only callable on a candidate previously verified by the language owner."""
+    index, texts, rows = layout(spec, pins, native, files, local, direct=direct, origin=origin)
     with destination.open('xb') as stream:
-        stream.write(MAGIC)
-        stream.write(len(index).to_bytes(4, 'big'))
-        stream.write(index)
-        for row in records:
-            stream.write(texts[row['path']])
-        for row in rows:
-            stream.write(objects.get(row['digest'], row['size']))
+        for part in serialize(index, texts, rows, objects):
+            stream.write(part)
         stream.flush()
         os.fsync(stream.fileno())
     return digest(index)

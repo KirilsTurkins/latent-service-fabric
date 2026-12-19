@@ -33,7 +33,7 @@ Never retry a mutation to find out what happened.
 | See the current owned workspace | `lsf status` |
 | Run one case | `lsf test greeting-0` |
 | Check the lock without changing it | `lsf lock --check` |
-| Preview a toolkit change or undo it | `lsf update` or `lsf rollback` |
+| [Review a toolkit change](toolkit-maintenance.md) or undo it | `lsf update` or `lsf rollback` |
 | Preview adding files to an existing directory | `lsf init hello --lang java` |
 | Inspect a beta project for conversion into a separate directory | `lsf migrate` |
 | Stop the node or remove its disposable workspace | `lsf stop` or `lsf clean` |
@@ -62,14 +62,10 @@ handler and compatible tests. Select a dedicated source root with
 See [application interfaces and editors](application-interfaces.md) for a
 blank service, multiple methods, custom WIT and ordinary Rust and Go tests.
 
-For beta.0, keep the original snapshot and source together. The migration
-reader checks the signed template's exact identity, then compares each
-actual input. Review the toolkit and package changes before running the
-new application. To reuse a clean checkout, preview `lsf migrate --in-place`
-and repeat with `--apply`. The command retains the original inputs in a
-private backup on the same filesystem and leaves Git metadata alone.
-Rerun the same command after interruption. Preview `lsf migrate --undo`
-to reverse a completed conversion. The undo refuses later edits.
+For beta.0, keep the original snapshot and source together. The
+[migration guide](migrate-capsule.md) covers previewing changes, retaining
+tests and assets, transferring captured libraries and reversing an in-place
+conversion.
 
 ## Save and run
 

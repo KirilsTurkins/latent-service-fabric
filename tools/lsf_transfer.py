@@ -209,6 +209,7 @@ class Downloads:
         self.store = store
         self.pending = store / 'pending-assets'
         self.used = set()
+        self.reused_bytes = 0
 
     def find(self, role, row):
         expected = ('sha256:' + row['sha256'], row['size'])
@@ -240,6 +241,8 @@ class Downloads:
                             ('sha256:' + row['sha256'], row['size']), 'release-asset-mismatch')
                     (parent / row['asset']).rename(self.pending / row['sha256'])
                 source = self.pending, row['sha256']
+            else:
+                self.reused_bytes += row['size']
             if source[0] == self.pending:
                 self.used.add(source[1])
             copy(source[0], directory, row['name'], row['size'],

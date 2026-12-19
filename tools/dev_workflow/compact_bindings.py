@@ -172,7 +172,9 @@ static inline void lsf_{kind}(lsf_reply *reply, {t} value) {{
     # These are SDK conveniences. A handler need not use every result type.
     header = ('#define LSF_INLINE static inline __attribute__((unused))\n'
               + header.replace('static inline ', 'LSF_INLINE ') + '\n#undef LSF_INLINE\n')
-    code = code.replace('#include "lsf/handler.h"', header + '\n#line 2 "src/main.c"\n')
+    include = '#include "lsf/handler.h"'
+    resume = code[:code.index(include)].count('\n') + 2
+    code = code.replace(include, header + f'\n#line {resume} "src/main.c"')
     for method in surface.methods:
         name = snake(method.name)
         params, args, cleanup = [], [], []

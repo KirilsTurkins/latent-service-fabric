@@ -13,6 +13,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 import zipfile
 
@@ -20,7 +21,7 @@ from tools.dev_workflow.candidate_inputs import (
     Authority, LANGUAGES, PROFILES, PEER_NAME, PEER_SHA256, PEER_BYTES, WORKSPACE_SCRIPTS, policies, selection, workspace_script,
 )
 from tools.dev_workflow import bundle, candidate_runs, paths, process
-from tools.dev_workflow.common import DevError, decode, digest, encode, require
+from tools.dev_workflow.common import DevError, decode, digest, encode, require, timing
 from tools.native_runtime.common import InstallError
 
 REPOSITORY = bundle.REPOSITORY
@@ -157,6 +158,7 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
         trust = Authority(verifier, identity, root / "trusted_root.jsonl", version)
         archives = {}
         release = None
+        started = time.monotonic()
         if release_commit is not None:
             from tools.dev_workflow.candidate_release import open_release, terms
             starter = Path(sys.argv[0]).absolute()
@@ -175,35 +177,50 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
             tools = successful_run(verifier, root, args.developer_run, approved["developer"])
             node = successful_run(verifier, root, args.runtime_run, approved["runtime"]) if native else None
             archives = candidate_runs.select(tools, products, node)
+        timing('discover', started)
         if planning:
             return plan(receipt, products, archives, release, with_peer, linux_pin)
         def retrieve(directory, artifact):
+            began = time.monotonic()
+            handler = getattr(args, "release_transfer", None)
+            cached = getattr(handler, "reused_bytes", 0)
             if release:
-                handler = getattr(args, "release_transfer", None)
                 if handler:
                     handler(release, transfer, directory)
                 else:
                     release.download(transfer, directory)
             else:
                 download(verifier, directory, archives[artifact])
+            if os.environ.get('LSF_TIMINGS') == '1':
+                reused = getattr(handler, "reused_bytes", 0) - cached
+                delivered = sum(file.stat().st_size for file in directory.iterdir() if file.is_file())
+                timing('download', began, payload=delivered - reused, reused=reused)
 
         if native:
             paths.write_new(root / "native-policy.json", encode(approved["runtime"]))
             retrieve(root / "native", "native")
             receipt["runtimeRun"] = str(release.index["nativeRun"]) if release else args.runtime_run
+            began = time.monotonic()
             receipt["releaseManifestSha256"] = trust.runtime(root / "native", approved["runtime"])
+            timing('authenticate', began)
         for product in products:
             directory = root / product.directory
             retrieve(directory, product.directory)
+            began = time.monotonic()
             selected = trust.authenticate(directory, product)
+            timing('authenticate', began)
             receipt["bundles"][product.directory] = selected["archive"]["sha256"]
             if product.directory in {"linux", "windows"}:
                 helper = next(item["sha256"] for item in selected["files"] if item["path"] == "helper.pyz")
                 require(receipt.setdefault("helperSha256", helper) == helper, "different-selected-helpers")
             if product == products[0]:
+                began = time.monotonic()
                 bundle.extract(directory, selected, root / "frontend")
+                timing('extract', began)
         if sys.platform == "win32":
+            began = time.monotonic()
             binary = linux_verifier(*linux_pin)
+            timing('download', began, payload=len(binary))
         else:
             binary = paths.read(verifier.parent, verifier.name, 134217728)
             require(digest(binary) == identity, "host-verifier-changed")

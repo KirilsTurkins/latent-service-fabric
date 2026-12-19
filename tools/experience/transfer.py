@@ -1,0 +1,103 @@
+"""Send just a Git bundle, or a Git bundle plus a reviewed offline export, to new accounts."""
+from __future__ import annotations
+
+import hashlib
+import os
+from pathlib import Path
+import tarfile
+
+from tools.dev_workflow.common import require
+from . import invocations, journey, measure
+
+
+def archive(root, folder, name, transfer=None):
+    """The host exports a single regular file from an otherwise private volume."""
+    bundle = root / (name + '.bundle')
+    measure.git(folder, 'bundle', 'create', str(bundle), 'HEAD', '--branches')
+    path = root / (name + '.tar')
+    with tarfile.open(path, 'x:') as stream:
+        stream.add(bundle, arcname='git.bundle')
+        if transfer:
+            for file in sorted(transfer.rglob('*')):
+                require(not file.is_symlink() and (file.is_file() or file.is_dir()), 'unexpected transfer entry')
+                if file.is_file():
+                    stream.add(file, arcname='inputs/' + file.relative_to(transfer).as_posix())
+    with path.open('rb') as raw:
+        return {'sha256': hashlib.file_digest(raw, 'sha256').hexdigest(), 'bytes': path.stat().st_size,
+                'repositoryBytes': bundle.stat().st_size}
+
+
+def prepare(app, folder):
+    require(os.getuid() == 23001, 'donor requires a clean primary account')
+    root = folder.parent
+    online = archive(root, folder / 'hello', 'online')
+    app.call(folder, 'new', 'supply', '--lang', 'c')
+    directory = folder / 'supply'
+    history = measure.Project(directory, starter=False)
+    include = directory / 'libraries/phrase/greeting.h'
+    include.parent.mkdir(parents=True)
+    include.write_bytes(b'// SPDX-License-Identifier: MIT\n#define PREFIX "Aboard, "\n')
+    path = directory / 'src/main.c'
+    before = path.read_bytes()
+    require(b'"Hello, "' in before, 'C greeting source changed')
+    path.write_bytes(b'#include "greeting.h"\n' + before.replace(b'"Hello, "', b'PREFIX'))
+    cases = directory / 'tests/cases.toml'
+    cases.write_bytes(cases.read_bytes().replace(b'Hello, ', b'Aboard, '))
+    history.commit('local-library-source', {'libraries/phrase/greeting.h', 'src/main.c', 'tests/cases.toml'})
+    resolve = ['library', 'add', 'phrase', '--path', 'libraries/phrase', '--license', 'MIT']
+    app.call(directory, *resolve, approve=(*journey.BUILD, 'resolve'))
+    app.call(directory, 'library', 'review')
+    include.write_bytes(include.read_bytes() + b'\n')
+    app.call(directory, 'library', 'review', '--apply', expect=2)
+    include.write_bytes(include.read_bytes()[:-1])
+    app.call(directory, *resolve, approve=(*journey.BUILD, 'resolve'))
+    app.call(directory, 'library', 'review')
+    app.call(directory, 'library', 'review', '--apply')
+    history.commit('dependency-selection', {'lsf.lock'})
+    invocations.reply(app.call(directory, 'run', 'Sam', approve=journey.TEST), 'Aboard, Sam!')
+    require(app.call(directory, 'test', approve=journey.TEST)['passed'], 'local dependency suite failed')
+    donor = folder / 'offline input'
+    app.call(directory, 'offline', 'pack', '--output', str(donor), expect=2)
+    app.call(directory, 'offline', 'pack', '--output', str(donor), '--include-private')
+    app.call(directory, 'offline', 'verify', '--from', str(donor))
+    history.capture('packed')
+    offline = archive(root, directory, 'offline', donor)
+    journey.stop(app, directory)
+    return {'online': online, 'offline': offline, 'library': history.report()}
+
+
+def receive(app, folder, mode):
+    require(os.getuid() == 23002 and mode in ('online', 'offline'), 'separate recipient account required')
+    source = Path('/transfer.tar')
+    with tarfile.open(source, 'r:') as stream:
+        for member in stream:
+            require(member.isfile() and (member.name == 'git.bundle' or mode == 'offline'
+                    and member.name.startswith('inputs/')), 'unexpected handoff')
+            stream.extract(member, folder.parent, filter='data')
+    directory = folder / 'received'
+    measure.git(folder, 'clone', '--quiet', '--branch', 'main', str(folder.parent / 'git.bundle'), str(directory))
+    inputs = folder.parent / 'inputs'
+    before = measure.blobs(directory)
+    app.call(directory, 'restore', '--offline', '--frozen', expect=2)
+    require(not app.store.exists() and measure.blobs(directory) == before, 'failed restore left a workspace')
+    if mode == 'online':
+        require(not inputs.exists(), 'online receiver inherited donor products')
+        restored = app.call(directory, 'restore', '--frozen', approve=('download',))
+        require(app.rows[-1]['downloadBytes'] > 0, 'online clone did not fetch its inputs')
+        prefix = 'Hello, '
+    else:
+        require('GH_TOKEN' not in app.env and set(os.listdir('/sys/class/net')) == {'lo'},
+                'offline test host must be disconnected')
+        restored = app.call(directory, 'restore', '--offline', '--frozen', '--from', str(inputs))
+        require(restored['pins'].get('dependencies') and restored['libraries'], 'missing local library selection')
+        prefix = 'Aboard, '
+    app.call(directory, 'run', '--offline', expect=4)
+    result = app.call(directory, 'run', 'Morgan', '--offline', approve=journey.TEST)
+    invocations.reply(result, prefix + 'Morgan!')
+    require(app.call(directory, 'test', '--offline', approve=journey.TEST)['passed'], 'clone suite failed')
+    require(measure.blobs(directory) == before, 'restoration changed the checkout')
+    if mode == 'offline':
+        require(not any(row['downloadBytes'] for row in app.rows), 'offline receiver fetched a product')
+    journey.stop(app, directory)
+    return {'mode': mode, 'user': os.getuid(), 'identity': restored['identity'],
+            'files': len(before), 'bytes': measure.sizes(before), 'tested': True}

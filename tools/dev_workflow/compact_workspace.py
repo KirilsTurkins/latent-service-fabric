@@ -126,7 +126,7 @@ def dispatch(args, root, directory, terminal):
     require(selected.manifest == raw, 'workspace changed, repeat the selection')
     if action in ('list', 'plan'):
         return selected.describe(names, details=action == 'plan')
-    require(command in ('build', 'test', 'run', 'watch', 'invoke', 'restore', 'inspect', 'review', 'validate', 'lock', 'package'),
+    require(command in ('build', 'test', 'run', 'watch', 'invoke', 'restore', 'inspect', 'review', 'validate', 'lock', 'package', 'editor'),
             'this operation needs a standalone project, edit the member in lsf.toml')
     require(not getattr(args, 'libraries', None) and not getattr(args, 'registry', None),
             'library transfers require a standalone project')
@@ -157,7 +157,7 @@ def perform(args, terminal, selected, command, name):
     installation = store.lookup(selected.root, view.spec, view.pins)
     return application(args, terminal, selected.root, path, view, installation, command,
                        controller_class=partial(MemberSession, projects=selected, member=name),
-                       boundary=selected.workspace)
+                       boundary=selected.workspace, check_inputs=lambda: selected.check(name))
 
 
 def group(args, terminal, selected, command, names, home):

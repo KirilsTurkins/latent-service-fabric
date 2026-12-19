@@ -329,6 +329,9 @@ def operate(request, root, prepare_state_roots, transaction_status):
         require(operation == "purge" or not state.helper_purged(root), "workspace-purged-create-new-workspace")
         require(operation == "purge" or not state.purge_pending(root),
                 "workspace-purge-pending-confirm-original-workspace")
+        if operation == 'editor':
+            from . import helper_editor
+            return helper_editor.serve(root, arguments)
         if operation == 'handoff':
             from . import helper_handoff
             return helper_handoff.serve(root, arguments)
@@ -495,6 +498,11 @@ def test(root: Path, arguments: dict) -> dict:
             require(digest(raw) == receipt["artifacts"]["capsule"], "different-capsule-manifest")
             return {"imports": sorted(row["contract"] for row in decode(raw)["imports"]),
                     "component": receipt["artifacts"]["component"]}
+        if "prepareInvocation" in arguments:
+            from .node_scenarios import prepare_invocation
+            members(arguments, {"prepareInvocation"})
+            require(arguments["prepareInvocation"] is True, "explicit-invocation-preparation-required")
+            return prepare_invocation(root, saved)
         if "counter" in arguments:
             from .counter_transactions import perform
             members(arguments, {"counter"})

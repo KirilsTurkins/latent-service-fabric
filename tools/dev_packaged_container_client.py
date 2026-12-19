@@ -86,6 +86,11 @@ def run():
             from dev_packaged_transaction import campaign as transactions
         report['transactionApplication'] = transactions(api, config, config['linuxHelperSha256'], 'container',
             backend_config=home / 'ssh-backend.json', project_parent=Path('/workspaces/project'))
+        if __package__:
+            from .dev_packaged_application import campaign as application
+        else:
+            from dev_packaged_application import campaign as application
+        report['compact'] = application(api, config, 'devcontainer', home / 'ssh-backend.json')
         report.update(passed=True, cleanup='owned-remote-node-reaped-workspace-purged-client-state-retained')
     except BaseException as error:
         report['failure'] = str(error) if isinstance(error, ProbeFailure) else type(error).__name__

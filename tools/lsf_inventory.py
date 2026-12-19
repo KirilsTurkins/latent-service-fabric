@@ -28,18 +28,8 @@ def host(root, backend, ssh=None):
     if backend not in supported:
         needs.append('choose a supported backend')
     remote = backend in ('ssh', 'devcontainer')
-    if remote:
-        if not (ssh and Path(ssh).is_file()):
-            needs.append('select the provisioned SSH backend and pinned host key with --ssh-backend')
-        if not shutil.which('ssh'):
-            needs.append('install OpenSSH')
-    if backend == 'wsl2' and not shutil.which('wsl.exe'):
-        needs.append('enable WSL2 before provisioning')
-    if backend == 'linux' and sys.platform == 'linux':
-        if os.getuid() == 0:
-            needs.append('run guest development as an ordinary Linux user')
-        if not os.access('/usr/local/bin/python3.13', os.X_OK):
-            needs.append('install the dedicated Linux helper interpreter at /usr/local/bin/python3.13')
+    from tools import lsf_host
+    details = lsf_host.requirements(backend, ssh, needs)
     if not shutil.which('gh'):
         needs.append('install an independent GitHub CLI 2.96 or later for first use or import')
     name = 'lsf.exe' if os.name == 'nt' else 'lsf'
@@ -47,7 +37,7 @@ def host(root, backend, ssh=None):
     on_path = shutil.which(name)
     if not on_path or Path(on_path).resolve() != expected.resolve():
         needs.append('check PATH or use the reported Python command from a fresh terminal')
-    return {'platform': sys.platform, 'kernel': platform.release(), 'architecture': platform.machine(),
+    return {**details, 'platform': sys.platform, 'kernel': platform.release(), 'architecture': platform.machine(),
             'python': platform.python_version(), 'helper': None if backend == 'client' else 'Linux x86_64, Python 3.13.17',
             'backend': backend, 'supported': list(supported), 'freeBytes': free(root),
             'command': str(sys.executable) + ' -I -m latent_service_fabric', 'requirements': needs,
@@ -96,8 +86,12 @@ def sizes(root):
     return {'files': files, 'bytes': logical, 'allocatedBytes': allocated if os.name == 'posix' else None}
 
 
-def scan(root):
+def scan(root, *, explicit=None, verify=False):
+    from tools import lsf_cache
+    from tools.dev_workflow import toolkit_versions as versions
     records, packages, partial, references = [], {}, {}, []
+    dependencies, pending, quarantined = 0, [], 0
+    expansions = []
     if root.exists():
         paths.private_root(root)
         for file in sorted(root.iterdir()):
@@ -105,11 +99,16 @@ def scan(root):
                 kit = state.load(root, file.name)
                 result = {k: kit[k] for k in ('language', 'source', 'profile', 'backend', 'bundle', 'version')}
                 slot = root / 'bundles' / sha(kit['bundle'])[7:]
+                result['blocked'] = versions.blocked(root, kit['source'])
+                result['update'] = 'lsf update --plan, then lsf update --stage using a newer release'
                 if slot.exists():
-                    inventory = bundle.cached(slot)
-                    require(digest(encode(inventory)) == kit['manifest'], 'damaged-toolkit-inventory')
-                    result['unpackedBytes'] = sum(r['size'] for r in inventory['files'])
-                    packages[slot] = sizes(slot)
+                    try:
+                        inventory = bundle.cached(slot)
+                        require(digest(encode(inventory)) == kit['manifest'], 'damaged-toolkit-inventory')
+                        result['unpackedBytes'] = sum(r['size'] for r in inventory['files'])
+                        packages[slot] = sizes(slot)
+                    except (OSError, KeyError, ValueError, TypeError, DevError):
+                        result['damaged'] = 'review lsf cache repair --bundle ' + kit['bundle']
                 else:
                     result['missing'] = 'restore pinned tools'
                 records.append(result)
@@ -124,41 +123,99 @@ def scan(root):
                 item = state.load(file, 'pin.json')
                 references.append({'project': file.name[4:16], **{k: item[k] for k in (
                     'language', 'profile', 'bundle', 'version', 'backend')}})
+            elif re.fullmatch(r'graph-[a-f0-9]{64}\.lsf', file.name):
+                info = file.lstat()
+                paths.regular(info)
+                dependencies += info.st_size
+            elif re.fullmatch(r'pruning-[a-f0-9]{64}\.json', file.name):
+                pending.append('sha256:' + file.name[8:-5])
+            elif re.fullmatch(r'retained-[a-f0-9]{64}-[a-f0-9]{16}', file.name):
+                quarantined += 1
             elif file.name == 'pending-assets':
                 paths.private_root(file)
                 for item in file.iterdir():
                     require(re.fullmatch('[a-f0-9]{64}', item.name), 'unknown-pending-asset')
                     paths.regular(item.lstat())
                     partial[item.name] = item.stat().st_size
-    return {'kits': records, 'pins': references, 'objects': len(packages),
+        expansions = lsf_cache.catalog(root, explicit=explicit, verify=verify)
+    reclaim = {row['bundle']: row['bytes'] for row in expansions if not row['retainedBy'] and row.get('recoverable')}
+    return {'kits': records, 'pins': references, 'objects': len(packages), 'expansions': expansions,
+            'cachedBundles': sum(not v.get('missing') for v in expansions), 'reclaim': reclaim,
+            'unfinishedRemovals': pending, 'retainedDamagedCopies': quarantined,
+            'protectedLibraryBytes': dependencies,
+            'trust': 'local block records only, publisher revocation status unavailable offline',
             'bundleQuota': bundle.MAX_CACHED_BUNDLES, 'freeBytes': free(root),
             'sharedBytes': sum(r['bytes'] for r in packages.values()),
             'allocatedBytes': sum(r['allocatedBytes'] for r in packages.values()) if os.name == 'posix' else None,
             'logicalProjectBytes': sum(r.get('unpackedBytes', 0) for r in records for pin in references
                                        if pin.get('bundle') == r['bundle']),
-            'reclaimableBytes': sum(partial.values()), 'partial': partial,
+            'reclaimableBytes': sum(partial.values()) + sum(reclaim.values()), 'partial': partial,
             'retained': 'installed selections, private inputs, workspace state and credentials',
             'scope': 'local desktop only, excludes backend and native server storage'}
 
 
-def cache(argv, root, report):
+def cache(argv, root, report, *, default=False):
+    from tools import lsf_cache
+    from tools.dev_workflow import toolkit_versions as versions
     parser = argparse.ArgumentParser(prog='lsf cache', allow_abbrev=False)
-    parser.add_argument('action', nargs='?', default='list', choices=('list', 'prune'))
+    parser.add_argument('action', nargs='?', default='list',
+                        choices=('list', 'prune', 'pin', 'unpin', 'repair', 'block', 'unblock'))
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--bundle')
+    parser.add_argument('--source')
     args = parser.parse_args(argv)
-    require(not args.apply or args.action == 'prune', 'choose-what-to-prune')
-    before = scan(root)
-    if not args.apply or not before['partial']:
-        return report(args.json, **before, preview=args.action == 'prune',
-                      next='lsf cache prune --apply discards only incomplete downloads')
-    with writer(root, wait=0):
-        current = scan(root)
-        require(current['partial'] == before['partial'], 'transfers-changed-review-prune-again')
+    require(not args.apply or args.action != 'list', 'choose-what-to-prune')
+    require(not args.source or versions.SOURCE.fullmatch(args.source), 'provide an exact --source commit')
+    if args.source and default:
+        root = versions.folder(root, args.source)
+    if args.action == 'list':
+        result = scan(root)
+        if default and not args.source and root.parent.is_dir():
+            paths.private_root(root.parent)
+            result['otherVersions'] = []
+            for item in sorted(root.parent.iterdir()):
+                if item != root and re.fullmatch('lsf-[0-9a-f]{16}', item.name):
+                    other = scan(item)
+                    result['otherVersions'].append({k: other[k] for k in (
+                        'kits', 'pins', 'logicalProjectBytes', 'sharedBytes', 'reclaimableBytes')})
+        return report(args.json, **result)
+    if args.action != 'prune':
+        paths.private_root(root)
+        if args.apply:
+            with lsf_cache.maintenance(root):
+                return lsf_cache.action(root, args, report)
+        return lsf_cache.action(root, args, report)
+    explicit = sha(args.bundle) if args.bundle else None
+    def plan():
+        result = scan(root, explicit=explicit, verify=True)
+        if explicit:
+            require(explicit in result['reclaim'] or explicit in result['unfinishedRemovals'],
+                    'keep this bundle, used or not backed by a verified local archive')
+            result['partial'] = {}
+            result['reclaim'] = {k: v for k, v in result['reclaim'].items() if k == explicit}
+            result['reclaimableBytes'] = sum(result['reclaim'].values())
+            result['unfinishedRemovals'] = [k for k in result['unfinishedRemovals'] if k == explicit]
+        return result
+    before = plan()
+    if not args.apply or not (before['partial'] or before['reclaim'] or before['unfinishedRemovals']):
+        return report(args.json, **before, preview=not args.apply,
+                      next='lsf cache prune --apply discards interrupted downloads and verified unused expansions')
+    # A reader publishes a lease before loading a toolkit or starting an executable.
+    with lsf_cache.maintenance(root):
+        current = plan()
+        require(all(current[k] == before[k] for k in ('partial', 'reclaim', 'unfinishedRemovals')),
+                'transfers or pins changed, review prune again')
+        _, known, _ = lsf_cache.references(root)
+        for key in sorted(set(current['reclaim']) | set(current['unfinishedRemovals'])):
+            lsf_cache.reclaim(root, known[key])
         folder = root / 'pending-assets'
-        with paths.directory(folder):
-            for name in current['partial']:
-                paths.regular((folder / name).lstat())
-                (folder / name).unlink()
+        if current['partial']:
+            with paths.directory(folder):
+                for name, size in current['partial'].items():
+                    info = (folder / name).lstat()
+                    paths.regular(info)
+                    require(info.st_size == size, 'interrupted transfer changed')
+                    (folder / name).unlink()
         report(args.json, reclaimedBytes=before['reclaimableBytes'],
-               next='only interrupted transfers need to be downloaded again')
+               next='lsf restore re-expands local archives offline. Only interrupted downloads need network access.')

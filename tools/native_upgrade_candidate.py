@@ -17,6 +17,8 @@ REHEARSAL = "refs/heads/phase4/rehearse-alpha5-1217"
 def predecessor_ref(identity: dict) -> str:
     if (identity["version"], identity["sourceCommit"]) == (transition.STATELESS_VERSION, transition.STATELESS_COMMIT):
         return REHEARSAL
+    if identity == transition.PROJECT_REHEARSAL:
+        return "refs/heads/release"
     return "refs/heads/development"
 
 
