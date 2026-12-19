@@ -4,7 +4,7 @@ This guide prepares a client-only Angular application and a bilingual Docusaurus
 site for static publication. Readers can navigate lazy routes, change themes and
 switch languages after the files are served by an LSF node.
 
-Use the `0.1.0-beta.0` native CLI, node and matching repository checkout.
+Use the `0.1.0-beta.1` native CLI, node and matching repository checkout.
 Follow [native installation](../installation.md) to get the signed binaries.
 The examples use Angular **21.2.27**, PrimeNG **21.1.10**, Aura/Lara themes
 **2.0.3** and Docusaurus **3.10.2**. Other versions and plugins need their own

@@ -325,7 +325,7 @@ def dispatch(args) -> dict:
         if os.name == "nt":
             return wsl.doctor()
         return {"host": sys.platform, "architecture": platform.machine(), "nodeReadiness": "not-checked"}
-    if args.command in {"setup-transaction", "setup-standard"}:
+    if args.command in {"setup-transaction", "setup-standard", "setup-site"}:
         from . import candidate_setup
         plan = candidate_setup.preflight(args)
         if args.reopen:

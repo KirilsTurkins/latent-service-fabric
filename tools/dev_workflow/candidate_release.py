@@ -22,10 +22,12 @@ MAX_STARTER = 2 * 1024 * 1024
 ELASTIC_2_0 = "48255018b41fc0e965b1115af7e6779bc218bb8a6747d561da800d5022622aa2"
 
 
-def products() -> dict[str, inputs.Product]:
+def products(version: str) -> dict[str, inputs.Product]:
     # Use the same backend and profile selections as the installed controller.
     rows = inputs.selection("win32", "wsl2", "c", False) + inputs.selection("linux", "client", None, False)
-    for profile in inputs.PROFILES:
+    if has_launcher(version):
+        rows.extend(inputs.selection("linux", "linux", "typescript", False, profile="site"))
+    for profile in ("standard", "transaction"):
         for language in inputs.LANGUAGES:
             rows.extend(inputs.selection("linux", "linux", language, False, profile=profile))
     return {item.directory: item for item in rows}
@@ -60,7 +62,7 @@ def file_limits(version: str) -> dict[str, dict[str, int]]:
     }
     if has_launcher(version):
         entries['setup'][wheel_name(version)] = 4 * 1024 * 1024
-    for key, product in products().items():
+    for key, product in products(version).items():
         if product.language:
             name = f"latent-dev-{product.target}-{key}-tools.zip"
         elif key == "clients":

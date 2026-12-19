@@ -1,5 +1,13 @@
 # Go compiler and runtime profile
 
+Use `lsf new hello --lang go` for [a small application](../start/application-development.md).
+Edit the Go module and greeting function. For a second example,
+[implement a typed quotation service](../learn/application-recipes.mdx).
+The commands below explain [expanded projects](creating-a-capsule.md)
+and the compiler profile behind the packaged tools.
+
+See [Captured Go modules](go-dependencies.md) for private proxies, local replacements and offline inputs.
+
 ## Test the greeting before building
 
 The greeting separates `src/greeting/greeting.go` from the generated export
@@ -80,11 +88,6 @@ actual signed-node qualification remains a separate gate.
 
 For reviewed module updates and frontend test/watch, use
 [Go application module inputs](go-library-authoring.md).
-
-For application development, use [Creating a capsule](creating-a-capsule.md).
-For normal application module locks, private proxies, local replacements and offline inputs, see [Captured Go modules](go-dependencies.md).
-That shared tutorial has all six language choices and uses `dev init`, `build`,
-`deploy` and `test`. You do not need the source-build commands below for it.
 
 This reference is for compiler integration, custom package signing and direct
 node admission. The complete source recipe is retained here for developers who

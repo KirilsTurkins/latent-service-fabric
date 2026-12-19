@@ -439,14 +439,15 @@ server upgrade also requires `--start`. Keep at most four release inventories.
 Dependencies must match. A retained store requires compatible Wasmtime, host
 ABI and transaction formats. The installer performs no data migration.
 
-### Upgrade a stateless alpha.5 node to beta.0
+### Upgrade from beta.0 to beta.1
 
-The one supported change of engine is from the published `0.1.0-alpha.5`
-archive to `0.1.0-beta.0`. Wasmtime moves from 47.0.4 to 48.0.11 and the
-default host profile moves from `lsf-host-abi-phase3-v4` to
-`lsf-host-abi-phase3-v5`. This path requires a stateless installation without
-an active renderer. It refuses to adopt existing transaction data. Development
-builds with the same version string have different identities.
+The supported predecessor is the published `0.1.0-beta.0` Linux archive.
+The new runtime uses Wasmtime 48.0.12 in place of 48.0.11. The installer
+checks the reviewed engine identities, unchanged loader requirements,
+host ABI and redb 5.0.1 storage format. It preserves compatible state.
+Another build under the same version string has a different identity.
+Check renderer compatibility before replacing a node with active web
+publications.
 
 1. Schedule downtime. Stop the old node, back up the complete installation
    as described below, and retain the original verified download separately.
@@ -471,13 +472,16 @@ from the verified beta download, preserving the original profile. Add
 admission, also pass `--approve-compiler-sha256` with the reviewed compiler
 digest. Keep the existing admission policy and signing authority.
 
-Check readiness and invoke the retained deployment before enabling state.
-Its publication ID and component digest must match your pre-upgrade record.
-Then stop the node and follow the state setup instructions for a new store.
-A previously stateless application does not acquire state permissions.
-Alpha.5 cannot read the beta engine metadata or restore a beta store.
+Check readiness and invoke the retained deployment. Its publication ID
+and component digest must match your pre-upgrade record. For an existing
+store, look up an earlier committed command and rejection using their
+original identities, then make a fresh read at the required minimum view.
+Verify the namespace incarnation and reconcile pending effects before
+resuming delivery. A stateless node acquires no state authority during
+an upgrade.
+
 Recovery requires the matching complete backup. A binary downgrade cannot
-undo committed commands or external actions.
+restore business history or undo external actions.
 
 ### Check existing transaction state
 

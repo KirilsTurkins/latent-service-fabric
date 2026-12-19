@@ -1,22 +1,28 @@
 # Optional terminal devcontainer
 
-Use a container for the developer frontend while editing the project on Windows.
-The node and guest compilers stay in the explicitly selected Linux workspace.
-This path uses the same `latent-dev` commands as Windows/WSL2 and direct Linux;
-Docker and an editor extension are not prerequisites for either of those paths.
+Run the frontend in Linux while editing on Windows. The compiler and node
+run on an explicitly selected SSH host. Both direct Linux and managed
+WSL2 also work without a container.
 
-The exercised environment is Windows x86-64, Docker Desktop 4.86.0 with its
-Linux engine 29.7.2, and Dev Container CLI 0.89.0 invoked from a terminal.
-The retained [source observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/devcontainer-source-observation.json)
-covers packaged frontend startup and three real node starts over SSH, including
-authenticated readiness, retained identity, interruption and confirmed shutdown.
-Wrong host keys and helper digests were rejected before helper execution.
-The later [authenticated packaged run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36182234076)
-also passed on a clean hosted Ubuntu client with Dev Container CLI 0.89.0 and a
-separate explicit SSH peer. It executed build, node tests, watch, lost-response
-recovery, isolated workspaces, retained restart and owned cleanup. This optional
-container path remains separate from the Windows newcomer walkthrough and final
-aggregate qualification.
+For a **compact project**, start in a separately provisioned Linux
+container. Install the [launcher and its prerequisites](../how-to/install-lsf.md)
+in that environment. Keep the private installation on a persistent volume
+and the host key, identity file and SSH configuration outside the project.
+Use the [SSH instructions](../how-to/install-lsf.md#configure-an-ssh-backend)
+with `--backend devcontainer`. For example, from a clone inside the
+container, replace `PATH` with the absolute Linux configuration path.
+
+```bash
+lsf doctor --backend devcontainer --ssh-backend PATH
+lsf restore --backend devcontainer --ssh-backend PATH --plan
+lsf restore --backend devcontainer --ssh-backend PATH
+lsf run --backend devcontainer --ssh-backend PATH
+```
+
+For an **expanded project**, the following procedure generates an
+explicit terminal configuration using the authenticated Linux frontend.
+The image includes that controller. Provision the Python launcher and
+GitHub CLI separately if you also need compact commands.
 
 ## Prepare reviewed inputs
 

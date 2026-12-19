@@ -8,7 +8,7 @@ on Linux for durable commands, queries and deferred effects. The node also
 serves static releases and supports selected Angular rendering profiles. Operators can [deliver signed packages](package-delivery.md),
 shift traffic, observe a canary and roll back a deployment.
 Use [installation](installation.md) for versioned binaries and
-[Changes since alpha.5](start/development-changes.md) for the beta feature guide.
+[What’s new in beta.1](start/development-changes.md) for the beta feature guide.
 
 ## SDK libraries and activation runtimes
 

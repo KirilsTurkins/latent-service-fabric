@@ -1,10 +1,13 @@
 # Get the developer tools
 
-Build an application without an LSF checkout or a local guest compiler.
-For **0.1.0-beta.0**, use the [signed release](#download-your-toolkit) or
+For a small project, [install the launcher and run a capsule](application-development.md).
+Use this guide when you need the underlying `latent-dev` controller,
+explicit workspace setup or a separately authenticated offline selection.
+
+For **0.1.0-beta.1**, use the [signed release](#download-your-toolkit) or
 [approved Development candidates](#download-development-candidates).
 Keep the toolkit, test node and compiler from the same selection.
-If you have alpha.5, use its versioned guide for stateless work.
+Choose the versioned guide for a different release.
 
 | Goal | Selection | Next step |
 | --- | --- | --- |
@@ -20,7 +23,7 @@ take place on Linux. Downloading starts no service and imports no WSL image.
 ### If you use Windows
 
 Use PowerShell with WSL2 for local work, or an approved
-[SSH backend](../how-to/developer-commands.md#configure-an-ssh-backend).
+[SSH backend](../how-to/install-lsf.md#configure-an-ssh-backend).
 [Portable Windows tests](../component-development/portable-tests.md) can run
 a prebuilt stateless component. They cannot exercise transaction storage.
 
@@ -46,7 +49,7 @@ import hashlib, json, os, re, subprocess, sys
 from pathlib import Path
 
 repo = 'KirilsTurkins/latent-service-fabric'
-version = '0.1.0-beta.0'
+version = '0.1.0-beta.1'
 if len(sys.argv) != 2 or not re.fullmatch('[a-f0-9]{40}', sys.argv[1]):
     raise SystemExit('Supply the approved release commit.')
 commit = sys.argv[1]
@@ -147,7 +150,7 @@ Obtain these values from a maintainer over a trusted channel.
 - Guests also need `RuntimeRun`, its successful Native runtime run ID
   with `development_test_node=true`.
 - `Policies` is the absolute path to the approved
-  [policy file](../how-to/developer-commands.md#candidate-selection).
+  [policy file](../how-to/verify-candidate.md#candidate-selection).
   Check both policies against the reviewed commit and version.
   Client-only downloads need just `developer`. Never infer approval from artifacts.
 
@@ -158,6 +161,27 @@ PowerShell. Stop if either fails.
 gh run download "$ToolsRun" --repo KirilsTurkins/latent-service-fabric --name "developer-setup-candidate-$Source" --dir starter
 gh attestation verify starter/get-lsf-candidate.pyz --bundle starter/attestation.json --repo KirilsTurkins/latent-service-fabric --cert-identity https://github.com/KirilsTurkins/latent-service-fabric/.github/workflows/developer-tools.yml@refs/heads/development --source-ref refs/heads/development --source-digest "$Source" --signer-digest "$Source" --deny-self-hosted-runners
 ```
+
+### Install the candidate launcher
+
+For the compact workflow, use both policies and both run IDs. Choose a fresh
+user-owned Python 3.13 environment on PATH. The authenticated starter
+checks the selected pair and the original signed setup artifact before
+writing a local wheel and a hash-pinned requirement. No compiler or test
+node is downloaded during this step.
+
+```shell
+python -I -B starter/get-lsf-candidate.pyz launcher --policies "$Policies" --developer-run "$ToolsRun" --runtime-run "$RuntimeRun" --output candidate
+cd candidate
+python -I -m pip install --no-deps --no-index --only-binary=:all: --require-hashes -r install.txt
+lsf version
+```
+
+Check the candidate channel, source and run IDs. Open a new terminal with
+the same environment on PATH and follow [Make your first call](application-development.md#make-your-first-call)
+in a clean directory. Approval covers this candidate only. An expired
+artifact requires another reviewed selection. Use the published launcher
+in a separate environment for release projects.
 
 ### Download transaction candidates
 

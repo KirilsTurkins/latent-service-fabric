@@ -6,34 +6,31 @@ several capsules to one node without starting a separate server for each one.
 
 ## Build your first application
 
-Start with [Application development](application-development.md). You will set up
-a development node, create a greeting in your chosen language, send it `Ada`, and
-receive `Hello, Ada!`. Then try a word counter or shipping calculator. You will
-have working source that you can edit, build, test and deploy yourself.
+Start with [Application development](application-development.md). Install
+`lsf`, create a small project, see `Hello, Ada!` and change the reply.
+Choose Rust, C, TypeScript, Go, Java or C#. The compiler and disposable
+node live in a private workspace outside your repository.
 
-1. [Get the developer tools](developer-setup.md).
-2. [Set up a workspace](development-workspace.md), using the Windows or Linux steps.
-3. [Create a capsule](../component-development/creating-a-capsule.md) in Rust, C,
-   TypeScript, Go, Java or C#.
-4. [Change and test it](../learn/deliver-and-recover-a-capsule.md).
-
-The tools generate the node credentials and install the matching compiler.
-No LSF source checkout or host language compiler is needed for this path.
+Next, [build a quotation service](../learn/application-recipes.mdx) in
+the same language. Define a public operation, test a price and a rejected
+order, and share the project from a clean clone.
 
 ## Choose another starting point
 
 | What you want to do | Start here |
 | --- | --- |
-| Save changes and schedule notifications in one transaction | [Create a stateful capsule](../learn/create-a-stateful-capsule.mdx) in any of the six guest languages |
-| Submit edits and look up their results from another process | [Call a stateful capsule](../learn/call-a-stateful-capsule.mdx) using an external client |
-| Find out what happened when a browser lost a reply | [Recover an Order Draft after restart](../learn/recover-a-draft.mdx) |
-| Call a capsule from an existing application | [Client SDK guide](../learn/use-a-client.mdx) |
-| Serve an existing frontend or documentation site | [Deliver a website](../how-to/deliver-a-website.md), including Angular/PrimeNG and Docusaurus |
+| Add LSF to existing code | [Adopt a source directory](../how-to/small-application-projects.md#existing-code-and-editor-support) or [migrate a beta project](../how-to/migrate-capsule.md) |
+| Call an installed service from Linux | [Install only the client tools](../how-to/install-lsf.md#connect-a-standalone-application) or read the [client SDK guide](../learn/use-a-client.mdx) |
+| Keep state and recover an update | [Run a counter](../how-to/application-state.md), then [add a deferred effect](../learn/create-a-stateful-capsule.mdx) |
+| Submit an edit from another process | [Call a stateful capsule](../learn/call-a-stateful-capsule.mdx) and [recover after a lost reply](../learn/recover-a-draft.mdx) |
+| Connect two services | [Create a workspace](../how-to/application-workspaces.md) |
+| Serve a website | [Preview a site and HTTP API](../how-to/application-web.md) or [deliver an existing site](../how-to/deliver-a-website.md) |
 | Render Angular on the server | [Angular application guide](../learn/build-and-deliver-angular.mdx) |
+| Try a Linux node as a regular user | [Rootless evaluation](../how-to/install-lsf.md#try-a-native-server) |
 | Install a persistent node | [Native installation](../installation.md) |
-| Learn individual node commands or contribute to LSF | [Run your first node](first-node.md) from source |
-| Find a development command | [Developer commands](../how-to/developer-commands.md) |
-| Explore the beta features | [Changes since alpha.5](development-changes.md), including library capture, composition checks and transactions |
+| Manage each compiler and deployment step | [Get the developer tools](developer-setup.md), [set up a workspace](development-workspace.md) and [create a capsule](../component-development/creating-a-capsule.md) |
+| Develop LSF itself | [Run your first node](first-node.md) from source |
+| Find an option or see what changed | [Developer commands](../how-to/developer-commands.md) and [what’s new](development-changes.md) |
 
 ## A few terms you will use
 

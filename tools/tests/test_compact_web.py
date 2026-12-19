@@ -5,9 +5,10 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
-from tools import lsf_launcher, static_site
+from tools import build_dev_guest_tools, lsf_launcher, static_site
 from tools.dev_workflow import (compact_cli as cli, compact_store as store, compact_web as web,
                                 paths, web_capture, web_project, web_session)
 from tools.dev_workflow.common import DevError, digest
@@ -20,6 +21,19 @@ class Sites(unittest.TestCase):
         owner = tempfile.TemporaryDirectory()
         cls.addClassCleanup(owner.cleanup)
         cls.kit = toolkit(Path(owner.name), 'typescript')[:2]
+        root = Path(owner.name) / 'separate'
+        payload = root / 'compiler'
+        (payload / 'sdk/bin').mkdir(parents=True)
+        (payload / 'sdk/bin/capsule-test-signer').write_bytes(b'signer')
+        (payload / 'licenses/typescript').mkdir(parents=True)
+        (payload / 'licenses/typescript/Node-LICENSE.txt').write_bytes(b'Node license')
+        with zipfile.ZipFile(payload / 'sdk/managed.zip', 'x') as archive:
+            archive.writestr('node/bin/node', b'route-engine')
+            archive.writestr('tools/never-distribute', b'compiler')
+        inventory = build_dev_guest_tools.assemble_site(root, payload, commit='a' * 40, version='0.1.0-beta.1',
+            epoch=1700000000, dirty=False, sbom={'packages': [], 'relationships': []}, licenses=[],
+            node={'SPDXID': 'SPDXRef-tool-node'})
+        cls.static = root / 'site/payload', inventory
 
     def setUp(self):
         scope = tempfile.TemporaryDirectory()
@@ -30,7 +44,7 @@ class Sites(unittest.TestCase):
         paths.new_directory(self.home)
 
         def select(root, spec, pins=None):
-            item = selected(*self.kit, spec)
+            item = selected(*(self.static if spec.profile == 'site' else self.kit), spec)
             if pins:
                 self.assertEqual(pins, item.pins)
             return item
@@ -57,7 +71,11 @@ class Sites(unittest.TestCase):
             self.assertEqual({'website', 'workspace', 'build'} | ({'access'} if args else set()),
                              {d['scope'] for d in plan['decisions']})
             self.assertFalse(any(d['approved'] for d in plan['decisions']))
-            self.assertEqual('typescript', lsf_launcher.choose(['web', 'plan', '--project', str(app)])[1])
+            for command in (['web', 'plan', '--project', str(app)], ['web', 'new', name, *args]):
+                self.assertEqual(('typescript', 'greeting' if args else 'site'), lsf_launcher.choose(command)[1:3])
+            if not args:
+                self.assertNotIn('language', (app / 'lsf.toml').read_text())
+                self.assertIn('template = "site"', (app / 'lsf.lock').read_text())
             with self.assertRaisesRegex(DevError, 'approval-required'):
                 self.call('web', 'serve', where=app)
             self.assertEqual(result['files'], sorted(p.relative_to(app).as_posix()
@@ -65,6 +83,26 @@ class Sites(unittest.TestCase):
             if args:
                 self.assertEqual((app / 'api/status.ts').read_bytes(), web_project.resource('capsule/status.ts'))
                 self.assertTrue(any(r['path'] == '/api/status' and r['method'] == 'GET' for r in plan['routes']))
+
+    def test_static_tools_cannot_select_or_smuggle_a_compiler(self):
+        from tools.dev_workflow import candidate_inputs as inputs, candidate_release, site_tools
+        slot, inventory = self.static
+        product = inputs.selection('win32', 'wsl2', 'typescript', False, profile='site')[-1]
+        self.assertEqual(product.directory, 'typescript-site')
+        self.assertIn(product.directory, candidate_release.file_limits('0.1.0-beta.1'))
+        self.assertNotIn(product.directory, candidate_release.file_limits('0.1.0-beta.0'))
+        with self.assertRaises(DevError):
+            inputs.selection('linux', 'linux', 'java', False, profile='site')
+        self.assertEqual({row['path'] for row in inventory['files'] if row['path'].startswith('sdk/')},
+                         inputs.SITE_BINARIES)
+        self.assertEqual((slot / 'sdk/bin/node').read_bytes(), b'route-engine')
+        self.assertTrue(site_tools.read(slot, inventory))
+        for name in ('recipe/build.py', 'sdk/managed.zip', 'templates/typescript/greeting/template.json'):
+            with self.assertRaises(DevError):
+                inputs.verify_role(product, dict(inventory, files=[*inventory['files'],
+                                                   {'path': name, 'executable': False}]))
+        with self.assertRaises(DevError):
+            inputs.verify_role(product, self.kit[1])
 
     def test_existing_framework_discovery_and_preview_do_not_run_scripts(self):
         assets = self.root / 'dist/client/browser'

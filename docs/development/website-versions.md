@@ -8,7 +8,7 @@ has no development content substituted at its URL.
 The documentation banner links to `LICENSE` at the selected **runtime**
 commit. That link stays with the runtime when a guide gets a correction.
 The footer links to the site's license and notices at the website build
-commit. Published alpha releases retain their Apache 2.0 terms. Beta.0 uses
+commit. Published alpha releases retain their Apache 2.0 terms. The beta releases use
 the [Elastic License 2.0](../../LICENSE) for original LSF work.
 [Third-party notices](../../NOTICE) retain the separate terms for upstream code.
 
@@ -102,8 +102,8 @@ at the original implementation unless an explicitly reviewed example correction
 is needed. Changed instructions must match `documentationSource`. Do not edit
 signed release, benchmark or prior test receipts to make them match newer prose.
 
-Keep at most three released documentation snapshots. Adding beta.0 means
-retaining alpha.5 and alpha.4 and retiring alpha.3. In the reviewed snapshot
+Keep at most three released documentation snapshots. Adding beta.1 means
+retaining beta.0 and alpha.5 and retiring alpha.4. In the reviewed snapshot
 PR, update the inventory and remove the retiring snapshot's complete file set.
 Never overwrite an existing snapshot. Git retains its history. A missing
 retained version must fail the build. Bind each release to the actual tagged

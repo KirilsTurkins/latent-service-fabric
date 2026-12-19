@@ -1,9 +1,9 @@
 # Install the LSF command
 
-This page describes the compact launcher on development. Use the
-[versioned setup instructions](../start/developer-setup.md) for releases
-that predate the wheel. The launcher and the guest SDK are separate
-downloads.
+Install the launcher once. It downloads tools for the role you choose.
+The [first application guide](../start/application-development.md) walks
+through the host requirements, download decisions and first reply.
+For an earlier release use its versioned documentation.
 
 ## Pick the host and role
 
@@ -11,8 +11,8 @@ downloads.
 | --- | --- | --- |
 | Run a capsule locally on Windows x86-64 | `lsf new hello --lang c` followed by `lsf run` inside `hello` | WSL2 available for a managed Linux distribution |
 | Run directly on Linux x86-64 | The same commands | An ordinary account, supported kernel, private storage and the Linux helper interpreter at `/usr/local/bin/python3.13` |
-| Use a provisioned Linux host | `lsf restore --backend ssh --ssh-backend PATH` | [Pinned SSH connection](developer-commands.md#configure-an-ssh-backend) and provisioned helper. Keep selecting the same backend. |
-| Use a development container | Select the prepared Linux frontend in the [workspace guide](../start/development-workspace.md) | Explicit container provisioning and SSH host identity |
+| Use a provisioned Linux host | `lsf restore --backend ssh --ssh-backend PATH` | [Pinned SSH connection](#configure-an-ssh-backend) and provisioned helper. Keep selecting the same backend. |
+| Use a development container | Inside the [Linux container](../component-development/devcontainer.md), use `lsf restore --backend devcontainer --ssh-backend PATH` | Explicit container provisioning and SSH host identity |
 | Call an installed service from Linux | `lsf client new orders --lang go` | An operator profile, an application credential and the native tools for the chosen SDK |
 | Try a standalone Linux server | `lsf server evaluate` | A released native archive and a free loopback port |
 | Run a persistent service | Review `lsf server plan --system` first | Linux with systemd, a separate administrator installation and operator-owned admission policy |
@@ -25,12 +25,13 @@ before downloading. Use `Get-Command lsf -All` in PowerShell or `type -a lsf`
 in Bash to spot a conflicting command. Choose a new environment if another
 product owns that name.
 
-Select a protected release tag in the official repository. Review
-`packaging/dev/lsf-requirements.txt` at that tag. In a terminal using that
-environment, replace `TAG` with the reviewed tag in this one install action.
+The commands below target **0.1.0-beta.1**. On Development, first confirm
+the [release](https://github.com/KirilsTurkins/latent-service-fabric/releases)
+is published and review `packaging/dev/lsf-requirements.txt` at the
+protected release tag.
 
 ```sh
-python -I -m pip install --no-deps -r https://raw.githubusercontent.com/KirilsTurkins/latent-service-fabric/TAG/packaging/dev/lsf-requirements.txt
+python -I -m pip install --no-deps -r https://raw.githubusercontent.com/KirilsTurkins/latent-service-fabric/0.1.0-beta.1/packaging/dev/lsf-requirements.txt
 ```
 
 The trust anchor for this action is the protected repository and its TLS
@@ -50,6 +51,9 @@ Installing another reviewed requirements file in the same environment
 replaces the launcher. It can select an earlier installed compact release
 from an exact local receipt. See [Update a project](toolkit-maintenance.md). `python -I -m pip uninstall latent-service-fabric`
 removes the command. It leaves local projects, state and servers alone.
+
+For a separate Development trial, use the [verified candidate installer](../start/developer-setup.md#download-development-candidates)
+with an explicitly approved pair of runs and a fresh Python environment.
 
 ## Prepare only what you use
 
@@ -90,6 +94,17 @@ No copied registry login, node account, connection profile or execution
 permission is accepted. For the Linux client distribution, use
 `--backend client` on both sides. A native package manager may still need
 its own approved offline dependencies.
+
+### Reopen after restarting WSL
+
+Open the same checkout and run `lsf status` and `lsf run`. On filesystems
+with persistent directory handles, LSF can recognize the original storage
+when Linux assigns a different device number. It checks the filesystem,
+directory generation, inode and owner before reuse or removal. Older
+installations and filesystems without those handles require an exact
+device match. If LSF reports a changed installation root, keep the data
+and check the original distribution and storage mount. Never edit the
+installation receipt to bypass the check.
 
 ## Connect a standalone application
 
@@ -166,3 +181,50 @@ authorizing `--apply`. Starting and enabling the service are separate
 choices. Follow the [native installer reference](../../packaging/linux/INSTALL.md)
 for transition prechecks, recovery, storage, policy and the lower-level
 commands. The launcher never runs sudo or changes a firewall.
+
+## Configure an SSH backend
+
+For a compact project, specify the same backend when you create, restore,
+run or update the project. Get `PATH` from the administrator. Replace it
+with the absolute path to the connection document outside the project.
+The doctor and plan inspect local inputs. They do not authenticate the
+remote host. Check the planned destination, provisioning and download
+before proceeding.
+
+```bash
+lsf doctor --lang rust --backend ssh --ssh-backend PATH
+lsf new remote --lang rust --backend ssh --ssh-backend PATH --plan
+lsf new remote --lang rust --backend ssh --ssh-backend PATH
+cd remote
+lsf run --backend ssh --ssh-backend PATH
+lsf stop --backend ssh --ssh-backend PATH
+```
+
+An explicit [container frontend](../component-development/devcontainer.md)
+uses `--backend devcontainer` inside Linux, with SSH paths in the container.
+For direct Linux and managed WSL2, omit both options.
+
+The administrator supplies a dedicated account, private identity file,
+known-hosts file checked through another trusted channel, and matching helper
+at `/opt/latent-dev/helper.pyz` with `/usr/local/bin/python3.13` (3.13.17).
+Use the selected `helperSha256`. Keep these inputs outside the project.
+
+```json
+{
+  "kind": "ssh",
+  "helperSha256": "sha256:REPLACE_WITH_SELECTED_HELPER_DIGEST",
+  "host": "dev.example.test",
+  "port": 22,
+  "user": "lsfdev",
+  "identityFile": "C:\\LSF Private\\id_ed25519",
+  "knownHosts": "C:\\LSF Private\\known_hosts",
+  "ssh": "C:\\Windows\\System32\\OpenSSH\\ssh.exe"
+}
+```
+
+Use absolute Linux paths and `/usr/bin/ssh` on Linux. Use literal paths without
+OpenSSH substitutions. The frontend disables agents, forwarding and proxies.
+A missing identity, untrusted host key or different helper stops setup.
+`dev connect --workspace NAME --backend-config FILE --require-backend ssh`
+selects SSH alone on a current frontend. Skip that command when using
+`setup-standard` or `setup-transaction`. Both connect as part of installation.

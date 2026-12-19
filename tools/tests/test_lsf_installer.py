@@ -38,6 +38,64 @@ class InstallerTests(unittest.TestCase):
         return lsf_wheel.write(folder, starter, {'developer': policy, 'runtime': policy}, estimates={'c': 91},
                                developer_run=1, native_run=2)
 
+    def test_candidate_launcher_requires_the_original_signed_starter_and_both_exact_runs(self):
+        from tools import dev_candidate
+        from tools.tests.test_dev_candidate import DEVELOPER, RUNTIME, SOURCE, catalog
+
+        starter = self.root / release.STARTER
+        build_dev_candidate.build(starter, SOURCE)
+        policies = {'developer': dict(DEVELOPER, version=VERSION), 'runtime': dict(RUNTIME, version=VERSION)}
+        approval = self.root / 'approved.json'
+        approval.write_bytes(encode(policies))
+        destination = self.root / 'new installation'
+        options = SimpleNamespace(policies=approval, developer_run='45', runtime_run='61', output=destination)
+        dev = catalog(45, DEVELOPER['workflow'], ['developer-setup-candidate-'] + [
+            p.artifact + '-candidate-' for p in release.products(VERSION).values()])
+        native = catalog(61, RUNTIME['workflow'], ['native-runtime-candidate-development-test-'])
+        verifier = self.root / 'gh'
+        verifier.write_bytes(b'independent verifier')
+        delivered = starter.read_bytes()
+
+        def download(exe, directory, row):
+            self.assertEqual((exe, row['run']), (verifier, '45'))
+            paths.new_directory(directory)
+            (directory / release.STARTER).write_bytes(delivered)
+            (directory / 'attestation.json').write_bytes(b'proof')
+
+        def select(exe, root, number, policy):
+            self.assertEqual(policy, policies['developer' if number == '45' else 'runtime'])
+            return {'45': dev, '61': native}[number]
+
+        with mock.patch.object(dev_candidate.shutil, 'which', return_value=str(verifier)), \
+                mock.patch.object(dev_candidate, 'successful_run', side_effect=select), \
+                mock.patch.object(dev_candidate, 'download', side_effect=download), \
+                mock.patch.object(dev_candidate.bundle, 'verify_inventory') as authenticate:
+            run = lambda: dev_candidate.launcher(options, starter, SOURCE, build_dev_candidate.VERIFIERS['linux'])
+            delivered += b'changed'
+            with self.assertRaisesRegex(DevError, 'different-starter'):
+                run()
+            self.assertFalse(destination.exists())
+            authenticate.assert_not_called()
+            delivered = starter.read_bytes()
+            authenticate.side_effect = DevError('untrusted setup')
+            with self.assertRaisesRegex(DevError, 'untrusted setup'):
+                run()
+            self.assertFalse(destination.exists())
+            authenticate.side_effect = None
+            receipt = run()
+            self.assertEqual(authenticate.call_args.args[:3], (delivered, b'proof', policies['developer']))
+            self.assertEqual(authenticate.call_args.kwargs['subject'], release.STARTER)
+            wheel = destination / receipt['wheel']
+            self.assertEqual(receipt['sha256'], digest(wheel.read_bytes()))
+            self.assertIn(receipt['sha256'], (destination / 'install.txt').read_text('ascii'))
+            with zipfile.ZipFile(wheel) as archive:
+                metadata = json.loads(archive.read('latent_service_fabric/install.json'))
+                self.assertEqual((metadata['developerRun'], metadata['nativeRun'], metadata['mode']), (45, 61, 'candidate'))
+                self.assertEqual(metadata['starter'], digest(delivered))
+                self.assertEqual(set(metadata['bytesByRole']), set(release.products(VERSION)) | {'native'})
+            with self.assertRaisesRegex(DevError, 'new-launcher'):
+                run()
+
     def test_exact_bootstrap_in_empty_unicode_directory(self):
         wheel = self.wheel('first')
         self.assertEqual(self.wheel('second').read_bytes(), wheel.read_bytes())
@@ -59,6 +117,16 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(result.returncode, expected, result.stderr)
             return json.loads(result.stdout)
         self.assertEqual(run('version')['version'], VERSION)
+        home = run('help')
+        for action in ('workspace', 'server', 'delivery', 'cache', 'client', 'web', 'library', 'state', 'watch'):
+            self.assertIn(action, home['subcommands'])
+        self.assertIn('--plan', run('new', '--help')['help'])
+        self.assertIn('--package', run('help', 'api', 'add')['help'])
+        self.assertIn('--output', run('offline', 'pack', '-h')['help'])
+        self.assertIn('--receipt', run('delivery', 'verify', '--help')['help'])
+        self.assertNotIn('--selection-sha256', run('client', '--help')['help'])
+        self.assertNotIn('--inputs', run('help', 'restore')['help'])
+        self.assertFalse((outside / 'missing').exists())
         self.assertIn('helper', run('doctor'))
         self.assertEqual(run('restore', '--lang', 'c', '--plan')['selectedAssetBytes'], 91)
         self.assertNotIn('wsl', run('restore', '--backend', 'ssh', '--lang', 'c', '--plan')['roles'])

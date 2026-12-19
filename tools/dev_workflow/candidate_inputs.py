@@ -47,7 +47,9 @@ class GuestProfile:
 
 STANDARD = GuestProfile(HOST_ABI, "", ("greeting", "word-count", "shipping"))
 TRANSACTION = GuestProfile(TRANSACTION_HOST_ABI, "-transaction", ("transactional-aggregate", "order-draft"))
-PROFILES = {"standard": STANDARD, "transaction": TRANSACTION}
+SITE = GuestProfile(HOST_ABI, "-site", ())
+PROFILES = {"standard": STANDARD, "transaction": TRANSACTION, "site": SITE}
+SITE_BINARIES = frozenset({"sdk/bin/node", "sdk/bin/capsule-test-signer"})
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,7 @@ def selection(platform: str, backend: str, language: str | None, clients: bool,
     else:
         require(profile is None or profile in PROFILES, "unsupported-guest-profile")
         guest = TRANSACTION if profile is None else PROFILES[profile]
+        require(guest != SITE or language == "typescript", "site-tools-have-one-owner")
         directory = guest.directory(language)
         products.append(Product(directory, f"developer-{directory}-tools", LINUX, language, guest))
     if clients or backend == "client":
@@ -122,7 +125,16 @@ def policies(path: Path, commit: str, *, runtime: bool) -> dict:
 
 def verify_role(product: Product, selected: dict) -> None:
     entries = {item["path"]: item for item in selected["files"]}
-    if product.language:
+    if product.profile == SITE:
+        require(product.language == "typescript" and product.directory == "typescript-site"
+                and selected["hostAbi"] == HOST_ABI
+                and {"guest-tools.json", "sbom.spdx.json", "build-provenance.json"} | SITE_BINARIES <= entries.keys()
+                and all(name.startswith("licenses/") or name in SITE_BINARIES
+                        or name in {"guest-tools.json", "sbom.spdx.json", "build-provenance.json"}
+                        for name in entries)
+                and {name for name, row in entries.items() if row["executable"]} == SITE_BINARIES,
+                "only-the-signer-and-route-engine-belong-in-the-site-profile")
+    elif product.language:
         profile = product.profile
         require(profile is not None and selected["hostAbi"] == profile.host_abi
                 and all(f"templates/{product.language}/{name}/template.json" in entries for name in profile.templates)

@@ -24,6 +24,9 @@ class Template:
     def load(cls, slot: Path, inventory: dict, spec: Spec, **origin) -> Template:
         """inventory comes from bundle.authenticate or the reviewed install record."""
         language, template = spec.language, spec.preset
+        if spec.profile == 'site':
+            from . import site_tools
+            return site_tools.template(slot, inventory, spec, origin)
         root = slot / 'templates' / language / template
         prefix = f'templates/{language}/{template}/'
         entries = {item['path']: item for item in inventory['files']}
@@ -96,7 +99,29 @@ def manifest(root: Path) -> tuple[Spec, Pins]:
     return spec, Pins.load(paths.read(root, LOCK, MAX_LOCK), spec)
 
 
-def observe(root: Path, spec: Spec, pins: Pins) -> tuple[dict, dict[str, bytes]]:
+def native_roots(root, spec, private=None):
+    roots = [p for p in compact_languages.NATIVE.get(spec.language, ()) if os.path.lexists(root / p)]
+    if spec.language == 'dotnet':
+        for name in ('Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props'):
+            require(not os.path.lexists(root / name), f'{name}: isolate this capsule from local MSBuild hooks')
+    if spec.language != 'typescript' or not os.path.lexists(root / 'tsconfig.json'):
+        return roots
+    # The optional editor link contains an absolute path. Only an unchanged
+    # link installed for this checkout is presentation, never a build input.
+    if private is not None:
+        from . import compact_store, state
+        home = compact_store.project_home(private, root)
+        if (home / 'editor.json').is_file():
+            link = state.load(home, 'editor.json').get('link')
+            if link and link.get('name') == 'tsconfig.json':
+                raw = paths.read(root, 'tsconfig.json', 65536)
+                require(link.get('digest') == digest(raw),
+                        'tsconfig.json: edited editor link, restore it before lsf editor clean')
+                return roots
+    return [*roots, 'tsconfig.json']
+
+
+def observe(root: Path, spec: Spec, pins: Pins, private=None) -> tuple[dict, dict[str, bytes]]:
     inputs = [MANIFEST, LOCK, spec.tests, spec.source]
     if os.path.lexists(root / 'tests/data'):
         inputs.append('tests/data')
@@ -107,7 +132,7 @@ def observe(root: Path, spec: Spec, pins: Pins) -> tuple[dict, dict[str, bytes]]
     inputs.extend(sorted({entry.source for entry in spec.resources}))
     if pins.dependencies and os.path.lexists(root / 'libraries'):
         inputs.append('libraries')
-    inputs.extend(name for name in compact_languages.NATIVE.get(spec.language, ()) if os.path.lexists(root / name))
+    inputs.extend(native_roots(root, spec, private))
     record, authored = snapshot.observe(root, inputs, editor_noise=True)
     require(Spec.load(authored[MANIFEST]) == spec and Pins.load(authored[LOCK], spec) == pins,
             'project changed during selection, inspect again')
@@ -134,6 +159,14 @@ def create(destination: Path, files: dict[str, bytes]) -> None:
     destination = paths.absolute(destination.absolute())
     require(not os.path.lexists(destination), 'destination exists, use lsf init or choose a new directory')
     paths.relative(destination.name)
+    from . import author_tree
+    with paths.directory(destination.parent):
+        require(not any(paths.alias(entry.name) == paths.alias(destination.name)
+                        for entry in destination.parent.iterdir()),
+                'destination has a spelling or case conflict, choose a new directory')
+        if MANIFEST in files:
+            author_tree.boundary(destination)
+        author_tree.visible(destination, files)
     with paths.directory(destination.parent), tempfile.TemporaryDirectory(
             dir=destination.parent, prefix='.lsf-new-') as scratch:
         staging = Path(scratch) / 'project'
@@ -165,13 +198,20 @@ class View:
     origins: dict = field(default_factory=dict)
     entries: tuple = ()
     originals: dict = field(default_factory=dict, repr=False, compare=False)
+    nullable: str = 'enable'
 
     @property
     def recipe(self) -> str:
+        if self.spec.profile == 'site':
+            from . import site_tools
+            return digest(encode(site_tools.validate(self.descriptor)))
         return project.trust_identity(self.descriptor)
 
     @property
     def identity(self) -> str:
+        if self.spec.profile == 'site':
+            require(not self.files, 'a static site cannot carry guest compiler inputs')
+            return digest(encode({'site': self.authored, 'tools': self.pins.manifest, 'profile': self.recipe}))
         return digest(encode({'source': self.authored, 'recipe': self.recipe,
                               'toolkit': self.pins.manifest, 'inputs': snapshot_of(self.files)['identity']}))
 
@@ -228,6 +268,18 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
         compact_counter.project(spec, files, inputs, descriptor, owner)
     else:
         compact_languages.project_sources(spec, files, inputs, surface)
+    if spec.language == 'go':
+        from . import compact_go
+        compact_go.local_imports(spec, files, authored)
+    nullable = 'enable'
+    if spec.language == 'dotnet':
+        from . import compact_dotnet
+        nullable = compact_dotnet.apply(spec, files, authored)
+    if spec.language == 'typescript' and 'tsconfig.json' in authored:
+        from . import typescript_options
+        checks = typescript_options.selected(authored['tsconfig.json'], spec.source)
+        if checks:
+            files['app/' + typescript_options.FILE] = encode(checks)
     if spec.access:
         requirements.adapters(spec, files)
     if template.libraries:
@@ -259,7 +311,7 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
         origins['limits.' + k] = (MANIFEST if k in authored_keys.get('limits', {}) else
             'access profile' if spec.access and owner['limits'][k] != default_limits.get(k) else 'locked preset')
     return View(spec, template.pins, project.validate(descriptor), files, cases, snapshot_of(inputs)['identity'], surface,
-                compact_tests.locations(authored[spec.tests]), template.libraries, origins=origins,
+                compact_tests.locations(authored[spec.tests]), template.libraries, origins=origins, nullable=nullable,
                 entries=tuple(sorted(k for k in authored if k.startswith(spec.source + '/'))),
                 originals={k: v for k, v in authored.items() if k.startswith(spec.source + '/')})
 
@@ -267,7 +319,7 @@ def expand(spec: Spec, template: Template, authored: dict[str, bytes]) -> View:
 def resolve(root: Path, state: Path) -> View:
     spec, pins = manifest(root)
     kit = Template.cached(state, spec, pins)
-    record, authored = observe(root, spec, pins)
+    record, authored = observe(root, spec, pins, state)
     result = expand(spec, kit, authored)
     require(record['identity'] == result.authored, 'source changed during selection')
     if spec.access:

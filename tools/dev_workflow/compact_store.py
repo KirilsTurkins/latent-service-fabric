@@ -20,11 +20,18 @@ def key(value):
 
 def file_identity(parent: Path, name: str):
     info = (parent / name).lstat()
-    identity = [info.st_dev, info.st_ino]
-    if (parent / name).is_dir():
-        with paths.directory(parent / name):
-            return identity
-    return [*identity, paths.digest_file(parent, name, 1048576)[0]]
+    directory = (parent / name).is_dir()
+    with (paths.directory(parent / name) if directory else paths.opened(parent, name)) as descriptor:
+        device = info.st_dev
+        if os.name == 'posix':
+            from tools.native_runtime.files import persistent_fingerprint
+            actual = os.fstat(descriptor)
+            require((actual.st_dev, actual.st_ino) == (info.st_dev, info.st_ino), 'checkout changed, reopen it')
+            # Keep two clones, replacement repositories and recycled inodes
+            # distinct without tying the association to a boot's disk order.
+            device = persistent_fingerprint(descriptor) or device
+        identity = [device, info.st_ino]
+    return identity if directory else [*identity, paths.digest_file(parent, name, 1048576)[0]]
 
 
 def location(directory: Path) -> str:
@@ -85,8 +92,10 @@ def register(store: Path, directory: Path, receipt: dict, *, verifier: Path | No
     """
     language = receipt['language']
     profile = receipt.get('profile', 'transaction')
-    spec = Spec('preview', language, 'greeting' if profile == 'standard' else 'order-draft')
-    Spec.load(spec.render())
+    spec = Spec('preview', language, {'standard': 'greeting', 'transaction': 'order-draft',
+                                      'site': 'site'}[profile])
+    if profile != 'site':
+        Spec.load(spec.render())
     record = {'language': language, 'profile': profile, 'directory': str(directory.absolute()),
               'receipt': sha(receipt['selectionSha256']), 'backend': receipt['backend']}
     if ssh:
@@ -179,7 +188,7 @@ def frontend_tool(installation, name):
 
 
 def approval_scope(view: View, installation: dict) -> dict:
-    owner = decode(view.files['app/capsule-project.json'])
+    owner = ({'limits': {}} if view.spec.profile == 'site' else decode(view.files['app/capsule-project.json']))
     return {'project': view.spec.service, 'recipe': view.recipe, 'toolkit': view.pins.manifest,
             'template': view.pins.preset, 'dependencies': view.pins.dependencies,
             'backend': installation['backend'], 'helper': installation['helper'],

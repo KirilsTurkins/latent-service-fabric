@@ -14,7 +14,7 @@ from .common import DevError, decode, digest, encode, require
 MODULES = ('route-set', 'io', 'model', 'reconcile', 'audit-capacity', 'audit-diagnostics')
 
 
-def materialize(tools, directory):
+def materialize(tools, directory, *, site_only=False):
     for name in MODULES:
         item = 'tools/static-release/' + name + '.mjs'
         packaged = resources.files('tools.dev_workflow').joinpath('data/' + item)
@@ -22,6 +22,8 @@ def materialize(tools, directory):
                         (packaged if packaged.is_file() else Path(__file__).resolve().parents[2] / item).read_bytes())
     # Read the single native engine from the authenticated SDK, with no npm
     # installation, project module search path or ambient Node arguments.
+    if site_only:
+        return tools / 'sdk/bin/node'
     target = directory / 'node'
     with paths.opened(tools, 'sdk/managed.zip'), zipfile.ZipFile(tools / 'sdk/managed.zip') as archive:
         entry = archive.getinfo('node/bin/node')
@@ -46,7 +48,7 @@ def reconcile(root, cli, node, selection, tools, descriptor, publication, *, app
             'web-route-tools-changed')
     with tempfile.TemporaryDirectory(dir=root) as temp:
         directory = Path(temp)
-        executable = materialize(tools, directory)
+        executable = materialize(tools, directory, site_only=not selection['api'])
 
         def run(action, *extra):
             cmd = [str(executable), str(directory / 'route-set.mjs'), action, '--cli', str(cli.binary),

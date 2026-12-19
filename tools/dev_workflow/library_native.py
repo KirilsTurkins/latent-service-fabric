@@ -82,7 +82,9 @@ def prepare(language, base, native, previous):
         if 'app/Cargo.lock' in previous:
             result['Cargo.lock'] = previous['app/Cargo.lock']
     elif language == 'go':
+        from . import compact_go
         raw = native['go.mod']
+        compact_go.module(raw)
         for target in re.findall(rb'=>\s+(\S+)', raw):
             if target.startswith((b'.', b'/')):
                 app_path(target.decode().removeprefix('./'))
@@ -93,7 +95,9 @@ def prepare(language, base, native, previous):
         sums = native.get('go.sum', b'').splitlines() + base['app/go.sum'].splitlines()
         result['go.sum'] = b'\n'.join(sorted(set(sums))) + b'\n'
     elif language == 'dotnet':
+        from . import compact_dotnet
         draft = native['Capsule.csproj']
+        compact_dotnet.settings(draft, packages=True)
         rows = [r[0] for r in cs_refs(draft)]
         require(all(re.fullmatch(rb'<PackageReference Include="[A-Za-z0-9._-]+" Version="\[?[A-Za-z0-9.+-]+\]?"\s*/>',
                                  row) for row in rows), 'invalid-compact-package-reference')
@@ -104,6 +108,8 @@ def prepare(language, base, native, previous):
             result['packages.lock.json'] = native['packages.lock.json']
     elif language == 'typescript':
         if 'package.json' in native:
+            from . import typescript_options
+            typescript_options.check_packages(native)
             doc = json.loads(native['package.json'])
             for section in ('dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'):
                 for value in doc.get(section, {}).values():

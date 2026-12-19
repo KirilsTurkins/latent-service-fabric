@@ -43,6 +43,8 @@ class Site:
 
     @property
     def spec(self):
+        if not self.routes:
+            return model.Spec(self.package, 'typescript', 'site', version=self.version)
         return model.Spec(self.name + '-api', 'typescript', version=self.version)
 
     @property
@@ -52,12 +54,13 @@ class Site:
     @classmethod
     def parse(cls, raw):
         doc = model.parse(raw, model.MANIFEST)
-        model.fields(doc, ('name', 'language', 'site'), ('format', 'version', 'route'))
-        require(doc['language'] == 'typescript' and type(doc.get('format', 1)) is int
+        model.fields(doc, ('name', 'site'), ('format', 'version', 'route', 'language'))
+        require(doc.get('language', None if doc.get('route') else 'typescript') == 'typescript' and type(doc.get('format', 1)) is int
                 and doc.get('format', 1) == 1, 'select the TypeScript web toolkit and format 1')
         name = model.label(doc['name'])
         model.label(name + '-site')
-        spec = model.Spec.resolve({k: doc[k] for k in ('name', 'version', 'language') if k in doc})
+        spec = model.Spec.resolve({'name': name, 'language': 'typescript',
+                                   **({'version': doc['version']} if 'version' in doc else {})})
         table = doc['site']
         model.fields(table, ('output',), ('entry', 'fallback', 'index', 'notFound', 'styleHashes', 'fixture',
                                          'crossOrigin'), name='[site]')

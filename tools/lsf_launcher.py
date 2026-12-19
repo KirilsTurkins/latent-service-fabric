@@ -62,7 +62,8 @@ def choose(argv, extras=None):
             if (extras is not None and argv[:2] == ['workspace', 'new']
                     and argument(argv, '--provider') == 'c'):
                 extras.append((where, 'c', 'greeting', None))
-            return where, 'typescript', 'greeting', None
+            template = 'site' if argv[0] == 'web' and '--api' not in argv else 'greeting'
+            return where, 'typescript', template, None
         if argv[0] in ('new', 'init') or argv[0] == 'restore' and '--lang' in argv:
             language = argument(argv, '--lang')
             name = argument(argv, '--template', 'greeting')
@@ -92,6 +93,8 @@ def choose(argv, extras=None):
                     lock = tomllib.loads(paths.read(parent, 'lsf.lock', 8192).decode('utf-8'))
                 elif argv[0] in PROJECT_ACTIONS:
                     raise DevError('missing-lsf-lock-restore-the-committed-file')
+                if 'site' in doc and not doc.get('route'):
+                    return parent, 'typescript', 'site', lock
                 return parent, doc['language'], doc.get('template', 'greeting'), lock
             if os.path.lexists(parent / '.git') or os.path.lexists(parent / 'lsf.lock'):
                 break
@@ -254,12 +257,9 @@ def run(argv, meta, *, register_only=None, plans=None):
     machine = '--json' in argv
     require(platform.machine().lower() in ('x86_64', 'amd64') and sys.platform in ('win32', 'linux'),
             'supported-windows-or-linux-x86-64-required')
-    if not argv or argv[0] in ('help', '--help', '-h'):
-        print('lsf new hello --lang java\ncd hello\nlsf run\n\n'
-              'Projects    init  inspect  review  build  run  test  invoke  clean  migrate  workspace  web  package  ci  delivery\n'
-              'Tools       version  doctor  restore  update  rollback  offline  cache  client  server\n'
-              'Options     --json  --offline  --no-prompt  --project PATH')
-        return 0
+    from tools import lsf_commands
+    if lsf_commands.requested(argv):
+        return lsf_commands.show(argv, report)
     if argv[0] in ('version', '--version'):
         report(machine, ok=True, version=meta['version'], channel=meta['mode'], developerSource=meta['sourceCommit'],
                developerRun=meta['developerRun'], nativeRun=meta['nativeRun'], platform=sys.platform,
@@ -283,6 +283,8 @@ def run(argv, meta, *, register_only=None, plans=None):
         return lsf_native.run(argv[1:], root, meta, STARTER, verifier, tag_identity, agree, report)
     backend = argument(argv, '--backend', 'wsl2' if os.name == 'nt' else 'linux', consume=True)
     ssh = argument(argv, '--ssh-backend', consume=True)
+    if argv[0] == 'offline':
+        transfer = lsf_commands.offline_parser().parse_args(argv[1:])
     if argv[0] == 'doctor':
         diagnosis = lsf_inventory.host(root, backend, ssh)
         try:
@@ -295,7 +297,7 @@ def run(argv, meta, *, register_only=None, plans=None):
         else:
             from tools import lsf_host
             require(backend == 'client' or language in LANGUAGES, 'unknown-project-language')
-            profile = None if backend == 'client' else 'transaction' if template in TRANSACTIONS else 'standard'
+            profile = None if backend == 'client' else 'site' if template == 'site' else 'transaction' if template in TRANSACTIONS else 'standard'
             diagnosis['project'] = {'language': language, 'template': template, 'pinned': bool(lock),
                                     'selected': bool(lock and lock.get('source') == meta['sourceCommit'])}
             if backend in diagnosis['supported']:
@@ -326,6 +328,8 @@ def run(argv, meta, *, register_only=None, plans=None):
                                  **lsf_host.preparation(selected_root, backend, profile, local, ssh))
         report(machine, ok=True, **diagnosis)
         return 0
+    require(backend != 'devcontainer' or sys.platform == 'linux',
+            'use the Linux frontend inside the devcontainer for this connection')
     client = argv[0] == 'client' or backend == 'client'
     if client:
         require(argv[0] in ('client', 'offline', 'restore'), 'client-backend-has-no-guest-tools')
@@ -342,7 +346,7 @@ def run(argv, meta, *, register_only=None, plans=None):
             require(lock and lock['source'] == meta['sourceCommit'] and lock['language'] == language,
                     'select-the-project-toolkit-before-changing-transaction-profile')
             template, lock = 'counter', None
-        profile = 'transaction' if template in TRANSACTIONS else 'standard'
+        profile = 'site' if template == 'site' else 'transaction' if template in TRANSACTIONS else 'standard'
     require(not root.is_relative_to(project) or argv[0] == 'new' or argv[:2] in (['workspace', 'new'], ['web', 'new'])
             or lock is None and argv[0] == 'restore',
             'private-store-outside-project-required')
@@ -389,9 +393,9 @@ def run(argv, meta, *, register_only=None, plans=None):
     if root.exists():
         paths.private_root(root)
     existing = (root / key).exists()
-    if argv[0] == 'offline' and len(argv) > 1 and argv[1] in ('inspect', 'verify'):
+    if argv[0] == 'offline' and transfer.action in ('inspect', 'verify'):
         from tools.lsf_transfer import inspect, restore
-        source = Path(argument(argv, '--from')).absolute()
+        source = transfer.source.absolute()
         index = inspect(source, selection, library_lock)
         if argv[1] == 'verify':
             with tempfile.TemporaryDirectory(prefix='lsf-verification-') as scratch:
@@ -466,13 +470,12 @@ def run(argv, meta, *, register_only=None, plans=None):
         require(str(Path(ssh).absolute()) == active.get('ssh'), 'review-a-new-ssh-backend-before-use')
     binary = frontend(folder, receipt, active['manifest'])
     if argv[0] == 'offline':
-        require(len(argv) > 1 and argv[1] == 'pack', 'choose-offline-pack-or-inspect-or-verify')
         from tools.lsf_transfer import export
-        target = Path(argument(argv, '--output')).absolute()
+        target = transfer.output.absolute()
         require(not target.is_relative_to(project) and not target.is_relative_to(root),
                 'export-outside-checkout-and-installation')
         result = export(folder, target, selection, STARTER, meta, library_lock,
-                        include_private='--include-private' in argv)
+                        include_private=transfer.include_private)
         report(machine, ok=True, **result)
         return 0
     if client:

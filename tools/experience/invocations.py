@@ -70,6 +70,7 @@ class Commands:
 
     def __init__(self, binary, env, root, source, backend, *, ssh=None, state=None):
         self.binary = str(binary)
+        self.prefix = []
         self.env = env
         self.root, self.source, self.backend = root, source, backend
         self.options = ['--state-root', str(state)] if state else []
@@ -88,6 +89,18 @@ class Commands:
         self.rows.append({'stage': label, 'prompts': answers, 'elapsedMillis': measure.elapsed(before),
                           **measure.events(output)})
 
+    def discard_counter_reply(self, directory):
+        """Submit exactly once. No process in this test can inspect the terminal reply."""
+        where = directory.absolute()
+        require(where.is_relative_to(self.root) and where.name == 'inventory', 'unexpected counter project')
+        start = time.monotonic()
+        command = [self.binary, 'state', 'add', 'accepted', '3', '--apply', *self.options, '--json']
+        result = subprocess.run(command, cwd=where, env=self.env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=self.timeout)
+        require(result.returncode == 0, 'counter submission failed before reply recovery')
+        self.rows.append({'stage': 'discarded-counter-reply', 'status': 0, 'decisions': [],
+                          'elapsedMillis': measure.elapsed(start), **measure.events(result.stderr)})
+
     def call(self, directory, *args, approve=(), expect=0, label=None, timeout=None, env=None):
         """Refusals before dispatch can request a scoped decision. Never retry transport failures."""
         choices = {}
@@ -99,7 +112,7 @@ class Commands:
             options = [*self.options, '--json']
             for key, value in choices.items():
                 options.extend(['--approve', key + '=' + value])
-            result = subprocess.run([self.binary, *args, *options], cwd=where, env=env or self.env, stdin=subprocess.DEVNULL,
+            result = subprocess.run([self.binary, *self.prefix, *args, *options], cwd=where, env=env or self.env, stdin=subprocess.DEVNULL,
                                     capture_output=True, timeout=timeout or self.timeout)
             counter.extend(result.stderr)
             phase = label or args[0]
@@ -109,7 +122,8 @@ class Commands:
                 require(isinstance(payload, dict), 'non-object command response')
             except (ValueError, UnicodeError):
                 raise ValueError(f'{phase}: missing result, status {result.returncode}') from None
-            if result.returncode == expect:
+            if result.returncode == expect and (expect != 4 or
+                    payload.get('request', {}).get('scope') not in approve):
                 break
             failure = payload.get('code') or payload.get('error') or 'refused'
             if not isinstance(failure, str) or not re.fullmatch(r'[A-Za-z0-9._ -]{1,140}', failure):

@@ -37,7 +37,9 @@ def decisions(view, installation, *, execute, provision):
         f'Install and retire disposable {backend} workspaces for this project'
         + (' with private Linux users' if backend == 'wsl2' else ''),
         {k: scope[k] for k in ('backend', 'helper', 'remote', 'runtime', 'toolkit')}))
-    choices.append(store.Decision('build', f'Build {view.spec.service} with the verified {view.spec.language} recipe', scope))
+    action = (f'Assemble static files for {view.spec.service} without a guest compiler' if view.spec.profile == 'site'
+              else f'Build {view.spec.service} with the verified {view.spec.language} recipe')
+    choices.append(store.Decision('build', action, scope))
     if execute:
         policy = admission(view)
         text = ('Create expiring signed test fixtures for reviewed builds' if policy == 'signed-fixture'
@@ -154,7 +156,7 @@ class Session:
         require(store.project_home(self.root, self.directory) == self.home and
                 store.lookup(self.root, self.view.spec, self.view.pins) == self.installation,
                 'project location or toolkit changed during review')
-        record, _ = project.observe(self.directory, self.view.spec, self.view.pins)
+        record, _ = project.observe(self.directory, self.view.spec, self.view.pins, self.root)
         require(record['identity'] == self.view.authored, 'source changed, review the current revision')
 
     def check(self):
@@ -219,7 +221,7 @@ class Session:
                 pending = {'workspace': store.allocate(), 'selection': self.installation['receipt'],
                            'port': port(), 'admission': admission(self.view)}
                 from . import shared_sources
-                if shared_sources.reference(self.root, self.view.pins) is not None:
+                if self.view.spec.profile == 'site' or shared_sources.reference(self.root, self.view.pins) is not None:
                     pending['revision'] = True
                 self.save('reserved', pending=pending)
             item = pending

@@ -15,46 +15,50 @@ Retained memory stays charged until its owner retires.
 
 ## Try LSF
 
-Start with [application development](docs/start/application-development.md).
-Install the packaged tools, create a greeting in Rust, C, TypeScript, Go, Java or
-C#, and run it on a local development node. The controller creates the private
-credentials and manages build, test, edit/watch, restart and cleanup. Your
-application stays outside the LSF checkout; you do not build LSF itself.
+[**Build your first application**](docs/start/application-development.md)
+on Windows x86-64 with WSL2 or Ubuntu 24.04 x86-64. The guide covers the
+host prerequisites, the one-time launcher install and your first edit.
+With `lsf` on PATH, run these commands in a directory of your choice.
 
-Use Windows x86-64 with WSL2 or supported Linux x86-64. An explicit SSH backend
-and optional development container use the same workflow. Native Windows can
-also run the supported portable tests on already compiled capsules.
+```sh
+lsf new hello --lang rust
+cd hello
+lsf run
+```
 
-For a persistent Linux server, follow [native installation](docs/installation.md).
-[Run a node from source](docs/start/first-node.md) remains available for
-contributors and readers who want to inspect the lower-level steps.
+The greeting returns **`Hello, Ada!`**. Choose `rust`, `c`, `typescript`,
+`go`, `java` or `dotnet`. The project keeps your source, tests, `lsf.toml`,
+`lsf.lock` and a few language files. The verified compiler, generated
+bindings and local node stay outside the repository. No LSF checkout is
+required.
 
-LSF is experimental. Version `0.1.0-beta.0` separates the native server
-runtime from the controlled development toolkit. Check the
-[installation and support instructions](docs/installation.md) for your version.
-Hostile multitenancy and production performance remain outside the tested scope.
+- [Call a running service](docs/how-to/install-lsf.md#connect-a-standalone-application)
+  from a Linux application or [adopt existing code](docs/how-to/small-application-projects.md#existing-code-and-editor-support).
+- [Evaluate a server without root](docs/how-to/install-lsf.md#try-a-native-server),
+  [install a persistent node](docs/installation.md) or
+  [build LSF from source](docs/start/first-node.md).
+- [Migrate a beta project](docs/how-to/migrate-capsule.md) or
+  [keep a compiler workspace under explicit control](docs/start/developer-setup.md).
 
-The [documentation website](https://kirilsturkins.github.io/latent-service-fabric/)
-provides Start, Learn, How-to, Reference, Understand and Contribute sections.
-Choose the development documentation for this branch; published versioned guides
-describe their own release and may differ from the current source.
-
-[Changes since alpha.5](docs/start/development-changes.md) covers application
-libraries, approved generators, immutable resources, supported runtime APIs,
-composition diagnostics and transactions. Use the version menu for older tools.
+LSF is experimental. These instructions target **0.1.0-beta.1**.
+On Development, check for a matching [published release](https://github.com/KirilsTurkins/latent-service-fabric/releases)
+before installing. The [documentation website](https://kirilsturkins.github.io/latent-service-fabric/)
+keeps [the current changes](docs/start/development-changes.md) separate
+from older versioned guides. Hostile multitenancy and production performance
+remain outside the tested scope.
 
 ## What you can build
 
 | Goal | Current support | Start here |
 | --- | --- | --- |
-| Run a stateless service | Typed Component Model contracts, bounded execution and fresh state per activation | [Create a capsule](docs/component-development/creating-a-capsule.md) |
-| Commit state and stage an effect | Fresh queries, explicit expected versions and recovery by the original command ID | [Create a stateful capsule](docs/learn/create-a-stateful-capsule.mdx) |
+| Run a stateless service | Typed Component Model contracts, bounded execution and fresh state per activation | [Build a quotation service](docs/learn/application-recipes.mdx) |
+| Commit state and stage an effect | Fresh queries, explicit expected versions and recovery by the original command ID | [Start with a counter](docs/how-to/application-state.md) |
 | Call a service from an application | Native Rust, C, TypeScript, Go, Java and C# clients using the shared local RPC profile | [Client guide](docs/learn/use-a-client.mdx) |
 | Use host capabilities | Policy-controlled providers with shared pools and activation-owned resources | [Use capabilities](docs/learn/use-capabilities.md) |
-| Add a library | Review a dependency graph, build offline and choose a supported runtime | [Add application libraries](docs/how-to/add-application-libraries.md) |
+| Add a library | Review a dependency graph, build offline and choose a supported runtime | [Add application libraries](docs/how-to/application-libraries.md) |
 | Connect to an external service | Typed HTTP or explicitly enabled development TCP with separate grants | [Choose network access](docs/how-to/choose-network-access.md) |
 | Serve a website | Angular/PrimeNG and Docusaurus build recipes, signed static packages, recoverable GET/HEAD cutover and optional edge gzip | [Deliver a website](docs/how-to/deliver-a-website.md) |
-| Combine a website and an API | Static publications and a restricted TypeScript HTTP service under one origin | [Static site and API](docs/how-to/static-site-and-api.md) |
+| Combine a website and an API | Static publications and a restricted TypeScript HTTP service under one origin | [Preview a site and API](docs/how-to/application-web.md) |
 | Operate a container node | Non-root Linux profile, private CI and probes, TLS edge, consistent backup and exclusive ownership handover | [Container guide](docs/operations/container-runtime.md) |
 | Render an Angular application | A supported, bounded server-rendering profile with browser assets | [Angular walkthrough](docs/learn/build-and-deliver-angular.mdx) |
 | Deliver and recover changes | Signed packages, OCI transfer, admission, managed deployment, staged rollout, canary observation and rollback | [Delivery guide](docs/package-delivery.md) |
@@ -65,7 +69,7 @@ documented supported profiles and limitations. The
 [guest SDK guide](docs/component-development/guest-sdk.md) describes the available
 build paths without implying that every external client is also a guest SDK.
 
-The Rust, TypeScript, Java and .NET packages use `0.1.0-beta.0`.
+The Rust, TypeScript, Java and .NET packages use `0.1.0-beta.1`.
 C and Go source SDKs follow the repository release tag; they do not have a
 separate package version. Keep the toolkit and its authenticated selection
 together when upgrading, using a fresh input directory as described in setup.

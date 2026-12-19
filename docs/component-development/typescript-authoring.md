@@ -1,14 +1,16 @@
 # TypeScript compiler and runtime profile
 
+Use `lsf new hello --lang typescript` for [a small application](../start/application-development.md).
+Edit the TypeScript handler and its `@lsf` imports. For a second example,
+[implement a typed quotation service](../learn/application-recipes.mdx).
+The commands below explain [expanded projects](creating-a-capsule.md)
+and the compiler profile behind the packaged tools.
+
 Declare the LOG import for [standard console logging](typescript-standard-console.md),
 including logs from module initialization. Configure the provider grant and
 byte budget before invoking the component.
 
 Ordinary application npm graphs use the [captured dependency workflow](typescript-dependencies.md), separately from the pinned SDK compiler lock.
-
-For application development, use [Creating a capsule](creating-a-capsule.md).
-That shared tutorial has all six language choices and uses `dev init`, `build`,
-`deploy` and `test`. You do not need the source-build commands below for it.
 
 For WIT declarations and strict editor types, use the
 [installed editor command](../development/editor-task-integration.md#typescript) after `dev init`.

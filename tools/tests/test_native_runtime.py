@@ -507,6 +507,28 @@ class FileTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_renumbering_requires_a_retained_handle_owner_inode_and_filesystem(self):
+        owners = {0, os.geteuid()}
+        path = self.root / 'data'
+        path.mkdir(mode=0o700)
+        with patch.object(files, 'persistent_fingerprint', return_value='a' * 64):
+            original = files.identity(path, owners)
+            changed = dict(original, device=original['device'] + 16)
+            self.assertTrue(files.same_root(path, owners, changed))
+            for invalid in (dict(changed, inode=0), dict(changed, uid=-1),
+                            dict(changed, filesystemHandle='b' * 64), dict(changed, foreign=True)):
+                self.assertFalse(files.same_root(path, owners, invalid))
+            legacy = {key: value for key, value in original.items() if key != 'filesystemHandle'}
+            self.assertTrue(files.same_root(path, owners, legacy))
+            self.assertFalse(files.same_root(path, owners, dict(legacy, device=changed['device'])))
+        with patch.object(files, 'persistent_fingerprint', return_value=None):
+            self.assertFalse(files.same_root(path, owners, original))
+        current = files.identity(path, owners)
+        self.assertTrue(files.same_root(path, owners, current))
+        path.rename(self.root / 'before')
+        path.mkdir(mode=0o700)
+        self.assertFalse(files.same_root(path, owners, current))
+
     def test_state_enabled_preflight_uses_the_abi_authenticated_with_the_native_release(self):
         metadata, _payload = fixture()
         engine = metadata["engine"]

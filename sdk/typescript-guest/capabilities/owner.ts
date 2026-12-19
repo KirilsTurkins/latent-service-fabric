@@ -47,7 +47,9 @@ export class Scope {
     let failed = false;
     let failure: unknown;
     for (let i = this.#owners.length - 1; i >= 0; i -= 1) {
-      try { this.#owners[i].close(); }
+      // Only own() appends. The scope is closed before callbacks can add
+      // another entry and the dense array is cleared after the loop.
+      try { this.#owners[i]!.close(); }
       catch (error) { if (!failed) { failed = true; failure = error; } }
     }
     this.#owners = [];

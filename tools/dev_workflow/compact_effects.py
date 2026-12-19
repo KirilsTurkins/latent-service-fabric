@@ -61,7 +61,7 @@ def select(root, directory, args):
     require(spec.template in ('transactional-aggregate', 'order-draft'),
             'choose the effectful aggregate or Order Draft, the counter is state-only')
     kit = project.Template.cached(root, spec, pins)
-    record, authored = project.observe(directory, spec, pins)
+    record, authored = project.observe(directory, spec, pins, root)
     view = project.expand(spec, kit, authored)
     home = store.project_home(root, directory, create=args.apply)
     draft = spec.template == 'order-draft'
@@ -103,7 +103,7 @@ def select(root, directory, args):
                              'ageMillis': limit['maximum_age_millis'], 'deduplication': req['protocol']})
     if args.apply:
         with state.lock(home):
-            require(record == project.observe(directory, spec, pins)[0], 'project changed during destination selection')
+            require(record == project.observe(directory, spec, pins, root)[0], 'project changed during destination selection')
             for kind, original in candidates.items():
                 require(original == inspect(getattr(args, kind + '_inspection'), directory, kind),
                         'provider inspection changed')

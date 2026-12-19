@@ -231,8 +231,12 @@ class TypeGenerator:
         paths['net'] = paths['node:net'] = ['./generated/net-runtime.d.ts']
         # Compiler-generated wrappers use stackful calls: asynchronous host WIT
         # still suspends in Wasmtime, never a hidden JavaScript event loop.
-        config = {"compilerOptions": {"target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler",
-                  "strict": True, "noEmit": True, "lib": ["ES2022"], "types": [], "paths": paths},
+        from tools.dev_workflow import typescript_options as checks
+        options = {}
+        if (work / checks.FILE).exists():
+            from tools.dev_workflow.common import decode
+            options = checks.verified(decode(read_file(work / checks.FILE, 65536)))
+        config = {"compilerOptions": {**checks.FIXED, **options, "paths": paths},
                   "include": ["src/**/*.ts", "generated/**/*.d.ts"]}
         if application_modules is not None:
             config["compilerOptions"]["customConditions"] = application_modules["conditions"]

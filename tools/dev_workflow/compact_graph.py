@@ -121,6 +121,9 @@ class Graph:
                     native[name[7:]] = value
                 else:
                     files[name] = value
+            if spec.language == 'typescript':
+                from . import typescript_options
+                typescript_options.check_packages(native)
             manifest = dependencies.capture_document(files[capture.MANIFEST])
             lock = dependencies.capture_document(files[capture.LOCK])
             capture.validate_manifest(manifest, spec.language)

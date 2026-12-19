@@ -1,5 +1,9 @@
 # Set up your development workspace
 
+For a small `lsf.toml` project, [start with the launcher](application-development.md).
+`lsf run` provisions the workspace after your approval. The manual steps
+below are for the explicit `latent-dev` workflow.
+
 [Get the tools](developer-setup.md) and
 [verify the setup script](developer-setup.md#verify-the-workspace-script)
 included with your selection. Keep the same terminal open. Use the script
@@ -191,7 +195,7 @@ follow [recovery](../how-to/developer-commands.md).
 
 ## Use a remote Linux host instead
 
-Choose [SSH](../how-to/developer-commands.md#configure-an-ssh-backend).
+Choose [SSH](../how-to/install-lsf.md#configure-an-ssh-backend).
 Use [remote setup](../learn/create-a-stateful-capsule.mdx#2-prepare-a-workspace-outside-the-repository)
 for a transaction workspace. For standard templates select `--backend ssh`
 at download time. Append the absolute backend file path on Linux or

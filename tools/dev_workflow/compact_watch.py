@@ -32,9 +32,9 @@ def request_stop(home):
     return True
 
 
-def capture(directory):
+def capture(directory, root=None):
     spec, pins = project.manifest(directory)
-    return project.observe(directory, spec, pins)[0]['identity']
+    return project.observe(directory, spec, pins, root)[0]['identity']
 
 
 def event(terminal, stage, **detail):
@@ -104,7 +104,7 @@ class Watch:
         event(self.terminal, stage, **details)
 
     def capture(self):
-        return capture(self.directory)
+        return capture(self.directory, self.root)
 
     def resolve(self, observed):
         view = project.resolve(self.directory, self.root)

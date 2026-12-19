@@ -5,9 +5,18 @@ export const languageLabels = Object.freeze({
 });
 
 const argumentsByTarget = {
-  guest: /(--language |-Language |^source "\$WorkspaceScript" (?:--(?:reopen|resume) )?)rust(?=[ \n]|$)/gm,
+  guest: /(^lsf new [a-z][a-z0-9-]* --lang |--language |-Language |^source "\$WorkspaceScript" (?:--(?:reopen|resume) )?)rust(?=[ \n]|$)/gm,
   client: /^(Language=)rust$/gm,
 };
+
+export function installerCommand(source) {
+  // A snapshot keeps its own release URL. Never take a package name, path,
+  // version or interpreter from the query string or a stored preference.
+  if (!/^python -I -m pip install --no-deps -r https:\/\/raw\.githubusercontent\.com\/KirilsTurkins\/latent-service-fabric\/\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?\/packaging\/dev\/lsf-requirements\.txt\n?$/.test(source)) {
+    throw new Error('Expected the pinned launcher install command');
+  }
+  return source;
+}
 
 export function commandTarget(metadata) {
   if (!metadata?.includes('lsf-command')) return undefined;
@@ -50,6 +59,7 @@ export function downloadCommand(source, host) {
 }
 
 const guides = new Set([
+  'start/application-development', 'learn/application-recipes', 'how-to/small-application-projects',
   'start/developer-setup', 'start/development-workspace', 'development/windows-developer-workflow',
   'how-to/verify-candidate',
   'learn/create-a-stateful-capsule', 'learn/install-a-transaction-client', 'learn/call-a-stateful-capsule',

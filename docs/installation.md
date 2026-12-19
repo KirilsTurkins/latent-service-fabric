@@ -2,7 +2,7 @@
 
 Choose the **developer toolkit** to create and test an application, or the
 **native Linux runtime** for a persistent standalone server. The target version
-is **0.1.0-beta.0**. Check [GitHub Releases](https://github.com/KirilsTurkins/latent-service-fabric/releases)
+is **0.1.0-beta.1**. Check [GitHub Releases](https://github.com/KirilsTurkins/latent-service-fabric/releases)
 for the signed assets before starting. The developer toolkit includes a disposable
 test node and six compiler choices. The server runtime has its own installer,
 security profiles and systemd service. Use the same version throughout.
@@ -10,13 +10,13 @@ security profiles and systemd service. Use the same version throughout.
 For transactions, choose the transaction compiler and provision protected
 storage on the execution host. A default stateless node will refuse the
 transaction profile. For older downloads, select the matching website version.
-The alpha.5 node has no transaction storage.
 
 ## Choose your starting point
 
 | What you want to do | Follow this guide |
 | --- | --- |
-| Create and test a local application | [Get the developer tools](start/developer-setup.md), then [application development](start/application-development.md) |
+| Create and test a local application | [Install the launcher and build an application](start/application-development.md) |
+| Try a server without administrative privileges | [Rootless evaluation](how-to/install-lsf.md#try-a-native-server) |
 | Install a persistent Linux server | [Native installation below](#install-the-native-runtime) |
 | Test a write, rejection and restart on an installed node | [Native counter](#check-a-native-counter-after-installation), using a signed publication and a fresh namespace |
 | Build and inspect LSF itself | [Run your first node from source](start/first-node.md) |
@@ -42,7 +42,7 @@ Landlock ABI 3/seccomp compiler sandbox.
 
 The release includes authenticated acceptance receipts for the published
 archive. They cover the local and enforced profiles, reboot, a retained
-deployment, recovery and the [upgrade from a stateless alpha.5 node](../packaging/linux/INSTALL.md#upgrade-a-stateless-alpha5-node-to-beta0).
+deployment, recovery and the [upgrade from beta.0](../packaging/linux/INSTALL.md#upgrade-from-beta0-to-beta1).
 Review the [execution profiles](runtime/execution-security-profiles.md)
 before selecting a node configuration.
 
@@ -62,7 +62,7 @@ directory and check the version against the approval for your server.
 ```bash
 set -eu
 umask 077
-VERSION=0.1.0-beta.0
+VERSION=0.1.0-beta.1
 Transfer=$(mktemp -d "$HOME/lsf-release.XXXXXXXX")
 Archive="lsf-$VERSION-x86_64-unknown-linux-gnu.tar.gz"
 gh release download "$VERSION" --repo KirilsTurkins/latent-service-fabric \

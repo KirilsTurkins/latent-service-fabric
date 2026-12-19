@@ -19,6 +19,8 @@ def prepare(root, args, descriptor, tools):
     site = web.Site.parse(args['manifest'].encode())
     require(site.spec.service == descriptor['service'] and descriptor['name'] == site.spec.name,
             'web-application-owner-mismatch')
+    from . import site_tools
+    require(bool(site.routes) == (descriptor['schemaVersion'] != site_tools.SCHEMA), 'different-web-tool-profile')
     if site.routes:
         require(state.load(root, 'project.json')['descriptor'] == descriptor, 'web-build-changed')
     fixtures = args['fixtures']
@@ -121,7 +123,9 @@ def inspect(root, args, descriptor, tools, *, apply):
 
 def serve(root, arguments):
     require(root.name.startswith('test-'), 'web-requires-owned-test-workspace')
-    descriptor = project.validate(arguments['descriptor'])
+    from . import site_tools
+    raw = arguments['descriptor']
+    descriptor = site_tools.validate(raw) if raw.get('schemaVersion') == site_tools.SCHEMA else project.validate(raw)
     tools = Path(tool_install.selected_root(root, descriptor))
     if arguments['action'] == 'reuse':
         from . import web_reuse

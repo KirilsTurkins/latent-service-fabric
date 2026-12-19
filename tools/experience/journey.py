@@ -157,31 +157,21 @@ def lifecycle(app, directory, history, *, persistent=False):
 
 
 def standard(app, work, language, template):
-    directory = work / template
-    app.call(work, 'new', template, '--lang', language, '--template', template)
+    directory = work / ('quotes' if template == 'blank' else template)
+    app.call(work, 'new', directory.name, '--lang', language, '--template', template,
+             *(['--package', 'shop:quotes'] if template == 'blank' else []))
     info = app.call(directory, 'inspect')
     count = len(info['cases'])
     history = measure.Project(directory, cases=count)
     sample = app.call(directory, 'run', approve=TEST)
     require(sample['passed'] and sample['response']['activation'], 'no example response')
     history.capture('first-reply')
-    suite(app, directory, history)
+    suite(app, directory, history, include_native=language == 'go' and template in ('shipping', 'word-count'))
     editor(app, directory, history)
     lifecycle(app, directory, history)
     if template == 'blank':
-        change = ['api', 'add', 'calculate', '--arg', 'items:u32', '--returns', 'u32']
-        app.call(directory, *change)
-        history.capture('api-preview')
-        app.call(directory, *change, '--apply')
-        actual = app.call(directory, 'api', 'inspect', '--exact')
-        require('calculate' in str(actual), 'new exported function missing')
-        changed = app.call(directory, 'run', '2', '--operation', 'calculate', approve=TEST)
-        require(changed['passed'] and changed['response']['activation']
-                and changed['response']['values'] == [{'ok': 2}], 'new operation omitted')
-        app.call(directory, 'api', 'export', '--use', '--apply')
-        require((directory / 'api.wit').is_file(), 'explicit WIT missing')
-        app.call(directory, 'api', 'inline', '--apply')
-        require(app.call(directory, 'test', approve=TEST)['passed'], 'declared application cases failed')
+        from . import article
+        article.quote(app, directory, language, history, TEST)
     stop(app, directory)
     if template != 'blank':
         history.capture('stopped')
@@ -194,19 +184,24 @@ def counter(app, work, language):
     history = measure.Project(path, cases=len(app.call(path, 'inspect')['cases']))
     approved = (*TEST, 'storage', 'namespace', 'state-access')
     zero = app.call(path, 'run', approve=approved)
-    require(zero['fresh'] and zero['count'] == 0, 'fresh counter missing')
+    require(zero['fresh'] and zero['count'] == '0', 'fresh counter missing')
     history.capture('first-reply')
     # Each mutation has its own stable name and exactly one dispatch. Reopen
     # the stopped node in a new process for each subsequent inspection.
-    for name, args, expected in (('accepted', (), True), ('rejected', ('--reject',), False)):
-        added = app.call(path, 'state', 'add', name, '3', *args, '--apply')
-        require(added['committed'] is expected and added['operation'] == name, 'counter outcome mismatch')
-        app.call(path, 'stop')
-        recovery = app.call(path, 'state', 'recover', name)
-        require(recovery['committed'] is expected and recovery['disposition'] == added['disposition'],
-                'recovery changed the original result')
+    app.discard_counter_reply(path)
+    app.call(path, 'stop')
+    committed = app.call(path, 'state', 'recover', 'accepted')
+    require(committed['committed'] and committed['operation'] == 'accepted', 'original result missing')
+    app.call(path, 'state', 'add', 'accepted', '9', '--apply', expect=2, label='duplicate-name')
+    again = app.call(path, 'state', 'recover', 'accepted')
+    require(again['committed'] and again['disposition'] == committed['disposition'], 'duplicate changed outcome')
+    rejected = app.call(path, 'state', 'add', 'rejected', '3', '--reject', '--apply')
+    app.call(path, 'stop')
+    recovery = app.call(path, 'state', 'recover', 'rejected')
+    require(not rejected['committed'] and not recovery['committed'] and recovery['operation'] == 'rejected'
+            and recovery['disposition'] == rejected['disposition'], 'recovery changed a rejected result')
     final = app.call(path, 'test')
-    require(final['count'] == 3 and final['fresh'], 'rejected or recovered command changed the value')
+    require(final['count'] == '3' and final['fresh'], 'rejected or recovered command changed the value')
     history.capture('recovered')
     app.call(path, 'clean', expect=2)
     app.call(path, 'state', 'remove', '--apply', approve=('remove-state',))

@@ -1,13 +1,15 @@
 """Create the probe and candidate installation requirement at the approved tool source."""
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import zipfile
 
-from tools import build_dev_candidate, lsf_wheel
+from tools import build_dev_candidate
 from tools.dev_workflow import candidate_release
 from tools.dev_workflow.common import digest, require
 
@@ -29,6 +31,10 @@ def probe(destination):
     modules.extend('experience/' + path.stem for path in sorted((ROOT / 'tools/experience').glob('*.py'))
                    if path.name not in ('package.py', 'linux_host.py'))
     files = {'tools/' + name + '.py': (ROOT / 'tools' / (name + '.py')).read_bytes() for name in modules}
+    from . import article
+    for language in article.LANGUAGES:
+        article.example(language)
+    files['tools/experience/' + article.GUIDE] = article.guide().encode()
     files.update({'tools/__init__.py': b'', '__main__.py':
         b'from tools.experience.main import main\nraise SystemExit(main())\n',
         'LICENSE': (ROOT / 'LICENSE').read_bytes(), 'NOTICE': (ROOT / 'NOTICE').read_bytes()})
@@ -41,17 +47,31 @@ def prepare(support, selection, conductor):
     source = selection['sourceCommit']
     require(source == conductor == selection['conductorSourceCommit'], 'candidate launcher and conductor must match')
     estimates = {name: row['size'] for name, row in selection['downloads']['archives'].items()}
-    require(set(candidate_release.products()) | {'native'} == estimates.keys(), 'incomplete schedule')
+    require(set(candidate_release.products(selection['approvedDeveloperPolicy']['version'])) | {'native'} == estimates.keys(), 'incomplete schedule')
     policies = {'developer': selection['approvedDeveloperPolicy'], 'runtime': selection['approvedRuntimePolicy']}
     require(selection['independentPolicyApproved'] is True and selection['consentProvisionAndInstall'] is True and
             {source} == {v['sourceCommit'] for v in policies.values()}, 'explicit matching candidate approvals required')
     starter = support / candidate_release.STARTER
     build_dev_candidate.build(starter, source)
-    wheel = lsf_wheel.write(support, starter, policies, estimates=estimates, candidate=True,
-        developer_run=selection['candidateRuns']['developer']['id'],
-        native_run=selection['candidateRuns']['runtime']['id'])
-    requirement = f'{wheel.name} --hash=sha256:{hashlib.sha256(wheel.read_bytes()).hexdigest()}\n'
-    (support / 'install.txt').write_bytes(requirement.encode('ascii'))
+    # The checked-out source must rebuild the exact archive from the selected
+    # publisher. The public starter authenticates it and both runs before
+    # emitting the candidate wheel, just as on a developer's machine.
+    with tempfile.TemporaryDirectory() as temp:
+        path = Path(temp)
+        policy = path / 'approved.json'
+        policy.write_bytes(json.dumps(policies).encode())
+        dist = path / 'candidate'
+        subprocess.run([sys.executable, '-I', '-B', str(starter.absolute()), 'launcher', '--policies', str(policy),
+                        '--developer-run', str(selection['candidateRuns']['developer']['id']),
+                        '--runtime-run', str(selection['candidateRuns']['runtime']['id']), '--output', str(dist)],
+                       check=True, timeout=360)
+        wheel = support / candidate_release.wheel_name(policies['developer']['version'])
+        raw = (dist / wheel.name).read_bytes()
+        with zipfile.ZipFile(dist / wheel.name) as archive:
+            require(json.loads(archive.read('latent_service_fabric/install.json'))['bytesByRole'] == estimates,
+                    'candidate roles changed during qualification')
+        wheel.write_bytes(raw)
+        (support / 'install.txt').write_bytes((dist / 'install.txt').read_bytes())
     probe(support / 'experience.pyz')
     (support / 'experience_linux.py').write_bytes((ROOT / 'tools/experience/linux_host.py').read_bytes())
     print('Prepared isolated launcher and measurements', source, digest(wheel.read_bytes()))

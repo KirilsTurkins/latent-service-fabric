@@ -109,7 +109,8 @@ def typescript(code: str, template: str, *, public: bool, package=None, depth=1,
         require(not spec.startswith('@lsf/') or spec in modules, f'unknown SDK module {spec[:80]}')
         return match[1] + modules.get(spec, spec) + match[3]
 
-    return re.sub(r"""(?m)^(\s*import\s+[^;\n]+?\s+from\s+['"])([^'"\n]+)(['"])""", replace, code)
+    declaration = r"""(?m)^([ \t]*(?:import|export)\s+(?:[^;'"]+?\bfrom\s+)?['"])([^'"\n]+)(['"])"""
+    return re.sub(declaration, replace, code)
 
 
 def rust_parts(raw: bytes):
@@ -134,7 +135,7 @@ def native_files(spec: Spec, files: dict[str, bytes]):
     if spec.language == 'go':
         module = files['app/go.mod'].decode().splitlines()
         module[0] = f'module {spec.name}'
-        if spec.template in ('greeting', 'counter'):
+        if spec.template in (*STANDARD, 'counter'):
             return {'go.mod': ('\n'.join(module[:3]) + '\n').encode()}
         return {'go.mod': ('\n'.join(module) + '\n').encode(), 'go.sum': files['app/go.sum']}
     return {}
@@ -165,6 +166,11 @@ def starter(spec: Spec, files: dict[str, bytes]) -> dict[str, bytes]:
         main = 'src/greeting/greeting.go'
         code = source(files['app/' + main])
         sources['src/greeting/greeting_test.go'] = files['app/src/greeting/greeting_test.go']
+    elif lang == 'go':
+        from . import compact_go
+        if kind in compact_go.EXAMPLES:
+            return {**native_files(spec, files), **compact_go.standard(kind, code)}
+        code = compact_go.transaction(kind, code, public=True)
     elif lang == 'typescript':
         code = typescript(code, kind, public=True)
     sources[main] = code.encode()
@@ -213,10 +219,23 @@ public final class Capsule implements Bindings.Exports {{
 '''.encode()
 
 
+def native_matches(spec, name, actual, expected):
+    if actual == expected:
+        return True
+    if spec.language == 'go' and name == 'go.mod':
+        from . import compact_go
+        return compact_go.same_requirements(actual, expected)
+    if spec.language == 'dotnet' and name == 'Capsule.csproj':
+        from . import compact_dotnet
+        compact_dotnet.settings(actual, packages=False)
+        return True
+    return False
+
+
 def native_view(spec: Spec, files: dict, authored: dict) -> None:
     expected = native_files(spec, files)
     for name in NATIVE.get(spec.language, ()):
-        require(authored.get(name) == expected.get(name),
+        require(native_matches(spec, name, authored.get(name), expected.get(name)),
                 f'{name}: changed native inputs require dependency review')
     if spec.language != 'rust':
         return
@@ -257,7 +276,8 @@ def project_sources(spec: Spec, files: dict[str, bytes], authored: dict[str, byt
             del files[path]
     if lang == 'typescript':
         for path, raw in list(sources.items()):
-            require('/node_modules/' not in path and '/@lsf/' not in path, f'{path}: reserved SDK module')
+            require(not {'node_modules', '@lsf'}.intersection(path.casefold().split('/')),
+                    f'{path}: reserved SDK module')
             if path != entry:
                 sources[path] = typescript(raw.decode(), kind, public=False,
                     package=surface.path.replace(':', '-') if surface else None, depth=path.count('/'),
@@ -272,15 +292,15 @@ def project_sources(spec: Spec, files: dict[str, bytes], authored: dict[str, byt
                           'shipping': 'quote(items: u32, express: bool) -> u32', 'task-delay': 'run(mode: string) -> string'}
             methods = (compact_methods.Method.parse(signatures[kind]),)
         compact_bindings.dotnet_entry(sources, package, methods)
+    elif lang == 'go':
+        from . import compact_go
+        compact_go.project(spec, sources, surface, files['app/wit/world.wit'])
     elif surface:
         from . import compact_bindings
         compact_bindings.project(spec, sources, surface)
     elif lang == 'java' and kind in STANDARD:
         require(entry not in sources, 'application shadows the generated Java bridge')
         sources[entry] = java_bridge(kind, sources)
-    elif lang == 'go' and kind == 'greeting':
-        require(entry not in sources and 'src/greeting/greeting.go' in sources, 'missing or shadowed Go handler')
-        sources[entry] = base
     else:
         require(entry in sources, f'{entry}: missing handler')
         code = sources[entry].decode()

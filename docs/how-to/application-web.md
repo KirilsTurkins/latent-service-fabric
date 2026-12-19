@@ -1,9 +1,15 @@
 # Serve a site with a local API
 
 Use the [installed command](install-lsf.md) on Linux or Windows with WSL2.
-For a site without any guest code, start with `lsf web new homepage` and
-edit `homepage/site/index.html`. To exercise a real capsule from the browser,
-try the status example instead.
+For a site without guest code, run `lsf web new homepage`, edit
+`homepage/site/index.html` and run `lsf web serve` inside `homepage`.
+Review the private test signature and open the printed URL. The static
+profile downloads the verified route engine and test signer alongside the
+frontend and node. It needs no guest compiler, npm install or language SDK.
+Press Ctrl+C to stop.
+
+For a real capsule behind the browser, select the API profile at creation.
+It adds the TypeScript compiler and a small HTTP handler.
 
 ```sh
 lsf web new status --api
@@ -65,9 +71,15 @@ Repeat with `--apply` and run `lsf web plan`. LSF never runs project scripts
 to discover assets. Keep generated framework output ignored using the
 framework's existing rules and rebuild it on a fresh checkout.
 
-For a new API without an upstream, add `api/echo.ts` exporting a synchronous
-`handle(request)` for the buffered web interface, and append an explicit
-route. Use the generated status example as the full handler reference.
+If the existing site needs server code, include `--api` in the preview
+and apply commands. This selects the API toolkit and writes a new
+`api/status.ts` without replacing the existing page. A static-only lock
+cannot run a handler. To try the API separately, point a fresh project at
+a copy of the output.
+
+In an API project, add `api/echo.ts` exporting a synchronous `handle(request)`
+for the buffered web interface and append a route to `lsf.toml`. Use the
+generated status example as the full handler reference.
 
 ```toml
 [[route]]

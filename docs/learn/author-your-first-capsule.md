@@ -1,13 +1,15 @@
 # Understand your first capsule
 
 The [packaged application walkthrough](../start/application-development.md)
-creates a greeting program: send `Ada`, receive `Hello, Ada!`. This page explains
+creates a greeting program. Send `Ada` to receive `Hello, Ada!`. This page explains
 the files you created and how an input becomes a typed answer. You can write the
 same capsule in Rust, C, TypeScript, Go, Java or C#.
 
 ## 1. Read the contract
 
-Open the WIT contract under your project's `app` directory. The greeting exports:
+In the small project run `lsf api inspect --wit`. The SDK supplies this
+contract. Your repository needs no copy. The greeting exports the following
+function.
 
 ```wit
 greet: func(name: string) -> result<string, string>;
@@ -24,13 +26,16 @@ checks calls against the contract before running the function.
 
 ## 2. Follow the implementation
 
-Select your language above this complete greeting example:
+Open [your handler](../start/application-development.md#find-and-edit-your-code).
+The example below shows the equivalent, explicit guest implementation
+from the compiler tutorial. In a small project, LSF generates the
+integration code around your handler.
 
 <!-- lsf-example: guest/tutorial-greeting capsule -->
 
 The program trims the supplied name, rejects empty or excessive input, and
-returns the greeting. Open the matching source under `app` in the project
-created by `dev init`. Edit that source, then use `dev build` to compile it.
+returns the greeting. In the compact layout, edit `src` and run `lsf test`.
+In the explicit compiler workflow, edit `app` and use `dev build`.
 The [edit guide](deliver-and-recover-a-capsule.md)
 also shows a Rust watch session that changes `Hello,` to `Welcome,` and keeps
 the previous deployment working through a compiler error.
@@ -43,15 +48,17 @@ six language choices, but their libraries have different jobs.
 
 | File or directory | What you use it for |
 | --- | --- |
-| `app` | Edit the application source and its WIT contract |
-| `latent.project.json` | Review the selected compiler, build recipe and output paths |
-| `tests/scenarios.json` | See the named success and failure cases |
-| `tests/*-input.json` and `tests/*-expected.json` | Read or change a case's input and expected typed answer |
-| `.vscode/tasks.json`, after `dev editor` | Run the same commands from an optional editor |
+| `src` | Implement your handler |
+| `lsf.toml` | Describe the service, language and requested access |
+| `lsf.lock` | Keep the verified compiler and SDK selection reproducible |
+| `tests/cases.toml` | Check successful and rejected requests |
+| Native project files | Resolve the libraries used by your language |
 
-`dev build` produces the component and its manifests. `dev deploy` selects that
-accepted build for your service. The frontend keeps the generated identifiers
-and node credentials; you do not copy them into your source.
+Use `lsf inspect` to see the service and limits. Run `lsf editor --tasks` to
+preview private editor settings. `lsf build` produces a component and its
+manifests outside the project. `lsf run` builds and deploys a reviewed
+snapshot to the local development node and sends a request. To change
+the contract, [add an operation](application-recipes.mdx).
 
 Each call starts with fresh guest state. A global variable is not storage for
 the next request. Host access needs an explicit deployment grant: importing a

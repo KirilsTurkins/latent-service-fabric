@@ -585,6 +585,8 @@ def main(argv=None):
         next_step = 'lsf recover' if exc.uncertain else 'lsf inspect'
         if args.command == 'state' and args.action == 'add' and getattr(args, 'apply', False) and exc.uncertain:
             next_step = 'lsf state recover ' + args.name
+        elif 'installation-root-substitution' in code:
+            next_step = 'Restore the original distribution and storage mount. Keep the existing data and installation receipt.'
         elif args.command == 'client':
             next_step = 'lsf client lookup --key KEY --credential PATH' if exc.uncertain else 'lsf client inspect'
         elif args.command in ('update', 'rollback'):

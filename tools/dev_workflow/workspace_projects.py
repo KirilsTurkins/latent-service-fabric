@@ -96,12 +96,12 @@ def example(root, parent, name, provider='typescript'):
             'next': 'cd ' + name + '  then  lsf workspace plan'}
 
 
-def observe(directory, spec, pins, interface):
+def observe(directory, spec, pins, interface, private=None):
     roots = [spec.source, spec.tests]
     if os.path.lexists(directory / 'tests/data'):
         roots += ['tests/data']
     roots += sorted({r.source for r in spec.resources})
-    roots += [p for p in compact_languages.NATIVE.get(spec.language, ()) if os.path.lexists(directory / p)]
+    roots += project.native_roots(directory, spec, private)
     _, sources = snapshot.observe(directory, roots, editor_noise=True)
     require(not {model.MANIFEST, model.LOCK, 'api.wit'}.intersection(sources), 'ambiguous member inputs')
     sources[model.MANIFEST] = spec.render()
@@ -153,7 +153,8 @@ class Projects:
 
     def inputs(self, name):
         member = self.members[name]
-        return observe(self.workspace / member.path, self.specs[name], self.pins[member.preset], self.interfaces.get(name))
+        return observe(self.workspace / member.path, self.specs[name], self.pins[member.preset],
+                       self.interfaces.get(name), self.root)
 
     def view(self, name):
         if name in self.views:
@@ -256,6 +257,8 @@ class Projects:
                    (model.MANIFEST, model.LOCK, '.gitattributes')}
         changes[model.LOCK] = self.lock, after
         changes[model.MANIFEST] = self.manifest, raw
+        from . import author_tree
+        author_tree.visible(self.workspace, changes)
         if args.apply:
             home = store.project_home(self.root, self.workspace, create=True)
             apply_workspace(self.workspace, home, changes, action='add-member-' + name)

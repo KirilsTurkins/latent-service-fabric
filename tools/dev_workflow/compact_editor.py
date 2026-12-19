@@ -140,9 +140,13 @@ def typescript_files(view, directory, folder, settings, files):
         elif name.startswith('prepared/node_modules/'):
             public = name.removeprefix('prepared/node_modules/').removesuffix('.d.ts')
             mapping.setdefault(public.removesuffix('/index'), ['./' + name])
+    from . import typescript_options as checks
+    from .common import decode
+    options = checks.verified(decode(view.files.get('app/' + checks.FILE, b'{}')))
+    if view.libraries:
+        options['customConditions'] = view.libraries.summary()['selection']['conditions']
     files['tsconfig.json'] = document({'compilerOptions': {
-        'strict': True, 'noEmit': True, 'module': 'ESNext', 'moduleResolution': 'Bundler',
-        'types': [], 'target': 'ES2022', 'lib': ['ES2023', 'ESNext.Disposable'], 'paths': mapping},
+        **checks.FIXED, **options, 'paths': mapping},
         'include': [(directory / view.spec.source).as_posix() + '/**/*.ts']})
     settings['typescript.tsdkPrompt'] = False
     return 'tsconfig.json', document({'extends': str(folder / 'tsconfig.json')})
@@ -190,7 +194,7 @@ public readonly struct Result<T, E>
     references = ''.join('<Reference Include=' + quoteattr(Path(n).stem) + ' HintPath=' + quoteattr(n) +
                          ' Private="false" />' for n in sorted(files) if n.endswith('.dll'))
     project_file = ('<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup><TargetFramework>net10.0</TargetFramework>'
-                    '<Nullable>enable</Nullable><EnableDefaultCompileItems>false</EnableDefaultCompileItems>'
+                    f'<Nullable>{view.nullable}</Nullable><EnableDefaultCompileItems>false</EnableDefaultCompileItems>'
                     '<AllowUnsafeBlocks>true</AllowUnsafeBlocks><RunAnalyzers>false</RunAnalyzers>'
                     '<DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>'
                     '<NuGetAudit>false</NuGetAudit></PropertyGroup>\n  <ItemGroup><Compile Include=' +
@@ -214,11 +218,13 @@ def go_files(view, directory, folder, settings, files):
 
 
     if 'prepared/module/go.mod' in files:
+        from . import compact_go
+        compact_go.editor(files, view.spec.template)
         app = json.dumps(str(directory), ensure_ascii=False)
         files['go.work'] = ('go 1.27.5\n\nuse (\n\t' + app + '\n\t./prepared/module\n)\n\n'
             'replace go.bytecodealliance.org/pkg => ./prepared/runtime\n').encode()
         settings['go.toolsEnvVars']['GOWORK'] = str(folder / 'go.work')
-        if view.spec.template not in ('greeting', 'counter'):
+        if view.spec.profile == 'transaction' and view.spec.template != 'counter':
             settings['go.toolsEnvVars'].update(GOOS='wasip1', GOARCH='wasm', CGO_ENABLED='0')
 
 
@@ -266,7 +272,7 @@ def dispatch(args, view, directory, root, *, installation=None, terminal=None, c
     if not check:
         def check():
             if args.action != 'clean':
-                require(project.observe(directory, view.spec, view.pins)[0]['identity'] == view.authored,
+                require(project.observe(directory, view.spec, view.pins, root)[0]['identity'] == view.authored,
                         'project changed, preview again')
     home = store.project_home(root, directory, create=args.apply)
     folder = home / 'editor'

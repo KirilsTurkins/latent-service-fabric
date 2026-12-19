@@ -142,10 +142,10 @@ def application(directory, old, new, rollback, args, terminal):
     spec = previous.spec
     frozen = model.Pins.load(rollback, spec) if rollback else None
     kit = store.select(new, spec, frozen)
-    record, authored = project.observe(directory, spec, previous.pins)
+    record, authored = project.observe(directory, spec, previous.pins, old)
     require(record['identity'] == previous.authored, 'source changed, restart the update')
     def check():
-        require(project.observe(directory, spec, previous.pins)[0]['identity'] == previous.authored,
+        require(project.observe(directory, spec, previous.pins, old)[0]['identity'] == previous.authored,
                 'source changed, previous selection retained')
         if spec.access or spec.template in ('transactional-aggregate', 'order-draft'):
             require(project.resolve(directory, old).identity == previous.identity, 'local bindings changed')

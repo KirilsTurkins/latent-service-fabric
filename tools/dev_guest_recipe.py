@@ -19,9 +19,10 @@ from tools.dev_workflow.common import encode, require, sha
 
 
 def diagnostics(output: Path, language: str) -> None:
-    """Forward Cargo's primary source diagnostics, not arbitrary retained logs."""
+    """Forward only primary compiler locations within selected sources."""
     if language == "c":
-        c_diagnostics(output)
+        from tools.dev_workflow.diagnostics import forward_capture
+        forward_capture(output, language="c")
         return
     if language in {"java", "dotnet", "go", "typescript"}:
         from tools.dev_managed_tools import diagnostics as managed_diagnostics
@@ -81,26 +82,6 @@ def cargo_diagnostics(output: Path):
             return
         remaining -= len(record)
         yield record
-
-
-def c_diagnostics(output: Path) -> None:
-    from tools.dev_workflow import paths
-    from tools.dev_workflow.common import decode
-    if not (output / "diagnostic-source.json").exists():
-        return
-    mapping = decode(paths.read(output, "diagnostic-source.json", 16384))
-    prefix = (mapping["capturedSource"] + "/").encode()
-    replacement = (mapping["requestedSource"] + "/").encode()
-    retained = 0
-    for path in sorted((output / "logs").glob("*-zig.stderr.txt")):
-        for line in paths.read(path.parent, path.name, 4 * 1024 * 1024).splitlines():
-            if len(line) > 16384 or prefix not in line:
-                continue
-            raw = line.replace(prefix, replacement) + b"\n"
-            retained += len(raw)
-            if retained > 128 * 1024:
-                return
-            sys.stderr.buffer.write(raw)
 
 
 def compile_rust(payload: Path, project: Path, output: Path, check, *, executable_approval: str | None = None) -> None:

@@ -65,11 +65,14 @@ def schedule(app, projects, language, report, *, part):
         if part != 'transport':
             for template in ('shipping', 'word-count', 'blank', *(('task-delay',) if language == 'dotnet' else ())):
                 report[template] = journey.standard(app, projects, language, template)
-            if language == 'c' and app.backend == 'linux':
-                repeat_apps(app, projects, report)
-                from . import composition, transfer
-                report['mixed'] = composition.mixed(app, projects)
-                report['transfer'] = transfer.prepare(app, projects)
+            if app.backend == 'linux':
+                from . import transfer
+                if language == 'c':
+                    from . import composition, transition
+                    repeat_apps(app, projects, report)
+                    report['toolkitUpgrade'] = transition.run(app, projects)
+                    report['mixed'] = composition.mixed(app, projects)
+                report['transfer'] = transfer.prepare(app, projects, language)
             if language == 'typescript' and app.backend == 'linux':
                 from . import composition
                 report['site'] = composition.website(app, projects, False)
@@ -121,7 +124,7 @@ def run(args, support):
     try:
         if args.receive:
             from . import transfer
-            report['received'] = transfer.receive(app, projects, args.receive)
+            report['received'] = transfer.receive(app, projects, args.receive, args.language)
         else:
             schedule(app, projects, args.language, report, part=args.part)
         version = app.call(projects, 'version')

@@ -12,7 +12,9 @@ from .common import decode, members, require
 
 
 def decision(view, installation):
-    require(view.spec.language in ('rust', 'go') and view.spec.template == 'greeting' and not view.pins.dependencies,
+    supported = (view.spec.language == 'rust' and view.spec.template == 'greeting' or
+                 view.spec.language == 'go' and view.spec.profile == 'standard')
+    require(supported and not view.pins.dependencies,
             'native tests require a standalone Rust or Go handler with no external dependencies')
     return compact_store.Decision('native',
         'Run this exact source and its unit tests as native code under the Linux workspace account, outside Wasm',
@@ -42,7 +44,7 @@ def go(sdk, directory, cache, env, owner):
     env.update(GOENV='off', GOWORK='off', GOTOOLCHAIN='local', GOPROXY='off', GOSUMDB='off', GOFLAGS='',
                CGO_ENABLED='0', GO111MODULE='on', GOPATH=str(cache / 'gopath'), GOMODCACHE=str(cache / 'modules'),
                GOCACHE=str(cache / 'cache'), GOROOT=str(staged / 'go'), PATH=str(staged / 'go/bin') + os.pathsep + os.defpath)
-    return [str(staged / 'go/bin/go'), 'test', '-v', '-count=1', '-mod=readonly', './src/greeting']
+    return [str(staged / 'go/bin/go'), 'test', '-v', '-count=1', '-mod=readonly', './src/...']
 
 
 def report(language, result):
@@ -75,12 +77,14 @@ def run(root: Path, saved: dict, arguments: dict):
     spec = compact_model.Spec(compact_model.label(descriptor['name']), language, version=package['version'])
     spec.render()
     files = compact_languages.native_files(spec, contents)
+    if language == 'go':
+        files['go.mod'] = b'module wit_component\n\n' + files['go.mod'].split(b'\n\n', 1)[1]
     for name in contents:
         if language == 'rust' and name.startswith('app/src/') and name.endswith('.rs'):
             files[name[4:]] = contents[name]
-        if language == 'go' and name.startswith('app/src/greeting/') and name.endswith('.go'):
+        if language == 'go' and name.startswith('app/src/') and name != 'app/src/main.go' and name.endswith('.go'):
             files[name[4:]] = contents[name]
-    require('src/lib.rs' in files if language == 'rust' else 'src/greeting/greeting.go' in files,
+    require('src/lib.rs' in files if language == 'rust' else any(k.endswith('_test.go') for k in files),
             'missing unit test package')
     with tempfile.TemporaryDirectory(dir=root, prefix='native-') as scratch:
         cache = Path(scratch)

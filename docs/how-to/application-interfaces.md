@@ -129,3 +129,58 @@ need local discovery, `--link --apply` can add a
 pointer out of Git. Existing user settings are preserved. Run
 `lsf editor clean --apply` to remove the owned files. Edited files block
 cleanup so you can keep your changes.
+
+### TypeScript project settings
+
+You can keep a `tsconfig.json` with comments at the project root. For example,
+`{"compilerOptions":{"noUncheckedIndexedAccess":true,"noImplicitReturns":true}}`
+applies both checks to the guest build and private editor project. You can
+also set `exactOptionalPropertyTypes`, `noImplicitOverride`,
+`noFallthroughCasesInSwitch`, `noPropertyAccessFromIndexSignature`,
+`noUnusedLocals`, `noUnusedParameters`, `allowUnreachableCode`,
+`allowUnusedLabels`, `noUncheckedSideEffectImports` and
+`forceConsistentCasingInFileNames`. Use boolean values.
+
+The selected compiler uses strict ES2022, ESNext modules, Bundler resolution,
+the ES2022 library, no ambient types and no emit. An explicit `include` must
+cover the source directory. Keep other editor preferences in a separate
+configuration. LSF names unsupported options before compiling. It never
+follows an application `extends` path or changes the application file. Use
+static imports for the reserved `@lsf/` modules. The selected SDK supplies
+their declarations and runtime. A package, npm alias or `paths` override
+cannot replace them.
+
+### C# project settings
+
+Keep the application namespace and additional classes under the selected
+source directory. A `Capsule.csproj` can set `Nullable` to `enable`,
+`disable`, `annotations` or `warnings` alongside `TargetFramework` set to
+`net10.0`. The setting applies to your sources and the editor. The generated
+bridge retains its SDK settings. Review exact `PackageReference` versions
+with [the library commands](application-libraries.md).
+
+LSF reads this project as data. It refuses target imports, extra build
+properties, analyzers and local MSBuild hooks. If the rest of the solution
+needs those features, put the capsule in its own directory.
+
+### Go package names and tests
+
+Set your module name in `go.mod`, for example `module shop.example/orders/v2`.
+Keep the selected Go version. The three standard examples use ordinary
+arguments and return a value and an error. Place exported operations in one
+named package below the source directory. Additional packages can import
+one another using the application module path. The private export adapter
+selects the handler package by its functions. Keep the tests with the package
+when moving it. A module rename does not rename the service.
+
+Run `lsf test --native` on the standalone greeting, shipping and word-count
+examples, then `lsf test` to exercise the capsule on a node. Native tests
+run outside Wasm with a separate approval. An enclosing `go.work` cannot
+supply an undeclared package. Review changes to requirements, sums or
+local replacements through [the library commands](application-libraries.md).
+
+Aggregate and Order Draft use `package application` and import transaction
+types from `lsf.dev/sdk/api`, with capabilities under `lsf.dev/sdk/state`
+and `lsf.dev/sdk/intents`. Use `lsf editor --prepare --apply` for the
+matching private Go workspace. There is no public module to fetch at these
+paths. The component compiler uses its own generated package names.

@@ -50,12 +50,15 @@ def create(args, root):
         output = web_capture.discover(where, args.site)
         site, files = web_project.starter(root, args.name or where.name, output, existing=True, api=args.api)
         require(not os.path.lexists(where / 'latent.project.json'), 'use a separate directory for the website')
+        from . import author_tree
+        author_tree.boundary(where)
+        author_tree.visible(where, files)
         public = web_capture.assets(where / output)
         require(site.entry[1:] in public, 'missing entry document')
         for path in files:
             require(edit.inspect_path(where, path) is None, f'{path} already exists')
         if args.api:
-            require(not os.path.lexists(where / 'api'), 'attach the existing site first, then declare its own API routes')
+            require(not os.path.lexists(where / 'api'), 'api/ already exists, preserve it and create an API project in a separate directory')
         applied = args.apply
         if applied:
             edit.apply(where, store.project_home(root, where, create=True),

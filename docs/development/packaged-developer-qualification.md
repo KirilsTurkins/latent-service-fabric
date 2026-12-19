@@ -1,5 +1,54 @@
 # Packaged developer qualification
 
+## Qualify the installed command
+
+Use the [candidate procedure](../how-to/verify-candidate.md) for a pair of
+reviewed developer and native test-node runs from the same commit. In the
+packaged qualification workflow select `applications` for all six languages
+on both Linux and Windows. Select `applications-linux` or
+`applications-windows` to diagnose one host. The separate `all` selection
+exercises the expanded toolkit, including its SSH and devcontainer checks.
+Release preparation consumes that full qualification as well.
+
+The application jobs install an exact candidate wheel in an empty account
+or runner directory. They exercise interactive setup, the greeting and edit,
+a typed service from the guide, small project limits, negative controls,
+migration, source changes and cold restores. The counter test discards the
+first command's terminal output, recovers it after stopping, refuses a
+changed command under the same name and checks the final value.
+
+Each Linux guest exports a Git bundle and a reviewed offline transfer.
+After removing the donor volume, two new accounts rebuild independently
+with and without network access. The C application includes local library
+bytes on the disconnected leg. The C job also compares a verified beta.0
+SDK and the selected SDK, tests a declined update and a compiler failure,
+checks a sibling project offline and restores the original lock after a
+successful upgrade. The installed frontend reads the earlier verified SDK
+directly because beta.0 predates the compact launcher.
+
+Per-language result artifacts carry timings and project measurements.
+A missing host, skipped operation or portable-only test cannot establish
+a working installed node.
+
+Use [Application libraries](../how-to/application-libraries.md) for a
+compact project. The explicit commands below apply to expanded projects.
+
+## Observe a first use
+
+Give a new reader the rendered [first application page](../start/application-development.md)
+and an ordinary supported account with the stated prerequisites. For a
+Development trial, the operator supplies the independently verified
+[installer input](../start/developer-setup.md#install-the-candidate-launcher)
+instead of the release URL. Keep the maintainer checkout out of the session.
+
+Ask the reader to choose a language, get a reply, find the handler,
+change the greeting, explain a failed assertion, fix it, stop and reopen
+the application. Let them choose the next action. Record the host, selection,
+commands, prompts, first unexpected result and where a hint was needed.
+Repeat any affected step after correcting the guide or the product.
+Keep private paths and credentials out of the issue. Report the observed
+session separately from the automated command and browser runs.
+
 ## Move a reviewed application to an offline build directory
 
 In the development frontend, run `latent-dev dev dependencies` after reviewing
@@ -350,7 +399,7 @@ whose PATH contains only Windows System32. Python runs the separate conductor.
 ### Check qualification inputs before scheduling hosts
 
 From a maintainer checkout with Python 3.13 and GitHub CLI read access,
-compare the proposed [policy file](../how-to/developer-commands.md#candidate-selection)
+compare the proposed [policy file](../how-to/verify-candidate.md#candidate-selection)
 with the two workflow runs. Set `Policies`, `ToolsRun` and `RuntimeRun` as in
 [developer setup](../start/developer-setup.md#download-development-candidates).
 The runtime run must contain the development test node.
