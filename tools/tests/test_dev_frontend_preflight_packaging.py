@@ -73,6 +73,7 @@ assert 'tools.rust_standard_logging_inputs' not in sys.modules
             "from tools import browser_response_ownership as response; "
             "assert not pathlib.Path(contract.__file__).is_file(); "
             "assert contract.input_schema()['$id'].endswith('/dev-composition-input.schema.json'); "
+            "assert {'member','site','resource'} <= contract.project_schema()['properties'].keys(); "
             "assert contract.support_matrix()['executionAuthorized'] is False; "
             "assert contract._document(contract.CAPTURE_SCHEMA_PATH)['properties']['nodeCapacity']['const']=='not-observed'; "
             "assert response.table()['schemaVersion']=='latent.browser.response-ownership.v1'; "

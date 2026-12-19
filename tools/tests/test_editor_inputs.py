@@ -148,6 +148,9 @@ media = "application/octet-stream"
         self.assertIn(b'\\u03bb', module)
         prepared = {'prepared/generated/buffer-runtime.d.ts': b''}
         editor, _ = compact_editor.projection(view, self.app, self.home, prepared=prepared)
+        schema = decode(editor['lsf-project.schema.json'])
+        self.assertEqual(schema, decode((Path(__file__).resolve().parents[2] / 'schemas/lsf-project.schema.json').read_bytes()))
+        self.assertTrue({'resource', 'member', 'site', 'route'} <= schema['properties'].keys())
         mappings = decode(editor['tsconfig.json'])['compilerOptions']['paths']
         self.assertEqual(['./resources.d.ts'], mappings['@lsf/resources'])
         self.assertEqual(mappings['buffer'], mappings['node:buffer'])

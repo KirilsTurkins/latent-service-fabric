@@ -265,6 +265,8 @@ def projection(view, directory, folder, *, tasks=False, prepared=None, backend=N
         workspace['tasks'] = {'version': '2.0.0', 'tasks': [
             {'label': 'LSF ' + name, 'type': 'process', 'command': interpreter or 'lsf', 'args': [*prefix, name, *flags],
              'options': {'cwd': str(directory)}, 'problemMatcher': []} for name in TASKS]}
+    from . import composition_contract
+    files['lsf-project.schema.json'] = document(composition_contract.project_schema())
     files['application.code-workspace'] = document(workspace)
     files['api.wit'] = view.files['app/wit/world.wit']
     return files, pointer

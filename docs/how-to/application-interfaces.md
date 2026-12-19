@@ -111,7 +111,11 @@ and private build directories. Run `lsf test` for the separate node checks.
 Preview `lsf editor --tasks`. Run `lsf editor --tasks --apply` to produce a
 private VS Code workspace. Open the reported path in an editor you trust.
 It includes optional process tasks using the same installed `lsf` command.
-It contains no saved approvals. Language service settings point at the
+It contains no saved approvals. If your TOML editor supports JSON Schema,
+associate `lsf.toml` with `lsf-project.schema.json` beside the private
+workspace file. The schema covers applications, workspaces and sites.
+Use `lsf validate` for the installed profile and project path checks on a
+capsule. Language service settings point at the
 application, private include paths, type declarations, JDK source path,
 .NET references, Cargo crate or Go module as appropriate. Editor tools are
 optional. Opening the folder cannot install tools or authorize a build.
