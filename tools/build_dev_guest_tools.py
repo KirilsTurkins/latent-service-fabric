@@ -156,7 +156,12 @@ def download(destination: Path, source: dict, *, cache: Path | None = None) -> N
         raise
 
 
-def assemble_site(output, payload, *, commit, version, epoch, dirty, sbom, licenses, node):
+def workspace_version() -> str:
+    with (ROOT / "Cargo.toml").open("rb") as manifest:
+        return tomllib.load(manifest)["workspace"]["package"]["version"]
+
+
+def assemble_site(output, payload, *, commit, epoch, dirty, sbom, licenses, node):
     """Reuse the authenticated Node runtime, excluding every guest compiler and npm package."""
     import zipfile
     from tools.dev_workflow import candidate_inputs as inputs
@@ -190,7 +195,7 @@ def assemble_site(output, payload, *, commit, version, epoch, dirty, sbom, licen
         "upstreamArchives": dev_typescript_distribution.SOURCES, "language": "typescript",
         "ownerIssue": LANGUAGES["typescript"], "qualification": "assembly-only", "publicRelease": False}
     (stage / "build-provenance.json").write_bytes(encode(provenance))
-    value = assemble(stage, output / "site" / "candidate", commit=commit, version=version,
+    value = assemble(stage, output / "site" / "candidate", commit=commit, version=workspace_version(),
                      target=inputs.LINUX, epoch=epoch, executables=set(inputs.SITE_BINARIES),
                      archive_name="latent-dev-linux-x86_64-typescript-site-tools.zip")
     inputs.verify_role(inputs.selection("linux", "linux", "typescript", False, profile="site")[-1], value)
@@ -198,9 +203,10 @@ def assemble_site(output, payload, *, commit, version, epoch, dirty, sbom, licen
 
 
 def assemble_profiles(output: Path, payload: Path, *, language: str, host_abi: str, provenance: dict,
-                      transaction_projects: Path | None, version: str, epoch: int, executables: set[str]) -> dict:
+                      transaction_projects: Path | None, epoch: int, executables: set[str]) -> dict:
     """Seal both opt-in selections with a single captured compiler and separate inventories."""
     commit = provenance["sourceCommit"]
+    version = workspace_version()
 
     def capture(abi, destination, archive_suffix):
         inventory = distribution.compiler_inventory(payload, commit, language, host_abi=abi)
@@ -377,7 +383,7 @@ def main() -> int:
             "sourceCommit": commit, "sourceDirty": dirty,
             "buildProfile": {"name": "dev", "overrides": ".cargo/managed-guest.toml", "sha256": file_digest(node_profile)[0],
                              "features": node_features},
-            "version": tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"],
+            "version": workspace_version(),
             "binaries": binaries, "helperSha256": helper(node / "helper.pyz"),
             "engine": {"hostAbiProfile": HOST_ABI, "wasmtimeVersion": pins["rust"]["dependencies"]["wasmtime"],
                        "compilerSha256": binaries["latent-aot-compiler"][7:]}}
@@ -500,9 +506,8 @@ def main() -> int:
         "checksums": [{"algorithm": "SHA256", "checksumValue": source["sha256"][7:]}],
         "comment": "Upstream binary distribution; supplied license texts are retained. Zig includes its full archive and notices."}
         for name, source in upstream.items()]
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
     if args.language == "typescript" and args.host_abi == HOST_ABI:
-        assemble_site(output, payload, commit=commit, version=version, epoch=epoch, dirty=dirty, sbom=sbom,
+        assemble_site(output, payload, commit=commit, epoch=epoch, dirty=dirty, sbom=sbom,
                       licenses=licenses, node=next(item for item in extra if item["name"] == "node"))
     if tls_source is not None or args.typescript_guest_tls_source is not None:
         entry = next(row for row in extra if row['SPDXID'] == 'SPDXRef-tool-mbedtls')
@@ -531,13 +536,13 @@ def main() -> int:
             'comment': 'Authenticated prepared compiler/sysroot; Actions is an expiring build input, '
                        'not an evergreen upstream. All installed bytes and provenance are in '
                        'sdk/managed.zip and sdk/managed-inputs.json.'})
-    for name, version, location, comment in (
+    for name, tool_version, location, comment in (
         ("rust", distribution.RUST_VERSION, "https://static.rust-lang.org/dist/channel-rust-" + distribution.RUST_VERSION + ".toml",
          "Official installed compiler and stdlib; copyright manifests and license texts in licenses/rust."),
         ("cpython", "3.13.17", "https://www.python.org/ftp/python/3.13.17/Python-3.13.17.tar.xz", "Binary prefix from " + PYTHON_IMAGE)):
         if name == "rust" and args.language != "rust":
             continue
-        extra.append({"SPDXID": "SPDXRef-tool-" + name, "name": name, "versionInfo": version, "downloadLocation": location,
+        extra.append({"SPDXID": "SPDXRef-tool-" + name, "name": name, "versionInfo": tool_version, "downloadLocation": location,
             "filesAnalyzed": False, "licenseDeclared": "NOASSERTION", "licenseConcluded": "NOASSERTION",
             "copyrightText": "NOASSERTION", "comment": comment})
     sbom.update(name="LSF " + args.language + " developer tools", documentNamespace=
@@ -555,7 +560,7 @@ def main() -> int:
     if java_profile is not None:
         provenance['preparedJavaCompiler'] = java_profile
     value = assemble_profiles(output, payload, language=args.language, host_abi=args.host_abi, provenance=provenance,
-                              transaction_projects=args.transaction_projects, version=version, epoch=epoch,
+                              transaction_projects=args.transaction_projects, epoch=epoch,
                               executables=executables)
     print(encode({"archive": value["archive"], "sourceCommit": commit, "publisherAuthenticated": False}).decode(), end="")
     return 0

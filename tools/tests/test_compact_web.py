@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import tempfile
+import tomllib
 import unittest
 import zipfile
 from unittest.mock import patch
@@ -30,7 +31,7 @@ class Sites(unittest.TestCase):
         with zipfile.ZipFile(payload / 'sdk/managed.zip', 'x') as archive:
             archive.writestr('node/bin/node', b'route-engine')
             archive.writestr('tools/never-distribute', b'compiler')
-        inventory = build_dev_guest_tools.assemble_site(root, payload, commit='a' * 40, version='0.1.0-beta.1',
+        inventory = build_dev_guest_tools.assemble_site(root, payload, commit='a' * 40,
             epoch=1700000000, dirty=False, sbom={'packages': [], 'relationships': []}, licenses=[],
             node={'SPDXID': 'SPDXRef-tool-node'})
         cls.static = root / 'site/payload', inventory
@@ -87,6 +88,8 @@ class Sites(unittest.TestCase):
     def test_static_tools_cannot_select_or_smuggle_a_compiler(self):
         from tools.dev_workflow import candidate_inputs as inputs, candidate_release, site_tools
         slot, inventory = self.static
+        with (build_dev_guest_tools.ROOT / 'Cargo.toml').open('rb') as manifest:
+            self.assertEqual(inventory['version'], tomllib.load(manifest)['workspace']['package']['version'])
         product = inputs.selection('win32', 'wsl2', 'typescript', False, profile='site')[-1]
         self.assertEqual(product.directory, 'typescript-site')
         self.assertIn(product.directory, candidate_release.file_limits('0.1.0-beta.1'))
