@@ -178,8 +178,10 @@ for additional operations.
 archive, installs into the user's private evaluation directory, starts a
 foreground node, checks authenticated readiness, publishes a local example,
 invokes it and stops. Repeat to use retained data. `lsf server serve`
-starts the installed example until Ctrl+C. Check `lsf server status`,
-then review `lsf server remove`. Add `--apply` to uninstall and keep the
+starts the installed example until Ctrl+C. In another terminal, use
+`lsf server status` to inspect the installation and `lsf server readiness`
+to check authenticated admission while the foreground node is running.
+Stop it before reviewing `lsf server remove`. Add `--apply` to uninstall and keep the
 data. Purge additionally needs `--confirm-installation` with the retained
 installation identity. Never remove another user's installation.
 

@@ -548,8 +548,9 @@ def isolated(argv):
         except Usage as error:
             report(machine, **error.result())
         except (DevError, InstallError) as error:
-            hint = ('Retry when the configured loopback port is free.' if str(error) == 'loopback-port-in-use'
-                    else 'lsf doctor')
+            hint = {'loopback-port-in-use': 'Retry when the configured loopback port is free.',
+                    'no-foreground-node-running': 'Start the installed node with lsf server serve.'}.get(
+                        str(error), 'lsf doctor')
             report(machine, ok=False, error=str(error), next=hint)
     except KeyboardInterrupt:
         return 130

@@ -317,6 +317,23 @@ class InstallerTests(unittest.TestCase):
             self.assertTrue(result['example']['accepted'])
             rpc.assert_called_once()
 
+    def test_rootless_readiness_requires_a_live_run_lock(self):
+        from tools.native_runtime import files
+        from tools.native_runtime.common import InstallError
+
+        with mock.patch.object(files, 'lock') as lock:
+            with self.assertRaisesRegex(DevError, 'no-foreground-node-running'):
+                lsf_native.require_foreground(self.store)
+            lock.assert_called_once_with(self.store / 'run.lock', timeout=0, create=False)
+            lock.side_effect = FileNotFoundError()
+            with self.assertRaisesRegex(DevError, 'no-foreground-node-running'):
+                lsf_native.require_foreground(self.store)
+            lock.side_effect = InstallError('unsafe-installation-lock')
+            with self.assertRaisesRegex(InstallError, 'unsafe-installation-lock'):
+                lsf_native.require_foreground(self.store)
+            lock.side_effect = InstallError('installation-busy')
+            lsf_native.require_foreground(self.store)
+
     def test_native_plan_has_no_unrequested_service_and_distinct_purge(self):
         with mock.patch.object(sys, 'platform', 'linux'), mock.patch.object(os, 'geteuid', return_value=1401, create=True):
             command = lsf_native.parser()

@@ -1,6 +1,7 @@
 """Guided native installation. Verification and lifecycle stay in lsf-install."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import secrets
@@ -187,7 +188,23 @@ def sample(home: Path, prefix: Path):
             'release': response['data']['resolvedRevision']['releaseDigest']}
 
 
-def evaluate(home, prefix, installer, where, *, serve=False):
+def require_foreground(prefix):
+    """Refuse a rootless probe when the retained node no longer owns its run lock."""
+    from tools.native_runtime import files
+    from tools.native_runtime.common import InstallError
+    try:
+        with files.lock(prefix / 'run.lock', timeout=0, create=False):
+            pass
+    except FileNotFoundError:
+        pass
+    except InstallError as error:
+        if str(error) == 'installation-busy':
+            return
+        raise
+    raise DevError('no-foreground-node-running')
+
+
+def evaluate(home, prefix, installer, where, *, on_serve=None):
     config = decode(paths.read(prefix / 'config', 'node.json'))
     node_output.check_port(config['bind'])
     child = subprocess.Popen([*installer, 'run-local', *where], stdin=subprocess.DEVNULL,
@@ -202,7 +219,10 @@ def evaluate(home, prefix, installer, where, *, serve=False):
         result = command([*installer, 'readiness', *where], timeout=45)
         require(child.poll() is None and result.get('authenticated') and result.get('activationReady'),
                 'native-node-not-ready')
-        if serve:
+        if on_serve is not None:
+            # run-local holds run.lock across exec. Release the launcher's
+            # startup lock so another terminal can inspect the live node.
+            on_serve()
             print('Authenticated local node ready. Press Ctrl+C to stop the foreground process.', flush=True)
             require(child.wait() == 0, 'local-node-stopped-unexpectedly')
         else:
@@ -254,7 +274,8 @@ def run(argv, store, meta, starter, verifier, tag_identity, agree, report):
             paths.new_directory(store)
     paths.private_root(store)
     identity = digest(encode([str(prefix), system]))[7:]
-    with state.lock(store, 'server-' + identity + '.lock'):
+    with ExitStack() as startup:
+        startup.enter_context(state.lock(store, 'server-' + identity + '.lock'))
         folder = acquire(store, meta, verifier, starter, tag_identity)
         commit = decode(paths.read(folder, 'publisher.json'))['sourceCommit']
         metadata = authenticate(folder, meta, verifier, starter, commit)
@@ -293,7 +314,10 @@ def run(argv, store, meta, starter, verifier, tag_identity, agree, report):
             if args.action == 'evaluate':
                 require(home.exists() and state.load(home, 'example.json')['installation'] == status['installationId'],
                         'never-publish-a-sample-into-an-existing-installation')
-            return output(report, args, evaluate(home, prefix, installer, where, serve=args.action == 'serve'))
+            on_serve = startup.close if args.action == 'serve' else None
+            return output(report, args, evaluate(home, prefix, installer, where, on_serve=on_serve))
+        if args.action == 'readiness' and not system:
+            require_foreground(prefix)
         action = [args.action]
         if args.action == 'purge':
             require(args.confirm_installation, 'purge-requires-the-removed-installation-id')
