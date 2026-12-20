@@ -7,7 +7,7 @@ import secrets
 import sys
 import time
 
-from . import compact_project as project, compact_session as session, compact_store as store, foreground, state
+from . import compact_project as project, compact_recovery, compact_session as session, compact_store as store, foreground, state
 from .common import DevError, encode, require
 
 WATCH = 'watch.json'
@@ -131,7 +131,7 @@ class Watch:
                 require(build_only and view.spec.template == 'counter' and not existing.get('original')
                         and existing['persistent'] == storage(view, owner.installation).inputs,
                         'keep retained state unchanged and recover the original counter before watching')
-        require(not owner.data.get('uncertain') and owner.data.get('stage') not in ('deploy', 'invoke', 'test'),
+        require(not compact_recovery.unresolved(owner.data),
                 'inspect the previous operation with lsf recover')
         if self.args.offline:
             require(owner.installation['backend'] in ('linux', 'wsl2'), 'offline mode refuses remote backends')

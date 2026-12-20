@@ -8,7 +8,8 @@ from pathlib import Path
 import socket
 import time
 
-from . import (build_client, candidate_setup, candidate_workspace, cli, compact_project as project, compact_revisions,
+from . import (build_client, candidate_setup, candidate_workspace, cli, compact_project as project,
+               compact_recovery, compact_revisions,
                compact_store as store, compact_tests, foreground, paths, state, tool_install)
 from .common import DevError, MAX_DEPLOY_SECONDS, decode, digest, encode, require
 
@@ -471,7 +472,7 @@ class Session:
             self.data = load(self.home)
             state.atomic(self.home, 'pin.json', {k: self.installation[k] for k in (
                 'language', 'profile', 'bundle', 'version', 'backend')})
-            require(not self.data.get('uncertain') and self.data.get('stage') not in ('deploy', 'invoke', 'test'),
+            require(not compact_recovery.unresolved(self.data),
                     'inspect the previous operation with lsf recover')
             self.approve()
             try:
