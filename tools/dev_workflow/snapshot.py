@@ -29,7 +29,8 @@ def observe_project(root: Path, descriptor: dict, original: str, expected: str |
     return record, content
 
 
-def inventory(root: Path, inputs: list[str], exclusions: tuple[str, ...], *, captured: bool = False) -> list[str]:
+def inventory(root: Path, inputs: list[str], exclusions: tuple[str, ...], *, captured: bool = False,
+              editor_noise: bool = False) -> list[str]:
     require(0 < len(inputs) <= 64 and len(exclusions) <= 64, "input-root-limit")
     names = set()
     aliases = {}
@@ -39,6 +40,8 @@ def inventory(root: Path, inputs: list[str], exclusions: tuple[str, ...], *, cap
         while pending:
             name = paths.relative(pending.pop())
             if captured and (name == 'dependency-inputs/objects' or name.startswith('dependency-inputs/objects/')):
+                continue
+            if editor_noise and name.rsplit('/', 1)[-1].endswith(('~', '.swp', '.swo', '.tmp', '.bak')):
                 continue
             if paths.excluded(name, exclusions):
                 continue
@@ -64,13 +67,14 @@ def inventory(root: Path, inputs: list[str], exclusions: tuple[str, ...], *, cap
     return sorted(names)
 
 
-def observe(root: Path, inputs: list[str], exclusions: tuple[str, ...] = ()) -> tuple[dict, dict[str, bytes]]:
+def observe(root: Path, inputs: list[str], exclusions: tuple[str, ...] = (), *,
+            editor_noise: bool = False) -> tuple[dict, dict[str, bytes]]:
     from tools import application_dependencies as capture
     from tools.application_dependency_store import Store
     from . import captured_inputs, dependencies
     selected = (root / capture.MANIFEST).exists() and dependencies.covered(dependencies.OBJECTS, inputs)
     domain, objects = captured_inputs.observe(root) if selected else (None, [])
-    names = inventory(root, inputs, exclusions, captured=selected)
+    names = inventory(root, inputs, exclusions, captured=selected, **({'editor_noise': True} if editor_noise else {}))
     records, content = [], {}
     total = 0
     for name in names:
@@ -80,7 +84,7 @@ def observe(root: Path, inputs: list[str], exclusions: tuple[str, ...] = ()) -> 
         records.append({"path": name, "size": len(raw), "sha256": digest(raw)})
         content[name] = raw
     # Detect changes/deletions/additions across the entire transfer, not just per file.
-    require(inventory(root, inputs, exclusions, captured=selected) == names, "source-changed-during-snapshot")
+    require(inventory(root, inputs, exclusions, captured=selected, **({'editor_noise': True} if editor_noise else {})) == names, "source-changed-during-snapshot")
     for record in records:
         require(digest(paths.read(root, record["path"])) == record["sha256"], "source-changed-during-snapshot")
     separate = domain is not None and (len(records) + len(objects) > MAX_FILES

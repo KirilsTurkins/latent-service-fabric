@@ -28,7 +28,7 @@ ROOTS = (stage.ROOT / "packaging/dev/qualification-trusted-root.jsonl").read_byt
 
 
 def candidate_run(verifier, directory, number, policy):
-    names = (["developer-setup-candidate-", *(p.artifact + "-candidate-" for p in release.products().values())]
+    names = (["developer-setup-candidate-", *(p.artifact + "-candidate-" for p in release.products(VERSION).values())]
              if number == "10" else ["native-runtime-candidate-development-test-"])
     return catalog(int(number), policy["workflow"], names)
 
@@ -74,7 +74,9 @@ def developer(directory, product):
             files[f"templates/{product.language}/{template}/template.json"] = b"{}"
     elif product.directory == "clients":
         abi = TRANSACTION_HOST_ABI
+        executables.add("bin/lsf-client-query")
         files.update({"external-clients.json": encode({"clients": CLIENTS}),
+                      "bin/lsf-client-query": b"client query",
                       "sdk/profile/transaction-client-contract.json": b"{}"})
     elif product.directory == "wsl":
         files.update({"rootfs.tar": b"image", "rootfs-inventory.json": b"{}"})
@@ -115,7 +117,7 @@ class ToolkitRelease(unittest.TestCase):
         (setup / release.STARTER).write_bytes(cls.starter.read_bytes())
         (setup / "attestation.json").write_bytes(b"starter proof")
         selected["direct"] = native(originals / "native")
-        for role, product in release.products().items():
+        for role, product in release.products(VERSION).items():
             inventory = developer(originals / role, product)
             if product.profile == inputs.TRANSACTION:
                 cls.matrix["languages"][product.language] = {"toolBundle": inventory}
@@ -139,7 +141,7 @@ class ToolkitRelease(unittest.TestCase):
         run, name = selected["run"], selected["name"]
         role = directory.name
         prefix = {"setup": "developer-setup", "native": "native-runtime"}
-        artifact = prefix[role] if role in prefix else release.products()[role].artifact
+        artifact = prefix[role] if role in prefix else release.products(VERSION)[role].artifact
         suffix = "-candidate-development-test-" if role == "native" else "-candidate-"
         if run != ("11" if role == "native" else "10") or name != artifact + suffix + SOURCE:
             raise AssertionError("incorrect candidate source")
@@ -352,6 +354,17 @@ class ToolkitRelease(unittest.TestCase):
             self.assertEqual(set(result["bundles"]), {"linux", "clients"})
             self.assertNotIn("runtimeRun", result)
             self.assertFalse(any(name.startswith("dev-native-") for name in self.fetched))
+
+    def test_only_the_packaged_query_can_execute_in_a_client_distribution(self):
+        manifest = decode((self.root / "originals/clients/developer-bundle.json").read_bytes())
+        options = dict(target=manifest["target"], version=VERSION, commit=SOURCE)
+        bundle.manifest(manifest, **options)
+        for name in ("bin/lsf-client-query", "sdk/profile/transaction-client-contract.json"):
+            changed = copy.deepcopy(manifest)
+            entry = next(row for row in changed["files"] if row["path"] == name)
+            entry["executable"] = not entry["executable"]
+            with self.subTest(name=name), self.assertRaisesRegex(DevError, "explicit-linux-external-clients"):
+                bundle.manifest(changed, **options)
 
     def test_completed_download_is_published_once_without_replacing_a_late_destination(self):
         from tools.dev_workflow import paths

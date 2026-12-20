@@ -46,7 +46,12 @@ A matching program digest alone cannot authenticate its publisher.
   excuse to unregister an unrelated distro.
 - `dev wsl-workspace` creates a distinct unprivileged Linux user per workspace
   within the owned distro. Node configuration, tokens, catalogs and build outputs
-  stay in private Linux storage; source synchronization contains none of these.
+  stay in private Linux storage, outside source synchronization. WSL can assign a
+  different device number after a restart. Where the filesystem supports it,
+  LSF checks the recorded filesystem and directory generation, inode and user
+  before removing the home. Older records and filesystems without a stable
+  handle still require the original device number. If verification fails, keep
+  the original registration and records for recovery.
   `wsl-status` observes the actual recorded registration. `wsl-recover` reconciles
   the original registration and Linux user nonce; it never repeats an import.
   Both recovery and `wsl-purge` require `--confirm-distribution LSF-Dev-...`.
@@ -295,7 +300,7 @@ ceiling because a cold node charges compilation to the activation. Their portabl
 guest deadline remains five seconds, with separate native preparation. Each
 result records the selected deadline; output comparisons do not claim identical
 cold-start timing. The complete selection remains bounded to five minutes.
-Phase 4 query scenarios use the authenticated, installed node with the
+Fresh query scenarios use the authenticated, installed node with the
 version-2 state configuration. Set `requires` to include `transactional-state`
 and set `transactionQuery` to the intended `namespace` and exact decimal
 string `incarnation`. The optional `route`, `entity`, and
@@ -310,7 +315,7 @@ For a two-recipient example, [create a named order draft](../component-developme
 with public HTTP and event profiles. The default query is read-only. The
 [edit and rejection cases](installed-transaction-rpc.md#exercise-a-packaged-order-draft)
 require explicit selection and command permission.
-Configure the node's Phase 4 storage and runtime first. In a disposable test
+Configure the node's protected storage and runtime first. In a disposable test
 workspace, `prepare-test --admission signed-fixture` can then sign the captured
 transaction package while preserving the existing store and provider
 configuration. Supply the deployment's reviewed state grant and authorize the

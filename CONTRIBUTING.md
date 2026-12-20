@@ -8,7 +8,7 @@ kind of change you are making.
 To build an application on LSF, use the [packaged developer workflow](docs/start/application-development.md).
 It uses the published toolkit, project templates and real-node tests. Newer
 source workflows have separate requirements in
-[Changes since alpha.5](docs/start/development-changes.md). The contributor
+[What’s new in beta.1](docs/start/development-changes.md). The contributor
 toolchain below is for changing LSF itself.
 
 Read the full issue and its existing pull requests before starting. Current

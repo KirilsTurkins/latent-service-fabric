@@ -21,6 +21,6 @@ export class Intent {
   stage(command: Command): Result<raw.StagedIntent, raw.IntentError> {
     return enumCall(() => command[borrowCommand](owner => raw.stage(owner, {
       binding: this.binding, operation: this.operation, payload: this.payload,
-      expiresAtUnixMillis: this.#expiry })), errors);
+      ...(this.#expiry === undefined ? {} : { expiresAtUnixMillis: this.#expiry }) })), errors);
   }
 }

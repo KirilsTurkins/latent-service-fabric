@@ -1,8 +1,10 @@
 # C compiler and runtime profile
 
-For application development, use [Creating a capsule](creating-a-capsule.md).
-That shared tutorial has all six language choices and uses `dev init`, `build`,
-`deploy` and `test`. You do not need the source-build commands below for it.
+Use `lsf new hello --lang c` for [a small application](../start/application-development.md).
+Edit the C handler in `src/main.c`. For a second example,
+[implement a typed quotation service](../learn/application-recipes.mdx).
+The commands below explain [expanded projects](creating-a-capsule.md)
+and the compiler profile behind the packaged tools.
 
 For clangd headers and a compilation database, use the
 [installed editor command](../development/editor-task-integration.md#c) after `dev init`.
@@ -85,7 +87,7 @@ and replace `greeting` in the creation command with either template name.
 installed provider and an explicit deployment grant. Creating a project grants
 no network access.
 
-Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers generated C owners, callback-frame retirement, the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
+Select `transactional-aggregate` for the transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers generated C owners, callback-frame retirement, the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
 
 ## Ordinary libfetch HTTP profile
 

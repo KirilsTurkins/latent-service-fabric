@@ -4,9 +4,9 @@
 - **Date:** 2026-08-17
 - **Clarified by:** [ADR-0026](0026-require-explicit-execution-isolation-profiles.md)
 
-## Implementation status at Phase 1 completion
+## Current execution model
 
-Phase 1 uses fixed logical trust-class cells inside one standalone node process. Separate execution-host processes remain a future backend option.
+The standalone node schedules guest work in fixed logical trust-class cells inside one process. A separate execution host remains an option for stronger containment.
 
 ## Context
 

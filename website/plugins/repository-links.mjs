@@ -3,7 +3,7 @@ import {visit} from 'unist-util-visit';
 import {parseFragment} from 'parse5';
 import {assetRoute, canonicalPath, htmlElements, requireValue, resolveLink, safeFile} from '../lib/repository.mjs';
 import {fileSource} from '../lib/versions/model.mjs';
-import {commandTarget, languageCommand} from './examples/commands.mjs';
+import {commandTarget, installerCommand, languageCommand} from './examples/commands.mjs';
 
 function isApprovedAssetUrl(url, options) {
   const baseUrl = options.baseUrl ?? '/latent-service-fabric/';
@@ -40,6 +40,11 @@ export function transformDocument(tree, index, source, options) {
     }
   });
   visit(tree, 'code', node => {
+    if (node.meta === 'lsf-install') {
+      requireValue(node.lang === 'bash', `Expected a shell command in ${source}`);
+      installerCommand(node.value);
+      return;
+    }
     const target = commandTarget(node.meta);
     if (!target) return;
     requireValue(['bash', 'powershell'].includes(node.lang), `Expected a shell command in ${source}`);

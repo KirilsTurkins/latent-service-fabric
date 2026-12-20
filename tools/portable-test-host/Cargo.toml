@@ -24,6 +24,8 @@ latent-activation = { path = "../../crates/latent-activation" }
 latent-artifacts = { path = "../../crates/latent-artifacts", features = ["development-test-host"] }
 latent-capabilities = { path = "../../crates/latent-capabilities", features = ["test-support"] }
 latent-core = { path = "../../crates/latent-core" }
+latent-contracts = { path = "../../crates/latent-contracts" }
+latent-packaging = { path = "../../crates/latent-packaging" }
 latent-executor = { path = "../../crates/latent-executor" }
 latent-http = { path = "../../crates/latent-http" }
 latent-manifest = { path = "../../crates/latent-manifest" }

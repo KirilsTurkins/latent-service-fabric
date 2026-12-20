@@ -24,7 +24,7 @@ class StandardFacilities(unittest.TestCase):
         source = {'sha256': 'a' * 64}
         head = ['1' * 40, '2' * 40]
         write_json(path, dict(status='passed', features=[], tupleRole='ordinary-defaults',
-            hostAbiProfile='lsf-host-abi-phase3-v5', wasmtimeVersion='48.0.11', binaries={},
+            hostAbiProfile='lsf-host-abi-phase3-v5', wasmtimeVersion='48.0.12', binaries={},
             head=head[0], tree=head[1], sourceIdentity=source))
         self.assertEqual(http_native_tuple(path, {}, head, source)['sourceHead'], head[0])
         for revision, original in (([head[1], head[1]], source), ([head[0], head[0]], source), (head, {})):

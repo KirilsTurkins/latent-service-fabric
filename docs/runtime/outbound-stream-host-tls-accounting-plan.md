@@ -61,13 +61,9 @@ The samples include earlier stack use and measurement overhead. They do
 not measure a high-water mark or isolate the provider's frames from the
 test harness. Heaptrack runs separately.
 
-The [175-case provider run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48970629531)
-shared a 2 MiB stack mapping between the peer and the provider.
-TLS 1.3 ran first, with resident bytes rising
-from 49,152 to 266,240. TLS 1.2 used the same thread and reached 274,432
-resident bytes. The pages remained resident after each connection retired.
-The shared stack prevents attributing the increase to the provider alone.
-Use the separate-thread setup above when collecting new samples.
+A shared stack retains resident pages after retirement. Run the peer and
+provider on separate threads before attributing any increase to one owner.
+Record TLS 1.2 and 1.3 independently.
 
 Use current TLS 1.2 and 1.3 maximum-valid chains/roots/extensions as well as
 hostile/truncated/oversized inputs. Retain the original amplification RED and
@@ -103,20 +99,17 @@ and ordinary upstream peer library identities, complete selected source/lock
 before and after, and test executable identity are retained. A missing case,
 changed ignore state or partial success cannot produce a passing receipt.
 
-This lane has not run until a source-bound hosted receipt says otherwise. Even
-functional success does not establish complete allocator attribution, maximum
-verification/stack/kernel bounds, or signed/real-component qualification, and
-does not justify changing the accounting flag.
+Functional success leaves the accounting flag unchanged. Allocator
+attribution, hostile-input bounds, stack and kernel ownership, and signed
+component behavior require independent checks.
 
 ## Current maximum-valid and retained trust owners
 
-The next current-source reference extends the same exact lane to 25 cases with
-no extra timeout or allowance. A TLS 1.2/TLS 1.3 real peer presents eight valid
-certificates under eight protected roots (32 KiB aggregate), with the existing
-4096-byte TLS 1.3 entry-extension cap filled by a 4088-byte OCSP payload. It
-preserves the historical reference's chain, trust, PING/PONG and actual-retirement
-assertions while selecting the current bounded provider through the private test
-constructor. Historical 0.23.45 source and observations remain unchanged.
+For each TLS version use a real peer with eight valid certificates under
+eight protected roots (32 KiB aggregate). For TLS 1.3 fill the 4,096-byte
+entry-extension cap with a 4,088-byte OCSP payload. Check the chain and
+trust selection, PING/PONG exchange and physical retirement using the
+private bounded-provider constructor.
 
 A second case retains the actual `Arc<InstalledTls>` after provider retirement
 and fixture destruction. It observes the original 64 KiB trust reservation still
@@ -156,38 +149,32 @@ contribute to both groups. Allocations without either marker remain in the
 whole-process totals, which include the peer and the test harness. These
 observations cannot establish a worst-case bound or authorize installation.
 
-The [Linux provider run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48962921376)
-on 12 December 2026 exercised maximum chains, a normal transfer, hostname
-refusal and abort with a pending read and held write. Transport allocations
-peaked at 100,804 bytes and trust configuration at 16,768 bytes across the four
-samples. Each group returned to zero in every sample. The largest whole-process
-peak was 409,548 bytes. These peaks were sampled independently.
+Exercise maximum certificate chains, a normal transfer, hostname refusal
+and abort during a pending read and held write. Report peak transport,
+trust configuration and process allocations independently. Check the
+retained allocations for each owner after retirement.
 
 ## Functional and coupled proof
 
-The [signed component run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49072994208)
-used a private Linux test binary with the bounded TLS provider and ordinary
-deployment and broker checks. For each of TLS 1.3 and 1.2, two tenants shared
-a node. The first exchanged four bytes and then trapped on a separate call
-immediately after connecting. The second exchanged four bytes and rejected
-a new certificate for the same name on the same listener. After the failed
-dial the listener observed no reconnect for the provider's initial backoff.
-The first tenant then succeeded in a fresh Store. Each series used five Stores.
+Use a private Linux test binary with the bounded TLS provider and ordinary
+deployment and broker checks. For each TLS version, run two tenants on one
+node. The first exchanges four bytes and traps on a separate call immediately
+after connecting. The second exchanges four bytes and rejects a new
+certificate for the same name on the same listener. Check that the listener
+sees no reconnect during the initial backoff.
 
-The [extended run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49074081296)
-adds two Stores per version. The first call receives one byte and waits.
-A foreign cancellation fails, the owner cancels, and the test checks that
-the Store and provider owners have retired. The old peer attempts a late
-reply while the other tenant has an open connection. The guest compares the
-assembled response with `PONG` so a stale four-byte response cannot pass.
+Use two Stores per version. Let the first call receive one byte and wait.
+Reject cancellation by the other tenant, cancel as the owner and verify
+retirement. Have the old peer attempt a late reply while the other tenant
+is connected. Compare the assembled response with `PONG` to catch a stale
+reply of the same length.
 
-The [opening cancellation test](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49090929859/job/151007039214)
-holds the server flight after parsing the actual ClientHello. At this barrier,
-the only connection slot is occupied. No guest handle has been returned and
-the application byte counters are zero. Only the owning tenant can cancel.
-Once the Store and provider release the reservation, a second tenant opens a
-fresh connection. The old server then tries to finish its handshake and fails
-while the new Store completes its request. This ran for TLS 1.2 and TLS 1.3.
+For opening cancellation, hold the server flight after parsing ClientHello.
+The only connection slot must be occupied, with no guest handle and zero
+application bytes. Cancel as the owning tenant. After the Store and provider
+release the reservation, let the other tenant connect. Require the old
+handshake to fail while the new Store completes its request. Repeat on
+TLS 1.2 and TLS 1.3.
 
 Run these tests with `cargo test --locked -p latent-streams-coupled --features
 signed-host-tls --test signed_host_tls signed_host_tls::` on Linux x86-64.

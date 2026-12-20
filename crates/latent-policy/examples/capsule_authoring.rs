@@ -21,10 +21,38 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }) {
         return authoring::sign_installed_java(&args);
     }
+    if (4..=19).contains(&args.len()) && args[0] == "demo-sign-application" {
+        return authoring::sign_application(
+            args[1].to_str().ok_or("application tenant must be UTF-8")?,
+            std::path::Path::new(&args[2]),
+            &args[3..],
+        );
+    }
+    if (3..=4).contains(&args.len()) && args[0] == "demo-sign-static" {
+        return authoring::sign_static(
+            std::path::Path::new(&args[1]),
+            std::path::Path::new(&args[2]),
+            args.get(3).map(std::path::Path::new),
+        );
+    }
+    if args.len() == 4 && args[0] == "demo-sign-update" {
+        return authoring::sign_update(
+            std::path::Path::new(&args[1]),
+            std::path::Path::new(&args[2]),
+            std::path::Path::new(&args[3]),
+        );
+    }
     if args.len() == 3 && args[0] == "demo-sign-rust-transaction" {
         return authoring::sign_rust_transaction(
             std::path::Path::new(&args[1]),
             std::path::Path::new(&args[2]),
+        );
+    }
+    if args.len() == 4 && args[0] == "demo-sign-transaction-revision" {
+        return authoring::sign_transaction_revision(
+            args[1].to_str().ok_or("fixture generation")?.parse()?,
+            std::path::Path::new(&args[2]),
+            std::path::Path::new(&args[3]),
         );
     }
     if (3..=18).contains(&args.len()) && args[0] == "demo-sign-transaction" {

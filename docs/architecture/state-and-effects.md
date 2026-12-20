@@ -15,8 +15,8 @@ Management receipts and the audit journal alone do not provide an application
 transaction. See the [activation lifecycle](../activation-lifecycle.md) and
 [transaction recovery](../operations/transaction-recovery.md).
 
-The [roadmap](../roadmap.md#phase-4-state-and-effects) links the current
-delivery review. Choose the [guest language](../learn/create-a-stateful-capsule.mdx)
+See [state and effects](../roadmap.md#state-and-effects) for the supported scope.
+Choose the [guest language](../learn/create-a-stateful-capsule.mdx)
 and [external client](../learn/call-a-stateful-capsule.mdx) independently.
 The [conformance comparison](../testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations)
 identifies the executed components, native hosts and client products.
@@ -195,7 +195,7 @@ logical binding and bounded payload; the host captures independent approved
 dispatch authority, expiry and finite attempt/resource budgets. Invocation
 deadline expiry does not silently expire committed work or extend its limits.
 
-Phase 4 effects are explicitly unordered, including within an entity. The
+The dispatcher can deliver effects in any order, including within an entity. The
 transaction/sequence allocates effect identity, not provider completion order or
 a global/per-entity head-of-line guarantee. Dead-letter/expiry/policy-blocked and
 uncertain dispositions stay explicit. A future stronger ordering profile needs
@@ -228,7 +228,7 @@ Version state schema independently of result, intent, inbox, ordering, checkpoin
 and payload-reference formats. Retain required decoders, source/publication/schema
 associations and pending work across compatible upgrade/retirement, or refuse
 the transition. Canary/code rollback does not rewind durable state or external
-actions. [Versioning/deployment](versioning-and-deployment.md#phase-4-retained-state-and-outcome-compatibility)
+actions. [Versioning/deployment](versioning-and-deployment.md#retained-state-and-outcome-compatibility)
 records the migration/backup/restore handoff.
 
 Retention links command/fingerprint/attempt/commit identity, unresolved effects,

@@ -52,7 +52,7 @@ assert 'tools.rust_standard_logging_inputs' not in sys.modules
         outcome = exercise(command, self.root, {**os.environ, "PATH": str(self.root)})
         self.assertRegex(outcome["lock"], r"^sha256:[a-f0-9]{64}$")
 
-    def test_helper_preserves_all_four_canonical_resources_and_deterministic_identity(self):
+    def test_helper_preserves_canonical_resources_and_deterministic_identity(self):
         first, second = self.archive("first.pyz"), self.archive("second.pyz")
         self.assertEqual(first.read_bytes(), second.read_bytes())
         with zipfile.ZipFile(first) as archive:
@@ -73,6 +73,7 @@ assert 'tools.rust_standard_logging_inputs' not in sys.modules
             "from tools import browser_response_ownership as response; "
             "assert not pathlib.Path(contract.__file__).is_file(); "
             "assert contract.input_schema()['$id'].endswith('/dev-composition-input.schema.json'); "
+            "assert {'member','site','resource'} <= contract.project_schema()['properties'].keys(); "
             "assert contract.support_matrix()['executionAuthorized'] is False; "
             "assert contract._document(contract.CAPTURE_SCHEMA_PATH)['properties']['nodeCapacity']['const']=='not-observed'; "
             "assert response.table()['schemaVersion']=='latent.browser.response-ownership.v1'; "

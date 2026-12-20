@@ -11,6 +11,10 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     labels: ["area:security", "area:tooling"]
+    # The encoder consumes Rust types from the matching parser version.
+    groups:
+      wasm-tools:
+        patterns: [wasm-encoder, wasmparser, wit-parser]
   - package-ecosystem: npm
     directories: [/sdk/typescript-client, /examples/renderer-profile]
     target-branch: development

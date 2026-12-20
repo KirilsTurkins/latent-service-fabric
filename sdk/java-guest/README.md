@@ -117,7 +117,7 @@ using ordinary construction, body streams and error/cleanup paths. It shares
 the same typed provider authority and owners. One unchanged published client now
 passes that finite matrix through its default factory.
 
-The nine [stateless Java examples](examples) exercise their eight capability interfaces. The table also describes the separately selected Phase 4 transaction template:
+The nine [stateless Java examples](examples) exercise their eight capability interfaces. The table also describes the separately selected transaction template:
 
 | Capability | Java ownership and outcomes |
 | --- | --- |
@@ -129,8 +129,8 @@ The nine [stateless Java examples](examples) exercise their eight capability int
 | Local service | Exact returned/declared/platform outcomes and host-controlled child budgets. |
 | Random | Exact u64 values, bounded bytes and typed invalid-length errors. |
 | Custom metrics | Configured instruments, bounded labels and exact budget/unavailable errors. |
-| State (Phase 4) | Scoped command/fresh-query owners, typed get/put/delete/scan, bounded pages and explicit close. |
-| Intents (Phase 4) | Logical binding/operation/payload staged through the canonical command owner; host-owned commitment. |
+| State (transaction profile) | Scoped command/fresh-query owners, typed get/put/delete/scan, bounded pages and explicit close. |
+| Intents (transaction profile) | Logical binding/operation/payload staged through the canonical command owner; host-owned commitment. |
 
 Canonical resource aliases share consumed/borrowed state. Close is idempotent;
 consuming operations invalidate before dispatch. Borrow and consume cannot

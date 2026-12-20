@@ -95,14 +95,21 @@ export function validateBuiltSite(output) {
     }
   }
   let checkedLinks = 0;
+  // Navigation repeats the same target on hundreds of pages. Check its file
+  // once per immutable build while resolving every origin, route and anchor.
+  const verified = new Map();
   for (const [route, document] of documents) {
     const location = new URL(`${manifest.baseUrl.slice(0, -1)}${route}`, 'http://127.0.0.1');
     for (const link of document.links) {
       if (!link || /^(https?:|mailto:|data:)/.test(link)) continue;
       const targetUrl = new URL(link, location);
       requireValue(targetUrl.origin === location.origin, 'Unexpected built URL scheme');
-      const target = outputPath(output, targetUrl.pathname, manifest.baseUrl);
-      requireValue(fs.existsSync(target), `Missing built target from ${route}: ${targetUrl.pathname}`);
+      let target = verified.get(targetUrl.pathname);
+      if (!target) {
+        target = outputPath(output, targetUrl.pathname, manifest.baseUrl);
+        requireValue(fs.existsSync(target), `Missing built target from ${route}: ${targetUrl.pathname}`);
+        verified.set(targetUrl.pathname, target);
+      }
       if (targetUrl.hash && target.endsWith('index.html')) {
         const targetRoute = `/${targetUrl.pathname.slice(manifest.baseUrl.length)}`;
         requireValue(documents.get(targetRoute)?.identifiers.has(decodeURIComponent(targetUrl.hash.slice(1))), `Missing built anchor from ${route}: ${targetUrl.pathname}${targetUrl.hash}`);

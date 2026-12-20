@@ -34,7 +34,7 @@ def validate(case: dict) -> None:
         integer(scope["expectedEffectCount"], 0, 128)
 
 
-def execute(root, cli, journal, case: dict, raw: bytes, budget: dict, revision: dict, *, caller=None) -> dict:
+def execute(root, cli, journal, case: dict, raw: bytes, budget: dict, revision: dict, *, caller=None, record_identity=None) -> dict:
     if journal.read()["pending"] is not None:
         raise DevError("recover-original-operation-before-new-mutation", uncertain=True)
     scope = case["transactionCommand"]
@@ -51,6 +51,8 @@ def execute(root, cli, journal, case: dict, raw: bytes, budget: dict, revision: 
     if caller is not None:
         intent["caller"] = caller
     operation = journal.begin("transaction-command", intent)
+    if record_identity is not None:
+        record_identity(operation)
     options = []
     for field in ("entity", "route"):
         if field in scope:
@@ -154,11 +156,11 @@ def settle(journal, operation, result, command):
     return journal.finish(operation, result, transaction=selector)
 
 
-def lookup_selector(operation):
+def lookup_selector(operation, *, authorization=None):
     intent = operation["intent"]
     entity = [] if intent["entity"] is None else ["--entity", intent["entity"]]
     return ["--namespace", intent["namespace"], "--incarnation", intent["incarnation"],
-            "--operation", intent["operation"], "--authorization-publication", intent["publication"],
+            "--operation", intent["operation"], "--authorization-publication", authorization or intent["publication"],
             "--client-key", operation["id"], *entity]
 
 

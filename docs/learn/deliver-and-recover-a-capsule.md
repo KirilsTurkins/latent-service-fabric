@@ -10,8 +10,8 @@ through the greeting's first invocation. Keep the working terminal, project and
 workspace. This guide uses its `dev` shortcut on Windows or Linux.
 
 Use the same standard frontend, helper and compiler selection throughout.
-If you started on alpha.5, create a fresh beta workspace first. The older C
-template assumed a fixed greeting length.
+For a project with `lsf.toml`, follow [the edit loop](../start/application-development.md#find-and-edit-your-code)
+and [delivery guide](../how-to/application-delivery.md) instead.
 
 ## 1. Choose the update path for your project
 

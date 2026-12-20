@@ -46,7 +46,11 @@ def match(result: dict, expected: dict, language: str, policy_sha256: str) -> No
 def inspect(root: Path) -> tuple[dict, str]:
     """Check the existing compiler at the only location owned by this workspace."""
     selected = selection(state.load(root, "tool-selection.json"))
-    slot = root / "tools" / selected["bundle"]
+    from .helper_revision import compiler_root
+    parent = compiler_root(root)
+    if parent != root:
+        require(state.load(parent, 'tool-selection.json') == selected, 'revision-tools-changed')
+    slot = parent / "tools" / selected["bundle"]
     payload = slot / "payload"
     require(str(payload) == selected["directory"], "installed-compiler-directory-changed")
     owner = state.load(slot, "owner.json")

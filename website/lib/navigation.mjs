@@ -53,18 +53,23 @@ export function buildSidebars(pages) {
     {label: 'Your first application', collapsed: false, ids: ['start/index', 'start/application-development', 'start/developer-setup', 'start/development-workspace']},
     {label: 'Install a node', ids: ['installation', 'reference/standalone-node']},
     {label: 'Build from source', ids: ['start/first-node']},
-    {label: 'What’s new in beta.0', ids: ['start/development-changes']},
+    {label: 'What’s new in beta.1', ids: ['start/development-changes']},
   ], 'Getting started');
   sidebars.learn = sections(sidebars.learn, [
-    {label: 'Write and run capsules', collapsed: false, ids: ['component-development/creating-a-capsule',
-      'learn/author-your-first-capsule', 'learn/create-a-stateful-capsule', 'component-development/transactional-authoring',
+    {label: 'Write and run capsules', collapsed: false, ids: ['learn/author-your-first-capsule',
+      'learn/application-recipes', 'component-development/creating-a-capsule', 'learn/create-a-stateful-capsule', 'component-development/transactional-authoring',
       'learn/deliver-and-recover-a-capsule', 'learn/use-capabilities']},
     {label: 'Call services', ids: ['learn/use-a-client', 'learn/install-a-transaction-client', 'learn/call-a-stateful-capsule', 'learn/recover-a-draft']},
     {label: 'Build web applications', ids: ['learn/build-and-deliver-angular', 'component-development/angular-build']},
     {label: 'Contracts and execution', ids: ['learn/runtime-identities', 'learn/read-contracts-and-evidence']},
   ], 'Application concepts');
   sidebars.howTo = sections(sidebars.howTo, [
-    {label: 'Application development', ids: ['how-to/developer-commands', 'how-to/inspect-a-composition',
+    {label: 'Small application projects', collapsed: false, ids: [
+      'how-to/install-lsf', 'how-to/small-application-projects', 'how-to/application-interfaces',
+      'how-to/application-libraries', 'how-to/application-access', 'how-to/application-state',
+      'how-to/application-workspaces', 'how-to/application-web', 'how-to/application-delivery',
+      'how-to/migrate-capsule', 'how-to/toolkit-maintenance']},
+    {label: 'Developer tools', ids: ['how-to/developer-commands', 'how-to/inspect-a-composition',
       'component-development/portable-tests', 'component-development/devcontainer']},
     {label: 'Libraries and generated source', ids: ['how-to/add-application-libraries', 'how-to/choose-network-access', ...libraryGuides, ...generatorGuides]},
     {label: 'Transactions and effects', ids: ['operations/run-stateful-order-draft', 'operations/transaction-recovery']},

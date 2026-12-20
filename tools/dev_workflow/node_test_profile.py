@@ -41,10 +41,22 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
     require("state" not in original, "stateless-test-will-not-replace-phase4-node-profile")
     require("developmentLocalServiceObservation" not in original, "test-profile-will-not-replace-existing-local-observation")
     require(original["securityProfile"] == "local-experimental-v1", "test-profile-requires-local-installation")
-    require(descriptor["tenant"] == "examples" and "providers" not in original,
-            "test-profile-will-not-replace-existing-providers")
+    require("providers" not in original, "test-profile-will-not-replace-existing-providers")
     selected = dict(profiles(descriptor["language"])) if descriptor["language"] in {"java", "dotnet", "go"} else {}
     value = copy.deepcopy(original)
+    if descriptor["tenant"] != "examples":
+        # Set the scope of the *one* new disposable operator. Never reuse
+        # an already deployed, persistent, multi-tenant or remote node.
+        from .common import identifier
+        credentials = value.get("credentials", [])
+        tenant = identifier(descriptor["tenant"])
+        require(root and root.name.startswith("test-") and original.get("bind", "").startswith("127.0.0.1:")
+                and not (root / "operations.json").exists() and not (root / "last-publication.json").exists()
+                and len(credentials) == 1 and credentials[0].get("role") == "operator"
+                and credentials[0].get("tenant") == "examples"
+                and credentials[0].get("subject") == "installation-operator"
+                and descriptor["service"].startswith(tenant + "/"), "new-single-tenant-test-workspace-required")
+        credentials[0]["tenant"] = tenant
     if fixtures is not None:
         from . import node_fixtures
         from tools.guest_runtime_profiles import RUNTIME
@@ -75,6 +87,9 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
         if "events" in fixtures:
             require(root is not None, "event-fixture-workspace-required")
             selected["events"] = event_fixture.PROVIDER
+        if "log" in fixtures:
+            from .compact_requirements import LOG
+            selected["log"] = LOG
         if "secrets" in fixtures:
             require(root is not None, "secret-fixture-workspace-required")
             selected["secrets"] = secret_fixture.PROVIDER
@@ -148,9 +163,13 @@ def require_task_fixtures(root: Path, descriptor: dict, fixtures: dict | None) -
 
 def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "trusted-local",
             tool_root: Path | None = None, fixtures: dict | None = None,
-            local_service_refusal_observation: bool = False) -> dict:
+            local_service_refusal_observation: bool = False, web=None) -> dict:
     require(type(local_service_refusal_observation) is bool and (not local_service_refusal_observation
             or fixtures is not None and "localService" in fixtures), "explicit-local-service-observation-required")
+    if web is not None:
+        require(admission == 'signed-fixture' and descriptor['language'] == 'typescript'
+                and descriptor['tenant'] == 'examples' and not local_service_refusal_observation
+                and not (set(fixtures or {}) - {'http'}), 'private-web-profile-required')
     require(consent is True and root.name.startswith("test-"), "explicit-disposable-test-fixture-consent-required")
     require(admission in {"trusted-local", "signed-fixture"}, "explicit-test-admission-required")
     if descriptor.get("hostAbi") == TRANSACTION_HOST_ABI:
@@ -186,13 +205,18 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
         if admission == "signed-fixture":
             from . import node_test_signing
             require(tool_root is not None, "pinned-test-signer-tool-root-required")
-            signing = node_test_signing.prepare(root, descriptor, tool_root)
+            if web is not None and not web['api']:
+                from .web_assembly import sign_site
+                signing = sign_site(root, descriptor, tool_root, web)
+            else:
+                signing = node_test_signing.prepare(root, descriptor, tool_root, **({'web': web} if web else {}))
         raw = paths.read(runtime / "config", "node.json")
         if (root / "test-profile-plan.json").exists():
             plan = state.load(root, "test-profile-plan.json")
             require(plan["scope"] == scope(descriptor) and plan["admission"] == admission,
                     "test-profile-is-owned-by-another-project")
             require(plan.get("fixtures") == fixtures, "test-fixture-selection-changed")
+            require(plan.get("web") == web, "web-profile-selection-changed")
             require(plan.get("localServiceRefusalObservation", False) is local_service_refusal_observation,
                     "local-service-observation-selection-changed")
             require(digest(raw) == plan["after"] or "configuration" in plan and digest(raw) == plan["before"],
@@ -202,19 +226,43 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
             require(original["dataDirectory"] == str(runtime / "data"), "test-node-data-owner")
             value, selected = configuration(original, descriptor, fixtures, root=root,
                 local_service_refusal_observation=local_service_refusal_observation)
+            if web is not None:
+                from .web_assembly import ingress
+                value['httpIngress'] = ingress(web['port'])
+                value.setdefault('limits', {}).update(maximumPayloadBytes=2097152, maximumComponentBytes=33554432)
+                value.setdefault('cache', {}).update(sourceBytes=134217728, compiledImageBytes=268435456)
             if signing is not None:
                 value["supplyChain"] = {"mode": "enforced", "policyFile": str(root / "test-signing/policy.json")}
             fixture_check = node_fixtures.check_configuration(root, value) if fixtures is not None else None
             plan = {"scope": scope(descriptor), "before": digest(raw), "after": digest(encode(value)),
                     "configuration": value, "providers": selected, "profile": value["securityProfile"],
                     "admission": admission, "signing": signing, "fixtures": fixtures, "fixtureCheck": fixture_check}
+            if descriptor["tenant"] != "examples":
+                from tools.native_runtime.configuration import client_document
+                client = runtime / "config/client"
+                before = state.load(client, "client.json")
+                require(before == client_document(original), "test-client-identity-changed")
+                plan.update(clientBefore=digest(encode(before)), clientAfter=client_document(value))
+            if web is not None:
+                plan['web'] = web
             if local_service_refusal_observation:
                 plan["localServiceRefusalObservation"] = True
             # This plan contains the existing private node configuration and
             # stays in the private workspace. It is never included in a report.
             state.atomic(root, "test-profile-plan.json", plan)
+        if "clientAfter" in plan:
+            client = runtime / "config/client"
+            previous = state.load(client, "client.json")
+            require(previous == plan["clientAfter"] or digest(encode(previous)) == plan["clientBefore"],
+                    "test-client-identity-changed")
+            if previous != plan["clientAfter"]:
+                state.atomic(client, "client.json", plan["clientAfter"])
         if digest(raw) != plan["after"]:
             state.atomic(runtime / "config", "node.json", plan["configuration"])
+        if "clientBefore" in plan:
+            from tools.native_runtime.configuration import client_document
+            require(state.load(runtime / "config/client", "client.json") ==
+                    client_document(state.load(runtime / "config", "node.json")), "test-client-identity-changed")
         receipt = {"scope": plan["scope"], "configurationSha256": plan["after"],
             "providers": plan["providers"], "profile": plan["profile"],
             "admission": plan["admission"], "signing": plan["signing"],
@@ -223,7 +271,7 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
             receipt.update(fixtures=fixtures, fixtureCheck=plan["fixtureCheck"])
         state.atomic(root, "test-profile.json", receipt)
         # Recovery no longer needs another copy of the node's private tokens.
-        state.atomic(root, "test-profile-plan.json", {key: value for key, value in plan.items() if key != "configuration"})
+        state.atomic(root, "test-profile-plan.json", {key: value for key, value in plan.items() if key not in ("configuration", "clientAfter")})
         return receipt
 
 

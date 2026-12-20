@@ -1,5 +1,13 @@
 # Go compiler and runtime profile
 
+Use `lsf new hello --lang go` for [a small application](../start/application-development.md).
+Edit the Go module and greeting function. For a second example,
+[implement a typed quotation service](../learn/application-recipes.mdx).
+The commands below explain [expanded projects](creating-a-capsule.md)
+and the compiler profile behind the packaged tools.
+
+See [Captured Go modules](go-dependencies.md) for private proxies, local replacements and offline inputs.
+
 ## Test the greeting before building
 
 The greeting separates `src/greeting/greeting.go` from the generated export
@@ -80,11 +88,6 @@ actual signed-node qualification remains a separate gate.
 
 For reviewed module updates and frontend test/watch, use
 [Go application module inputs](go-library-authoring.md).
-
-For application development, use [Creating a capsule](creating-a-capsule.md).
-For normal application module locks, private proxies, local replacements and offline inputs, see [Captured Go modules](go-dependencies.md).
-That shared tutorial has all six language choices and uses `dev init`, `build`,
-`deploy` and `test`. You do not need the source-build commands below for it.
 
 This reference is for compiler integration, custom package signing and direct
 node admission. The complete source recipe is retained here for developers who
@@ -167,7 +170,7 @@ and replace `greeting` in the creation command with either template name.
 installed provider and an explicit deployment grant. Creating a project grants
 no network access.
 
-Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers generated `uint64` values, explicit view/page close, narrow runtime grants and the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
+Select `transactional-aggregate` for the transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers generated `uint64` values, explicit view/page close, narrow runtime grants and the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
 
 ## 2. Build and package the project
 

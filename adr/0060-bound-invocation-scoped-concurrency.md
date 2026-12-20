@@ -270,7 +270,7 @@ from bypassing the normal task, memory or fuel limits.
 
 Timers cannot fire after retirement or resume from a captured callback in the next
 invocation. Restart-surviving schedules and business work after return belong to a
-separately designed durable workflow/event mechanism. Phase 4/5/6 durable execution,
+separately designed durable workflow/event mechanism. Durable execution,
 clustering and continuation persistence are not pulled into this runtime change.
 The current experiment and current denied profiles still enable no new timers.
 

@@ -1,7 +1,41 @@
 # Developer commands
 
-Use `latent-dev` on a development node. For production, see the
-[Operator CLI](../reference/operator-cli.md).
+Use `lsf` with a small project. Run `lsf --help` to list commands and
+`lsf doctor` to check prerequisites. Use `latent-dev` when you need explicit
+control of the developer workspace. Production tasks use the
+[operator CLI](../reference/operator-cli.md).
+
+## Installed application commands
+
+`lsf help` lists commands. Use `lsf help library add` or `lsf library add --help`
+to see arguments and choices before installing a guest SDK. Help is packaged
+with the launcher. It works offline and outside a project. Use `lsf version` to
+identify the installed command and `lsf doctor --lang rust` for host readiness.
+Put task options after the command. Global options such as `--json` and
+`--project` also work before the command. Use the complete option name.
+For example, `--app` cannot stand in for `--apply`. To pass a name that
+looks like a flag, place it after `--`. The greeting in `lsf run -- --json`
+uses `--json` as the person's name.
+
+| Task | Start with | Guide |
+| --- | --- | --- |
+| Create, inspect, edit and test | `lsf new hello --lang c`, then `lsf run` inside `hello` | [Small projects](small-application-projects.md) |
+| Define a method or prepare the editor | `lsf api inspect` or `lsf editor --prepare` | [Application interfaces](application-interfaces.md) |
+| Add a library or bind a resource | `lsf library review` or `lsf access plan` | [Libraries](application-libraries.md) and [access](application-access.md) |
+| Keep state and recover one update | `lsf state plan` | [Counters and effects](application-state.md) |
+| Work on multiple services | `lsf workspace plan` | [Workspaces](application-workspaces.md) |
+| Serve a website | `lsf web plan` | [Sites and HTTP APIs](application-web.md) |
+| Transfer a tested package | `lsf package --out ../product` | [CI and delivery](application-delivery.md) |
+| Install a client or try a server | `lsf client new orders --lang go` or `lsf server plan` | [Choose a role](install-lsf.md) |
+| Import, restore or upgrade | `lsf migrate`, `lsf restore --plan` or `lsf update --plan` | [Migration](migrate-capsule.md) and [maintenance](toolkit-maintenance.md) |
+
+Use `--json` for machine-readable results without prompts. An argument
+error returns status 2 and a help command, without repeating the rejected
+value. In interactive mode the terminal prints each requested scope. A build decision cannot authorize a
+deployment to a real target. The remaining sections document the
+underlying controller.
+
+## Explicit workflow
 
 [Workspace setup](../start/development-workspace.md) defines `$Workspace`, `$Project`
 and `dev` in Bash or PowerShell. Try `dev --help` or `dev build --help`.
@@ -247,72 +281,11 @@ the scoped grant with the operator.
 
 ## Candidate selection
 
-The [Development downloader](../start/developer-setup.md#download-development-candidates)
-requires the maintainer's approved selection. This example shows the file
-shape. Replace both placeholders in each object with the approved values.
-
-```json
-{
-  "developer": {
-    "schemaVersion": "latent.native-publisher-policy.v1",
-    "repository": "KirilsTurkins/latent-service-fabric",
-    "workflow": ".github/workflows/developer-tools.yml",
-    "sourceRef": "refs/heads/development",
-    "sourceCommit": "APPROVED_COMMIT",
-    "version": "APPROVED_VERSION",
-    "purpose": "candidate"
-  },
-  "runtime": {
-    "schemaVersion": "latent.native-publisher-policy.v1",
-    "repository": "KirilsTurkins/latent-service-fabric",
-    "workflow": ".github/workflows/native-runtime.yml",
-    "sourceRef": "refs/heads/development",
-    "sourceCommit": "APPROVED_COMMIT",
-    "version": "APPROVED_VERSION",
-    "purpose": "candidate"
-  }
-}
-```
-
-Download `--profile standard` for `dev setup-standard` or `--profile transaction`
-for `dev setup-transaction`. Use a fresh `test-` name. [Recheck copied
-inputs](verify-candidate.md) and [verify the setup script](../start/developer-setup.md#verify-the-workspace-script).
-It passes `--inputs`, `--selection-sha256`, `--language`, `--port` and
-`--consent-install`. Windows also needs `--windows-verifier` and
-`--windows-verifier-sha256`. Use `--consent-provision` for a new WSL2 image
-or `--ssh-backend` for an approved remote host.
-
-Setup verifies the selection and returns tool, template and runtime IDs.
-Trust the project and start the node separately. Check `dev status --workspace NAME`
-after interruption. For `setup-pending`, [resume](../development/windows-developer-workflow.md#resume-candidate-setup)
-with `--resume` and omit `--consent-provision`. For `setup-conflict`, choose
-a fresh name. For a completed setup with a lost reply,
-[reopen the workspace](../development/windows-developer-workflow.md#reopen-a-completed-candidate)
-using `--reopen` without consent flags. Use `dev recover` for unresolved application commands.
+Use the [approved policy file and setup recovery steps](verify-candidate.md#candidate-selection)
+for an explicitly selected Development build. The published launcher selects
+the release inputs for you.
 
 ## Configure an SSH backend
 
-The administrator supplies a dedicated account, private identity file,
-known-hosts file checked through another trusted channel, and matching helper
-at `/opt/latent-dev/helper.pyz` with `/usr/local/bin/python3.13` (3.13.17).
-Use the selected `helperSha256`. Keep these inputs outside the project.
-
-```json
-{
-  "kind": "ssh",
-  "helperSha256": "sha256:REPLACE_WITH_SELECTED_HELPER_DIGEST",
-  "host": "dev.example.test",
-  "port": 22,
-  "user": "lsfdev",
-  "identityFile": "C:\\LSF Private\\id_ed25519",
-  "knownHosts": "C:\\LSF Private\\known_hosts",
-  "ssh": "C:\\Windows\\System32\\OpenSSH\\ssh.exe"
-}
-```
-
-Use absolute Linux paths and `/usr/bin/ssh` on Linux. Use literal paths without
-OpenSSH substitutions. The frontend disables agents, forwarding and proxies.
-A missing identity, untrusted host key or different helper stops setup.
-`dev connect --workspace NAME --backend-config FILE --require-backend ssh`
-selects SSH alone on a current frontend. Skip that command when using
-`setup-standard` or `setup-transaction`. Both connect as part of installation.
+Ask your administrator for the [connection file](install-lsf.md#configure-an-ssh-backend).
+Use the same explicit backend for every command that connects.

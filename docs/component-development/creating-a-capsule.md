@@ -1,5 +1,9 @@
 # Creating a capsule
 
+This guide uses `latent-dev` for direct control of compiler inputs, tests
+and deployment. For the smaller `lsf.toml` layout, follow
+[Application development](../start/application-development.md).
+
 Create a small program and run it on your development node. Start with a greeting,
 then try a word counter or shipping calculator. Each accepts typed input and
 returns either an answer or a helpful application error.
@@ -62,7 +66,7 @@ source "$WorkspaceScript" go test-my-greeting "$HOME/Projects/My greeting" 18080
 . $WorkspaceScript -Language go -Inputs $Inputs -SelectionSha256 $SelectionSha256
 ```
 
-For [SSH](../how-to/developer-commands.md#configure-an-ssh-backend), select
+For [SSH](../how-to/install-lsf.md#configure-an-ssh-backend), select
 `--backend ssh` instead. Append the absolute backend file path on Linux or
 `-SshBackend $BackendFile` on Windows. Do not request WSL provisioning.
 The script sets `$StandardTools` to the Linux compiler directory and exposes

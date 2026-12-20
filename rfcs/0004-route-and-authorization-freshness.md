@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Authors:** Latent Service Fabric maintainers
 - **Created:** 2026-09-13
-- **Target milestone:** Phase 3 design; Phase 5 implementation
+- **Implementation** [Clustering and failover](https://github.com/KirilsTurkins/latent-service-fabric/milestone/12)
 - **Accepted by:** [ADR-0030](../adr/0030-bound-disconnected-authorization-validity.md)
 - **Delivery:** [#274](https://github.com/KirilsTurkins/latent-service-fabric/issues/274)
 
@@ -17,9 +17,9 @@ No ordinary invocation needs a synchronous control-plane request.
 
 This RFC defines the Phase 5 implementation contract. Distributed leases,
 route watches, remote authorization and the settings below are **not implemented
-or configurable in the current standalone node**. Phase 3 delivers the decision,
-scenario matrix and implementation handoff, without claiming distributed tests
-have run. The current local guarded-start checks remain mandatory.
+or configurable in the current standalone node**. The design includes a
+scenario matrix and implementation handoff. The current local guarded-start
+checks remain mandatory.
 
 ## Motivation
 
@@ -216,10 +216,10 @@ and current local lifecycle/admission is checked at guarded start. Local checks
 do not establish freshness relative to a remote controller that does not yet
 exist. Legacy `ReleaseDigest` remains the component digest.
 
-Phase 5 introduces versioned distribution/lease protocols and storage formats.
-Old readers and unsupported profiles fail closed. Standalone deployments do not
-silently acquire cluster settings, remote admission or a clock dependency from
-this Phase 3 documentation change.
+The planned cluster uses versioned distribution and lease protocols and
+separate storage formats. Old readers and unsupported profiles fail closed.
+Standalone deployments must retain their current configuration and local
+admission rules without requiring a distributed clock.
 
 ## Resource-allocation and trust-boundary impact
 
@@ -250,9 +250,9 @@ their actual cancellation/containment behavior separately.
 ## Validation plan and Phase 5 handoff
 
 The [conformance matrix and implementation owners](../docs/architecture/cluster-freshness-handoff.md)
-are normative Phase 5 entry requirements. Phase 3 validates documentation links
-and consistency with the existing local cutover/publication contract. It does
-not execute simulated distributed tests and label them production evidence.
+are normative Phase 5 entry requirements. Verify the local cutover and
+publication contract independently of distributed behavior. Cluster
+qualification requires actual execution across nodes.
 
 ## Open questions
 

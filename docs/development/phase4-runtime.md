@@ -8,12 +8,12 @@ transaction admission before guest execution. For an HTTP command it prepares
 the component first, so the typed codec can canonicalize the input before the
 durable claim. Execution can reuse that preparation.
 [Admission interface](../../crates/latent-node/src/activation_manager/transaction.rs)
-Strict transactions require the explicitly configured Phase 4 budget profile,
+Strict transactions require the explicitly configured `phase4` budget profile,
 zero child calls and zero outbound requests. Queries additionally require zero
 state writes and zero intents. The supplied host must retain that exact
 activation ID and `ActivationBudget` instance.
 
-`WasmtimeConfig::transactional_state` installs the frozen Phase 4 linker only
+`WasmtimeConfig::transactional_state` installs the frozen transaction linker only
 when explicitly enabled. Components importing state or intents select its exact
 versioned interfaces, mixed synchronous/asynchronous signatures, and affine
 resource shapes. Staging borrows the original state's transaction resource.
@@ -33,7 +33,7 @@ authority. The real Wasmtime Store destructor closes guest access only after
 dropping page and lowering owners; this observation does not prove physical
 store I/O retirement or durable commitment.
 
-The Phase 4 accounting profile enables state read bytes, state write bytes and
+The `phase4` accounting profile enables state read bytes, state write bytes and
 intent count on the original ledger. Backend reports cannot invent those host
 counters. `HostMemoryReservation` reserves actual native buffers before
 allocation against the same memory ceiling as guest growth. Final observation

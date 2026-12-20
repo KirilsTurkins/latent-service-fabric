@@ -53,7 +53,7 @@ atomic envelope and applies the final authority/cancellation fence. There is
 no guest or session commit method. The original prototype independent
 `StateBackend::commit` has been removed from the unused legacy host port because
 it cannot establish this boundary. Read/staging and rollback remain available;
-Phase 4 commitment always uses the complete host envelope.
+A transaction commit always uses the complete host envelope.
 Query mode rejects staging and sealing and creates no durable command, result,
 inbox or outbox records, or state generation changes.
 

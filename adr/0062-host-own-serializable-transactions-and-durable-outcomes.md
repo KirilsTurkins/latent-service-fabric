@@ -15,30 +15,27 @@ provides the command, query and deferred effect paths described below.
 See [recovery qualification](../docs/testing/installed-transaction-recovery.md)
 for the supported boundary.
 
-The decision table below names TinyGo. The maintained [Go guest SDK](../sdk/go-guest/README.md)
-builds with upstream Go and the reviewed `wasiOnIdle` scheduler overlay.
+The [Go guest SDK](../sdk/go-guest/README.md) uses upstream Go with the
+reviewed `wasiOnIdle` scheduler overlay.
 [Transactional JetStream input](../docs/runtime/nats-triggers.md#transactional-inbox-status)
 requires enrollment of the protected source and an explicitly configured
 consumer. Signed outbound JetStream effects have a separate
 [installation contract](../docs/development/deferred-jetstream.md).
 
-[ADR-0065](0065-preserve-business-identity-across-restore.md) supersedes the
-older-history restore rule below, including its threat table entry. A restore
+[ADR-0065](0065-preserve-business-identity-across-restore.md) supersedes this
+decision's original older-history restore rule. A restore
 keeps the business incarnation and original command, inbox and effect
 identities, advances a separate recovery epoch and opens paused. Ordinary
 restart preserves both incarnation and epoch.
 
 ## Context and availability
 
-Phase 3 gate #240 is complete. The six maintained guest SDKs (#544–#549), six
-external clients and packaged developer workflow #559 are the implementation
-foundation. They do not establish application transactions. Management persistence,
-immediate provider acknowledgements and provider cleanup journals are different
-boundaries. This ADR decides the Phase 4 contract before its engine and runtime
-are enabled. The [executable model](../crates/latent-commit/src/model/mod.rs) is a
-specification, not an embedded engine, authenticated host, physical cleanup test or
-power-loss receipt. The [roadmap](../docs/roadmap.md#phase-4-state-and-effects)
-maps every finite implementation and acceptance owner.
+Management persistence, immediate provider acknowledgements and provider
+cleanup journals are separate from an application transaction. The
+[executable model](../crates/latent-commit/src/model/mod.rs) specifies the
+contract. It cannot certify the embedded engine, authentication, cleanup or
+power-loss receipt. The [roadmap](../docs/roadmap.md#state-and-effects)
+summarizes the supported deployment model.
 
 ## Scope and isolation
 
@@ -63,8 +60,9 @@ returned page. Do not call snapshot reads alone serializable.
 
 Persist generations monotonically without reuse. Deletes/recreation cannot restore
 an earlier stamp, even when values or absence compare equal; exhaustion refuses
-work rather than wrapping. Namespace deletion/recreation and older-history restore
-use a new incarnation. Ordinary restart preserves both history and incarnation.
+work rather than wrapping. Deleting and recreating a namespace requires a new
+incarnation. Restoring an older history advances the recovery epoch within
+the same incarnation. Ordinary restart preserves both.
 Later finer read/range conflict tracking requires equivalent serializable evidence.
 An OCC conflict returns a technical disposition; it never reruns a guest.
 
@@ -103,8 +101,8 @@ row or outbox write. Audit still applies. A fresh acquisition after an acknowled
 commit on one node/namespace incarnation observes at least that commit's generation,
 including after ordinary restart. Existing pinned views can be older; unsupported
 historical/cross-request cursors reject rather than silently changing views.
-Older-history restore explicitly breaks continuity with a new incarnation and a
-paused recovery state. An application's expected-version token rejects a stale
+Older-history restore invalidates stale views by advancing the recovery epoch
+and pauses work for reconciliation. An expected-version token rejects a stale
 screen edit before execution and is distinct from the activation's OCC fence.
 Neither SDKs nor recovery replace the original precondition silently.
 
@@ -143,10 +141,10 @@ For a composed SDK runtime, no queued/runnable accepted continuation may mutate
 the plan after seal. The selected profile defines required error-disposition rules
 while draining; there is no invented universal child-error rule. Idle managed
 executor capacity is not unfinished business work, and a sleeping/daemon flag is
-not proof that work is harmless. Core Phase 4 need not implement the separate
-SDK #736/#741–#746 ports; enabling any composition requires #388's focused
-root-return/drain/error/cancellation/late-staging/late-wake evidence. This adds no
-second executor, budget ledger, transaction owner or cleanup path.
+insufficient to classify a task as harmless. Exercise root return, drain,
+failure, cancellation, late staging and late wake for each enabled integration.
+No integration may install a second executor, budget ledger, transaction owner
+or cleanup path.
 
 ## One atomic envelope and durable terminal outcomes
 
@@ -216,15 +214,13 @@ inside the admitted profile's authority and budget; failure is a technical abort
 | Rust | Fresh compiled component, declared error versus panic/trap, affine generated handles, cancellation/drop and actual host suspension. |
 | C | Fresh reactor, explicit status/trap, bounded linear memory/stack, ownership/disposal and the profile's closed runtime imports; no assumed host thread runtime. |
 | TypeScript | Maintained compiled JavaScript component profile, actual Promise/suspension/error and disposal rules; no assumed Node.js, DOM, ambient timers or process. |
-| Go | Maintained TinyGo component/runtime profile, explicitly granted clocks/entropy including initialization, goroutine/GC/panic semantics and owned handles; a goroutine is not a persistent host worker. |
+| Go | Upstream Go with the reviewed scheduler overlay, explicitly granted clocks and entropy including initialization, goroutine, GC and panic semantics and owned handles. No persistent host worker per goroutine. |
 | Java | Maintained TeaVM component profile, granted runtime clocks, managed heap/GC reservation, exception/trap and actual import/value lifting, including HTTP signatures; no JVM process or assumed OS-thread behavior. |
 | C#/.NET | Maintained NativeAOT component profile, granted GC monotonic clock, Task/exception/disposal and actual suspension/retirement; GC collection is not host cleanup and no CLR process is retained. |
 
-#389 and Java slice #718 prove all six actual guest integrations. #401 separately
-extends the six existing external clients. Compiler checks, client tests and a
-Rust component do not substitute for another guest's real execution. The separate
-SDK Libraries epic #677 and runtime/network research are not Phase 4 prerequisites.
-Supported stateless worlds retain their existing immediate-operation semantics,
+Exercise all six guest implementations and all six clients. A successful
+compile or a client request cannot establish another guest's runtime behavior.
+Supported stateless worlds retain their existing immediate operations,
 including ADR-0025 uncertainty and its prohibition on implicit mutation replay.
 
 ## Effects and incoming messages
@@ -238,7 +234,7 @@ dispatch authority. The caller's invocation deadline neither silently expires
 nor indefinitely extends committed work. Current dispatch policy cannot broaden
 the committed scope, and restored historical grants cannot authorize delivery.
 
-Phase 4 dispatch is explicitly unordered, including within one entity. Sequence
+Dispatch is unordered, including within one entity. Sequence
 allocates identity; it does not promise provider completion, per-entity group
 ordering or global ordering. There is no ordering head-of-line queue to unblock.
 Dead-letter/expiry/policy-blocked/uncertain outcomes remain explicit retained
@@ -291,9 +287,9 @@ Deduplication/GC use qualified conservative elapsed-time continuity. Persist the
 needed retention anchors; ordinary restart cannot refresh windows indefinitely or
 erase them from an unqualified wall-clock jump. When time continuity is unknown,
 retain protection and surface the condition until qualified/operator resolution.
-Older-history restore starts command/effect/inbox dispatch paused, changes
-incarnation and requires explicit reconciliation of work that may already have
-escaped the restored image. Restoring a backup does not roll back external reality.
+Older-history restore pauses command, effect and inbox processing. Keep
+the original business identities, advance the recovery epoch and reconcile
+work the outside world might already have observed.
 
 Declare and physically reserve finite operator recovery capacity: read-only
 inspection/result receipts, pause/reconciliation, cleanup and GC must remain usable
@@ -319,35 +315,19 @@ that capacity on the actual engine/host; the model only exercises the specificat
 | Provider send succeeded but acknowledgement was lost | #391–#393 retain uncertainty and approved finite retry/reconciliation; no universal exactly-once or consumer-delivery claim. |
 | Incoming redelivery or acknowledgement loss | #395 preserves atomic processed-input identity and post-disposition acknowledgement under finite retention. |
 | Compatible schema upgrade with old pending intent/result | #398/#405 preserve independent decoders and publication metadata or safely refuse the transition. |
-| Code rollback or older-history restore | #398/#399 do not rewind external work; restore changes incarnation, drops historical grants and begins paused for reconciliation. |
+| Code rollback or older-history restore | Neither rewinds external work. Restore preserves the incarnation, advances the recovery epoch, requires current grants and begins paused for reconciliation. |
 | Wall-clock jump/restart/GC under saturation | #397 preserves conservative time/linked protection and real recovery reserves; #400 exposes attributable resolution. |
 | Future cluster failover/reused owner | Phase 5 must extend namespace incarnation, leader/owner fences and commit authority with replicated authoritative evidence; this single-node contract grants no multi-node atomicity. |
 
-## Implementation map and executable schedules
+## Executable schedules
 
-| Phase 4 owner | Required handoff |
-| --- | --- |
-| #380 / this ADR | Host-owned isolation/outcome decision and finite executable schedules. |
-| #381/#382 | Qualified embedded-engine profile; exact WIT/RPC/host contracts, six-compiler feasibility and separate guest/client boundary vectors. |
-| #383/#384/#385 | Shared protected store owner; namespaces/sealed lifecycle authority; bounded serializable OCC/scans. |
-| #386/#387/#388 | Atomic state/outbox/outcome/inbox envelope; recovery/deduplication/explicit retries; shared runtime, accepted-work settlement, seal and physical cancellation/cleanup. |
-| #408/#409 | Independent bounded fresh queries/stale-edit preconditions; shared application HTTP command/query/recovery and current result-read authorization. |
-| #389/#718 | All six guest SDKs/templates/components and actual common semantics; #718 is Java's focused slice, not a seventh SDK. |
-| #390/#391/#392/#393 | Durable dispatch authority/lifetime; bounded dispatcher claim/retry/uncertainty; real JetStream and qualified idempotent HTTP. |
-| #394/#395 | Active-only entity lanes; transactional incoming messages and post-disposition acknowledgement. |
-| #396/#397/#398/#399/#400 | Immutable payload references; linked quotas/retention/GC/recovery reserve; schema/retained-format deployment/migration/rollback; consistent guarded backup/restore; scoped CLI/management/audit/recovery. |
-| #401/#402 | Six existing external transports separately from guests; one maintained stateful/browser application with six-language examples over shared query/HTTP paths. |
-| #403/#404/#405/#406 | Source-bound adversarial/crash evidence and distinct language maps; stateful density/latency/backlog/recovery measurements; native/developer distribution and compatible persistent-state upgrades; versioned six-guest/six-client guides and actual Pages publication. |
-| #407 / epic #379 | Reconcile every required implementation/language/operation/evidence/guide criterion; final public release remains separately authorized. |
-
-Implementation waves express dependencies, not mandatory serialization. Focused
-ports and evidence can land incrementally without waiting for #403/#407 or all SDK
-ports. The early public vertical slice is namespace setup → command → lost response
-→ original-result recovery → effect inspection, followed by queries/HTTP/inbox and
-all six guest/client schedules. One real capsule must commit state plus JetStream
-intent, restart before send, recover the same result and reject duplicate execution.
-This early proof does not replace the rest of the map. Clustering belongs to Phase 5;
-durable cross-invocation schedules/continuations/compensation belong to Phase 6.
+See the [installed runtime](../docs/development/installed-transaction-rpc.md)
+for state and authority requirements, [the guest and client checks](../docs/testing/installed-transaction-recovery.md)
+for supported combinations, and [the recovery guide](../docs/operations/transaction-recovery.md)
+for retention, dispatch and reconciliation. Test that a command can stage a
+JetStream message, restart before dispatch, recover the original result and
+reject duplicate execution. The model also covers cases that cannot be
+exercised deterministically by terminating a process.
 
 Run the [reference schedules](../crates/latent-commit/src/model/tests.rs) with:
 
@@ -365,10 +345,6 @@ restart/stale completions, fresh queries/stale edits, older-history restore,
 atomic inbox/acknowledgement, retained intent decoders, unresolved effects after
 result expiry, conservative clock discontinuity and recovery under saturation.
 Their in-memory snapshot replacement, injected host permissions, explicit cleanup
-observations and qualified-time inputs are model assumptions. Real engine crash,
-power-loss, physical-resource, authorization, six-guest/client and browser proof
-remain with the implementation/acceptance owners above.
-
-Historical ADRs, release bytes and evidence keep their original source identities.
-This explicit supersession updates active design; it does not rewrite old receipts,
-resurrect obsolete alpha APIs or reopen the completed Phase 3 gate.
+observations and qualified-time inputs are model assumptions. Use the actual
+engine, authorized hosts and installed guests for crash recovery, resource and
+access checks. Hardware power-loss claims require separate qualification.

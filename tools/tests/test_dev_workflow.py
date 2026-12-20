@@ -40,9 +40,11 @@ class Documents(unittest.TestCase):
             protocol.result(protocol.response(request, {"linkDiagnostic": detail}, code=code, uncertain=True), request)
 
     def test_protocol_target_abi_and_response_association(self):
-        hello = {**protocol.hello(), "os": "linux", "architecture": "x86_64"}
+        # The desktop running this test can differ from the Linux helper.
+        hello = {**protocol.hello(), "os": "linux", "architecture": "x86_64", "python": "3.13.17"}
         protocol.negotiate(hello)
-        for changed in ({"hostAbi": "old"}, {"architecture": "aarch64"}, {"features": []}, {"python": "3.12.3"}):
+        for changed in ({"hostAbi": "old"}, {"architecture": "aarch64"}, {"features": []},
+                        {"python": "3.13.16"}, {"python": "3.12.3"}):
             with self.assertRaises(common.DevError):
                 protocol.negotiate({**hello, **changed})
         request = protocol.request("status", "workspace", {})

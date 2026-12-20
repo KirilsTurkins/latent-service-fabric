@@ -12,6 +12,8 @@ FEATURES = frozenset({"doctor", "install", "install-tools", "up", "status", "log
                       "build", "build-status", "executable-approval-request", "cancel-build", "deploy", "recover", "invoke", "test", "prepare-test",
                       "asset-begin", "asset-chunk", "asset-finish", "capture-begin", "capture-chunk", "capture-finish", "preflight"})
 
+OPTIONAL = frozenset({"library", "web", "handoff", "editor"})
+
 _ERROR_CODE = re.compile(r"[a-z][a-z0-9-]{0,100}")
 
 
@@ -29,7 +31,7 @@ def installer_error_code(message: str) -> str:
 def hello() -> dict:
     return {"protocol": PROTOCOL, "helperVersion": "1", "hostAbi": HOST_ABI,
             "os": sys.platform, "architecture": platform.machine(), "python": platform.python_version(),
-            "features": sorted(FEATURES)}
+            "features": sorted(FEATURES | OPTIONAL)}
 
 
 def negotiate(value: dict, *, architecture: str = "x86_64", host_abi: str = HOST_ABI) -> dict:
@@ -39,13 +41,13 @@ def negotiate(value: dict, *, architecture: str = "x86_64", host_abi: str = HOST
     require(value["os"] == "linux" and value["architecture"] == architecture, "unsupported-backend-target")
     require(value["python"] == "3.13.17", "backend-requires-pinned-python-3-13-17")
     require(isinstance(value["features"], list) and len(value["features"]) == len(set(value["features"]))
-            and set(value["features"]) == FEATURES, "incompatible-backend-features")
+            and FEATURES <= set(value["features"]) <= FEATURES | OPTIONAL, "incompatible-backend-features")
     return value
 
 
 def request(operation: str, workspace: str, arguments: dict) -> dict:
     from .common import identifier
-    require(operation in FEATURES | {"hello"}, "unsupported-operation")
+    require(operation in FEATURES | OPTIONAL | {"hello"}, "unsupported-operation")
     identifier(workspace)
     return {"protocol": PROTOCOL, "requestId": secrets.token_hex(16), "workspace": workspace,
             "operation": operation, "arguments": arguments}
@@ -59,7 +61,7 @@ def validate_request(value: dict) -> dict:
     require(isinstance(value["requestId"], str) and re.fullmatch(r"[a-f0-9]{32}", value["requestId"]),
             "invalid-request-id")
     identifier(value["workspace"])
-    require(value["operation"] in FEATURES | {"hello"} and isinstance(value["arguments"], dict), "invalid-operation")
+    require(value["operation"] in FEATURES | OPTIONAL | {"hello"} and isinstance(value["arguments"], dict), "invalid-operation")
     return value
 
 

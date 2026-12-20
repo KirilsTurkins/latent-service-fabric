@@ -257,17 +257,43 @@ def materialize_reviewed_downloads(verified: VerifiedInputs, proxy: Path) -> Non
     materialize(caches[0]['files'], proxy, verified.store)
 
 
-def use_reviewed_downloads(verified: VerifiedInputs, owned: Path, environment: dict, proxy_config: Path | None) -> dict:
+class InstalledDownloads:
+    """Only the verified SDK's Go proxy files. Declared h1 values are still checked."""
+    def __init__(self, compiler: Path, sdk: Path):
+        from tools.dev_workflow import paths
+        from tools.dev_workflow.common import decode, require
+        from tools.dev_managed_tools import manifest, MAX_DOCUMENT, MAX_FILES
+        index = manifest(decode(paths.read(sdk, 'managed-inputs.json', MAX_DOCUMENT), MAX_DOCUMENT,
+                                maximum_items=MAX_FILES * 5 + 8))
+        selected = [row for row in index['files'] if row['path'].startswith('go-cache/')]
+        require(selected and compiler.name == 'go' and compiler.parent.name == 'bin',
+                'go-sdk-cached-modules-required')
+        self.files = {}
+        for row in selected:
+            raw = paths.read(compiler.parents[2], row['path'])
+            require(len(raw) == row['size'] and digest(raw) == row['sha256'], 'go-sdk-module-bytes-changed')
+            self.files[row['path'][9:]] = raw
+        self.identity = digest(canonical(selected))
+
+
+def use_reviewed_downloads(verified: VerifiedInputs | InstalledDownloads, owned: Path, environment: dict,
+                           proxy_config: Path | None) -> dict:
     if proxy_config is not None:
         raise DependencyError('go-reviewed-downloads-require-one-source')
     proxy = owned / 'reviewed-downloads'
-    materialize_reviewed_downloads(verified, proxy)
+    if isinstance(verified, InstalledDownloads):
+        for name, raw in verified.files.items():
+            dest = proxy / name
+            dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            dest.write_bytes(raw)
+    else:
+        materialize_reviewed_downloads(verified, proxy)
     environment.update(GOPROXY=proxy.as_uri(), GOSUMDB='off')
     return {'source': 'reviewed-module-downloads', 'inputIdentity': verified.identity}
 
 
 def resolve(project: Path, candidate: Path, *, go: Path | None = None, selected: dict | None = None,
-            proxy_config: Path | None = None, reviewed_downloads: VerifiedInputs | None = None) -> dict:
+            proxy_config: Path | None = None, reviewed_downloads: VerifiedInputs | InstalledDownloads | None = None) -> dict:
     from tools.go_dependency_authoring import transaction
     with transaction(project) as (owner, app, private, sdk):
         return _resolve(owner, app, private, sdk, candidate, go=go, selected=selected, proxy_config=proxy_config,
@@ -275,7 +301,7 @@ def resolve(project: Path, candidate: Path, *, go: Path | None = None, selected:
 
 
 def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *, go: Path | None,
-             selected: dict | None, proxy_config: Path | None, reviewed_downloads: VerifiedInputs | None = None) -> dict:
+             selected: dict | None, proxy_config: Path | None, reviewed_downloads: VerifiedInputs | InstalledDownloads | None = None) -> dict:
     from tools.go_dependency_authoring import candidate_location, optional, replace, source_files, unchanged
     from tools.dev_workflow import paths
     candidate = candidate_location(owner, candidate)

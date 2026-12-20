@@ -568,7 +568,7 @@ constructor-derived adapter profiles before publications exist. The schema is
 `latent.configured-http-effect-inspection.v1`, with `adapters` containing
 `endpointIncarnation` and `profile` fields `provider`, `destination`, `adapter`,
 `intent_format`, `payload_format`, and `idempotency_profile`. This is a proposal,
-never an approval. The current provider guard accepts Phase 4 with all existing
+never an approval. The current provider guard accepts `phase4` with all existing
 protected-file/audit/policy/binding requirements; the exact counter field is
 `maximumEffectCount`.
 

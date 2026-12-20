@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted; Phase 3 #225. Extends ADR-0007, ADR-0010, ADR-0024, ADR-0027,
+Accepted. Extends ADR-0007, ADR-0010, ADR-0024, ADR-0027,
 ADR-0035 and ADR-0037. Capsule component fields and receipts keep their existing
 meaning. The shared ingress, web management and renderer adapters have separate
 implementations (#229, #226 and #233), documented in the

@@ -19,7 +19,7 @@ LANGUAGES = ('rust', 'c', 'typescript', 'go', 'java', 'dotnet')
 PLATFORMS = ('all', 'windows', 'windows-recovery', 'linux', 'java-composition')
 
 
-def schedules(platform):
+def schedules(platform, *, site=False):
     """Use bundle directory names. A host may need both profiles of one language."""
     require(platform in PLATFORMS, 'known-packaged-platform-required')
     result = {}
@@ -35,6 +35,8 @@ def schedules(platform):
             if language == 'c':
                 roles.extend(('rust', 'clients'))
             result['linux-' + language] = roles
+    if site and platform == 'all':
+        result['web'] = ['linux', 'typescript-site', 'native']
     if platform == 'java-composition':
         result['java-composition'] = ['linux', 'java', 'native']
     return result
@@ -47,7 +49,7 @@ def inputs(selection, schedule):
     source = selection['sourceCommit']
     require(re.fullmatch(r'[0-9a-f]{40}', source) and plan['sourceCommit'] == source,
             'candidate-download-source-mismatch')
-    layout = schedules(plan['platform'])
+    layout = schedules(plan['platform'], site='typescript-site' in plan['archives'])
     require(schedule in layout and set(plan['archives']) == {role for roles in layout.values() for role in roles},
             'different-candidate-schedule')
     selected = {}

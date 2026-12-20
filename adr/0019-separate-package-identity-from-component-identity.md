@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-11
-- **Delivery:** Phase 2 foundation, [#140](https://github.com/KirilsTurkins/latent-service-fabric/issues/140)
+- **Scope** Package identity and provenance
 
 ## Context
 
@@ -12,7 +12,7 @@ supersedes the original one-component/one-publication rule.
 of obsolete catalog layouts. Package and component identities remain distinct;
 the historical format transition below is not a current migration procedure.
 
-Phase 1 `ReleaseDigest` identifies component bytes. Its locally trusted catalog
+`ReleaseDigest` identifies component bytes. Its locally trusted catalog
 completion record separately protects the immutable manifest and typed contract
 metadata. An OCI manifest identifies a larger graph: configuration, component,
 contracts and other layers. Signing only the component digest would leave a
@@ -44,7 +44,7 @@ publisher or builder and policy independently.
 
 The [format specification](../docs/protocol/package-format.md) defines the wire
 contract, bounds and migration behavior. Registry transfer, signing, policy
-admission and runtime adoption remain separate Phase 2 deliveries.
+admission and runtime adoption remain separate responsibilities.
 
 ## Consequences
 
@@ -64,12 +64,10 @@ admission and runtime adoption remain separate Phase 2 deliveries.
 
 ## References
 
-The separate packaging, evidence, admission and runtime deliveries described in
-this decision are now complete. Their identities remain distinct; see the
-[Phase 2 completion map](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase-2-completion.md) for the implemented
-composition and its finite validation.
+For the installed flow, see [package delivery](../docs/package-delivery.md)
+and [operator workflows](../docs/package-operations.md).
 
 - [OCI image manifest 1.1.1](https://github.com/opencontainers/image-spec/blob/v1.1.1/manifest.md)
 - [OCI content descriptors 1.1.1](https://github.com/opencontainers/image-spec/blob/v1.1.1/descriptor.md)
 - [OCI distribution decision](0007-distribute-capsules-as-oci-artifacts.md)
-- [Phase 1 local catalog](../docs/development/local-release-catalog.md)
+- [Local catalog](../docs/development/local-release-catalog.md)

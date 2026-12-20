@@ -25,7 +25,7 @@ def encoded(value=None):
 
 
 class SupervisorStartupObservation(unittest.TestCase):
-    def drain(self, stderr, stdout=b""):
+    def output(self, stderr, stdout=b"", *, retain=True):
         from tools.dev_workflow import node_output
 
         # Use the same stream decoder on every frontend platform. Fragment
@@ -39,9 +39,32 @@ class SupervisorStartupObservation(unittest.TestCase):
                 yield stream, b""
 
         with patch.object(node_output, "pipe_chunks", chunks):
-            output = node_output.NodeOutput(child, ["private-token"])
+            output = node_output.NodeOutput(child, ["private-token"] if retain else None)
             output.finish()
-            return output.startup_failure()
+            return output
+
+    def drain(self, stderr, stdout=b""):
+        return self.output(stderr, stdout).startup_failure()
+
+    def test_only_a_live_child_reporting_the_configured_listener_can_start_readiness(self):
+        import time
+        from tools.dev_workflow.common import DevError
+
+        config = {"nodeId": "owned", "bind": "127.0.0.1:38081"}
+        event = {"schemaVersion": "latent.standalone.status.v1", "event": "started",
+                 "nodeId": config["nodeId"], "endpoint": config["bind"], "providers": [{"kind": "http"}]}
+        deadline = time.monotonic() + 10
+        for kind in ("started", "ready"):
+            output = self.output(b"private-token\n", encoded(dict(event, event=kind)), retain=False)
+            self.assertEqual(output.bound(config, lambda: False, deadline), event["providers"])
+            self.assertEqual(output.logs(), "")
+            with self.assertRaisesRegex(DevError, "owned-runtime-exited"):
+                output.bound(config, lambda: True, deadline)
+        for stderr, stdout in ((encoded(event), b""), (b"", encoded(event)[:-1]),
+                               (b"", encoded(dict(event, nodeId="different"))),
+                               (b"", encoded(dict(event, endpoint="127.0.0.1:38082")))):
+            with self.subTest(stdout=stdout), self.assertRaisesRegex(DevError, "node-startup-identity"):
+                self.output(stderr, stdout).bound(config, lambda: False, deadline)
 
     def test_only_the_closed_report_survives_the_node_exit(self):
         raw = b"private-token\n" + encoded() + b"latentd: startup: unavailable\n"

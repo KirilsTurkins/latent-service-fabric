@@ -36,7 +36,7 @@ The default SDK leaves these bindings disabled. `latent-component-bindings`
 also exposes `guest-activation` for the separate activation world; a Wasm guest
 selects either the activation `capsule@0.5.0` world or the SDK-only
 `transaction-bindings@0.5.0` staging world. The binding generator gives the
-transaction SDK this private metadata world while keeping the public Phase 4
+transaction SDK this private metadata world while keeping the public
 WIT profile and transaction host ABI unchanged. These build selections confer
 no installed state, provider or invocation authority.
 

@@ -153,6 +153,12 @@ def run(config, output):
             observation['closedProfile'] = node_campaign(api, config, helper_sha, backend_config=api.root / 'backend.json')
             observation['transactionApplication'] = transactions(api, config, helper_sha,
                 'direct' if kind == 'linux' else 'ssh', backend_config=api.root / 'backend.json')
+            if kind == 'ssh':
+                if __package__:
+                    from .dev_packaged_application import campaign as application
+                else:
+                    from dev_packaged_application import campaign as application
+                observation['compact'] = application(api, config, kind, api.root / 'backend.json')
             observation['passed'] = True
             write_json(output / 'observation.json', report)
         report.update(passed=True, cleanup='both-owned-node-workspaces-purged-author-source-retained')

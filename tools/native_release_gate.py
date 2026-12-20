@@ -282,6 +282,11 @@ def approved_toolkit(root: Path, version: str, checksum: str) -> dict:
             "approved-toolkit-selection-digest-required")
     selection = document(raw, 262144)
     reviewed_toolkit(selection, version, review_read(root / "LICENSE", 65536), review_read(root / "NOTICE", 65536))
+    from tools.dev_workflow.candidate_release import has_launcher
+    if has_launcher(version):
+        from tools.lsf_wheel import requirements
+        require(review_read(root / "packaging/dev/lsf-requirements.txt", 4096) == requirements(selection),
+                "reviewed-launcher-requirements-changed")
     return selection
 
 
@@ -373,9 +378,51 @@ def authenticate_developer_selection(arguments, publisher, policy):
 
 
 def release_title(version: str) -> str:
+    if version == transition.PROJECT_VERSION:
+        return f"LSF {version} - Simple setup and small capsule projects"
     if version == transition.FIRST_STATE_VERSION:
         return f"LSF {version} - Transactional state and durable effects"
     return f"LSF {version} - Experimental native Linux runtime"
+
+
+def project_notes(metadata: dict, toolkit: dict, source: str) -> str:
+    version = metadata["version"]
+    repository = f"https://github.com/{verify.REPOSITORY}"
+    docs = f"https://kirilsturkins.github.io/latent-service-fabric/docs/{version}"
+    return (
+        f"# LSF {version}\n\n"
+        "Start an application with `lsf new hello --lang c`, enter the new directory and run "
+        "`lsf run Ada`. The same workflow works with Rust, TypeScript, Go, Java and C#/.NET. "
+        "Edit the handler and run it again, or use `lsf run --watch`.\n\n"
+        "## Start with a small project\n\n"
+        f"- [Install the command]({docs}/how-to/install-lsf/) on Linux or Windows with WSL2. "
+        f"The [pinned installer]({source}/packaging/dev/lsf-requirements.txt) selects this release's wheel. "
+        "Choose a language when you need its compiler. Server, client and application installs stay separate.\n"
+        f"- [Share your project]({docs}/how-to/small-application-projects/) with source, tests, `lsf.toml`, "
+        "one `lsf.lock` and the language files it needs. LSF restores verified SDKs outside the checkout. "
+        "Built-in operations need no WIT file. You can own a contract and check it before publishing.\n"
+        f"- [Migrate a beta.0 project]({docs}/how-to/migrate-capsule/) with a preview, "
+        f"[review dependencies]({docs}/how-to/application-libraries/) and "
+        f"[prepare a disconnected build]({docs}/how-to/toolkit-maintenance/).\n\n"
+        "## Build and deliver\n\n"
+        f"- [Run a counter]({docs}/how-to/application-state/) without a broker, recover the original "
+        "command after a lost reply and add delivery destinations separately.\n"
+        f"- [Bind two services]({docs}/how-to/application-workspaces/) through a shared contract, or "
+        f"[preview a site and HTTP API]({docs}/how-to/application-web/). "
+        "Review access before starting local fixtures.\n"
+        f"- [Hand off the tested package]({docs}/how-to/application-delivery/) to a separate signer "
+        "and operator. Deployment and rollback both check the selected target.\n\n"
+        "## Native upgrade\n\n"
+        f"Use `{metadata['archive']['name']}` and the [matching verification files]({source}/packaging/linux/INSTALL.md). "
+        "The supported predecessor is the published 0.1.0-beta.0 archive. Back up the node, review the "
+        "Wasmtime 48.0.12 and compiler changes, then verify the retained deployments and transaction "
+        "outcomes. The transaction store continues to use redb 5.0.1 on local ext4. "
+        "A direct downgrade is unsupported.\n\n"
+        f"[Full source comparison]({repository}/compare/{transition.FIRST_STATE_VERSION}...{version})\n\n"
+        "## Release verification\n\n"
+        f"[Packaged developer qualification]({repository}/actions/runs/{toolkit['qualificationRun']}) "
+        "covers the selected developer artifacts. "
+    )
 
 
 def beta_notes(metadata: dict, toolkit: dict, source: str) -> str:
@@ -465,9 +512,9 @@ def release_notes(metadata, reviewed_ci_url, toolkit=None):
             "#download-a-release-with-a-signed-toolkit) before running the starter. "
             "The original candidate signatures and their test scope still apply.\n"
         )
-    intro = (beta_notes(metadata, toolkit, source)
-             if metadata["version"] == transition.FIRST_STATE_VERSION and toolkit is not None
-             else f"# LSF {metadata['version']}\n\n")
+    notes = {transition.FIRST_STATE_VERSION: beta_notes, transition.PROJECT_VERSION: project_notes}
+    intro = (notes[metadata["version"]](metadata, toolkit, source)
+             if toolkit is not None and metadata["version"] in notes else f"# LSF {metadata['version']}\n\n")
     return (
         f"{intro}The exact release commit is `{commit}`.\n\n"
         f"Original LSF work in this release uses the [Elastic License 2.0 (ELv2)]({source}/LICENSE) "

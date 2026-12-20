@@ -1,5 +1,9 @@
 # Captured application dependencies
 
+If the project has `lsf.toml`, follow [Add a library and keep a clone small](../how-to/application-libraries.md).
+It covers native manifests, `lsf library review`, private packages and
+offline transfers. This guide describes the expanded project workflow.
+
 ## Add a library to your capsule
 
 Start in your application project and choose the guide for its language. The

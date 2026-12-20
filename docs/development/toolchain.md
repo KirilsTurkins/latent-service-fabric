@@ -20,11 +20,11 @@ See the [build foundation](build-foundation.md) for generated sources, checks an
 | `protoc-bin-vendored` | 3.3.0 | Pinned cross-platform `protoc`; no ambient compiler lookup |
 | `tokio-rustls` | 0.26.6 | Direct TLS adapter dependency |
 | Tracing / tracing-subscriber | 0.1.45 / 0.3.24 | Structured instrumentation baseline and compile probe |
-| Wasmtime | 48.0.11 | Maintained source package with selected value/native-allocation hooks; exact cohort participates in runtime identity |
+| Wasmtime | 48.0.12 | Maintained source package with selected value/native-allocation hooks; exact cohort participates in runtime identity |
 | redb | 5.0.1 | Protected host-state engine; the retained record-layout identifier is a separate format contract |
-| `wasmparser` | 0.263.0 | Direct component binary validation; the threading source profile uses 0.263.0 alongside its matching encoder, and WIT tooling retains separately locked parser dependencies |
-| `wasm-encoder` | 0.263.0 | Component fixtures; `waitable_set_wait(memory)` retains the zero immediate used by the pinned runtime |
-| `wit-parser` | 0.263.0 | Direct WIT parsing and component decoding; guest tooling retains its separately locked parser dependencies |
+| `wasmparser` | 0.264.0 | Direct component binary validation; the threading source profile uses 0.264.0 alongside its matching encoder, and WIT tooling retains separately locked parser dependencies |
+| `wasm-encoder` | 0.264.0 | Component fixtures; `waitable_set_wait(memory)` retains the zero immediate used by the pinned runtime |
+| `wit-parser` | 0.264.0 | Direct WIT parsing and component decoding; guest tooling retains its separately locked parser dependencies |
 | `wit-bindgen` Rust macro | 0.63.0 | Rust guest bindings generated from WIT |
 | `wit-bindgen-cli` | 0.62.0 | Separately pinned C/C#/Java and canonical ABI source fixtures |
 | Serde / `serde_json` | 1.0.230 / 1.0.157 | Rust contract serialization |

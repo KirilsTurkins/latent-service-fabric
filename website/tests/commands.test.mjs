@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {commandTarget, downloadCommand, guideLink, languageCommand, languageLabels} from '../plugins/examples/commands.mjs';
+import {commandTarget, downloadCommand, guideLink, installerCommand, languageCommand, languageLabels} from '../plugins/examples/commands.mjs';
 import {LANGUAGES} from '../plugins/examples/extract.mjs';
 import {transformDocument} from '../plugins/repository-links.mjs';
 
 test('the installed CLI uses all six maintained language identifiers', () => {
   assert.deepEqual(Object.keys(languageLabels), LANGUAGES);
   for (const [file, count, target] of [
+    ['start/application-development.md', 1, 'guest'],
+    ['learn/application-recipes.mdx', 1, 'guest'],
     ['start/developer-setup.md', 2, 'guest'],
     ['how-to/verify-candidate.md', 2, 'guest'],
     ['learn/create-a-stateful-capsule.mdx', 4, 'guest'],
@@ -25,6 +27,22 @@ test('the installed CLI uses all six maintained language identifiers', () => {
       }
     }
   }
+});
+
+test('both host tabs use the exact reviewed wheel command for the source version', () => {
+  const page = name => readFileSync(new URL('../../docs/' + name, import.meta.url), 'utf8');
+  const source = page('start/application-development.md');
+  const command = source.match(/^```bash lsf-install\r?\n(.+)\r?\n```/m)[1].trim();
+  assert.equal(installerCommand(command), command);
+  assert.ok(page('how-to/install-lsf.md').includes(command));
+  const workspace = readFileSync(new URL('../../Cargo.toml', import.meta.url), 'utf8');
+  const version = workspace.match(/^version = "([^"]+)"$/m)[1];
+  assert.ok(command.endsWith('/' + version + '/packaging/dev/lsf-requirements.txt'));
+  for (const invalid of [command.replace('KirilsTurkins', 'mirror'), command.replace(version, 'main'),
+    command + ' --extra-index-url https://example.invalid', command + '\nlsf run']) {
+    assert.throws(() => installerCommand(invalid));
+  }
+  assert.throws(() => languageCommand('guest', 'lsf new hello --lang rust\nlsf new other --lang rust', 'java'));
 });
 
 test('download commands use the selected backend only on compatible frontends', () => {

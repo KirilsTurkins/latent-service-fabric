@@ -7,7 +7,7 @@ publication through GET/HEAD routes.
 
 Run these tools on Linux. On Windows, use your WSL environment. Install Node.js
 24, Python 3.13 and the [authenticated CLI](../installation.md).
-Use the `0.1.0-beta.0` CLI and matching helper checkout. The
+Use the `0.1.0-beta.1` CLI and matching helper checkout. The
 [website delivery guide](../how-to/deliver-a-website.md) covers installation,
 framework compatibility and the complete path to a running site.
 Keep organization credentials and signing files outside the build checkout.

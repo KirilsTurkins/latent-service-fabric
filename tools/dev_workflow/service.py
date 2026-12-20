@@ -18,7 +18,7 @@ from tools.native_runtime.common import InstallError
 from tools.native_runtime.layout import Layout, node_identity
 from . import paths, process, state
 from .common import DevError, MAX_LOG, decode, digest, encode, require
-from .node_output import NodeOutput
+from .node_output import NodeOutput, check_port
 
 
 def parent_death():
@@ -179,6 +179,7 @@ def start(root: Path, helper: Path, *, original_after_refused_upgrade: bool = Fa
         disconnected(root)
     # The durable record is diagnostic only; it never authorizes killing a PID.
     node_config = decode(paths.read(layout.node.parent, layout.node.name))
+    check_port(node_config["bind"])
     wait_for_restart_lease(root, node_config)
     state.atomic(root, "lifecycle.json", {"state": "starting", "profile": node_config["securityProfile"],
                                          "guestInstance": guest_instance()})
@@ -280,10 +281,12 @@ def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> in
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, close_fds=True, start_new_session=True,
                 preexec_fn=parent_death)
             output = NodeOutput(owner.process, redactions)
-            # The bounded installer readiness probe checks node identity, credentials,
-            # profile, pressure availability and admission-ready state.
-            current["readiness"] = checks.readiness(layout, timeout=120, exited=owner.exited)
-            current["providers"] = output.providers(node_config["nodeId"])
+            # A different process can win the port after the bind check. Wait
+            # for the owned listener, then authenticate within the same budget.
+            deadline = time.monotonic() + 120
+            current["providers"] = output.bound(node_config, owner.exited, deadline)
+            current["readiness"] = checks.readiness(
+                layout, timeout=deadline - time.monotonic(), exited=owner.exited)
             current["state"] = "ready"
             state.atomic(root, "lifecycle.json", current)
             # Correlate two private usage requests with this child lifetime.

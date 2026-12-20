@@ -91,7 +91,7 @@ def stage_files(directory: Path, assets: Path, limits: dict) -> dict:
     require({item.name for item in directory.iterdir()} == set(limits), "unexpected-toolkit-files")
     records = []
     for name in sorted(limits):
-        asset = f"dev-{role}-{name}"
+        asset = release.asset_name(role, name)
         checksum, size = paths.digest_file(directory, name, limits[name])
         target = assets / asset
         require(not os.path.lexists(target), "duplicate-toolkit-asset")
@@ -119,18 +119,26 @@ def assemble(work: Path, verifier: Path, approved: dict, matrix: dict, observed:
                              work / "trusted_root.jsonl", version)
     tools = dev_candidate.successful_run(verifier, work, str(run), approved["developer"])
     node = dev_candidate.successful_run(verifier, work, str(candidates["runtime"]), approved["runtime"])
-    products = release.products()
+    products = release.products(version)
     archives = candidate_runs.select(tools, products.values(), node, starter=True)
     output = work / "review"
     paths.new_directory(output)
     paths.new_directory(output / "assets")
     limits = release.file_limits(version)
     bundles, helpers = {}, set()
-    for role, artifact in archives.items():
+    # The installer can include exact transfer estimates only after verifying
+    # every other role. Its hash is itself covered by the signed selection.
+    ordered = sorted(archives.items(), key=lambda pair: pair[0] == "setup") if release.has_launcher(version) else archives.items()
+    for role, artifact in ordered:
         directory = work / role
         dev_candidate.download(verifier, directory, artifact)
         if role == "setup":
             starter(directory, trust, approved, project)
+            if release.has_launcher(version):
+                from tools import lsf_wheel
+                estimates = {name: sum(row['size'] for row in group['files']) for name, group in bundles.items()}
+                lsf_wheel.write(directory, directory / release.STARTER, approved,
+                                estimates=estimates, developer_run=run, native_run=candidates["runtime"])
         elif role == "native":
             runtime(directory, trust, approved, project, installed)
         else:

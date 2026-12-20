@@ -115,7 +115,7 @@ does not end underlying compiler, file or child-process work.
 
 ## Transactional commands and fresh queries
 
-An explicitly installed [Phase 4 runtime](../development/installed-transaction-rpc.md)
+An explicitly installed [transaction runtime](../development/installed-transaction-rpc.md)
 uses the existing activation, preparation, deadline and cleanup owners while
 binding an original command to its protected namespace view. Accepted work must
 retire and staging must seal before the host's final authority/conflict fence

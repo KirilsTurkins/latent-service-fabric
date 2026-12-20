@@ -9,7 +9,7 @@ require(GradleVersion.current() >= GradleVersion.version("9.1.0")) {
 }
 
 group = "dev.latent"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 
 java {
     toolchain {

@@ -1,0 +1,605 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://latent.dev/schemas/lsf-project.schema.json",
+  "title": "LSF application, format 1",
+  "description": "Editor suggestions for lsf.toml. The installed frontend also checks paths, installed profiles, byte limits and the lock.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": 1,
+      "default": 1
+    },
+    "name": {
+      "$ref": "#/$defs/name"
+    },
+    "tenant": {
+      "$ref": "#/$defs/name",
+      "default": "examples"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})(\\.(0|[1-9][0-9]{0,8})){2}$",
+      "default": "1.0.0"
+    },
+    "language": {
+      "enum": [
+        "rust",
+        "c",
+        "typescript",
+        "go",
+        "java",
+        "dotnet"
+      ]
+    },
+    "template": {
+      "enum": [
+        "greeting",
+        "word-count",
+        "shipping",
+        "transactional-aggregate",
+        "order-draft",
+        "counter",
+        "task-delay"
+      ],
+      "default": "greeting"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "default": "src"
+    },
+    "api": {
+      "type": "string",
+      "pattern": "\\.wit$"
+    },
+    "draft": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 32
+    },
+    "tests": {
+      "type": "string",
+      "pattern": "^tests/[^/]+[.]toml$"
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "type": "string",
+          "pattern": "\\.toml$"
+        },
+        "operations": {
+          "const": [
+            "query",
+            "update",
+            "scan"
+          ]
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cpuFuel": {
+          "$ref": "#/$defs/positive"
+        },
+        "memoryBytes": {
+          "$ref": "#/$defs/positive"
+        },
+        "wallTimeLimitMillis": {
+          "$ref": "#/$defs/positive"
+        },
+        "childCalls": {
+          "$ref": "#/$defs/budget"
+        },
+        "outboundRequests": {
+          "$ref": "#/$defs/budget"
+        },
+        "stateReadBytes": {
+          "$ref": "#/$defs/budget"
+        },
+        "stateWriteBytes": {
+          "$ref": "#/$defs/budget"
+        },
+        "blobReadBytes": {
+          "$ref": "#/$defs/budget"
+        },
+        "blobWriteBytes": {
+          "$ref": "#/$defs/budget"
+        },
+        "logBytes": {
+          "$ref": "#/$defs/budget"
+        },
+        "effectCount": {
+          "$ref": "#/$defs/budget"
+        }
+      }
+    },
+    "package": {
+      "type": "string",
+      "maxLength": 112,
+      "pattern": "^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*@[0-9]+[.][0-9]+[.][0-9]+$",
+      "description": "The application namespace must match the tenant. Choose a versioned WIT package."
+    },
+    "methods": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "string",
+        "maxLength": 768
+      },
+      "examples": [
+        [
+          "echo(text: string) -> string",
+          "quote(items: u32, express: bool) -> u32"
+        ]
+      ]
+    },
+    "resource": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "media",
+          "path",
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "media": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 256,
+      "uniqueItems": true
+    },
+    "access": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "log": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "trace",
+              "debug",
+              "info",
+              "warn",
+              "error"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true
+        },
+        "secrets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^dev-[a-z0-9-]{1,60}$"
+          },
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true
+        },
+        "http": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "destination",
+            "method",
+            "path"
+          ],
+          "properties": {
+            "destination": {
+              "$ref": "#/$defs/name"
+            },
+            "method": {
+              "enum": [
+                "GET",
+                "HEAD",
+                "POST",
+                "PUT",
+                "DELETE"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/[A-Za-z0-9/_.-]{0,255}$"
+            }
+          }
+        },
+        "call": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contract",
+            "function",
+            "service"
+          ],
+          "properties": {
+            "service": {
+              "type": "string",
+              "minLength": 1
+            },
+            "contract": {
+              "type": "string",
+              "minLength": 1
+            },
+            "function": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "optional": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "log",
+              "http",
+              "secrets",
+              "call"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true
+        }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/properties/name"
+        },
+        "entry": {
+          "$ref": "#/properties/name"
+        },
+        "tenant": {
+          "$ref": "#/properties/tenant"
+        }
+      }
+    },
+    "member": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "language"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/properties/name"
+          },
+          "language": {
+            "$ref": "#/properties/language"
+          },
+          "source": {
+            "$ref": "#/properties/source"
+          },
+          "tests": {
+            "$ref": "#/properties/tests"
+          },
+          "limits": {
+            "$ref": "#/properties/limits"
+          },
+          "resource": {
+            "$ref": "#/properties/resource"
+          },
+          "template": {
+            "enum": [
+              "greeting",
+              "word-count",
+              "shipping"
+            ],
+            "default": "greeting"
+          },
+          "provides": {
+            "$ref": "#/properties/api"
+          },
+          "calls": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9-]*[.][a-z][a-z0-9-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "not": {
+          "required": [
+            "calls",
+            "provides"
+          ]
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "provides"
+              ]
+            },
+            "then": {
+              "properties": {
+                "template": {
+                  "const": "greeting"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "output"
+      ],
+      "properties": {
+        "output": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entry": {
+          "type": "string",
+          "minLength": 1,
+          "default": "/index.html"
+        },
+        "fallback": {
+          "enum": [
+            "none",
+            "spa"
+          ],
+          "default": "none"
+        },
+        "index": {
+          "enum": [
+            "disabled",
+            "redirect"
+          ],
+          "default": "disabled"
+        },
+        "notFound": {
+          "type": "string",
+          "minLength": 1
+        },
+        "styleHashes": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "uniqueItems": true
+        },
+        "fixture": {
+          "const": "status"
+        },
+        "crossOrigin": {
+          "const": "deny"
+        }
+      }
+    },
+    "route": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "method",
+          "path",
+          "handler"
+        ],
+        "properties": {
+          "method": {
+            "enum": [
+              "GET",
+              "HEAD",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "OPTIONS"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^/api(/[a-zA-Z0-9_-]+)+$"
+          },
+          "handler": {
+            "$ref": "#/properties/name"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "template": {
+            "const": "task-delay"
+          }
+        },
+        "required": [
+          "template"
+        ]
+      },
+      "then": {
+        "properties": {
+          "language": {
+            "const": "dotnet"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "maxLength": 48
+    },
+    "budget": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "positive": {
+      "$ref": "#/$defs/budget",
+      "minimum": 1
+    }
+  },
+  "dependentRequired": {
+    "methods": [
+      "package"
+    ],
+    "package": [
+      "methods"
+    ]
+  },
+  "not": {
+    "required": [
+      "api",
+      "methods"
+    ]
+  },
+  "oneOf": [
+    {
+      "required": [
+        "name",
+        "language"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "site"
+            ]
+          },
+          {
+            "required": [
+              "route"
+            ]
+          },
+          {
+            "required": [
+              "workspace"
+            ]
+          },
+          {
+            "required": [
+              "member"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "required": [
+        "name",
+        "site"
+      ],
+      "propertyNames": {
+        "enum": [
+          "format",
+          "name",
+          "version",
+          "language",
+          "site",
+          "route"
+        ]
+      },
+      "properties": {
+        "language": {
+          "const": "typescript"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "route"
+            ],
+            "properties": {
+              "route": {
+                "minItems": 1
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "language"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "site": {
+                "required": [
+                  "fixture"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "route"
+            ],
+            "properties": {
+              "route": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "required": [
+        "workspace",
+        "member"
+      ],
+      "propertyNames": {
+        "enum": [
+          "format",
+          "workspace",
+          "member"
+        ]
+      }
+    }
+  ]
+}

@@ -21,7 +21,7 @@ Generating a binding does not install a provider or enable a service.
 | `latent:events` | Configured [immediate NATS JetStream publication](runtime/nats-events.md) and [bounded inbound triggers](runtime/nats-triggers.md). [Deferred JetStream delivery](development/deferred-jetstream.md) has its separate transaction/dispatch authority. |
 | `latent:runtime/activation@0.1.0` | Explicit finite activation ownership/waits bridge under the V5 host profile; language runtime ports retain independent qualification. |
 | `latent:network/streams@0.1.0` | Owned stream contract; [development TCP installation](reference/standalone-streams.md) is feature-gated and unavailable in ordinary builds. |
-| `latent:state/key-value@0.2.0` | Implemented command/query state owners under the explicitly selected [Phase 4 host profile](protocol/transactions.md), not an ordinary stateless deployment. |
+| `latent:state/key-value@0.2.0` | Implemented command/query state owners under the explicitly selected [transaction host profile](protocol/transactions.md), not an ordinary stateless deployment. |
 | `latent:intents/staging@0.1.0` | Implemented bounded intent staging in the same host-owned transaction; only the host can commit and independently authorized dispatch performs external work. |
 | `latent:timer` | Declared; durable workflow timers are Phase 6. |
 | `latent:platform/capsule` | Aggregate platform world; its declarations do not imply all imports are executable. |
@@ -39,7 +39,7 @@ Uninstalled provider imports fail explicitly. Dynamic exports use the
 exact versioned ABI identity and actual host-profile compatibility when adding
 providers; it cannot turn a declared import or caller-supplied grant into authority.
 
-The separate [Phase 4 matrix](../wit/host-abi-phase4-v1.json) and
+The separate [transaction ABI matrix](../wit/host-abi-phase4-v1.json) and
 [transaction protocol](protocol/transactions.md) describe command/query and intent
 imports. Generic V5 recognition does not install that runtime or turn a stateless
 deployment into a transaction. The node must bind the exact signed companion,

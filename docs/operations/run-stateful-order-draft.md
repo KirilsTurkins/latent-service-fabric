@@ -2,7 +2,7 @@
 
 ## Choose the runtime
 
-Use the 0.1.0-beta.0 CLI, Linux x86-64 node and matching signed transaction
+Use the 0.1.0-beta.1 CLI, Linux x86-64 node and matching signed transaction
 companion. Choose the `transaction` profile when
 [selecting developer tools](../start/developer-setup.md).
 

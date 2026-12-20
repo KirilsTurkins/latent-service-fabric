@@ -30,26 +30,11 @@ remain mandatory final checks. The V7 products are authenticated from the fixed
 The original import engine and splicer keep their own historical identities.
 There is no native host, engine or five-template rebuild.
 
-The [signed run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39439210885/job/118684299853)
-passed on frozen source `00deb2a75f57ebeeeaa501f2c846c894245420ce`.
-The [compact observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-resource-runtime-signed-2026-10-20.json)
-binds the authenticated artifact, 27 recorded direct helpers, 111 compiler recipe
-rows, the fresh component and the historical V7 products. All 13 outcomes were
-known and reaped: eleven joined lifecycle calls and two runtime-grant denials.
-Sixteen physical samples include both live pending barriers, thirteen terminal
-samples have all eighteen active provider counters at zero, and the node and
-zero-contact observation peer shut down cleanly. Both pending barriers recorded
-four runtime tasks, one timer and its entered wait. The cancellation audit page
-explicitly reported dropped observations; the deadline audit read returned the
-closed `resource-exhausted` refusal. Neither audit condition is barrier evidence:
-the positive native pair, live guest owners and retained provider call remain
-mandatory.
-
-Earlier runs remain failures: immutable source acquisition, an incorrect derived
-world comparison, a scalar/activation service collision and two audit-reader
-assumptions were repaired before this complete pass. Final integration adds CI
-registry metadata and documentation; it does not relabel these historical
-failures or repeat the guest programme.
+Require eleven joined lifecycle calls and two runtime-grant denials.
+Check that both pending barriers show four runtime tasks, one timer and
+its entered wait. A dropped audit observation or a `resource-exhausted`
+audit response cannot establish the barrier. Inspect the positive native
+pair, live guest owners and retained provider call directly.
 
 These finite logical-task cases do not qualify native threads, mutable
 worker TLS, a pending asynchronous console flush queue, a separately observed
@@ -84,31 +69,12 @@ performs no native or engine build. The signed six-outcome programme passed.
 No post-Store callback, exact instruction-after-return, `Poll::Pending`, native
 thread, asynchronous console flush or complete ticket result is claimed.
 
-The initial late-facility attempt at source `2834bee5680ab8b3e0433f67254e29dbf65c7094`
-(run `39587715987`, job `119180672270`) correctly refused an older compiler engine
-whose SDK inputs differ from the current source, before producing a component.
-The correction selects the already retained current tracking engine and splicer
-from source `5c38079b1de2e0bbfe437ad7003582460618742d`. Their individual owning
-jobs passed in run `39540608310`; its overall cancelled boundary stays cancelled
-and supplies no qualification credit. All forty current engine SDK inputs and
-the source-built splicer match their original receipts. No engine is repinned,
-relabeled or rebuilt, and the earlier resource programme keeps its original pins.
+Reject an engine whose SDK inputs differ from the selected source.
+Authenticate the tracking engine and splicer against their original
+receipts before building the component.
 
-The [signed late-facility run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39593951578/job/119201530779)
-passed on source `91c43a476b2ade8bc40ef7206a2919657be4377d`.
-The [retained observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-resource-late-signed-2026-10-21.json)
-binds the complete 246-member artifact, 197 authenticated Git inputs, 111 recipe
-rows, 91 SDK files, 28 successful normal build commands and one 12,168,066-byte
-component. Both tenant callbacks completed their facilities with exact two-record
-charges of 557 and 553 bytes. All six outcomes have physical retirement and all
-eighteen active provider counters at zero; distinct tenant publications and the
-zero-contact peer and node finish clean and reaped.
-
-The intermediate `def560c` run remains a failure: its first guest callback
-succeeded, but the harness incorrectly expected a result wrapper instead of the
-TypeScript export's direct string. The focused correction retains the exact
-value, completion-log and budget requirements. Integration also applies only the
-two [reviewed C formatting changes](evidence/c-thread-native-rustfmt-2026-10-21.json)
-responsible for the existing development formatting failure. The other 3,322
-native inputs are byte exact, and the successful producer and historical
-compiler cancellation identities remain unchanged.
+Read the exported callback as a direct string. Check each tenant's
+facility result and exact two-record charge separately. Require all six
+outcomes to retire physically, all eighteen active provider counters to
+return to zero, distinct publications, zero peer contacts and a clean
+peer and node shutdown.

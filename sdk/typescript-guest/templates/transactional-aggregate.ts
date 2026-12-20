@@ -37,7 +37,7 @@ export const api: typeof Contract = {
     const query = host(Query.acquire());
     try {
       const stored = host(query.get(key));
-      return { count: count(stored), viewVersion: host(query.info()).version, keyVersion: stored?.version };
+      return { count: count(stored), viewVersion: host(query.info()).version, ...(stored ? { keyVersion: stored.version } : {}) };
     }
     finally { query.close(); }
   },

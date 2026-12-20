@@ -27,7 +27,7 @@ if mode == 'publish':
 elif mode == 'idle':
     until = time.monotonic() + 8
     while True:
-        value = native.inventory()
+        value = native.inventory(ready_by=until)
         rows = {row['name']: row for row in value['topology']['entries']}
         if all(rows[name]['activeCount'] == '0' for name in ['http-connections', 'http-exchanges', 'http-buffer-reservations']):
             break

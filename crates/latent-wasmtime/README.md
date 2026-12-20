@@ -53,7 +53,7 @@ through destination validation and lowering. Source-resource closure cannot
 refund a copy still held by the reply. Other variable-length reply graphs keep
 their separate accounting requirements.
 
-The Phase 0 facade retains echo framing over the shared backend; it is not a second product engine. `aot-test-timings`, `development-clock-fixture`, `development-test-host` and `java-guest-diagnostic` expose explicit measurement/fixture/diagnostic surfaces, not extra application authority. The external profile requires its actual admission/compiler/OS owners; its name alone cannot supply them. In-process Wasmtime isolation does not claim resistance to arbitrary engine/host compromise. Native AOT cache validity remains separate from permission to start a new activation.
+The echo fixture uses the shared backend. `aot-test-timings`, `development-clock-fixture`, `development-test-host` and `java-guest-diagnostic` expose explicit measurement/fixture/diagnostic surfaces, not extra application authority. The external profile requires its actual admission/compiler/OS owners; its name alone cannot supply them. In-process Wasmtime isolation does not claim resistance to arbitrary engine/host compromise. Native AOT cache validity remains separate from permission to start a new activation.
 
 ## Dependencies and build
 

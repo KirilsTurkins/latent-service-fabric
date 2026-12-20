@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -436,16 +437,18 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
             with patch("tools.run_dev_guest_tools_tests.exercise", return_value={"passed": True, "cleanup": "reaped"}) as run:
                 standard = assemble_profiles(root, payload, language="c", host_abi=common.HOST_ABI,
                     provenance={"sourceCommit": "a" * 40}, transaction_projects=observations,
-                    version="test", epoch=1797375931, executables={"sdk/bin/python"})
+                    epoch=1797375931, executables={"sdk/bin/python"})
                 self.assertEqual(run.call_args.kwargs["host_abi"], common.TRANSACTION_HOST_ABI)
             transaction = json.loads((root / "transaction/candidate/developer-bundle.json").read_bytes())
             self.assertNotEqual(transaction["archive"]["sha256"], standard["archive"]["sha256"])
             self.assertEqual(json.loads((observations / "candidate-archive.json").read_bytes()), transaction["archive"])
             inventories = set()
+            version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
             for candidate, source, abi, expected in (
                 (standard, root / "candidate", common.HOST_ABI, {"greeting", "shipping", "word-count"}),
                 (transaction, root / "transaction/candidate", common.TRANSACTION_HOST_ABI, {"transactional-aggregate", "order-draft"}),
             ):
+                bundle.manifest(candidate, version=version, commit="a" * 40, target="linux-x86_64")
                 target = source / "expanded"
                 bundle.extract(source, candidate, target)
                 for name, copy in (("LICENSE", "LSF.txt"), ("NOTICE", "LSF-NOTICE.txt")):

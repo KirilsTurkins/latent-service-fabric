@@ -1,5 +1,9 @@
 # Transactional aggregate guest
 
+For a compact project start with [a broker-free counter](../how-to/application-state.md).
+The aggregate described here adds an operator-approved destination for
+durable events.
+
 For a complete walkthrough using the downloaded toolkit, start with
 [Create a stateful capsule](../learn/create-a-stateful-capsule.mdx).
 
@@ -26,7 +30,7 @@ JetStream provider. The project includes the event requirements tied to the
 exact bytes of its transaction companion. The selected node must match the
 profile and independently authorize staging and dispatch.
 
-For isolated development qualification, the `capsule_authoring` example offers `demo-sign-transaction <fresh-absolute-output> <completed-build>` for the six maintained build types. It validates the observed build, exact package inputs and linked transaction companion under the fixed Phase 4 profile before producing short-lived demo trust. This does not install authority or provide production signing.
+For isolated development qualification, the `capsule_authoring` example offers `demo-sign-transaction <fresh-absolute-output> <completed-build>` for the six maintained build types. It validates the observed build, exact package inputs and linked transaction companion under the fixed transaction profile before producing short-lived demo trust. This does not install authority or provide production signing.
 
 `update` reads the unsigned aggregate, checks overflow, stages its new value and an `approved-event` intent, and returns the new count with its original observations. `view-version` is the original namespace view (NV2); optional `key-version` is the original key version (SV2) returned by that same read, absent when the key was absent. These fields describe the pre-write snapshot, never a committed token. The host commits the writes, intent and original result together after successful validated guest completion. With `reject` set, the same guest returns the declared `rejected` business error after staging; the host preserves that terminal rejection while discarding the business writes and intent. Host failures remain platform failures.
 
@@ -68,7 +72,7 @@ recover its outcome before choosing another attempt. See
 
 The controlled `forbidden-http` variant adds an actual buffered HTTP import and call to `update`. It uses the same maintained creator, captured SDK, business API and transaction companion. Create it with `python tools/transaction_guest_variants.py --language rust --variant forbidden-http --project ../aggregate-forbidden-http`, substituting `c`, `typescript`, `go`, `java` or `dotnet` as needed. The guest stages its aggregate value and intent before the call. Its declared `rejected` result requires the exact typed HTTP `permission-denied` error; success or another error traps. The original input can keep `reject=false`, and its outbound HTTP budget remains zero.
 
-The frozen Phase 4 ABI remains unchanged. Its native transaction validator separately recognizes the existing buffered HTTP signature for preparation while requiring a zero outbound-request budget; the compatibility inspection records that descriptive exception without granting the capability. The Rust variant can capture an event profile with `--rust-event-profile`. Execution qualification must still verify the typed denial and lack of provider contact, durable rejection, no committed aggregate or outbox row, a fresh zero query and physical retirement. The loopback URL is a controlled fixture input; source capture or compilation does not establish those outcomes.
+The frozen transaction ABI remains unchanged. Its native transaction validator separately recognizes the existing buffered HTTP signature for preparation while requiring a zero outbound-request budget; the compatibility inspection records that descriptive exception without granting the capability. The Rust variant can capture an event profile with `--rust-event-profile`. Execution qualification must still verify the typed denial and lack of provider contact, durable rejection, no committed aggregate or outbox row, a fresh zero query and physical retirement. The loopback URL is a controlled fixture input; source capture or compilation does not establish those outcomes.
 
 The six maintained compiler jobs also run `tools/compile_transaction_guests.py` for both authored variants. With the required pinned tools installed, run `python tools/compile_transaction_guests.py --language rust --output ../transaction-compiler-results`; TypeScript and .NET require their existing `--tools` prefix, and Java requires its pinned `--wasi-sdk` directory. Each result retains the captured source archive, SDK lock, recipe digest, generated binding checks, component identity, actual imports and bounded failure logs. These receipts identify compilation separately from signed node execution and admission rejection; the latter fields remain false until those boundaries are exercised.
 
@@ -171,7 +175,7 @@ their protected files.
 
 | Local stage | Next action |
 | --- | --- |
-| `configure-node` | With the node stopped, install state format 2, the Phase 4 budget, providers and a separate invoke credential with its client file. Leave operations empty. |
+| `configure-node` | With the node stopped, install state format 2, the `phase4` budget, providers and a separate invoke credential with its client file. Leave operations empty. |
 | `prepare-signer` | Sign this accepted build with `dev prepare-test` and prepare the protected state roots. |
 | `operations-disabled` | Follow the publication and binding steps. Keep the original operation ID if the response is lost. |
 | `recorded-scope-matched` | Check live authority. If the operator just created a namespace, stop and restart this node to capture its incarnation. Run the read-only query before sending a command. |
@@ -259,7 +263,7 @@ To exercise both profiles from the default build, pass
 checkout. This runs the transaction build probe and writes its separate
 archive under `transaction/candidate` in the build output.
 
-After assembling the Phase 4 compiler candidate, run its outside-checkout
+After assembling the transaction compiler candidate, run its outside-checkout
 build and packaging probe as an unprivileged Linux user. Use the same language
 as the candidate and a fresh output directory.
 

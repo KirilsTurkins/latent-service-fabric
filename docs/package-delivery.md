@@ -5,9 +5,11 @@ server renderer. The same delivery path keeps the package, its permissions and
 its selected deployment together. You can move traffic to a new version and
 recover a failed change without replacing the node.
 
-If this is your first time using LSF, begin with [Run your first node](start/first-node.md).
-That guide creates a node and calls a small echo service. Continue here when you
-want to deliver your own application or manage a new version.
+Start with [your first application](start/application-development.md) to
+build a small service with the installed command. If you have a working
+`lsf.toml` project, follow [Build once and deliver](how-to/application-delivery.md)
+to transfer the tested bytes to a separate operator. For a source checkout and
+the individual node commands, start with [Run your first node](start/first-node.md).
 
 [![Review captured inputs, sign and admit the package, then check current authority for guest execution or static-file delivery.](assets/package-delivery.svg)](assets/package-delivery.svg)
 
@@ -20,12 +22,15 @@ source files and commands for its supported build.
 
 | Application | Follow this guide | Result |
 | --- | --- | --- |
+| A static site with an optional TypeScript API | [Run a web project](how-to/application-web.md) | A preview with a route plan and independently built site and API. |
 | A function called by another program | [Create a capsule](component-development/creating-a-capsule.md) | A Wasm component with typed inputs and outputs. |
 | A static website or browser application | [Package a static site](component-development/static-sites.md) | Public files and a manifest describing their URLs. |
 | An Angular application with server rendering | [Build an Angular application](component-development/angular-build.md) | Browser files and a renderer for the supported Angular profile. |
 
-Package the selected output using [the packaging guide](component-development/packaging.md).
-Package assembly does not compile your source: finish the application build first.
+For a compact project, run `lsf test` and then `lsf package --out ../delivery`.
+See [Test and transfer an application](how-to/application-delivery.md) for
+the handoff to a signer. For other build outputs, finish compiling and follow the
+[packaging guide](component-development/packaging.md).
 For a node that enforces publisher trust, also provide the required publisher
 signature, build provenance and [SBOM](component-development/sbom.md).
 

@@ -99,6 +99,7 @@
           "tools/dev_workflow/snapshot.py",
           "tools/dev_workflow/state.py",
           "tools/dev_workflow/transaction_binding.py",
+          "tools/dev_workflow/typescript_options.py",
           "tools/dev_workflow/windows.py",
           "tools/guest_api_analysis.py",
           "tools/guest_compatibility.py",
@@ -263,6 +264,7 @@
           "tools/dev_workflow/snapshot.py",
           "tools/dev_workflow/state.py",
           "tools/dev_workflow/transaction_binding.py",
+          "tools/dev_workflow/typescript_options.py",
           "tools/dev_workflow/windows.py",
           "tools/guest_api_analysis.py",
           "tools/guest_compatibility.py",
@@ -418,7 +420,7 @@
     "source-splicer",
     "standard-clocks"
   ],
-  "reviewReason": "Exercise Promise lifetime and limit regressions when the current signed scheduler probe changes",
+  "reviewReason": "The installed compiler now reads the reviewed project type options from this recipe input. Exercise that input on pull requests and development pushes.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

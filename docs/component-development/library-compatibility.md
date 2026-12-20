@@ -31,7 +31,7 @@ same twenty signed calls and two refusals passed. All peer connections closed.
 
 Recipes select from four frozen manifest identities using the authoritative
 declared WIT surface. `latent:http/phase-timing@0.4.0` selects V7.
-`latent:state/key-value@0.2.0` or `latent:intents/staging@0.1.0` selects Phase 4;
+`latent:state/key-value@0.2.0` or `latent:intents/staging@0.1.0` selects the transaction profile;
 combining either transaction interface with phase-timing is refused. Otherwise,
 `latent:runtime/activation@0.1.0` or `latent:network/streams@0.1.0` selects V5,
 and other surfaces keep V4. The selector accepts only these known manifests;

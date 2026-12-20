@@ -6,34 +6,34 @@ Rust message types plus Tonic client and server surfaces are generated at build 
 
 WIT remains authoritative for typed component-to-component calls. The generic invocation API carries encoded payloads for tooling and gateways; generated RPC types do not implement service semantics.
 
-Phase 3 [capability audit and inspection](../../docs/runtime/capability-audit.md)
+[Capability audit and inspection](../../docs/runtime/capability-audit.md)
 adds typed broker evidence to `AuditService` and bounded `CapabilityService`
 list/explain methods. Inspection requires a configured broker/catalog source and
 policy owner; explanatory responses never grant execution permission.
 
-`latent-wire` now implements the bounded Phase 1 invocation and management
+`latent-wire` implements the bounded invocation and management
 adapters. See the [management service reference](../../docs/reference/management-services.md)
 for typed release uploads, tenant authorization, atomic deployment generations,
 pagination, node-operator inventory access, and explicit unsupported methods.
-The additive Phase 2 `PublishReleaseRequest.package` alternative performs
+The optional `PublishReleaseRequest.package` alternative performs
 [authenticated package admission](../../docs/reference/package-admission.md);
 enforced nodes reject the retained trusted-local `artifact` alternative.
 The additive [release lifecycle APIs](../../docs/reference/release-lifecycle.md)
 add tenant-scoped status, revoke/retire, evidence renewal and bounded operation
 receipts. Publication's optional operation precondition preserves existing
 callers; actor identity still comes from the listener's trusted principal.
-Completed Phase 2 also exposes managed deployment operation receipts, scoped
+Management also exposes managed deployment operation receipts, scoped
 durable audit queries and rollout/canary/promotion/rollback operations. See the
 [operator workflows](../../docs/package-operations.md) and generated
 management reference for exact current methods and recovery semantics.
-Phase 3 adds [explicit publication selection](../../docs/reference/publication-api.md)
-to release, deployment and rollout RPCs, and captured source IDs to invocation
-receipts and audit. Release-management requests require an exact publication;
-the obsolete component-only request field is removed and its wire number/name
-are reserved. Component fields in output receipts keep their checksum meaning.
+Release, deployment and rollout RPCs require
+[an exact publication](../../docs/reference/publication-api.md).
+Invocation receipts and audit entries record the selected source IDs.
+The wire number and name of the component-only request field remain
+reserved. Component fields in output receipts identify checksums.
 The [standalone Linux node](../../docs/reference/standalone-node.md) serves this
 subset through a bounded loopback listener with configured credentials.
-Phase 3 [HTTP trigger management](../../docs/reference/http-triggers.md) now
+[HTTP trigger management](../../docs/reference/http-triggers.md)
 implements scoped Apply/Get/List/Delete and operation lookup on this listener.
 It requires exact publication, deployment revision and object-generation pins.
 The [componentless web methods](../../docs/reference/management-services.md#web-publication-and-preparation)
@@ -45,10 +45,10 @@ serves explicitly installed application and static-web routes. NATS triggers
 retain their separately configured embedding; declaring a trigger type does not
 install an adapter. Clustered registration/watch remains a later delivery.
 
-The Phase 1 pre-stabilization compatibility record and checked-in descriptor contract are in [`docs/protocol/contract-requirements.md`](../../docs/protocol/contract-requirements.md) and `phase1-descriptor-contract.json`, which is validated from a Buf-built `FileDescriptorSet` by `tools/validate_phase1_descriptor.py`.
+The compatibility record for the original wire profile and checked-in descriptor contract are in [`docs/protocol/contract-requirements.md`](../../docs/protocol/contract-requirements.md) and `phase1-descriptor-contract.json`, which is validated from a Buf-built `FileDescriptorSet` by `tools/validate_phase1_descriptor.py`.
 
-Phase 4 adds the explicitly negotiated transaction profile in
-`latent/transaction/v1/transaction.proto` and the management state API in
+The negotiated transaction profile is defined in
+`latent/transaction/v1/transaction.proto` and the management state API is in
 `latent/control/v1/state.proto`. The descriptor also adds the state resource
 class at audit enum number 11. Existing fields, methods, reservations and enum
 numbers retain their meaning. See the [transaction contract](../../docs/protocol/transactions.md)

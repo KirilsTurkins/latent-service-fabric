@@ -58,7 +58,7 @@ def fixture_inputs(source: Path, fixtures: list[dict]) -> dict | None:
 
 
 def execute(executable: Path, source: Path, artifacts: Path, descriptor: dict,
-            selection: list[str], *, host_identity: dict) -> dict:
+            selection: list[str], *, host_identity: dict, diagnostic_observer=None) -> dict:
     deadline = time.monotonic() + 300
     project.validate(descriptor)
     require(descriptor["hostAbi"] == HOST_ABI, "portable-transaction-profile-not-qualified")
@@ -141,6 +141,9 @@ def execute(executable: Path, source: Path, artifacts: Path, descriptor: dict,
          "artifacts": {name: digest(raw) for name, raw in content.items()},
          "trust": "controlled-development-test", "productionNode": False})
     report["cleanup"] = "owned-native-host-reaped" if groups else "no-native-host-started"
+    if diagnostic_observer:
+        for name, result in results.items():
+            diagnostic_observer(name, result, True)
     return report
 
 

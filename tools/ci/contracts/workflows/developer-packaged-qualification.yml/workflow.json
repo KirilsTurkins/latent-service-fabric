@@ -7,6 +7,15 @@
         "paths": [
           ".github/workflows/developer-packaged-qualification.yml",
           "tools/check_dev_candidates.py",
+          "tools/experience/**",
+          "tools/compact_budget.py",
+          "tools/tests/test_experience.py",
+          "tools/tests/test_compact_*.py",
+          "tools/tests/test_editor_inputs.py",
+          "tools/tests/test_lsf_*.py",
+          "tools/lsf*.py",
+          "tools/dev_workflow/**",
+          "tools/dev_tool_distribution.py",
           "tools/dev_packaged_*.py",
           "tools/dev_workflow/candidate_runs.py",
           "tools/prepare_dev_packaged_probe.py",
@@ -47,7 +56,10 @@
               "windows",
               "windows-recovery",
               "linux",
-              "java-composition"
+              "java-composition",
+              "applications",
+              "applications-linux",
+              "applications-windows"
             ],
             "required": true,
             "type": "choice"
@@ -77,13 +89,14 @@
     }
   },
   "requiredJobs": [
+    "applications",
     "conductor-contracts",
     "java-composition",
     "linux",
     "support",
     "windows"
   ],
-  "reviewReason": "Exercise the two isolated conductor contract jobs on pull requests while keeping provisioning manual.",
+  "reviewReason": "Add deliberate schedules for isolated Linux and Windows installations and run compact contract checks on application changes.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-packaged-qualification.yml"
 }

@@ -1,19 +1,17 @@
 # C# compiler and runtime profile
 
-For application development, use [Creating a capsule](creating-a-capsule.md).
-That shared tutorial has all six language choices and uses `dev init`, `build`,
-`deploy` and `test`. You do not need the source-build commands below for it.
+Use `lsf new hello --lang dotnet` for [a small application](../start/application-development.md).
+Edit `src/Main.cs` and run `lsf run`. The packaged compiler runs on the
+Linux backend. No Windows .NET workload is required. To navigate types in
+Roslyn, follow [C# project settings](../how-to/application-interfaces.md#c-project-settings).
+For a second example, [implement a typed quotation service](../learn/application-recipes.mdx).
 
-For the Roslyn design-time project, use the
-[installed editor command](../development/editor-task-integration.md#c-and-net) after `dev init`.
+## Build from a source checkout
 
-This reference is for compiler integration, custom package signing and direct
-node admission. The complete source recipe is retained here for developers who
-need to work below the packaged workflow.
-
-
-Create an independent C# project, edit its typed contract, and run its signed
-package on a local node. Your application lives outside the LSF checkout.
+The rest of this guide covers compiler integration, custom package signing
+and direct node admission for [expanded projects](creating-a-capsule.md).
+If you started with `dev init`, see the
+[expanded project editor instructions](../development/editor-task-integration.md#c-and-net).
 
 Use Linux x86-64, Python 3.13.17, Rust 1.97.1 and .NET SDK **10.0.100**.
 The captured compiler uses Componentize.NET 0.8.0-preview00011 and its exact
@@ -83,7 +81,7 @@ and replace `greeting` in the creation command with either template name.
 installed provider and an explicit deployment grant. Creating a project grants
 no network access.
 
-Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers nullable options, `ulong`, disposable view/page owners and the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
+Select `transactional-aggregate` for the transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers nullable options, `ulong`, disposable view/page owners and the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
 
 ### Wait for a timer without a TCP grant
 

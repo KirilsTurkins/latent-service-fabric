@@ -22,9 +22,19 @@ mod current {
         digest: [u8; 32],
     }
 
-    // The beta.0 HTTP adapter produces a 31-byte shorter outer section.
-    // The nested application, original code and WIT checks remain independent.
+    // The beta.1 adapter grows by 41 bytes. Retain the complete outer
+    // framing for each signed SDK and check the nested guest independently.
     const OUTER: Shell = Shell {
+        offset: 339080,
+        kind: 4,
+        bytes: 361466,
+        digest: [
+            0x88, 0x62, 0xd1, 0xcb, 0xcb, 0x06, 0x62, 0xf9, 0x7b, 0x97, 0x3a, 0x9a, 0xd3, 0xec,
+            0x3b, 0x28, 0x89, 0x0e, 0x36, 0x52, 0x31, 0xe0, 0x7c, 0x43, 0x2e, 0xa8, 0x57, 0x3f,
+            0xe9, 0xb3, 0xd2, 0x56,
+        ],
+    };
+    const BETA_0_OUTER: Shell = Shell {
         offset: 339039,
         kind: 4,
         bytes: 361425,
@@ -135,6 +145,7 @@ mod current {
     pub fn verify(wrapped: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
         let (component, delta) = rust_original_delta::split_unverified(wrapped)?;
         let application = child(component, &OUTER)
+            .or_else(|_| child(component, &BETA_0_OUTER))
             .or_else(|_| child(component, &PRE_BETA_OUTER))
             .or_else(|_| child(component, &LARGER_OUTER))
             .or_else(|_| child(component, &PREVIOUS_OUTER))

@@ -56,9 +56,9 @@ Integration targets: [tests/cell_pool_seam.rs](tests/cell_pool_seam.rs), [tests/
 
 ## Related documentation
 
-- [Phase 0 fixed execution-cell pool](../../docs/development/fixed-cell-pool.md)
+- [Fixed execution-cell pool](../../docs/development/fixed-cell-pool.md)
 - [Execution-cell architecture](../../docs/architecture/execution-cells.md)
 - [Isolated local service invocation](../../docs/runtime/local-service-invocation.md)
-- [Phase 0 activation containment](../../docs/development/activation-containment.md)
+- [Activation containment](../../docs/development/activation-containment.md)
 - [Workspace package index](../README.md)
 - [Architecture index](../../ARCHITECTURE.md)

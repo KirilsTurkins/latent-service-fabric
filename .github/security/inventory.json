@@ -49,7 +49,7 @@
       "absent_when_directory_missing": "sdk/typescript-guest",
       "kind": "no-external-packages",
       "path": "sdk/typescript-guest/package.json",
-      "sha256": "071260cac4e18077c0b9949a6aaa3a4555722e9f398b718e79e9cfcf8cc5226e"
+      "sha256": "456451faa3250aeeffe3c145a01172da3cbe646423e858eb1ae090bdbbd6b339"
     },
     {
       "absent_when_directory_missing": "sdk/typescript-guest/tools",
@@ -185,7 +185,7 @@
       "kind": "maven-locked",
       "legacy_sha256": "ce07cded5f7ba84687df95129a62fef32c4ba55b4e1ef3fcca69c0c63b86dbdc",
       "lock": "sdk/java-client/dependencies.lock.json",
-      "manifest_sha256": "08fda7ff6a00d66fcf372187a15d8ae5c0abf11538c4cf3921cd2cc4db091dce",
+      "manifest_sha256": "8ac64ebd7b55dd887ec33ad3d13ed3dd131572d5adfc99fcd4146ff6920e89dc",
       "path": "sdk/java-client/build.gradle.kts"
     },
     {
@@ -216,7 +216,7 @@
     {
       "kind": "no-external-packages",
       "path": "sdk/dotnet/Latent.Sdk/Latent.Sdk.csproj",
-      "sha256": "198a8ad62f84c2fcdf02b040525aa8b2064ab33ffa0fafa62444d9d7640418f6"
+      "sha256": "42903ece9108f92178e7d565edaa57741e1045c053f4d4de05782e5d05376296"
     },
     {
       "kind": "no-external-packages",
@@ -255,7 +255,7 @@
       ],
       "kind": "nuget-locked",
       "lock": "sdk/dotnet/Latent.Sdk.Transport/packages.lock.json",
-      "manifest_sha256": "a4488211cfaa751b489c2a2748acbcbc09563724cb30b8ecf44c81f79f55cc00",
+      "manifest_sha256": "f10223d5a27a64ae0875c18e8f8a9fc27eeb13327589e95743fb59ea596f4129",
       "path": "sdk/dotnet/Latent.Sdk.Transport/Latent.Sdk.Transport.csproj",
       "runtime_identifier": "linux-x64"
     },
@@ -304,13 +304,13 @@
       "absent_when_directory_missing": "tools/fixtures/rust-lettre",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/Cargo.lock.in",
-      "sha256": "85ba3d576f93bc19ed348b6d1206223ed44a811a4927bf1cd155e7d9928b7ddc"
+      "sha256": "d032bcbac3707ffc1dcf4b7a8270a01b623c24d7d13082629f9d7e4e92a793c3"
     },
     {
       "absent_when_directory_missing": "tools/fixtures/rust-lettre/starttls",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/starttls/Cargo.lock.in",
-      "sha256": "74803e59f0cab555bad8d1800b9ade693410476bd1731718645628869f304663"
+      "sha256": "d2d38b36775bdc236ac12d55e2f60b4c55935c801c34a7e930bcc95f9de50c03"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control",
@@ -425,7 +425,7 @@
       "isolated": true,
       "kind": "cargo",
       "lock": "crates/vendor/wasmtime-cache/Cargo.lock",
-      "manifest_sha256": "c1b33bc48aefa2d50b97f9767b779c48e76d93db53b36fec225170a90b279e0d",
+      "manifest_sha256": "29715fb3c90adbf19f721fdd1bcae7e36967266586c7c21c7fb759d5ae7571a6",
       "path": "crates/vendor/wasmtime-cache/Cargo.toml"
     },
     {

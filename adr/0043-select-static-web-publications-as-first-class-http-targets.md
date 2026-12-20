@@ -7,7 +7,7 @@
 
 ## Context
 
-The Phase 3 web stack already has two independent pieces of authority:
+The web stack has two independent pieces of authority:
 
 1. the HTTP trigger catalog owns canonical external host/path/method matching and its exact/prefix conflict and precedence rules; and
 2. the web publication catalog owns immutable browser-package identity, signed web-manifest metadata, lifecycle/admission currentness, bounded public-asset reads and the reserved `/_lsf/*` asset namespace.

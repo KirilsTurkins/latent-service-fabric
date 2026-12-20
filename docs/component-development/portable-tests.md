@@ -1,5 +1,9 @@
 # Run portable capsule tests on Windows
 
+In a compact project `lsf test` runs on the selected development node.
+`lsf test --native` runs supported language tests. The portable Windows
+host described here is a separate way to inspect an already built component.
+
 The native Windows test host executes already compiled WebAssembly components
 without WSL, a Linux node or a VM. It is a controlled development test process,
 with a closed set of imports and execution controls. It is not a Windows

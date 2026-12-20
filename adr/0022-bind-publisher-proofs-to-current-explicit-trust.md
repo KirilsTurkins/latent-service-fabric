@@ -9,7 +9,7 @@
 Immutable package distribution now preserves exact bytes, but registry authority
 and matching referrer subjects do not authenticate publishers. A successful
 signature check is also insufficient after policy rotation, key revocation or
-expiry. Existing Phase 1 component identities and locally trusted publication
+expiry. Existing component identities and locally trusted publication
 must retain their meaning while a bounded supply-chain boundary is introduced.
 
 ## Decision

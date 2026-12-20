@@ -60,8 +60,7 @@ even if no capsules have been deployed.
 ### Transactional storage
 
 Use a package whose authenticated manifest includes `engine.transactionState`.
-The alpha.5 policy used for historical container tests has no transaction
-profile. For beta.0, explicitly configure the [state store and tenant
+Explicitly configure the [state store and tenant
 limits](transaction-recovery.md). On the local ext4 data volume, provision
 `state` and `state-checkpoint` as private mode 0700 directories owned by
 UID/GID 10001. Set `state.checkpointRoot` to `/var/lib/lsf/state-checkpoint`.

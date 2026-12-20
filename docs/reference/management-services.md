@@ -15,7 +15,7 @@ typed audit queries. Commands perform one bounded request without automatic
 mutation retry. The [echo quickstart](../development/standalone-quickstart.md) uses its
 generated package inputs through this RPC boundary.
 
-The opt-in [Phase 4 state and transaction adapters](../protocol/state-management.md)
+The opt-in [state and transaction adapters](../protocol/state-management.md)
 reuse these principal, management, clock and transport owners through an explicit
 node-owned `Phase4Runtime`. Their current publication selectors are requested
 targets; the actual domain owner seals namespace/result authority before lookup
@@ -35,7 +35,7 @@ and response publication. No permissive default runtime or new listener exists.
 | Rollout | `StartRollout`, `ChangeRollout`, `EvaluateRollout`, `GetRollout`, `ListRollouts`, `GetRolloutOperation` | Optional audited stages and declared canary promotion over one tenant/service cohort. |
 | Policy | `ApplyPolicy`, `GetPolicy`, `ListPolicies`, `DeletePolicy`, `GetPolicyOperation`, `EvaluatePolicy` | Optional durable tenant-scoped capability policies and provider-binding metadata, CAS/replay, bounded pages and descriptive explanation. |
 | Capability | `ListCapabilities`, `ExplainCapabilityGrant` | Optional configured broker inspection: exact deployment bindings, policy/provider currentness, tenant resource usage and operator-only shared counters. Descriptive responses grant no authority. |
-| State | `MutateNamespace`, `InspectNamespace`, `SelectEntity`, `MutateState`, `PlanEffectMutation`, `GetStateOperationReceipt` | Explicit installed Phase 4 owner, current namespace/operator permissions and supported mutation selection. A declared mutation does not install backup/restore or another adapter. |
+| State | `MutateNamespace`, `InspectNamespace`, `SelectEntity`, `MutateState`, `PlanEffectMutation`, `GetStateOperationReceipt` | Explicit installed state owner, current namespace/operator permissions and supported mutation selection. A declared mutation does not install backup/restore or another adapter. |
 | Transaction | `InvokeCommand`, `Query`, `LookupCommand`, `LookupCommit`, `GetEffect`, `ListEffectHistory`, `CancelCommand` | Installed command/fresh-query path and reserved original-result recovery, including bounded effect-history pages with current caller scope and physical response ownership. A continuation does not grant access. |
 | Dispatcher | `InspectDispatcher`, `ControlDispatcher`, `GetDispatcherOperation` | Explicit configured dispatch owner and current operator policy; original receipts distinguish control from provider acknowledgement. |
 
@@ -631,20 +631,6 @@ Choose an explicit bounded **control** timeout (for example the existing global
 original 120-second wall/control timeout, fuel, memory and provider ceilings.
 Preparing is not a workaround for those guest limits, an automatic retry, or a
 way to recover an uncertain previous invocation by executing it again.
-
-The source-bound native producer at `21b2c84c74881701149115dd8511063c85800b47`
-passed [run 39509107706](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39509107706):
-all five normal native products, 49 Rust controls and 15 Python controls, with no
-ignored or skipped tests. Its complete artifact `12305592299` was independently
-verified against the original Git native tree and 134 auxiliary files, including
-all 20 authoritative protocol files. This is native/API evidence; the producer
-did not compile or execute guest components. See the
-[fixed evidence record](../testing/evidence/release-preparation-native-2026-10-21.json).
-
-The earlier Java tenant campaigns' uncertain cold-preparation failures remain
-failed. The unchanged twelve-case tenant programme still needs actual execution
-with explicit preparation; the native controls provide no successful HTTP or
-cross-tenant guest execution evidence.
 
 ## Publication maintenance
 

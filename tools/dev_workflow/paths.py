@@ -154,9 +154,14 @@ def new_directory(path: Path) -> None:
 
 def publish_directory(source: Path, destination: Path, conflict: str) -> None:
     """Expose one complete private directory on the same filesystem, without replacement."""
-    import errno
-
     private_root(source)
+    rename_new(source, destination, conflict)
+
+
+def rename_new(source: Path, destination: Path, conflict: str) -> None:
+    """Rename one reviewed entry while holding both parent directories."""
+    relative(source.name)
+    relative(destination.name)
     with directory(source.parent) as src, directory(destination.parent) as dst:
         if os.name == "nt":
             import time
@@ -178,6 +183,7 @@ def publish_directory(source: Path, destination: Path, conflict: str) -> None:
         # A plain POSIX rename can replace an empty directory created by
         # another caller after our preflight. Use the held Linux parent FDs.
         import ctypes
+        import errno
         rename = ctypes.CDLL(None, use_errno=True).renameat2
         rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
         rename.restype = ctypes.c_int

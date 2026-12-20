@@ -42,6 +42,39 @@ def catalog(number, workflow, prefixes):
     return candidate_runs.catalog(lambda _: next(responses), str(number), dict(DEVELOPER, workflow=workflow))
 
 
+class GuestHome(unittest.TestCase):
+    def test_device_renumbering_requires_the_original_filesystem_and_home_generation(self):
+        from tools.dev_workflow import guest_users
+        from tools.native_runtime import files
+        home = Path("/home/lsfd-123456abcdef")
+        before = dict(device=2112, inode=407, uid=1001, filesystemHandle="e" * 64)
+        receipt = dict(uid=1001, homeIdentity=before)
+        remounted = dict(before, device=2096)
+        with patch.object(files, "identity", return_value=remounted) as inspect:
+            guest_users.check_home(home, receipt)
+            inspect.assert_called_once_with(home, {0, 1001})
+        for change in (dict(filesystemHandle="a" * 64), dict(uid=1002), dict(inode=408)):
+            with self.subTest(change=change), patch.object(files, "identity", return_value=dict(before, **change)):
+                with self.assertRaisesRegex(DevError, "owned-linux-home-replaced"):
+                    guest_users.check_home(home, receipt)
+        with patch.object(files, "identity", return_value=dict(device=2112, inode=407, uid=1001)):
+            with self.assertRaisesRegex(DevError, "owned-linux-home-replaced"):
+                guest_users.check_home(home, receipt)
+
+    def test_legacy_and_handleless_records_still_require_the_exact_device(self):
+        from tools.dev_workflow import guest_users
+        from tools.native_runtime import files
+        home = Path("/home/lsfd-123456abcdef")
+        before = dict(device=2112, inode=407, uid=1001)
+        for saved in (dict(homeInode=[2112, 407]), dict(homeIdentity=before)):
+            receipt = dict(uid=1001, **saved)
+            with patch.object(files, "identity", return_value=dict(before, filesystemHandle="e" * 64)):
+                guest_users.check_home(home, receipt)
+            with patch.object(files, "identity", return_value=dict(before, device=2096)):
+                with self.assertRaisesRegex(DevError, "owned-linux-home-replaced"):
+                    guest_users.check_home(home, receipt)
+
+
 class CandidateSetup(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -114,7 +147,7 @@ class CandidateSetup(unittest.TestCase):
         self.assertEqual(rejected.returncode, 1)
         self.assertIn(b"candidate-selection-changed", rejected.stderr)
         self.assertFalse(self.state.exists())
-        self.assertIn(b"--profile {standard,transaction}", result.stdout)
+        self.assertIn(b"--profile {standard,transaction,site}", result.stdout)
 
     def test_setup_scripts_must_match_the_reviewed_site_downloads(self):
         doc = (build_dev_candidate.ROOT / "docs/start/development-workspace.md").read_text(encoding="utf-8")
@@ -521,6 +554,63 @@ class CandidateSetup(unittest.TestCase):
         paths.write_new(local / "unexpected", b"unrelated")
         self.assertTrue(state._occupies_slot(local))
 
+    def test_capacity_is_checked_before_reserving_and_rechecked_under_lock(self):
+        from tools.dev_workflow import candidate_workspace, helper, state
+        remote = self.root / "build host"
+        paths.new_directory(remote)
+        paths.new_directory(self.state)
+        args = cli.parser().parse_args(["dev", *map(str, self.setup_args()), "--consent-install"])
+        with patch.object(helper, "root_directory", return_value=remote), patch.object(state, "MAX_WORKSPACES", 1):
+            candidate_workspace.check_available(args.workspace)
+            other = state.new_workspace(remote, "test-live")
+            before = state.load(other, "owner.json")
+            with self.assertRaisesRegex(DevError, state.WORKSPACE_LIMIT):
+                candidate_workspace.check_available(args.workspace)
+            self.assertFalse((remote / args.workspace).exists())
+            local = state.new_workspace(self.state, args.workspace)
+            connection = backend.Backend(self.ssh, args.workspace, local)
+
+            def reserve(operation, arguments):
+                self.assertEqual(operation, "install")
+                return candidate_workspace.reserve(args.workspace, arguments)
+
+            with patch.object(connection, "call", side_effect=DevError(state.WORKSPACE_LIMIT, uncertain=True)):
+                with self.assertRaisesRegex(DevError, state.WORKSPACE_LIMIT):
+                    candidate_workspace.bind(local, connection, self.ssh, args)
+            self.assertTrue(state.setup_pending(local))
+            self.assertTrue(state._occupies_slot(local))
+            args.resume = True
+            with patch.object(connection, "call", side_effect=reserve):
+                with self.assertRaisesRegex(DevError, state.WORKSPACE_LIMIT):
+                    candidate_workspace.bind(local, connection, self.ssh, args)
+            self.assertTrue(state.unallocated(local))
+            self.assertFalse(state._occupies_slot(local))
+            self.assertFalse((remote / args.workspace).exists())
+            self.assertEqual(state.load(other, "owner.json"), before)
+            state.new_workspace(self.state, "test-replacement")
+
+    def test_wsl_limit_before_account_creation_releases_only_the_refused_slot(self):
+        from tools.dev_workflow import state, wsl
+        self.record["backend"] = "wsl2"
+        args = cli.parser().parse_args(["dev", *map(str, self.setup_args()), "--consent-install"])
+        args.ssh_backend = None
+        plan = candidate_setup.Plan(self.inputs, self.record, None, {}, None)
+        paths.new_directory(self.state)
+        distribution = "LSF-Dev-" + "7" * 16
+        directory = str(self.state / distribution)
+        record = dict(schemaVersion="latent.dev.wsl.v1", distribution=distribution, directory=directory,
+                      helperSha256=PIN, registration="existing", state="provisioned", workspaces={})
+        state.atomic(self.state, "wsl.json", record)
+        registrations = {distribution: dict(registration="existing", path=directory, version=2)}
+        with patch.object(wsl, "registrations", return_value=registrations), patch.object(wsl, "_user_call") as user, \
+                patch.object(bundle, "cache", return_value=self.root / ("a" * 64)), \
+                patch.object(candidate_setup, "templates", return_value={}), patch.object(wsl, "MAX_WORKSPACES", 0):
+            with self.assertRaisesRegex(DevError, state.WSL_LIMIT):
+                candidate_setup.install(self.state, args, plan)
+            user.assert_not_called()
+        self.assertTrue(state.unallocated(self.state / args.workspace))
+        self.assertEqual(state.load(self.state, "wsl.json"), record)
+
     def test_wsl_can_recover_a_created_user_before_installing_into_its_original_reservation(self):
         from tools.dev_workflow import state, wsl
         self.record["backend"] = "wsl2"
@@ -910,7 +1000,8 @@ class OfflineCandidateReview(unittest.TestCase):
         from tools.dev_workflow import candidate_review
         for platform, target, guest, clients, profile in [
                 ("win32", "wsl2", "typescript", False, None), ("win32", "devcontainer", "go", True, None),
-                ("linux", "client", None, False, None), ("linux", "linux", "dotnet", False, "standard")]:
+                ("linux", "client", None, False, None), ("linux", "linux", "dotnet", False, "standard"),
+                ("linux", "linux", "typescript", False, "site"), ("win32", "wsl2", "typescript", False, "site")]:
             with self.subTest(target=target):
                 roles = candidate_inputs.selection(platform, target, guest, clients, profile=profile)
                 value = dict(self.record, backend=target, language=guest, bundles={p.directory: PIN for p in roles})
@@ -922,6 +1013,12 @@ class OfflineCandidateReview(unittest.TestCase):
                     value.pop("runtimeRun")
                     value.pop("releaseManifestSha256")
                 self.assertEqual(candidate_review.products(value, platform), roles)
+                if profile == "site":
+                    changed = dict(value, profile="standard")
+                    with self.assertRaisesRegex(DevError, "different-candidate-bundle-set"):
+                        candidate_review.products(changed, platform)
+                    with self.assertRaises(DevError):
+                        candidate_review.products(dict(value, aggregatePeerSha256=PIN), platform)
                 del value["bundles"][roles[0].directory]
                 with self.assertRaisesRegex(DevError, "different-candidate-bundle-set"):
                     candidate_review.products(value, platform)
