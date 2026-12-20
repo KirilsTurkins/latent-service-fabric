@@ -298,6 +298,42 @@ class Measurements(unittest.TestCase):
         checkout.clone(self.root / 'other')
         self.assertEqual(len(checkout.history), 1)
 
+    def test_compiler_host_separates_donor_and_disconnected_account(self):
+        from tools.experience import linux_host
+        mounts = [(self.root / 'support', '/probe'), (self.root / 'git', '/usr/bin/git')]
+        with patch.dict(os.environ, {'GH_TOKEN': 'test-only', 'GITHUB_TOKEN': 'other', 'SECRET': 'canary'}):
+            for offline, uid, user in ((True, '23002', 'lsfremote'), (False, '23001', 'lsfqa')):
+                home = self.root / user
+                cmd, env = linux_host.isolated_launch(self.root, mounts, home, offline=offline)
+                self.assertEqual(cmd[cmd.index('--uid') + 1], uid)
+                self.assertEqual(cmd[cmd.index('--gid') + 1], uid)
+                self.assertEqual(cmd[cmd.index('--cap-drop') + 1], 'ALL')
+                self.assertIn('--unshare-user', cmd)
+                self.assertIn('--unshare-all', cmd)
+                self.assertEqual('--share-net' in cmd, not offline)
+                self.assertEqual(cmd.count('--bind'), 1)
+                self.assertEqual(cmd[cmd.index('--bind') + 1], home)
+                self.assertEqual(env['HOME'], '/home/' + user)
+                self.assertEqual(env.get('GH_TOKEN'), None if offline else 'test-only')
+                self.assertNotIn('test-only', str(cmd))
+                self.assertFalse({'SECRET', 'GITHUB_TOKEN'} & env.keys())
+                for source, target in mounts:
+                    self.assertEqual(cmd[cmd.index(target) - 2:cmd.index(target)], ['--ro-bind', source])
+
+    def test_unavailable_inner_sandbox_prevents_start_and_releases_home(self):
+        from tools.experience import linux_host
+        with patch.object(linux_host, 'image_files', return_value=self.root), patch.object(
+                linux_host.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'bwrap')) as launch:
+            with self.assertRaises(subprocess.CalledProcessError):
+                with linux_host.run_host('image', [], self.root, 'c', 'offline'):
+                    self.fail('unexpected host start')
+        launch.assert_called_once()
+        cmd = launch.call_args.args[0]
+        self.assertIn('/usr/bin/bwrap', cmd)
+        self.assertNotIn('GH_TOKEN', launch.call_args.kwargs['env'])
+        self.assertNotIn('/probe/experience.pyz', cmd)
+        self.assertFalse(cmd[cmd.index('--bind') + 1].exists())
+
     def test_client_host_cannot_mount_a_guest_transfer(self):
         from tools.experience import linux_host
         with self.assertRaisesRegex(ValueError, 'without donor inputs'):

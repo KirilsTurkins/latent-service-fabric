@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import os
 from pathlib import Path
+import socket
 import tarfile
 
 from tools.dev_workflow.common import require
@@ -129,7 +130,7 @@ def receive(app, folder, mode, language):
         require(app.rows[-1]['downloadBytes'] > 0, 'online clone did not fetch its inputs')
         prefix = 'Hello, '
     else:
-        require('GH_TOKEN' not in app.env and set(os.listdir('/sys/class/net')) == {'lo'},
+        require('GH_TOKEN' not in app.env and {name for _, name in socket.if_nameindex()} == {'lo'},
                 'offline test host must be disconnected')
         restored = app.call(directory, 'restore', '--offline', '--frozen', '--from', str(inputs))
         if language == 'c':

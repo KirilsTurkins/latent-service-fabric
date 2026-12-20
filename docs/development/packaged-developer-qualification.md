@@ -18,9 +18,16 @@ first command's terminal output, recovers it after stopping, refuses a
 changed command under the same name and checks the final value.
 
 Each Linux guest exports a Git bundle and a reviewed offline transfer.
-After removing the donor volume, two new accounts rebuild independently
-with and without network access. The C application includes local library
-bytes on the disconnected leg. The C job also compares a verified beta.0
+After removing the donor home, fresh accounts rebuild independently
+with and without network access. The C application includes two private
+headers and a resource on the disconnected leg. Its compiler starts a
+separate Bubblewrap sandbox for captured dependencies. The donor and
+disconnected recipient run the pinned Ubuntu userspace in rootless
+namespaces so the compiler can start that sandbox. The recipient has only
+loopback and receives no GitHub token. The check stops before installation
+if the runner cannot start the nested sandbox.
+
+The C job also compares a verified beta.0
 SDK and the selected SDK, tests a declined update and a compiler failure,
 checks a sibling project offline and restores the original lock after a
 successful upgrade. The installed frontend reads the earlier verified SDK
