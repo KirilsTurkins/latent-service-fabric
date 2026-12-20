@@ -3,14 +3,13 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-import pwd
 import re
 import sys
 
 from tools.native_runtime import files
 
 from . import paths, process, state
-from .common import DevError, decode, encode, identifier, members, require, sha
+from .common import decode, encode, identifier, members, require, sha
 
 
 def validate(value: dict) -> dict:
@@ -35,11 +34,18 @@ def check_home(home: Path, record: dict) -> None:
             "owned-linux-home-replaced")
 
 
+def linux_user(name: str):
+    import pwd
+    try:
+        return pwd.getpwnam(name)
+    except KeyError:
+        return None
+
+
 def observed(record: dict):
     value = record["owner"]
-    try:
-        user = pwd.getpwnam(value["user"])
-    except KeyError:
+    user = linux_user(value["user"])
+    if user is None:
         return None
     require(user.pw_uid >= 1000 and user.pw_gecos == "latent-dev-" + value["nonce"]
             and user.pw_dir == "/home/" + value["user"] and user.pw_shell == "/usr/sbin/nologin", "owned-linux-user-replaced")
@@ -84,12 +90,7 @@ def operation(mode: str, value: dict, root: Path) -> dict:
     name = value["user"] + ".json"
     if mode == "create-user":
         require(not (root / name).exists(), "linux-user-already-recorded-use-recovery")
-        try:
-            pwd.getpwnam(value["user"])
-        except KeyError:
-            pass
-        else:
-            raise DevError("refuse-adopting-existing-linux-user")
+        require(linux_user(value["user"]) is None, "refuse-adopting-existing-linux-user")
         require(not (Path("/home") / value["user"]).exists(), "refuse-adopting-existing-linux-home")
         record = {"owner": value, "state": "creating"}
         state.atomic(root, name, record)

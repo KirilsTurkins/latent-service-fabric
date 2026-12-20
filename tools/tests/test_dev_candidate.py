@@ -42,7 +42,6 @@ def catalog(number, workflow, prefixes):
     return candidate_runs.catalog(lambda _: next(responses), str(number), dict(DEVELOPER, workflow=workflow))
 
 
-@unittest.skipUnless(sys.platform == "linux", "owned WSL accounts run inside Linux")
 class GuestHome(unittest.TestCase):
     def test_device_renumbering_requires_the_original_filesystem_and_home_generation(self):
         from tools.dev_workflow import guest_users
