@@ -569,12 +569,12 @@ the peer. Angus Mail exercises this path through its own scheduled write timeout
 ## Use the default TCP socket factory
 
 Libraries can call `javax.net.SocketFactory.getDefault()` under the Java TCP
-socket profile. All five `createSocket` overloads use the projectâ€™s outbound
+socket profile. All five `createSocket` overloads use the project's outbound
 stream capability. With the no-argument overload, call `connect` when the
 remote endpoint is known. When an overload takes a local endpoint, use port
 zero and a null or wildcard address so that the provider can select it.
 
-A host string uses the selected profileâ€™s endpoint rules. An `InetAddress`
+A host string uses the selected profile's endpoint rules. An `InetAddress`
 created from caller-supplied bytes uses the numeric grant for those bytes.
 An optional label survives `InetSocketAddress.getHostString()`. To use a
 hostname grant, pass the actual hostname to the hostname-enabled profile.
