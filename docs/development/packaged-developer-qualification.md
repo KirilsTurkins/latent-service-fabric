@@ -27,6 +27,15 @@ namespaces so the compiler can start that sandbox. The recipient has only
 loopback and receives no GitHub token. The check stops before installation
 if the runner cannot start the nested sandbox.
 
+On GitHub's hosted Ubuntu VM, a restricted kernel needs an
+[AppArmor rule for user namespaces](https://documentation.ubuntu.com/security/security-features/privilege-restriction/apparmor/).
+Only the manually selected development workflow may load a temporary rule
+for its private, digest-checked Bubblewrap executable. The runner invokes
+the policy loader without credentials from the job. The compiler, helper
+and application run as ordinary users. The job removes its rule when each
+host exits, including on failure. Existing profiles, kernel settings and
+Docker filters stay in place. Local setup never invokes this loader.
+
 The C job also compares a verified beta.0
 SDK and the selected SDK, tests a declined update and a compiler failure,
 checks a sibling project offline and restores the original lock after a
