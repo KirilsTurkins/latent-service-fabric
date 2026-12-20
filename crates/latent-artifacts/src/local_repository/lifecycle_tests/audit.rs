@@ -1,8 +1,8 @@
 use super::*;
 use crate::{ReleaseAuditAck, ReleaseAuditGuard, ReleaseAuditStatus};
 use latent_audit::{
-    AuditFilter, AuditHandle, AuditLimits, AuditOperationResult, AuditQueryRequest,
-    AuditRecordData, AuditScope, AuditStoredRecord, AuditWorker, DirectoryPhase2AuditJournal,
+    AuditHandle, AuditLimits, AuditOperationResult, AuditRecordData, AuditScope, AuditStoredRecord,
+    AuditWorker, DirectoryPhase2AuditJournal,
 };
 use std::time::{Duration, Instant};
 
@@ -27,30 +27,9 @@ impl Journal {
         }
     }
     fn rows(&self) -> Vec<AuditStoredRecord> {
-        let expires = Instant::now() + Duration::from_secs(5);
-        let ticket = loop {
-            match self.handle.query(
-                AuditQueryRequest {
-                    scope: AuditScope::Tenant(TenantId("examples".to_owned())),
-                    filter: AuditFilter::default(),
-                    cursor: None,
-                    limit: 32,
-                    maximum_bytes: 64 * 1024,
-                },
-                expires,
-            ) {
-                Ok(ticket) => break ticket,
-                Err(error) if error.message == "audit-busy" && Instant::now() < expires => {
-                    // The durable acknowledgement can race the worker's brief
-                    // bookkeeping lock. Retry this read within one fixed deadline.
-                    std::thread::yield_now();
-                }
-                Err(error) => panic!("audit query failed: {error:?}"),
-            }
-        };
-        let page = ticket.blocking_wait().unwrap();
-        // Test-only bounded copy; production response paths transfer the lease.
-        page.records().to_vec()
+        super::super::tenant_audit_page(&self.handle, TenantId("examples".to_owned()), 32)
+            .records()
+            .to_vec()
     }
 }
 impl Drop for Journal {
