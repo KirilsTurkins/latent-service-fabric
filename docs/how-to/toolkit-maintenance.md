@@ -87,6 +87,12 @@ has a workspace. A pending operation keeps its slot until the helper confirms
 what happened. An SSH account can have a different set of reservations.
 The check does not contact the remote host.
 
+Before you move a directory, initialize Git in an existing project or change
+its local Git configuration, finish pending operations in the original
+checkout. Use `lsf status` and `lsf recover` there. If you have retained
+state, keep the original checkout and toolkit available. A new workspace
+does not inherit access to that state.
+
 If a build reports `workspace-count-limit` or `wsl-workspace-count-limit`,
 choose a disposable project you no longer need. In **that** project,
 check `lsf status`, run `lsf stop`, then review `lsf clean`. Retry the

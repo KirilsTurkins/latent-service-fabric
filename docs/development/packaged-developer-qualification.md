@@ -79,6 +79,40 @@ application repository.
   Linux C job for the cost of keeping a second version. Distinguish logical
   file sizes, allocated Linux blocks and temporary snapshots.
 
+## Read project size and timing results
+
+For a quick check, run this command from the LSF repository against a
+fresh starter with its own Git root. Use a disposable checkout. The
+[counter](../../tools/compact_budget.py) reads files and the index without
+staging or changing them.
+
+```sh
+python -B -m tools.compact_budget PATH_TO_STARTER
+```
+
+Count all regular files outside `.git`, including dotfiles, native manifests
+and locks. Compare the sum of their uncompressed lengths with the same
+beta.0 template. The walk must agree with Git’s list of tracked and visible
+untracked files. A hidden SDK tree or ignored output fails the check. In
+the full schedule the staged blobs must also match after each commit.
+Git pack size and growth are separate measurements.
+
+Each standard starter, including Task.Delay, must fit in eight files and
+64 KiB. Each stateful starter must fit in twelve files and 96 KiB. Where
+there is a matching beta.0 starter, require at least 70% fewer bytes and,
+for standard starters, at least 90% fewer files. Blank projects and
+broker-free counters have only the absolute limits.
+
+Open `application.json` in the matching workflow artifact. Inspect
+`commands` for individual actions, prompts, elapsed time and download
+bytes. Compare `firstApplication` with `secondApplication` for shared
+storage. Compare warm runs only for the same host and workload. The
+[timing check](../../tools/experience/measure.py) uses the median of at
+least three calls. The allowance above the baseline median is the largest
+of six median absolute deviations, half the median and 250 ms. This keeps
+an isolated slow call or small differences in process startup from
+dominating the comparison. Cold setup and network time stay separate.
+
 ## Check the rendered guide
 
 Open the [first application page](../start/application-development.md)

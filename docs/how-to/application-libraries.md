@@ -8,6 +8,15 @@ files, notices and executable content. The bytes live in private storage.
 
 ## Try a local C header
 
+Check the **Linux build host** first. C builds with library inputs use
+Bubblewrap and require permission to create a private user namespace.
+The managed WSL2 image supplies Bubblewrap. For SSH and development
+containers, check the Linux machine that runs the compiler. Some container
+policies block a nested sandbox even when a plain greeting builds. If the
+library passes review but the build fails, check the sandbox prerequisites
+with the host operator or use a supported host. Keep the compiler sandbox
+and the container's security policy enabled.
+
 In a C greeting project, put an application-owned header in
 `libraries/phrase/greeting.h`. Use the actual license for your file.
 

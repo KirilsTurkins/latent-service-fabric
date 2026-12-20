@@ -102,9 +102,9 @@ at the original implementation unless an explicitly reviewed example correction
 is needed. Changed instructions must match `documentationSource`. Do not edit
 signed release, benchmark or prior test receipts to make them match newer prose.
 
-Keep at most three released documentation snapshots. Adding beta.1 means
-retaining beta.0 and alpha.5 and retiring alpha.4. In the reviewed snapshot
-PR, update the inventory and remove the retiring snapshot's complete file set.
+Keep at most three released documentation snapshots. When adding a fourth,
+retain the two most recent existing versions. Update the inventory and remove
+the retiring version’s complete file set in the same snapshot PR.
 Never overwrite an existing snapshot. Git retains its history. A missing
 retained version must fail the build. Bind each release to the actual tagged
 source and give each later correction a separate identity.

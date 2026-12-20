@@ -46,7 +46,9 @@ python -I -m pip install --no-deps -r https://raw.githubusercontent.com/KirilsTu
 
 Run these commands where you want the new `hello` directory. Keep the
 terminal open while the first build completes. In plain Markdown, replace
-`rust` with one of the selections below.
+`rust` with one of the selections below. Git is optional. If you want a
+new Git repository, initialize it after `cd hello` and configure its
+remote before the first `lsf run`.
 
 ```bash lsf-command=guest
 lsf new hello --lang rust
@@ -117,6 +119,12 @@ generated bindings, test credentials, receipts and outputs stay outside
 Git. Local builds send declared inputs to the selected development host.
 An [SSH or container workspace](development-workspace.md) transfers them
 to that explicit host. Review access before sending private source.
+
+Adding Git later, changing the repository’s local Git configuration or
+moving the project gives the checkout a new identity. Review the workspace
+and build permissions again when prompted.
+[Retire disposable workspaces](../how-to/toolkit-maintenance.md#free-a-workspace-slot)
+before changing the checkout if you no longer need them.
 
 A teammate installs the same launcher, clones the project, runs
 `lsf restore --frozen` and makes their own trust decisions. Use a
