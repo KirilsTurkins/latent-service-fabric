@@ -217,7 +217,7 @@ def install(root, key, selection, meta, verifier, ssh, *, incoming=None, lock=No
     """Prepare a separate version, then switch the current receipt atomically."""
     from tools.dev_workflow import bundle, paths, state
     from tools.dev_workflow.common import digest, encode, require
-    from tools.lsf_inventory import writer
+    from tools.dev_workflow.toolkit_versions import writer
     from tools.lsf_transfer import Downloads, publish, repair_expansion
     downloads = Downloads(root)
     with writer(root):
@@ -462,9 +462,8 @@ def run(argv, meta, *, register_only=None, plans=None):
             return 4
         verifier = independent_verifier(project)
         if not prefix and not default.exists():
-            paths.new_directory(default)
-        if not root.exists():
-            paths.new_directory(root)
+            versions.ensure_store(default)
+        versions.ensure_store(root)
         active = install(root, key, selection, meta, verifier, Path(ssh).absolute() if ssh else None,
                          incoming=Path(incoming).absolute() if incoming else None, lock=lock, repair=repair)
     else:
@@ -548,7 +547,11 @@ def isolated(argv):
         except Usage as error:
             report(machine, **error.result())
         except (DevError, InstallError) as error:
-            report(machine, ok=False, error=str(error), next='lsf doctor')
+            hint = {'toolkit-busy': 'Wait for the other install or restore to finish and retry.',
+                    'loopback-port-in-use': 'Retry when the configured loopback port is free.',
+                    'no-foreground-node-running': 'Start the installed node with lsf server serve.'}.get(
+                        str(error), 'lsf doctor')
+            report(machine, ok=False, error=str(error), next=hint)
     except KeyboardInterrupt:
         return 130
     except (OSError, KeyError, TypeError, ValueError, RecursionError, zipfile.BadZipFile):

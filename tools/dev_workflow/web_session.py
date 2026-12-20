@@ -88,8 +88,7 @@ class Owner(session.Session):
 
     def up(self):
         require(self.item['expires'] > time.time(), 'expired-test-profile')
-        status = self.connection.call('up', {}, timeout=195)
-        require(status['readiness']['authenticated'] and status['readiness']['activationReady'], 'node not ready')
+        self.start_node()
 
     def original(self):
         """Reopen only a previously verified route set. No signing, writes or replay."""

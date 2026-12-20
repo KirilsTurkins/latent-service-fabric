@@ -379,6 +379,28 @@ class Transports(unittest.TestCase):
 
 
 class SupervisorCompilerInventory(unittest.TestCase):
+    def test_busy_port_reuses_only_the_live_supervisor_without_contacting_the_listener(self):
+        import select
+        import socket
+        from tools.dev_workflow import service
+
+        with tempfile.TemporaryDirectory() as temporary, socket.socket() as listener:
+            root = Path(temporary)
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+            config = common.encode({"bind": "127.0.0.1:" + str(listener.getsockname()[1])})
+            ready = {"state": "ready"}
+            with (patch.object(service, "require_start"), patch.object(service.checks, "preflight"),
+                  patch.object(service, "request", side_effect=[ready, FileNotFoundError()]),
+                  patch.object(service, "disconnected"), patch.object(service.paths, "read", return_value=config),
+                  patch.object(service.state, "atomic") as write, patch.object(service.subprocess, "Popen") as spawn):
+                self.assertEqual(service.start(root, root / "helper.pyz"), ready)
+                with self.assertRaisesRegex(common.DevError, "loopback-port-in-use"):
+                    service.start(root, root / "helper.pyz")
+            write.assert_not_called()
+            spawn.assert_not_called()
+            self.assertFalse(select.select([listener], [], [], 0)[0])
+
     def test_actual_supervisor_start_disables_bytecode_in_an_isolated_child(self):
         import subprocess
         import zipfile
@@ -394,9 +416,9 @@ class SupervisorCompilerInventory(unittest.TestCase):
             with patch.object(service.checks, "preflight"), \
                     patch.object(service, "request", side_effect=[FileNotFoundError(), ready]), \
                     patch.object(service, "disconnected"), \
-                    patch.object(service, "wait_for_restart_lease"), \
+                    patch.object(service, "wait_for_restart_lease"), patch.object(service, "check_port"), \
                     patch.object(service, "guest_instance", return_value={"bootId": "control"}), \
-                    patch.object(service.paths, "read", return_value=b'{"securityProfile":"local-experimental-v1"}'), \
+                    patch.object(service.paths, "read", return_value=b'{"securityProfile":"local-experimental-v1","bind":"127.0.0.1:50051"}'), \
                     patch.object(service.state, "atomic"), \
                     patch.object(service.subprocess, "Popen") as spawn:
                 spawn.return_value.poll.return_value = None
@@ -437,9 +459,9 @@ class SupervisorCompilerInventory(unittest.TestCase):
                   patch.object(service.lifecycle, "require_local_start") as validate,
                   patch.object(service.checks, "preflight") as preflight,
                   patch.object(service, "request", side_effect=[FileNotFoundError(), ready]),
-                  patch.object(service, "disconnected"), patch.object(service, "wait_for_restart_lease"),
+                  patch.object(service, "disconnected"), patch.object(service, "wait_for_restart_lease"), patch.object(service, "check_port"),
                   patch.object(service, "guest_instance", return_value={"bootId": "control"}),
-                  patch.object(service.paths, "read", return_value=b'{"securityProfile":"local-experimental-v1"}'),
+                  patch.object(service.paths, "read", return_value=b'{"securityProfile":"local-experimental-v1","bind":"127.0.0.1:50051"}'),
                   patch.object(service.state, "atomic"), patch.object(service.subprocess, "Popen") as spawn):
                 validate.side_effect = InstallError("no-refused-rootless-upgrade")
                 with self.assertRaisesRegex(common.DevError, "workspace-start-installation-state-refused"):

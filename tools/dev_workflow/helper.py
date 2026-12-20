@@ -232,6 +232,61 @@ def deploy(root: Path, *, test_grants: list | None = None, deadline: float | Non
     return state.load(root, "last-deployment.json")
 
 
+def recover(root: Path, arguments: dict) -> dict:
+    """A compact caller pins the intent observed before acquiring the live node."""
+    members(arguments, set(), {"expectedOperation"})
+    scoped = "expectedOperation" in arguments
+    cli, journal = client(root)
+    pending = journal.read()["pending"]
+    dependency = False
+    if pending is None:
+        from . import local_service_fixture
+        child = root / local_service_fixture.CHILD
+        if (root / "local-service-build.json").exists() and (child / "operations.json").exists():
+            local_service_fixture.signing_input(root)
+            child_cli, child_journal = client(child, runtime_root=root)
+            pending = child_journal.read()["pending"]
+            if pending is not None:
+                cli, journal, dependency = child_cli, child_journal, True
+    if scoped:
+        require(arguments["expectedOperation"] == (pending["id"] if pending else None),
+                "operation-changed-during-recovery")
+    if pending is None:
+        if not scoped:
+            from .workflow_status import observe
+            return {"state": "no-pending-operation", "workflow": observe(root)}
+        # The previous reply may have been lost after the helper had already settled.
+        # Report the last receipt as history, never as proof of a new dispatch.
+        history = journal.read()["history"]
+        last = {key: history[-1][key] for key in ("id", "kind", "category")} if history else {}
+        return {"state": "no-pending-operation", **last}
+    if scoped:
+        from . import service
+        node = service.request(root, "status")
+        require(node.get("state") == "ready" and node.get("readiness", {}).get("authenticated") is True,
+                "original-node-not-ready-for-recovery")
+    if dependency:
+        result = {"dependency": "localService", "result": journal.recover(cli.lookup)}
+    elif pending["kind"] == "aggregate-create":
+        from . import aggregate_namespace
+        result = aggregate_namespace.recover(cli, journal, pending)
+    elif pending["kind"] == "transaction-command":
+        from . import node_transaction_command
+        if "caller" in pending["intent"]:
+            from .transaction_profile import application_client
+            cli, _ = application_client(root, cli, original=pending["intent"]["caller"])
+        result = node_transaction_command.recover(cli, journal, pending)
+    else:
+        result = journal.recover(cli.lookup)
+    if not scoped:
+        return result
+    after = journal.read()
+    require(not after["pending"] and after["history"] and after["history"][-1]["id"] == pending["id"],
+            "original-operation-not-confirmed")
+    return {"state": "recovered", "id": pending["id"], "kind": pending["kind"],
+            "category": after["history"][-1]["category"], **({"dependency": "localService"} if dependency else {})}
+
+
 def dispatch(request: dict) -> dict:
     operation, arguments = request["operation"], request["arguments"]
     if operation == "hello":
@@ -413,29 +468,7 @@ def operate(request, root, prepare_state_roots, transaction_status):
             return prepare(root, descriptor, consent=arguments["consent"], admission=arguments["admission"],
                            tool_root=Path(tool_root) if tool_root else None, fixtures=arguments.get("fixtures"))
         if operation == "recover":
-            members(arguments, set())
-            cli, journal = client(root)
-            pending = journal.read()["pending"]
-            if pending is None:
-                from . import local_service_fixture
-                dependency = root / local_service_fixture.CHILD
-                if (root / "local-service-build.json").exists() and (dependency / "operations.json").exists():
-                    local_service_fixture.signing_input(root)
-                    child_cli, child_journal = client(dependency, runtime_root=root)
-                    if child_journal.read()["pending"] is not None:
-                        return {"dependency": "localService", "result": child_journal.recover(child_cli.lookup)}
-                from .workflow_status import observe
-                return {"state": "no-pending-operation", "workflow": observe(root)}
-            if pending["kind"] == "aggregate-create":
-                from . import aggregate_namespace
-                return aggregate_namespace.recover(cli, journal, pending)
-            if pending["kind"] == "transaction-command":
-                from . import node_transaction_command
-                if "caller" in pending["intent"]:
-                    from .transaction_profile import application_client
-                    cli, _ = application_client(root, cli, original=pending["intent"]["caller"])
-                return node_transaction_command.recover(cli, journal, pending)
-            return journal.recover(cli.lookup)
+            return recover(root, arguments)
         if operation == "purge":
             from .cleanup import purge
             members(arguments, {"confirmWorkspace"})

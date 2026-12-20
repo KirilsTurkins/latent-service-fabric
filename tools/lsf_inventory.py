@@ -1,8 +1,6 @@
 """Read-only local host and receipt inspection, plus guarded transfer reclamation."""
 from __future__ import annotations
 
-from contextlib import contextmanager, ExitStack
-import errno
 import os
 from pathlib import Path
 import platform
@@ -10,7 +8,6 @@ import re
 import shutil
 import stat
 import sys
-import time
 
 from tools.dev_workflow.public_options import Parser
 from tools.dev_workflow import bundle, paths, state
@@ -66,21 +63,6 @@ def host(root, backend, ssh=None):
             'localWorkspaceSlots': None if backend == 'client' else local_slots(root),
             'managedImage': (root / 'wsl.json').is_file() if backend == 'wsl2' else None,
             'readyForPreparation': not needs}
-
-
-@contextmanager
-def writer(root, *, wait=900):
-    """Serialize cold restores. Do not retry an exception from inside the lock."""
-    deadline = time.monotonic() + wait
-    with ExitStack() as stack:
-        while True:
-            try:
-                stack.enter_context(state.lock(root, 'install.lock', timeout=1))
-                break
-            except OSError as exc:
-                if exc.errno not in (errno.EACCES, errno.EAGAIN) or time.monotonic() >= deadline:
-                    raise
-        yield
 
 
 def sizes(root):

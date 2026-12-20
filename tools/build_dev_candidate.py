@@ -25,7 +25,7 @@ MODULES = (
     "tools/dev_workflow/__init__", "tools/dev_workflow/common", "tools/dev_workflow/public_options", "tools/dev_workflow/process",
     "tools/dev_workflow/paths", "tools/dev_workflow/windows", "tools/dev_workflow/state", "tools/dev_workflow/bundle",
     "tools/native_runtime/__init__", "tools/native_runtime/common", "tools/native_runtime/files",
-    "tools/native_runtime/verify",
+    "tools/native_runtime/verify", "tools/dev_workflow/node_output", "tools/node_startup_observation",
 )
 
 

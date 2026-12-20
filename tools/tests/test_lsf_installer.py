@@ -289,6 +289,51 @@ class InstallerTests(unittest.TestCase):
             with self.assertRaisesRegex(DevError, 'client-only-installation-requires-linux'):
                 lsf_launcher.run(['client', 'inspect', '--state-root', str(self.store)], {'sourceCommit': COMMIT})
 
+    def test_evaluate_checks_the_child_before_sending_any_readiness_command(self):
+        # Windows selectors cannot monitor process pipes. The fixture emits a
+        # single stdout line or EOF, so the desktop can read that line directly.
+        if os.name == 'nt':
+            def chunks(child):
+                yield child.stdout, child.stdout.readline()
+            self.enterContext(mock.patch.object(lsf_native.node_output, 'pipe_chunks', chunks))
+        config = self.store / 'config'
+        paths.new_directory(config)
+        paths.write_new(config / 'node.json', encode({'nodeId': 'owned', 'bind': '127.0.0.1:38381'}))
+        # Skip the initial bind diagnostic to exercise a collision after it passed.
+        event = {'schemaVersion': 'latent.standalone.status.v1', 'event': 'ready',
+                 'nodeId': 'owned', 'endpoint': '127.0.0.1:38381'}
+        with (mock.patch.object(lsf_native.node_output, 'check_port'),
+              mock.patch.object(lsf_native, 'command', return_value={'authenticated': True, 'activationReady': True}) as rpc,
+              mock.patch.object(lsf_native, 'sample', return_value={'accepted': True}) as sample):
+            for wrong in (None, dict(event, nodeId='neighbor'), dict(event, endpoint='127.0.0.1:38382')):
+                code = ('raise SystemExit(1)' if not wrong else
+                        f'import time; print({json.dumps(wrong)!r}, flush=True); time.sleep(10)')
+                with self.subTest(wrong=wrong), self.assertRaises(DevError):
+                    lsf_native.evaluate(self.root, self.store, [sys.executable, '-I', '-c', code], [])
+                rpc.assert_not_called()
+                sample.assert_not_called()
+            code = f'import time; print({json.dumps(event)!r}, flush=True); time.sleep(10)'
+            result = lsf_native.evaluate(self.root, self.store, [sys.executable, '-I', '-c', code], [])
+            self.assertTrue(result['example']['accepted'])
+            rpc.assert_called_once()
+
+    def test_rootless_readiness_requires_a_live_run_lock(self):
+        from tools.native_runtime import files
+        from tools.native_runtime.common import InstallError
+
+        with mock.patch.object(files, 'lock') as lock:
+            with self.assertRaisesRegex(DevError, 'no-foreground-node-running'):
+                lsf_native.require_foreground(self.store)
+            lock.assert_called_once_with(self.store / 'run.lock', timeout=0, create=False)
+            lock.side_effect = FileNotFoundError()
+            with self.assertRaisesRegex(DevError, 'no-foreground-node-running'):
+                lsf_native.require_foreground(self.store)
+            lock.side_effect = InstallError('unsafe-installation-lock')
+            with self.assertRaisesRegex(InstallError, 'unsafe-installation-lock'):
+                lsf_native.require_foreground(self.store)
+            lock.side_effect = InstallError('installation-busy')
+            lsf_native.require_foreground(self.store)
+
     def test_native_plan_has_no_unrequested_service_and_distinct_purge(self):
         with mock.patch.object(sys, 'platform', 'linux'), mock.patch.object(os, 'geteuid', return_value=1401, create=True):
             command = lsf_native.parser()

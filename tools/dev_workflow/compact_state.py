@@ -77,8 +77,7 @@ class Counter(session.Session):
 
     def stop(self):
         down = self.connection.call('down', {}, timeout=180)
-        require(down['state'] == 'stopped' and down.get('dataRetained') is True
-                and (down.get('reaped') or 'reaped' not in down and 'pid' not in down),
+        require(down.get('dataRetained') is True and session.stopped(down, allow_idle=True),
                 'confirm clean stop and retained data')
 
     def up(self):

@@ -106,6 +106,15 @@ device match. If LSF reports a changed installation root, keep the data
 and check the original distribution and storage mount. Never edit the
 installation receipt to bypass the check.
 
+### When a loopback port is busy
+
+If `lsf run` reports `loopback-port-in-use`, check `lsf status` in the
+original checkout. Wait for the port to become free and repeat the command.
+If you own the other workspace, you can run `lsf stop` there. Keep the
+original workspace and its data. A new node must report its identity and
+bound address before LSF sends a readiness request. The same check applies
+to `lsf server evaluate` and `lsf server serve` on Linux.
+
 ## Connect a standalone application
 
 Choose `rust`, `c`, `typescript` (Node), `go`, `java` or `dotnet`. The sample
@@ -169,8 +178,10 @@ for additional operations.
 archive, installs into the user's private evaluation directory, starts a
 foreground node, checks authenticated readiness, publishes a local example,
 invokes it and stops. Repeat to use retained data. `lsf server serve`
-starts the installed example until Ctrl+C. Check `lsf server status`,
-then review `lsf server remove`. Add `--apply` to uninstall and keep the
+starts the installed example until Ctrl+C. In another terminal, use
+`lsf server status` to inspect the installation and `lsf server readiness`
+to check authenticated admission while the foreground node is running.
+Stop it before reviewing `lsf server remove`. Add `--apply` to uninstall and keep the
 data. Purge additionally needs `--confirm-installation` with the retained
 installation identity. Never remove another user's installation.
 

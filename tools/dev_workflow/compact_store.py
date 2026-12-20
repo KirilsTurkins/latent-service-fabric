@@ -8,7 +8,7 @@ import secrets
 from types import SimpleNamespace
 import time
 
-from . import bundle, candidate_setup, paths, state
+from . import bundle, candidate_setup, paths, state, toolkit_versions
 from .common import DevError, decode, digest, encode, require, sha
 from .compact_model import Pins, Spec
 from .compact_project import Template, View
@@ -52,10 +52,7 @@ def child(parent: Path, name: str, *, create=False):
     paths.private_root(parent)
     path = parent / paths.relative(name)
     if create:
-        try:
-            paths.new_directory(path)
-        except FileExistsError:
-            pass
+        return toolkit_versions.ensure_store(path)
     if os.path.lexists(path):
         paths.private_root(path)
     return path
@@ -114,7 +111,7 @@ def register(store: Path, directory: Path, receipt: dict, *, verifier: Path | No
         record.update(frontendManifest=sha(frontend_manifest), frontendArchive=sha(receipt['bundles'][role]))
     origin = {'release': receipt.get('releaseCommit', ''), 'selection': receipt.get('developerSelectionSha256', ''),
               'runtime': plan.receipt['releaseManifestSha256']}
-    with state.lock(store, 'catalog.lock'):
+    with toolkit_versions.writer(store, 'catalog.lock'):
         archive = plan.compiler['archive']
         reused = (store / 'bundles' / archive['sha256'][7:]).exists()
         slot = bundle.cache(store, directory / plan.profile.directory(language), plan.compiler)
@@ -142,7 +139,6 @@ def lookup(store: Path, spec: Spec, pins: Pins | None = None) -> dict:
         require('/' not in paths.relative(name) and name.startswith('kit-'), 'invalid toolkit selector')
     require((store / name).exists(), f'{spec.language} selection absent, restore the pinned toolkit')
     record = state.load(store, name)
-    from . import toolkit_versions
     toolkit_versions.check(store, record['source'])
     require(record['language'] == spec.language and record['profile'] == spec.profile, 'different installed toolkit')
     if pins:

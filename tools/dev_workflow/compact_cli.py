@@ -10,7 +10,7 @@ import shutil
 import sys
 
 from . import (cli, compact_edit, compact_model as model, compact_project as project,
-               compact_session as session, compact_store as store, compact_tests, paths, state)
+               compact_recovery, compact_session as session, compact_store as store, compact_tests, paths, state)
 from .common import DevError, decode, encode, require
 from . import public_options
 
@@ -223,16 +223,21 @@ def scaffold(args, root):
 def status(args, root, directory, terminal):
     home = store.project_home(root, directory)
     current = session.load(home)
-    result = {'stage': current.get('stage', 'new'), 'uncertain': current.get('uncertain', False)}
+    result = {'stage': current.get('stage', 'new'), 'uncertain': compact_recovery.unresolved(current)}
     if (home / compact_edit.JOURNAL).exists():
         journal = state.load(home, compact_edit.JOURNAL)
         if journal.get('pending'):
             result['unfinishedEdit'] = journal
     if not current:
         return result
+    counter_recovery = None
     for role in ('active', 'pending', 'retiring'):
         item = current.get(role)
         if item:
+            if item.get('original'):
+                from .counter_transactions import name as operation_name
+                counter_recovery = 'lsf state recover ' + operation_name(item['original'])
+                result['uncertain'] = True
             result[role] = {k: item[k] for k in ('workspace', 'port', 'admission', 'identity', 'deployment', 'expires')
                             if k in item}
     from . import compact_watch
@@ -241,7 +246,10 @@ def status(args, root, directory, terminal):
     if args.command in ('status', 'logs'):
         if (home / compact_watch.WATCH).exists():
             result['watch'] = state.load(home, compact_watch.WATCH)
-        return {**result, 'lastFailure': current.get('failedAt'), 'next': 'lsf recover' if result['uncertain'] else 'lsf run'}
+        action = counter_recovery or ('lsf recover' if result['uncertain'] else 'lsf run')
+        return {**result, 'lastFailure': current.get('failedAt'), 'next': action}
+    if args.command == 'recover' and counter_recovery:
+        raise DevError('use ' + counter_recovery, uncertain=True)
     clean = args.command == 'clean'
     with state.lock(home):
         require(current == session.load(home), 'workspace changed, inspect status again')
@@ -262,13 +270,12 @@ def status(args, root, directory, terminal):
                 current[role] = None
                 state.atomic(home, session.SESSION, current)
             elif item.get('installed'):
-                _, connection = session.compact_revisions.open_workspace(root, item)
+                workspace, connection = session.compact_revisions.open_workspace(root, item)
                 if args.command == 'recover':
-                    # The helper looks up the original journal identity. It never
-                    # replays a request whose outcome is unknown.
-                    observed = connection.call('recover', {}, timeout=180)
-                    result[role]['operation'] = {k: observed[k] for k in ('id', 'state', 'kind', 'category')
-                                                 if k in observed}
+                    try:
+                        result[role]['operation'] = compact_recovery.inspect(workspace, connection)
+                    except DevError as error:
+                        raise DevError(error.code, uncertain=True) from None
                 else:
                     observed = connection.call('down', {}, timeout=180)
                     result[role]['nodeState'] = observed.get('state', 'unknown')
@@ -298,7 +305,8 @@ def dispatch(args, terminal):
         require(args.receipt and args.inputs, 'supply both the trusted installer receipt and its inputs')
         receipt = args.receipt.absolute()
         record = decode(paths.read(receipt.parent, receipt.name, 16384))
-        return store.register(cli._root(root), args.inputs.absolute(), record,
+        from .toolkit_versions import ensure_store
+        return store.register(ensure_store(root), args.inputs.absolute(), record,
                               verifier=args.verifier, ssh=args.ssh_backend, frontend_manifest=args.frontend_manifest)
     if command == 'migrate':
         from . import compact_migration
@@ -521,7 +529,11 @@ def human(result):
             item = result[k]
             print(k.capitalize(), item['workspace'], item.get('nodeState', ''), '127.0.0.1', item['port'])
             if item.get('operation'):
-                print('Original operation', *item['operation'].values())
+                op = item['operation']
+                title = 'Recovered operation' if op['state'] == 'recovered' else 'No pending operation'
+                if op.get('id') and op['state'] != 'recovered':
+                    title += '. Last recorded operation'
+                print(title, *(op[k] for k in ('dependency', 'kind', 'id', 'category') if k in op))
     for row in result.get('toolkits', []):
         print(row['language'], row['profile'], row['version'], row['backend'])
     for row in result.get('cases', []):
@@ -639,16 +651,24 @@ def main(argv=None):
                          if exc.request['scope'] == 'build-tools' else 'lsf review --json')
             if exc.request['scope'] in ('portable', 'native'):
                 next_step = 'lsf review --' + exc.request['scope'] + ' --json'
+        elif args.command == 'recover' and re.fullmatch('use lsf state recover [a-z][a-z0-9-]{0,47}', code):
+            next_step = code[4:]
+        elif exc.uncertain:
+            next_step = 'Free this workspace port and run lsf recover' if code == 'loopback-port-in-use' else 'lsf recover'
         elif 'access' in code or 'capabilit' in code:
             next_step = 'lsf access plan'
         elif 'libraries missing' in code:
             next_step = 'lsf library restore --from PACK'
         elif 'library inputs changed' in code:
             next_step = 'lsf library resolve'
+        elif code == 'toolkit-busy':
+            next_step = 'Wait for the other install or restore to finish and retry.'
         elif 'toolkit' in code or 'selection absent' in code or 'tools missing' in code:
             next_step = 'lsf restore'
-        elif not exc.uncertain and code in (state.WORKSPACE_LIMIT, state.WSL_LIMIT):
+        elif code in (state.WORKSPACE_LIMIT, state.WSL_LIMIT):
             next_step = 'All workspace slots are in use. ' + state.CAPACITY_HELP
+        elif code == 'loopback-port-in-use':
+            next_step = 'Another process is using this workspace port. Retry when the port is free. Your data is retained.'
         elif 'workspace' in code or 'node' in code or 'port' in code:
             next_step = 'lsf status'
         result = {'code': code, 'uncertain': exc.uncertain, 'next': next_step}

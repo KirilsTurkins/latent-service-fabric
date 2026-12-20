@@ -81,8 +81,15 @@ the same checkout requests shutdown.
 Use `lsf status` for the active and pending revisions. `lsf watch --json`
 emits a line for each state change. It cannot grant a new permission.
 After an approval expires, review the current scope before restarting.
-If a deployment result is unknown, use `lsf recover` before editing or
-cleaning up. Run `lsf watch --build-only` to skip deployment. Transaction projects
+If a reply is lost, run `lsf recover` from the original checkout before
+editing or cleaning up. LSF checks the recorded operation ID. If the
+node is stopped and a lookup is pending, it briefly starts that same node,
+waits for authenticated readiness and stops it after the lookup. It never
+resends the request. When nothing is pending, the last recorded operation
+is history. Check its ID before drawing conclusions about the missing
+reply. For a named counter change, use `lsf state recover NAME` instead.
+
+Run `lsf watch --build-only` to skip deployment. Transaction projects
 always watch in build-only mode. Use an explicit run to review the next
 publication. An edit cannot reset a namespace or submit a command.
 
