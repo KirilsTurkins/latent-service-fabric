@@ -44,6 +44,57 @@ def image_files(image, scratch):
     return root
 
 
+# SHA-256 of usr/bin/bwrap from the amd64 deb in qualification-ubuntu.lock.
+# The same executable starts both the user session and the compiler sandbox.
+BWRAP_SHA256 = 'e318903862396f96de3df57264e0158682b952fd3fb53ac23d876413e7b30f71'
+WORKFLOW = 'KirilsTurkins/latent-service-fabric/.github/workflows/developer-packaged-qualification.yml'
+
+
+def hosted_profile(launcher, environment):
+    """Allow user namespaces only for this job's private copy of Bubblewrap."""
+    required = {'GITHUB_ACTIONS': 'true', 'RUNNER_ENVIRONMENT': 'github-hosted',
+                'GITHUB_EVENT_NAME': 'workflow_dispatch', 'RUNNER_OS': 'Linux',
+                'GITHUB_WORKFLOW_REF': WORKFLOW + '@refs/heads/development',
+                'RUNNER_TEMP': '/home/runner/work/_temp'}
+    if any(environment.get(k) != v for k, v in required.items()):
+        raise ValueError('namespace preparation requires the hosted development qualification job')
+    # No patterns, aliases, policy fragments or user-provided filenames.
+    match = re.fullmatch(r'/home/runner/work/_temp/tmp([a-z0-9_]{8})/prerequisites/usr/bin/bwrap', launcher)
+    if not match:
+        raise ValueError('unexpected qualification launcher path')
+    return (f'abi <abi/4.0>,\nprofile lsf-qa-{match[1]} {launcher} flags=(default_allow) {{\n'
+            '  userns,\n}\n').encode('ascii')
+
+
+@contextmanager
+def compiler_namespaces(root):
+    """Use Ubuntu's per-application userns rule on the disposable hosted VM."""
+    restriction = Path('/proc/sys/kernel/apparmor_restrict_unprivileged_userns')
+    if not restriction.exists() or restriction.read_text().strip() == '0':
+        yield
+        return
+    launcher = root / 'usr/bin/bwrap'
+    profile = hosted_profile(str(launcher), os.environ)
+    info = launcher.lstat()
+    if (launcher.resolve(strict=True) != launcher or not launcher.is_file() or info.st_nlink != 1
+            or info.st_mode & 0o6022 or info.st_size > 262144
+            or hashlib.sha256(launcher.read_bytes()).hexdigest() != BWRAP_SHA256):
+        raise ValueError('unexpected qualification launcher binary')
+
+    def policy(action):
+        # No worker credentials, interactive password, persistent profile,
+        # global sysctl change or replacement of an existing profile.
+        subprocess.run(['/usr/bin/sudo', '-n', '/usr/sbin/apparmor_parser', '--skip-cache', action],
+                       cwd='/', env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin'}, input=profile,
+                       check=True, timeout=30)
+
+    policy('--add')
+    try:
+        yield
+    finally:
+        policy('--remove')
+
+
 def isolated_launch(root, mounts, home, *, offline):
     """C dependencies require a second, compiler-owned namespace sandbox."""
     uid, user = ('23002', 'lsfremote') if offline else ('23001', 'lsfqa')
@@ -53,8 +104,7 @@ def isolated_launch(root, mounts, home, *, offline):
     # of the disconnected recipient entirely.
     if not offline:
         env['GH_TOKEN'] = os.environ['GH_TOKEN']
-    outer = Path('/usr/bin/bwrap')
-    launcher = outer if outer.is_file() else root / 'usr/bin/bwrap'
+    launcher = root / 'usr/bin/bwrap'
     cmd = ['/usr/bin/prlimit', '--nproc=2048:2048', '--', launcher, '--die-with-parent', '--new-session',
            '--unshare-all', '--unshare-user', '--uid', uid, '--gid', uid, '--cap-drop', 'ALL',
            '--ro-bind', root / 'usr', '/usr', '--ro-bind', root / 'etc', '/etc',
@@ -84,7 +134,7 @@ def run_host(image, mounts, scratch, language, mode=None):
         # sandbox. Keep that filter intact on the other legs and use a
         # rootless mount, PID and user namespace here. Never run privileged.
         root = image_files(image, scratch)
-        with tempfile.TemporaryDirectory(dir=scratch) as fresh:
+        with tempfile.TemporaryDirectory(dir=scratch) as fresh, compiler_namespaces(root):
             home = Path(fresh)
             prefix, env = isolated_launch(root, mounts, home, offline=offline)
             # Refuse an unsupported kernel before any download or compilation.
