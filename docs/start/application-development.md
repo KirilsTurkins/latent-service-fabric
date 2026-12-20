@@ -104,9 +104,12 @@ and the tests when you change the expected result.
 ## Resume tomorrow or share the project
 
 Open the same directory with the launcher on PATH and run `lsf run Mira`.
-LSF reopens its private workspace. Use `lsf status` to see what it owns,
-`lsf recover` to inspect an interrupted operation and `lsf doctor` to
-diagnose the host. Review `lsf clean` to remove disposable workspace data.
+LSF reopens its private workspace. Use `lsf status` to see what it owns.
+After a failed run, `lsf logs --json` shows the last recorded stage and
+whether recovery is needed. It keeps private log files out of the result.
+Use `lsf recover` to inspect an
+interrupted operation and `lsf doctor` to diagnose the host. Review
+`lsf clean` to remove disposable workspace data.
 
 Commit the small tree, including `lsf.lock`. Edit `lsf.toml` to configure
 the app. LSF maintains the lock. The selected compiler, supplied contracts,

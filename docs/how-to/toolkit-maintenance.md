@@ -105,7 +105,8 @@ counts local expansions. Untrusted or incomplete records prevent cleanup.
   still requires a recoverable verified archive and no active readers,
   pending approvals, workspaces or project pins.
 - Keep an additional offline pin with `lsf cache pin --bundle SHA256 --apply`.
-  Use `unpin` to release just that pin. Neither command removes the archive.
+  Use `lsf cache unpin --bundle SHA256 --apply` to release just that pin.
+  Neither command removes the archive.
 - Review `lsf cache repair --bundle SHA256` and add `--apply` to reconstruct
   an SDK from a verified local archive. A damaged copy stays under the
   reported private name. If the archive or launcher's selected frontend is
@@ -120,5 +121,6 @@ counts local expansions. Untrusted or incomplete records prevent cleanup.
   only local copy. Keep a [reviewed backup](application-libraries.md).
 - To stop using a withdrawn toolkit, run `lsf cache block --source COMMIT --apply`
   with the full developer source from the local inventory. The decision is
-  local to this user. Use `unblock` only after independent review. Offline
-  inspection cannot establish current publisher revocation status.
+  local to this user. Offline inspection cannot establish current publisher
+  revocation status. Only after independent review, use
+  `lsf cache unblock --source COMMIT --apply` to allow that source again.

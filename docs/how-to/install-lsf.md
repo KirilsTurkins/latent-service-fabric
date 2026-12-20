@@ -120,9 +120,11 @@ Choose `rust`, `c`, `typescript` (Node), `go`, `java` or `dotnet`. The sample
 uses Order Draft and its query, create and lookup operations. Windows users
 need a separate Linux environment for these clients. The application owns
 the example and `lsf-client.lock`. Native SDK sources, libraries, build
-metadata and compiler output stay outside the checkout. Preview
-`lsf client add` in an existing repository, then repeat with `--apply` to
-add a separate `lsf-client` directory. Keep an existing native build intact.
+metadata and compiler output stay outside the checkout.
+
+In an existing Go repository, preview `lsf client add --lang go`, then
+repeat with `--apply` to add a separate `lsf-client` directory. Your existing
+build files stay intact. For a new standalone project, run the following.
 
 ```sh
 lsf client new orders --lang go
@@ -168,21 +170,41 @@ installation. Other project files and recovery records remain.
 Use `lsf client build --offline` once the chosen native compiler and its
 locked dependencies are available. An offline client bundle transfers the
 verified SDKs. Native toolchains and their language-specific caches are
-separate. See [transaction clients](../development/transaction-clients.md)
+separate.
+
+### Update a client
+
+Keep the previous launcher environment until the new SDK works with your
+service. From the client directory, use the new launcher to compare the
+SDK pins. The preview leaves the application and its lock untouched.
+
+```sh
+lsf client update --json
+```
+
+If the change is expected, run `lsf client update --apply`. Review the
+`lsf-client.lock` diff and rebuild with `lsf client build`. This changes
+the SDK selection and preserves your source. Check the operator's current
+runtime profile and repeat the read-only connectivity check before
+submitting any edits. See [transaction clients](../development/transaction-clients.md)
 for additional operations.
 
 ## Try a native server
 
-`lsf server plan` is read only. `lsf server evaluate` verifies the native
-archive, installs into the user's private evaluation directory, starts a
+`lsf server plan` is read only. Use `lsf server verify` to authenticate the
+archive before installing or to check an existing installation. This can
+download release files. `lsf server evaluate` verifies the archive,
+installs into the user's private evaluation directory, starts a
 foreground node, checks authenticated readiness, publishes a local example,
 invokes it and stops. Repeat to use retained data. `lsf server serve`
 starts the installed example until Ctrl+C. In another terminal, use
 `lsf server status` to inspect the installation and `lsf server readiness`
 to check authenticated admission while the foreground node is running.
-Stop it before reviewing `lsf server remove`. Add `--apply` to uninstall and keep the
-data. Purge additionally needs `--confirm-installation` with the retained
-installation identity. Never remove another user's installation.
+Stop it before reviewing `lsf server remove`. Add `--apply` to uninstall
+and keep the data. To preview permanent removal of that retained data,
+run `lsf server purge` without `--apply`. Check the installation identity
+and your backup first. Deleting the data requires both `--apply` and
+`--confirm-installation` with the retained identity.
 
 For a persistent installation, use a separately trusted administrative
 environment. Review `lsf server plan --system --trust-policy PATH`, the

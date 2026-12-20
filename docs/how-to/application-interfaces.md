@@ -155,8 +155,9 @@ the native Cargo project. Use `--member NAME` inside a shared workspace.
 Remote preparation still needs explicit backend approval. No test node or
 production credential is required for generating these files.
 
-Use `lsf editor check` to detect a stale view and `lsf editor --apply` to
-refresh it. A handler edit reuses prepared declarations. If the interface,
+Use `lsf editor check` to detect a stale view. Preview the changes with
+`lsf editor refresh` and apply them with `lsf editor refresh --apply`.
+A handler edit reuses prepared declarations. If the interface,
 SDK or dependency lock changed, repeat `--prepare --apply`. Review the
 compiler location in the original handler on failure. For tools that
 need local discovery, `--link --apply` can add a

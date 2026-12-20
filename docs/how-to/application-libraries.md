@@ -72,9 +72,14 @@ lsf library inspect --from ../inputs.lsf
 lsf library verify --from ../inputs.lsf
 ```
 
-For the same toolkit on a new clone, check `lsf restore --plan` and use
-`lsf restore --frozen --libraries ../inputs.lsf`. For an authenticated
-mirror, use `lsf restore --frozen --registry ../mirror.json`. The private
+On a new clone, check `lsf restore --plan` and use
+`lsf restore --frozen --libraries ../inputs.lsf`. If the toolkit is
+already installed and only the pinned library graph is missing, use
+`lsf library restore --from ../inputs.lsf --offline`. Neither operation
+authorizes a build.
+
+For an authenticated mirror, use
+`lsf restore --frozen --registry ../mirror.json`. The private
 file has a `url` for an HTTPS directory and an optional `authorizationEnv`
 naming a bearer-token environment variable. Publish the exact pack there
 as `graph-<hex of the dependencies pin>.lsf`. LSF checks every byte against
