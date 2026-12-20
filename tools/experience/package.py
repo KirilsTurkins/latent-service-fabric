@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,7 @@ import zipfile
 
 from tools import build_dev_candidate
 from tools.dev_workflow import candidate_release
+from tools.dev_workflow.bundle import REPOSITORY
 from tools.dev_workflow.common import digest, require
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,7 +28,25 @@ VALIDATION = ('__init__', 'common', 'beta0_templates', 'compact_model', 'compact
               'build', 'build_cache', 'build_artifacts', 'tool_inventory', 'tool_manifest', 'order_draft')
 
 
-def probe(destination):
+def verify_revision(source, conductor):
+    """Reuse an approved pair only for changes to this independent test suite."""
+    require(all(isinstance(sha, str) and re.fullmatch('[a-f0-9]{40}', sha) for sha in (source, conductor)),
+            'invalid qualification revision')
+    if source == conductor:
+        return
+    endpoint = f'repos/{REPOSITORY}/compare/{source}...{conductor}'
+    # A comparison returns at most 300 files. Reject truncated or ambiguous results.
+    summary = '{status,base:.merge_base_commit.sha,head:.commits[-1].sha,files:[.files[]|{filename,status}]}'
+    change = json.loads(subprocess.check_output(['gh', 'api', endpoint, '--jq', summary], timeout=60))
+    files = change['files']
+    require(change['status'] == 'ahead' and change['base'] == source and change['head'] == conductor
+            and 0 < len(files) < 300 and all(row['status'] == 'modified' and (
+                re.fullmatch(r'tools/experience/[a-z_]+\.py', row['filename']) or
+                row['filename'] in ('tools/tests/test_experience.py', 'docs/development/packaged-developer-qualification.md')
+            ) for row in files), 'candidate changed outside the installed application checks')
+
+
+def probe(destination, *, selection_hash=None):
     modules = [*SUPPORT, *('dev_workflow/' + name for name in VALIDATION)]
     modules.extend('experience/' + path.stem for path in sorted((ROOT / 'tools/experience').glob('*.py'))
                    if path.name not in ('package.py', 'linux_host.py'))
@@ -38,7 +58,7 @@ def probe(destination):
     for name in (article.GUIDE, article.ACCESS):
         files['tools/experience/' + name] = article.guide(name).encode()
     files.update({'tools/__init__.py': b'', '__main__.py':
-        b'from tools.experience.main import main\nraise SystemExit(main())\n',
+        f'from tools.experience.main import main\nraise SystemExit(main({selection_hash!r}))\n'.encode(),
         'LICENSE': (ROOT / 'LICENSE').read_bytes(), 'NOTICE': (ROOT / 'NOTICE').read_bytes()})
     with zipfile.ZipFile(destination, 'x') as output:
         for name, raw in sorted(files.items()):
@@ -47,12 +67,15 @@ def probe(destination):
 
 def prepare(support, selection, conductor):
     source = selection['sourceCommit']
-    require(source == conductor == selection['conductorSourceCommit'], 'candidate launcher and conductor must match')
+    require(conductor == selection['conductorSourceCommit'], 'qualification checkout changed')
+    verify_revision(source, conductor)
     estimates = {name: row['size'] for name, row in selection['downloads']['archives'].items()}
     require(set(candidate_release.products(selection['approvedDeveloperPolicy']['version'])) | {'native'} == estimates.keys(), 'incomplete schedule')
     policies = {'developer': selection['approvedDeveloperPolicy'], 'runtime': selection['approvedRuntimePolicy']}
     require(selection['independentPolicyApproved'] is True and selection['consentProvisionAndInstall'] is True and
-            {source} == {v['sourceCommit'] for v in policies.values()}, 'explicit matching candidate approvals required')
+            {source} == {v['sourceCommit'] for v in policies.values()} and
+            {source} == {v['sourceCommit'] for v in selection['candidateRuns'].values()} and
+            source == selection['downloads']['sourceCommit'], 'explicit matching candidate approvals required')
     starter = support / candidate_release.STARTER
     build_dev_candidate.build(starter, source)
     # The checked-out source must rebuild the exact archive from the selected
@@ -70,11 +93,17 @@ def prepare(support, selection, conductor):
         wheel = support / candidate_release.wheel_name(policies['developer']['version'])
         raw = (dist / wheel.name).read_bytes()
         with zipfile.ZipFile(dist / wheel.name) as archive:
-            require(json.loads(archive.read('latent_service_fabric/install.json'))['bytesByRole'] == estimates,
+            meta = json.loads(archive.read('latent_service_fabric/install.json'))
+            require(meta['sourceCommit'] == source and meta['policies'] == policies and
+                    meta['developerRun'] == selection['candidateRuns']['developer']['id'] and
+                    meta['nativeRun'] == selection['candidateRuns']['runtime']['id'] and
+                    meta['bytesByRole'] == estimates,
                     'candidate roles changed during qualification')
         wheel.write_bytes(raw)
         (support / 'install.txt').write_bytes((dist / 'install.txt').read_bytes())
-    probe(support / 'experience.pyz')
+    raw = (support / 'selection.json').read_bytes()
+    require(json.loads(raw) == selection, 'selection changed during qualification setup')
+    probe(support / 'experience.pyz', selection_hash=digest(raw))
     browser = support / 'browser'
     browser.mkdir()
     for name in ('browser.mjs', 'package.json', 'package-lock.json'):

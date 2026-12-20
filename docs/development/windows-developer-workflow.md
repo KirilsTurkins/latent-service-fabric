@@ -46,7 +46,12 @@ A matching program digest alone cannot authenticate its publisher.
   excuse to unregister an unrelated distro.
 - `dev wsl-workspace` creates a distinct unprivileged Linux user per workspace
   within the owned distro. Node configuration, tokens, catalogs and build outputs
-  stay in private Linux storage; source synchronization contains none of these.
+  stay in private Linux storage, outside source synchronization. WSL can assign a
+  different device number after a restart. Where the filesystem supports it,
+  LSF checks the recorded filesystem and directory generation, inode and user
+  before removing the home. Older records and filesystems without a stable
+  handle still require the original device number. If verification fails, keep
+  the original registration and records for recovery.
   `wsl-status` observes the actual recorded registration. `wsl-recover` reconciles
   the original registration and Linux user nonce; it never repeats an import.
   Both recovery and `wsl-purge` require `--confirm-distribution LSF-Dev-...`.

@@ -97,11 +97,13 @@ def schedule(app, projects, language, report, *, part, support):
         report['migration'] = predecessor.run(app, projects, language)
 
 
-def run(args, support):
-    plan = json.loads((support / 'selection.json').read_bytes())
+def run(args, support, selection_hash):
+    raw = (support / 'selection.json').read_bytes()
+    require(digest(raw) == selection_hash, 'candidate selection changed after qualification setup')
+    plan = json.loads(raw)
     source = plan['sourceCommit']
-    require(source == plan['conductorSourceCommit'] and plan['consentProvisionAndInstall'] is True
-            and plan['independentPolicyApproved'] is True, 'candidate selection mismatch')
+    require(plan['consentProvisionAndInstall'] is True and plan['independentPolicyApproved'] is True,
+            'candidate selection mismatch')
     selected = plan['candidateRuns']
     windows = os.name == 'nt'
     platform = 'windows' if windows else 'linux'
@@ -129,7 +131,8 @@ def run(args, support):
     app = invocations.Commands(installed, env, projects, source, backend, ssh=args.ssh,
                                state=work / 'remote-store' if remote else None)
     require(not app.store.exists(), 'a retained workspace cannot qualify a first use')
-    report = {'source': source, 'developerRun': selected['developer']['id'], 'nativeRun': selected['runtime']['id'],
+    report = {'source': source, 'conductor': plan['conductorSourceCommit'],
+              'developerRun': selected['developer']['id'], 'nativeRun': selected['runtime']['id'],
               'version': plan['version'], 'language': args.language, 'backend': backend,
               'host': measure.host(), 'installation': setup, 'commands': app.rows, 'completed': False}
     started = time.monotonic()
@@ -158,7 +161,7 @@ def run(args, support):
     print('Installed schedule passed', backend, args.language, source)
 
 
-def main():
+def main(selection_hash):
     if sys.argv[1:2] == ['terminal']:
         return terminal.child(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
@@ -170,4 +173,4 @@ def main():
     parser.add_argument('--ssh', type=Path)
     parser.add_argument('--receive', choices=('online', 'offline', 'client'))
     args = parser.parse_args()
-    run(args, Path(sys.argv[0]).resolve().parent)
+    run(args, Path(sys.argv[0]).resolve().parent, selection_hash)

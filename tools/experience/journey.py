@@ -118,14 +118,21 @@ def greeting(app, work, language):
             'workspaceDistinct': True, 'handler': name, 'watchEvents': events}
 
 
+def editable_source(directory):
+    # The C counter supplies its rules in a header included by the SDK's
+    # private translation unit. Other starters provide an implementation.
+    for file in sorted((directory / 'src').rglob('*')):
+        if (file.is_file() and file.suffix in ('.rs', '.c', '.go', '.java', '.ts', '.cs', '.h')
+                and not file.name.endswith(('_test.go', '.d.ts'))):
+            return file
+    require(False, f'no editable application source in {directory.name}')
+
+
 def lifecycle(app, directory, history, *, persistent=False):
     """Measure edit, failure, repair and clone separately from the semantic greeting edit."""
     info = app.call(directory, 'inspect')
-    # Pick a real compile unit, never a lock, expected value or native test.
-    relative = next(file.relative_to(directory).as_posix() for file in sorted((directory / 'src').rglob('*'))
-                    if file.is_file() and file.suffix in ('.rs', '.c', '.go', '.java', '.ts', '.cs')
-                    and not file.name.endswith(('_test.go', '.d.ts')))
-    path = directory / relative
+    path = editable_source(directory)
+    relative = path.relative_to(directory).as_posix()
     original = path.read_bytes()
     path.write_bytes(original + b'\n// Application edit\n')
     history.commit('source-edit', {relative})

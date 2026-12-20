@@ -49,6 +49,21 @@ def implement(directory, language):
     return {name, 'lsf.toml', 'tests/cases.toml'}
 
 
+def inspect_authored(app, directory, resolved):
+    # The export omits the SDK's imports. A language that needs them
+    # reconstructs the resolved world. Comments belong to the author's file.
+    source = directory / 'api.wit'
+    original = source.read_bytes()
+    require(original.count(b'items: u32') == 1, 'quote argument missing from export')
+    authored = b'// Quote prices for one order.\n' + original.replace(b'items: u32', b'quantity: u32')
+    source.write_bytes(authored)
+    inspected = app.call(directory, 'api', 'inspect', '--wit')
+    require(inspected['origin'] == 'api.wit' and 'quantity: u32' in inspected['wit']
+            and inspected['runtimeImports'] == resolved['runtimeImports']
+            and source.read_bytes() == authored, 'authored interface or locked imports changed')
+    return authored
+
+
 def quote(app, directory, language, history, approve):
     change = ['api', 'add', 'quote', '--arg', 'items:u32', '--returns', 'u32']
     app.call(directory, *change)
@@ -68,13 +83,10 @@ def quote(app, directory, language, history, approve):
     app.call(directory, 'api', 'export', 'api.wit', '--use', '--apply')
     require((directory / 'api.wit').is_file(), 'explicit WIT missing')
     source = directory / 'api.wit'
-    authored = b'// Quote prices for one order.\n' + source.read_bytes()
-    source.write_bytes(authored)
-    inspected = app.call(directory, 'api', 'inspect', '--wit')
-    require(inspected['origin'] == 'api.wit' and 'Quote prices' in inspected['wit'], 'owned WIT was dropped')
+    authored = inspect_authored(app, directory, actual)
     prior = directory.parent / 'before-quote.wit'
     with prior.open('xb') as output:
-        output.write(authored.replace(b'items: u32', b'items: string'))
+        output.write(authored.replace(b'quantity: u32', b'quantity: string'))
     compared = app.call(directory, 'api', 'diff', '--against', str(prior))
     require(compared['comparison']['classification'] == 'breaking' and 'quote-example' in compared['consumers'],
             'incompatible argument or affected test missing from comparison')

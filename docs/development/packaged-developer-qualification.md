@@ -105,6 +105,14 @@ jobs it also rebuilds the exact signed starter, authenticates the selected
 pair and prepares the hash-locked installer. The runner receives no local
 compiler or developer credentials from a contributor's workstation.
 
+You can rerun the application checks against the same approved builds after
+a correction confined to the test harness. The support job compares the
+candidate and workflow commits. Only edits to existing application probes,
+their tests or this guide qualify. The rebuilt starter must still match the
+signed archive byte for byte. The probe checks the complete selection before
+installation and records both commits. A change to the product or workflow
+requires a new pair of builds.
+
 ### Check qualification inputs before scheduling hosts
 
 From a maintainer checkout with Python 3.13 and GitHub CLI read access,
