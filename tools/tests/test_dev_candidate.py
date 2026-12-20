@@ -42,6 +42,40 @@ def catalog(number, workflow, prefixes):
     return candidate_runs.catalog(lambda _: next(responses), str(number), dict(DEVELOPER, workflow=workflow))
 
 
+@unittest.skipUnless(sys.platform == "linux", "owned WSL accounts run inside Linux")
+class GuestHome(unittest.TestCase):
+    def test_device_renumbering_requires_the_original_filesystem_and_home_generation(self):
+        from tools.dev_workflow import guest_users
+        from tools.native_runtime import files
+        home = Path("/home/lsfd-123456abcdef")
+        before = dict(device=2112, inode=407, uid=1001, filesystemHandle="e" * 64)
+        receipt = dict(uid=1001, homeIdentity=before)
+        remounted = dict(before, device=2096)
+        with patch.object(files, "identity", return_value=remounted) as inspect:
+            guest_users.check_home(home, receipt)
+            inspect.assert_called_once_with(home, {0, 1001})
+        for change in (dict(filesystemHandle="a" * 64), dict(uid=1002), dict(inode=408)):
+            with self.subTest(change=change), patch.object(files, "identity", return_value=dict(before, **change)):
+                with self.assertRaisesRegex(DevError, "owned-linux-home-replaced"):
+                    guest_users.check_home(home, receipt)
+        with patch.object(files, "identity", return_value=dict(device=2112, inode=407, uid=1001)):
+            with self.assertRaisesRegex(DevError, "owned-linux-home-replaced"):
+                guest_users.check_home(home, receipt)
+
+    def test_legacy_and_handleless_records_still_require_the_exact_device(self):
+        from tools.dev_workflow import guest_users
+        from tools.native_runtime import files
+        home = Path("/home/lsfd-123456abcdef")
+        before = dict(device=2112, inode=407, uid=1001)
+        for saved in (dict(homeInode=[2112, 407]), dict(homeIdentity=before)):
+            receipt = dict(uid=1001, **saved)
+            with patch.object(files, "identity", return_value=dict(before, filesystemHandle="e" * 64)):
+                guest_users.check_home(home, receipt)
+            with patch.object(files, "identity", return_value=dict(before, device=2096)):
+                with self.assertRaisesRegex(DevError, "owned-linux-home-replaced"):
+                    guest_users.check_home(home, receipt)
+
+
 class CandidateSetup(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

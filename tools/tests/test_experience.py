@@ -118,6 +118,24 @@ class Measurements(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
         self.assertEqual(app.rows[-1]['stage'], 'discarded-counter-reply')
 
+    def test_site_checks_distinguish_origin_refusal_from_method_refusal(self):
+        from tools.experience import composition
+        endpoint = 'http://127.0.0.1:12345/'
+        with patch.object(composition.http.client, 'HTTPConnection') as connect:
+            client = connect.return_value
+            response = client.getresponse.return_value
+            response.read.return_value = b''
+            response.status = 403
+            composition.request(endpoint, 'POST', '/api/status', 403)
+            client.request.assert_called_once_with('POST', '/api/status', headers={})
+            with self.assertRaisesRegex(DevError, 'returned 403, expected 405'):
+                composition.request(endpoint, 'POST', '/api/status', 405, same_origin=True)
+            response.status = 405
+            composition.request(endpoint, 'POST', '/api/status', 405, same_origin=True)
+            client.request.assert_called_with('POST', '/api/status', headers={'Origin': endpoint[:-1]})
+            with self.assertRaisesRegex(DevError, 'loopback'):
+                composition.request('https://example.test/', 'POST', '/api/status', 405, same_origin=True)
+
     def test_authored_wit_is_checked_independently_of_the_resolved_world(self):
         from types import SimpleNamespace
         from tools.dev_workflow import compact_methods as methods

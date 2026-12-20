@@ -7,6 +7,8 @@ import pwd
 import re
 import sys
 
+from tools.native_runtime import files
+
 from . import paths, process, state
 from .common import DevError, decode, encode, identifier, members, require, sha
 
@@ -20,6 +22,19 @@ def validate(value: dict) -> dict:
     return value
 
 
+def check_home(home: Path, record: dict) -> None:
+    uid = record["uid"]
+    if "homeIdentity" in record:
+        expected = record["homeIdentity"]
+    else:
+        # Legacy receipts have no filesystem handle. They must match the
+        # original device as well as the inode, even after a WSL restart.
+        device, inode = record["homeInode"]
+        expected = {"device": device, "inode": inode, "uid": uid}
+    require(expected.get("uid") == uid and files.same_root(home, {0, uid}, expected),
+            "owned-linux-home-replaced")
+
+
 def observed(record: dict):
     value = record["owner"]
     try:
@@ -30,12 +45,11 @@ def observed(record: dict):
             and user.pw_dir == "/home/" + value["user"] and user.pw_shell == "/usr/sbin/nologin", "owned-linux-user-replaced")
     if "uid" in record:
         require(record["uid"] == user.pw_uid, "owned-linux-uid-replaced")
-    home = Path(user.pw_dir)
-    with paths.directory(home) as descriptor:
-        metadata = os.fstat(descriptor)
-        require(metadata.st_uid == user.pw_uid, "owned-linux-home-replaced")
-        if "homeInode" in record:
-            require(record["homeInode"] == [metadata.st_dev, metadata.st_ino], "owned-linux-home-replaced")
+        check_home(Path(user.pw_dir), record)
+    else:
+        require(record["state"] == "creating", "missing-linux-user-identity")
+        with paths.directory(Path(user.pw_dir)) as descriptor:
+            require(os.fstat(descriptor).st_uid == user.pw_uid, "owned-linux-home-replaced")
     return user
 
 
@@ -45,8 +59,9 @@ def mark_ready(root: Path, name: str, record: dict) -> dict:
     with paths.directory(Path(user.pw_dir)) as descriptor:
         os.fchmod(descriptor, 0o700)
         os.fsync(descriptor)
-        metadata = os.fstat(descriptor)
-        record.update(state="ready", uid=user.pw_uid, homeInode=[metadata.st_dev, metadata.st_ino])
+    identity = files.identity(Path(user.pw_dir), {0, user.pw_uid})
+    require(identity["uid"] == user.pw_uid, "owned-linux-home-replaced")
+    record.update(state="ready", uid=user.pw_uid, homeIdentity=identity)
     state.atomic(root, name, record)
     return {"user": user.pw_name, "uid": user.pw_uid, "state": "ready"}
 
@@ -105,7 +120,6 @@ def operation(mode: str, value: dict, root: Path) -> dict:
     if user is not None:
         no_processes(user.pw_uid)
         workspace = home / ".lsf-dev" / value["workspace"]
-        from tools.native_runtime import files
         if os.path.lexists(home / ".lsf-dev"):
             lifecycle = decode(files.read(workspace / "lifecycle.json", owners={0, user.pw_uid}, private=True))
             require(lifecycle["state"] == "purged" and lifecycle.get("reaped") is True, "purge-workspace-before-user-removal")
@@ -118,11 +132,7 @@ def operation(mode: str, value: dict, root: Path) -> dict:
     # Deletion is anchored to this recorded user's exact private home, after
     # its account is gone. No shell paths, PID kills, or other homes are involved.
     if home.exists():
-        from tools.native_runtime import files
-        with paths.directory(home) as descriptor:
-            metadata = os.fstat(descriptor)
-            require(record["homeInode"] == [metadata.st_dev, metadata.st_ino]
-                    and metadata.st_uid == record["uid"], "owned-linux-home-replaced")
+        check_home(home, record)
         files.remove_tree(home, maximum=65536)
     record["state"] = "removed"
     state.atomic(root, name, record)
