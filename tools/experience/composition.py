@@ -167,15 +167,17 @@ def mixed(app, projects):
     return history.report()
 
 
-def request(ingress, method, path, status):
+def request(ingress, method, path, status, *, same_origin=False):
     match = re.fullmatch(r'http://127\.0\.0\.1:([1-9][0-9]{3,4})/', ingress)
     require(match and 1024 <= int(match[1]) <= 65535, 'test ingress must be loopback')
     client = http.client.HTTPConnection('127.0.0.1', int(match[1]), timeout=120)
     try:
-        client.request(method, path)
+        headers = {'Origin': ingress[:-1]} if same_origin else {}
+        client.request(method, path, headers=headers)
         response = client.getresponse()
         data = response.read(1024 * 1024)
-        require(response.status == status and len(data) < 1024 * 1024, 'unexpected ingress result for ' + path)
+        require(response.status == status, f'{method} {path} returned {response.status}, expected {status}')
+        require(len(data) < 1024 * 1024, 'oversize ingress response for ' + path)
         return data
     finally:
         client.close()
@@ -208,7 +210,10 @@ def website(app, projects, api, *, observe=None):
             require(json.loads(request(ingress, 'GET', '/api/status', 200)) == {'status': 'available'},
                     'real status handler missing')
             request(ingress, 'GET', '/api/unknown', 404)
-            request(ingress, 'POST', '/api/status', 405)
+            # A POST without an Origin is refused before dispatch. A browser
+            # on this site reaches the handler's method check instead.
+            request(ingress, 'POST', '/api/status', 403)
+            request(ingress, 'POST', '/api/status', 405, same_origin=True)
             if observe:
                 interaction = observe(ingress)
             handler = folder / 'api/status.ts'
