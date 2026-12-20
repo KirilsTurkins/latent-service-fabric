@@ -1,4 +1,5 @@
 """Run a single installed guest against a fresh unprivileged Ubuntu home on ext4."""
+from contextlib import contextmanager
 from pathlib import Path
 import hashlib
 import json
@@ -14,9 +15,120 @@ def command(*args, deadline=60):
     return subprocess.check_output(args, timeout=deadline, text=True).strip()
 
 
-def recipient(image, flags, mode, transfer, expected, scratch, language):
-    """Use a new volume and a different UID. Only the offline leg sees donor products."""
-    network = ['--network', 'none'] if mode == 'offline' else ['--env', 'GH_TOKEN']
+def image_files(image, scratch):
+    """Reuse the pinned OS without installing a package on the runner."""
+    root = scratch / 'prerequisites'
+    if root.exists():
+        if not root.is_dir() or root.is_symlink():
+            raise ValueError('invalid prerequisites root')
+        return root
+    root.mkdir(mode=0o700)
+    cid = command('docker', 'create', image, '/usr/bin/true')
+    if not re.fullmatch(r'[0-9a-f]{64}', cid):
+        raise ValueError('missing prerequisites image')
+    try:
+        for directory in ('usr', 'etc'):
+            command('docker', 'cp', f'{cid}:/{directory}', root, deadline=300)
+    finally:
+        subprocess.run(['docker', 'rm', '--volumes', cid], check=True, timeout=90)
+    # Bind targets under the read-only OS must already exist.
+    (root / 'usr/bin/git').touch(exist_ok=False)
+    (root / 'usr/lib/git-core').mkdir()
+    resolver = root / 'etc/resolv.conf'
+    if resolver.is_symlink():
+        resolver.unlink()
+    if not resolver.exists():
+        resolver.touch(exist_ok=False)
+    if not resolver.is_file():
+        raise ValueError('invalid resolver mount target')
+    return root
+
+
+def isolated_launch(root, mounts, home, *, offline):
+    """C dependencies require a second, compiler-owned namespace sandbox."""
+    uid, user = ('23002', 'lsfremote') if offline else ('23001', 'lsfqa')
+    guest = '/home/' + user
+    env = {'PATH': '/usr/local/bin:/usr/bin:/bin', 'HOME': guest, 'LANG': 'C.UTF-8', 'USER': user}
+    # Start with a closed environment. Keep the token out of argv and out
+    # of the disconnected recipient entirely.
+    if not offline:
+        env['GH_TOKEN'] = os.environ['GH_TOKEN']
+    outer = Path('/usr/bin/bwrap')
+    launcher = outer if outer.is_file() else root / 'usr/bin/bwrap'
+    cmd = ['/usr/bin/prlimit', '--nproc=2048:2048', '--', launcher, '--die-with-parent', '--new-session',
+           '--unshare-all', '--unshare-user', '--uid', uid, '--gid', uid, '--cap-drop', 'ALL',
+           '--ro-bind', root / 'usr', '/usr', '--ro-bind', root / 'etc', '/etc',
+           '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib',
+           '--symlink', 'usr/lib64', '/lib64', '--symlink', 'usr/sbin', '/sbin',
+           '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/run',
+           '--dir', '/home', '--bind', home, guest, '--chdir', guest]
+    if not offline:
+        cmd.extend(['--share-net', '--ro-bind', '/etc/resolv.conf', '/etc/resolv.conf'])
+    for source, target in mounts:
+        cmd.extend(['--ro-bind', source, target])
+    return [*cmd, '--remount-ro', '/', '--'], env
+
+
+@contextmanager
+def run_host(image, mounts, scratch, language, mode=None):
+    """Each run sees a fresh home. Copy only its report and named transfers."""
+    offline = mode == 'offline'
+    guest = '/home/lsfremote' if mode else '/home/lsfqa'
+    timeout = 2700 if mode else 3 * 3600
+    probe = ['/usr/local/bin/python3.13', '-I', '-B', '/probe/experience.pyz',
+             '--work', 'independent' if mode else 'first-use', '--output', 'report', '--language', language]
+    if mode:
+        probe.extend(['--receive', mode])
+    if language == 'c' and (not mode or offline):
+        # Docker's default syscall filter cannot run the inner C compiler
+        # sandbox. Keep that filter intact on the other legs and use a
+        # rootless mount, PID and user namespace here. Never run privileged.
+        root = image_files(image, scratch)
+        with tempfile.TemporaryDirectory(dir=scratch) as fresh:
+            home = Path(fresh)
+            prefix, env = isolated_launch(root, mounts, home, offline=offline)
+            # Refuse an unsupported kernel before any download or compilation.
+            subprocess.run([*prefix, '/usr/bin/bwrap', '--unshare-all', '--ro-bind', '/usr', '/usr',
+                            '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
+                            '--', '/usr/bin/true'], check=True, timeout=30,
+                           env={key: value for key, value in env.items() if key != 'GH_TOKEN'})
+            completed = subprocess.run([*prefix, *probe], timeout=timeout, env=env)
+
+            def copy(name, output):
+                path = home / name
+                if (not path.is_relative_to(home) or path.resolve(strict=True) != path
+                        or not path.is_file() or path.stat().st_nlink != 1):
+                    raise ValueError('invalid named host output')
+                shutil.copyfile(path, output)
+
+            yield completed, copy
+        return
+    uid = '23002' if mode else '23001'
+    network = ['--network', 'none'] if offline else ['--env', 'GH_TOKEN']
+    flags = [opt for src, dst in mounts for opt in ('--mount', f'type=bind,src={src},dst={dst},readonly')]
+    cid = command('docker', 'create', '--init', '--user', f'{uid}:{uid}', '--workdir', guest,
+                  '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '2048',
+                  '--mount', 'type=volume,dst=/home', *flags, *network, '--env', 'HOME=' + guest, image, *probe)
+    if not re.fullmatch(r'[0-9a-f]{64}', cid):
+        raise ValueError('missing isolated application container')
+    try:
+        storage = json.loads(command('docker', 'inspect', '--format', '{{json .Mounts}}', cid))
+        volume, = (m for m in storage if m['Destination'] == '/home')
+        if volume.get('Type') != 'volume' or volume.get('Driver') != 'local' or not volume.get('RW'):
+            raise ValueError('local home volume required')
+        completed = subprocess.run(['docker', 'start', '--attach', cid], timeout=timeout)
+
+        def copy(name, output):
+            command('docker', 'cp', f'{cid}:{guest}/{name}', output, deadline=300)
+
+        yield completed, copy
+    finally:
+        subprocess.run(['docker', 'rm', '--force', '--volumes', cid], check=True, timeout=90)
+
+
+def recipient(image, mounts, mode, transfer, expected, scratch, language):
+    """Use a new home and a different UID. Only the offline leg sees donor products."""
+    mounts = list(mounts)
     if mode == 'client':
         if transfer is not None or expected is not None:
             raise ValueError('client-only host must start without donor inputs')
@@ -27,27 +139,17 @@ def recipient(image, flags, mode, transfer, expected, scratch, language):
             if expected['sha256'] != hashlib.file_digest(raw, 'sha256').hexdigest() or expected['bytes'] != transfer.stat().st_size:
                 raise ValueError('test handoff changed')
         transfer.chmod(0o644)
-        network.extend(['--mount', f'type=bind,src={transfer},dst=/transfer.tar,readonly'])
+        mounts.append((transfer, '/transfer.tar'))
     if mode == 'online' and language == 'c':
         for name in ('delivery.tar', 'receipts.json'):
-            network.extend(['--mount', f'type=bind,src={scratch / name},dst=/{name},readonly'])
-    cid = command('docker', 'create', '--init', '--user', '23002:23002', '--workdir', '/home/lsfremote',
-                  '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '2048',
-                  '--mount', 'type=volume,dst=/home', *flags, *network, '--env', 'HOME=/home/lsfremote',
-                  image, '/usr/local/bin/python3.13', '-I', '-B', '/probe/experience.pyz',
-                  '--work', 'independent', '--output', 'report', '--language', language, '--receive', mode)
-    if not re.fullmatch(r'[0-9a-f]{64}', cid):
-        raise ValueError('missing isolated recipient')
-    try:
-        completed = subprocess.run(['docker', 'start', '--attach', cid], timeout=2700)
+            mounts.append((scratch / name, '/' + name))
+    with run_host(image, mounts, scratch, language, mode) as (completed, copy):
         path = scratch / (mode + '.json')
-        command('docker', 'cp', f'{cid}:/home/lsfremote/report/application.json', path)
+        copy('report/application.json', path)
         report = json.loads(path.read_bytes())
         if completed.returncode or not report.get('completed') or report['received']['mode'] != mode:
             raise ValueError('fresh recipient failed')
         return report
-    finally:
-        subprocess.run(['docker', 'rm', '--force', '--volumes', cid], check=True, timeout=90)
 
 
 def main(language):
@@ -77,32 +179,18 @@ def main(language):
         image = iid.read_text('ascii').strip()
         if not re.fullmatch(r'sha256:[a-f0-9]{64}', image):
             raise ValueError('missing qualification image')
-        # Git is used only by the outside measurement process. Supply the two
-        # Ubuntu binaries and local plumbing without mounting the host toolchain.
+        # Provide Git and its local plumbing for clone and history checks
+        # without exposing the runner's compilers or source tree.
         mounts = [(support, '/probe'), ('/usr/bin/git', '/usr/bin/git'), ('/usr/lib/git-core', '/usr/lib/git-core')]
-        flags = [opt for src, dst in mounts for opt in ('--mount', f'type=bind,src={src},dst={dst},readonly')]
-        cid = command('docker', 'create', '--init', '--user', '23001:23001', '--workdir', '/home/lsfqa',
-                      '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '2048',
-                      '--mount', 'type=volume,dst=/home', *flags, '--env', 'GH_TOKEN', '--env', 'HOME=/home/lsfqa',
-                      image, '/usr/local/bin/python3.13', '-I', '-B', '/probe/experience.pyz',
-                      '--work', 'first-use', '--output', 'report', '--language', language)
-        if not re.fullmatch(r'[0-9a-f]{64}', cid):
-            raise ValueError('missing isolated application container')
-        try:
-            # Read just the mount inventory. Never print container environment.
-            storage = json.loads(command('docker', 'inspect', '--format', '{{json .Mounts}}', cid))
-            home, = (m for m in storage if m['Destination'] == '/home')
-            if home.get('Type') != 'volume' or home.get('Driver') != 'local' or not home.get('RW'):
-                raise ValueError('local home volume required')
-            completed = subprocess.run(['docker', 'start', '--attach', cid], timeout=3 * 3600)
-            command('docker', 'cp', f'{cid}:/home/lsfqa/report/application.json', results / 'application.json')
+        with run_host(image, mounts, context, language) as (completed, copy):
+            copy('report/application.json', results / 'application.json')
             result = json.loads((results / 'application.json').read_bytes())
             if completed.returncode or not result.get('completed'):
                 raise ValueError('installed Linux application schedule failed')
             if language == 'c':
                 for name in ('delivery.tar', 'receipts.json'):
                     path = context / name
-                    command('docker', 'cp', f'{cid}:/home/lsfqa/first-use/{name}', path, deadline=120)
+                    copy(f'first-use/{name}', path)
                     if path.is_symlink() or not path.is_file():
                         raise ValueError('invalid delivery inputs')
                     with path.open('rb') as raw:
@@ -111,23 +199,21 @@ def main(language):
                         raise ValueError('delivery input changed')
                     path.chmod(0o644)
             for mode in ('online', 'offline'):
-                command('docker', 'cp', f'{cid}:/home/lsfqa/first-use/{mode}.tar', context / (mode + '.tar'), deadline=300)
-        finally:
-            subprocess.run(['docker', 'rm', '--force', '--volumes', cid], check=True, timeout=90)
-        # Destroy the donor volume before either consumer sees its export.
+                copy(f'first-use/{mode}.tar', context / (mode + '.tar'))
+        # Destroy the donor home before either consumer sees its export.
         result['completed'] = False
         result['recipients'] = {}
         output = results / 'application.json'
         output.write_text(json.dumps(result, indent=2) + '\n', 'utf-8')
         for mode in ('online', 'offline'):
-            report = recipient(image, flags, mode, context / (mode + '.tar'), result['transfer'][mode], context, language)
+            report = recipient(image, mounts, mode, context / (mode + '.tar'), result['transfer'][mode], context, language)
             if (report['source'], report['version']) != (result['source'], result['version']):
                 raise ValueError('different recipient toolkit')
             if mode == 'online' and language == 'c' and report['delivery']['packages'] != result['handoff']['packages']:
                 raise ValueError('received different application artifacts')
             result['recipients'][mode] = report
         if language == 'c':
-            client = recipient(image, flags, 'client', None, None, context, language)
+            client = recipient(image, mounts, 'client', None, None, context, language)
             if (client['source'], client['version']) != (result['source'], result['version']):
                 raise ValueError('client toolkit drift')
             result['recipients']['client'] = client
