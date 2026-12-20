@@ -298,6 +298,54 @@ class Measurements(unittest.TestCase):
         checkout.clone(self.root / 'other')
         self.assertEqual(len(checkout.history), 1)
 
+    def test_namespace_rule_only_names_the_hosted_jobs_private_binary(self):
+        from tools.experience import linux_host
+        path = '/home/runner/work/_temp/tmp4v1b64k2/prerequisites/usr/bin/bwrap'
+        hosted = {'GITHUB_ACTIONS': 'true', 'RUNNER_ENVIRONMENT': 'github-hosted',
+                  'GITHUB_EVENT_NAME': 'workflow_dispatch', 'RUNNER_OS': 'Linux',
+                  'GITHUB_WORKFLOW_REF': linux_host.WORKFLOW + '@refs/heads/development',
+                  'RUNNER_TEMP': '/home/runner/work/_temp'}
+        profile = linux_host.hosted_profile(path, hosted)
+        self.assertIn(path.encode(), profile)
+        self.assertIn(b'  userns,\n', profile)
+        self.assertNotIn(b'*', profile)
+        for key in hosted:
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'hosted development'):
+                linux_host.hosted_profile(path, {**hosted, key: 'other'})
+        for bad in (path + '\n', path.replace('4v1b64k2', '*'), path.replace('usr/bin', '../bin'),
+                    path.replace('bwrap', 'python'), '/usr/bin/bwrap'):
+            with self.assertRaisesRegex(ValueError, 'launcher path'):
+                linux_host.hosted_profile(bad, hosted)
+
+    def test_temporary_namespace_rule_removed_on_failure_without_replacing_existing_policy(self):
+        from tools.experience import linux_host
+        from hashlib import sha256
+        launcher = self.root / 'usr/bin/bwrap'
+        launcher.parent.mkdir(parents=True)
+        launcher.write_bytes(b'host tool')
+        launcher.chmod(0o500)
+        with (patch.object(Path, 'exists', return_value=True),
+              patch.object(Path, 'read_text', return_value='1'),
+              patch.object(linux_host, 'hosted_profile', return_value=b'only-this-job'),
+              patch.object(subprocess, 'run') as command):
+            with self.assertRaisesRegex(ValueError, 'launcher binary'), linux_host.compiler_namespaces(self.root):
+                self.fail('unexpected launcher accepted')
+            command.assert_not_called()
+            with patch.object(linux_host, 'BWRAP_SHA256', sha256(b'host tool').hexdigest()):
+                with self.assertRaisesRegex(RuntimeError, 'probe failed'), linux_host.compiler_namespaces(self.root):
+                    raise RuntimeError('probe failed')
+                self.assertEqual([call.args[0][-1] for call in command.call_args_list], ['--add', '--remove'])
+                for call in command.call_args_list:
+                    self.assertIn('-n', call.args[0])
+                    self.assertIn('--skip-cache', call.args[0])
+                    self.assertEqual(set(call.kwargs['env']), {'PATH'})
+                    self.assertEqual(call.kwargs['input'], b'only-this-job')
+                command.reset_mock()
+                command.side_effect = subprocess.CalledProcessError(1, ['profile exists'])
+                with self.assertRaises(subprocess.CalledProcessError), linux_host.compiler_namespaces(self.root):
+                    self.fail('profile collision')
+                command.assert_called_once()
+
     def test_compiler_host_separates_donor_and_disconnected_account(self):
         from tools.experience import linux_host
         mounts = [(self.root / 'support', '/probe'), (self.root / 'git', '/usr/bin/git')]
@@ -308,6 +356,7 @@ class Measurements(unittest.TestCase):
                 self.assertEqual(cmd[cmd.index('--uid') + 1], uid)
                 self.assertEqual(cmd[cmd.index('--gid') + 1], uid)
                 self.assertEqual(cmd[cmd.index('--cap-drop') + 1], 'ALL')
+                self.assertIn(self.root / 'usr/bin/bwrap', cmd)
                 self.assertIn('--unshare-user', cmd)
                 self.assertIn('--unshare-all', cmd)
                 self.assertEqual('--share-net' in cmd, not offline)
@@ -322,8 +371,10 @@ class Measurements(unittest.TestCase):
 
     def test_unavailable_inner_sandbox_prevents_start_and_releases_home(self):
         from tools.experience import linux_host
-        with patch.object(linux_host, 'image_files', return_value=self.root), patch.object(
-                linux_host.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'bwrap')) as launch:
+        with (patch.object(linux_host, 'image_files', return_value=self.root),
+              patch.object(Path, 'read_text', return_value='0'),
+              patch.object(linux_host.subprocess, 'run',
+                           side_effect=subprocess.CalledProcessError(1, 'bwrap')) as launch):
             with self.assertRaises(subprocess.CalledProcessError):
                 with linux_host.run_host('image', [], self.root, 'c', 'offline'):
                     self.fail('unexpected host start')
