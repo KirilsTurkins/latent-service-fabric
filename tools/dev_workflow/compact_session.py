@@ -105,6 +105,13 @@ def load(home):
     return state.load(home, SESSION) if (home / SESSION).exists() else {}
 
 
+def stopped(status, *, allow_idle=False):
+    """A refused first start can leave an installed workspace without a child to reap."""
+    idle = (allow_idle and status.get('dataRetained') is True
+            and 'reaped' not in status and 'pid' not in status)
+    return status.get('state') == 'stopped' and (status.get('reaped') is True or idle)
+
+
 def verify_workspace(root, item, installation):
     """Reopen by exact reservation, WSL owner, runtime, helper and compiler."""
     name = item['workspace']
@@ -151,6 +158,7 @@ class Session:
         self.decisions = decisions(view, self.installation, execute=execute, provision=self.provision)
         self.timings = {}
         self.unchanged = None
+        self.node_started = False
 
     def check_inputs(self):
         require(store.project_home(self.root, self.directory) == self.home and
@@ -347,6 +355,11 @@ class Session:
             self.save('built')
             return build
 
+    def start_node(self):
+        up = self.connection.call('up', {}, timeout=195)
+        self.node_started = True
+        require(up['readiness']['authenticated'] and up['readiness']['activationReady'], 'node not ready')
+
     def activate(self):
         if not self.item.get('configured'):
             with self.step('prepare'), state.lock(self.ws):
@@ -368,8 +381,7 @@ class Session:
                 self.save('prepared')
         self.check()
         with self.step('start'):
-            up = self.connection.call('up', {}, timeout=195)
-            require(up['readiness']['authenticated'] and up['readiness']['activationReady'], 'node not ready')
+            self.start_node()
         with self.step('deploy'), state.lock(self.ws):
             self.check()
             deploy = self.connection.call('deploy', {}, timeout=MAX_DEPLOY_SECONDS + 15)
@@ -504,7 +516,7 @@ class Session:
                         finally:
                             self.progress('stop')
                             down = self.connection.call('down', {}, timeout=180)
-                            require(down['reaped'] and down['state'] == 'stopped', 'node shutdown unconfirmed')
+                            require(stopped(down, allow_idle=not self.node_started), 'node shutdown unconfirmed')
                 self.save('stopped', passed=result['passed'])
                 return result
             except (DevError, KeyboardInterrupt, OSError, KeyError, TypeError, ValueError) as error:

@@ -1,15 +1,36 @@
 """Drain an owned node continuously, with bounded redacted diagnostic records."""
+import errno
 import os
 import selectors
+import socket
 import threading
+import time
 
 from tools import node_startup_observation as startup_observation
 
-from .common import MAX_LOG, decode, require
+from .common import DevError, MAX_LOG, decode, require
 
 PROVIDER_COUNTERS = ("controlOwners", "connections", "pendingRequests", "runningRequests", "workers",
                     "cleanupJobs", "failedCleanup", "sessions", "handles", "calls", "results", "ioCalls",
                     "ioRetainedBytes", "blobStages", "blobHandles", "blobWork")
+
+
+def check_port(endpoint):
+    """Diagnose a collision without ever opening a connection to its owner."""
+    host, _, port = endpoint.partition(":")
+    require(host == "127.0.0.1" and port.isascii() and port.isdecimal()
+            and len(port) <= 5 and 1024 <= int(port) <= 65535, "invalid-node-loopback-endpoint")
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        # Match the Linux node's restart behavior for connections in TIME_WAIT.
+        # This is only a diagnostic. The child's own status proves it bound.
+        if os.name == "posix":
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind((host, int(port)))
+        except OSError as error:
+            if error.errno == errno.EADDRINUSE:
+                raise DevError("loopback-port-in-use") from None
+            raise DevError("loopback-port-unavailable") from None
 
 
 def provider_shutdown(record):
@@ -50,7 +71,7 @@ class NodeOutput:
         self.started = None
         self._stderr_bytes = 0
         self._startup_failure = None
-        self._omit_failure = False
+        self._omit_failure = tokens is None
         self.startup = threading.Event()
         self.lock = threading.Lock()
         self.worker = threading.Thread(target=self._drain, name="latent-dev-node-output", daemon=True)
@@ -60,7 +81,7 @@ class NodeOutput:
         if stdout:
             try:
                 record = decode(raw, 16384)
-                if (record.get("schemaVersion") == "latent.standalone.status.v1"
+                if (self.tokens is not None and record.get("schemaVersion") == "latent.standalone.status.v1"
                         and record.get("event") == "stopped" and record.get("clean") is True):
                     self.clean_stop = True
                     self.provider_shutdown = provider_shutdown(record)
@@ -75,6 +96,8 @@ class NodeOutput:
                     self.startup.set()
             except (ValueError, AttributeError):
                 pass
+        if self.tokens is None:  # Rootless foreground runs discard diagnostics.
+            return
         text = raw.decode("utf-8", errors="replace")
         for token in self.tokens:
             text = text.replace(token, "[redacted]")
@@ -140,11 +163,17 @@ class NodeOutput:
         with self.lock:
             return self.retained.decode("utf-8", errors="replace")
 
-    def providers(self, node_id):
-        require(self.startup.wait(timeout=2), "node-startup-identity-unavailable")
+    def bound(self, config, exited, deadline):
+        """Wait for this child to report its actual listener before any authenticated RPC."""
+        while not self.startup.is_set():
+            require(not exited(), "owned-runtime-exited-before-readiness")
+            remaining = deadline - time.monotonic()
+            require(remaining > 0 and self.worker.is_alive(), "node-startup-identity-unavailable")
+            self.startup.wait(timeout=min(0.1, remaining))
+        require(not exited() and self.failure is None, "owned-runtime-exited-before-readiness")
         with self.lock:
-            require(isinstance(self.started, dict) and self.started.get("nodeId") == node_id,
-                    "node-startup-identity-unavailable")
+            require(self.started.get("nodeId") == config["nodeId"]
+                    and self.started.get("endpoint") == config["bind"], "node-startup-identity-mismatch")
             records = self.started.get("providers", [])
             require(isinstance(records, list) and len(records) <= 16
                     and all(isinstance(row, dict) for row in records), "node-provider-startup-format")

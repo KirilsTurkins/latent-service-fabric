@@ -17,6 +17,23 @@ class CompactWatch(unittest.TestCase):
         self.root = Path(temp.name).resolve() / 'account'
         paths.new_directory(self.root)
 
+    def test_stop_after_refused_start_keeps_the_original_failure_but_requires_reaping_a_live_node(self):
+        idle = {'state': 'stopped', 'dataRetained': True}
+        owner = SimpleNamespace(connection=Mock(), node_started=False)
+        owner.connection.call.return_value = idle
+        owner.activate = Mock(side_effect=DevError('loopback-port-in-use'))
+        live = watch.Live(owner)
+        live.alive = Mock()
+        with self.assertRaisesRegex(DevError, 'loopback-port-in-use'):
+            try:
+                live.start()
+            finally:
+                live.close()
+        for status in (dict(idle, pid=1), dict(idle, reaped=False), dict(idle, state='uncertain'), {}):
+            self.assertFalse(session.stopped(status, allow_idle=True))
+        self.assertFalse(session.stopped(idle))
+        self.assertTrue(session.stopped(dict(idle, reaped=True)))
+
     def test_native_empty_lock_is_compatible_but_payload_is_not(self):
         path = self.root / 'run.lock'
         paths.write_new(path, b'')

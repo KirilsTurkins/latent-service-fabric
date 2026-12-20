@@ -10,10 +10,11 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 from tools.dev_workflow.public_options import Parser
-from tools.dev_workflow import bundle, candidate_release, paths, state
+from tools.dev_workflow import bundle, candidate_release, node_output, paths, state
 from tools.dev_workflow.common import DevError, decode, digest, encode, require
 from tools.native_runtime import verify
 
@@ -187,20 +188,18 @@ def sample(home: Path, prefix: Path):
 
 
 def evaluate(home, prefix, installer, where, *, serve=False):
+    config = decode(paths.read(prefix / 'config', 'node.json'))
+    node_output.check_port(config['bind'])
     child = subprocess.Popen([*installer, 'run-local', *where], stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              cwd='/', env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'}, start_new_session=True)
+    output = None
     try:
-        import time
-        deadline = time.monotonic() + 40
-        while True:
-            try:
-                result = command([*installer, 'readiness', *where], timeout=45)
-                break
-            except DevError:
-                if child.poll() is not None or time.monotonic() >= deadline:
-                    raise
-                time.sleep(0.1)
+        # run-local replaces itself with latentd. Only that child's stdout
+        # can confirm the configured endpoint, even if the port changed hands.
+        output = node_output.NodeOutput(child, None)
+        output.bound(config, lambda: child.poll() is not None, time.monotonic() + 40)
+        result = command([*installer, 'readiness', *where], timeout=45)
         require(child.poll() is None and result.get('authenticated') and result.get('activationReady'),
                 'native-node-not-ready')
         if serve:
@@ -218,6 +217,11 @@ def evaluate(home, prefix, installer, where, *, serve=False):
             child.kill()
             child.wait()
             raise DevError('owned-node-did-not-drain-inspect-data', uncertain=True)
+        finally:
+            if output is not None:
+                output.finish()
+            child.stdout.close()
+            child.stderr.close()
 
 
 def run(argv, store, meta, starter, verifier, tag_identity, agree, report):

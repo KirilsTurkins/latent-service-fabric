@@ -59,7 +59,7 @@ class Live:
         try:
             if self.started:
                 status = self.owner.connection.call('down', {}, timeout=180)
-                require(status['state'] == 'stopped' and status['reaped'], 'watch-drain-unconfirmed')
+                require(session.stopped(status, allow_idle=not self.owner.node_started), 'watch-drain-unconfirmed')
                 self.started = False
         except BaseException as error:
             raise DevError('watch-drain-unconfirmed', uncertain=True) from error

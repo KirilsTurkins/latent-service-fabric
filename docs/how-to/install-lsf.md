@@ -106,6 +106,15 @@ device match. If LSF reports a changed installation root, keep the data
 and check the original distribution and storage mount. Never edit the
 installation receipt to bypass the check.
 
+### When a loopback port is busy
+
+If `lsf run` reports `loopback-port-in-use`, check `lsf status` in the
+original checkout. Wait for the port to become free and repeat the command.
+If you own the other workspace, you can run `lsf stop` there. Keep the
+original workspace and its data. A new node must report its identity and
+bound address before LSF sends a readiness request. The same check applies
+to `lsf server evaluate` and `lsf server serve` on Linux.
+
 ## Connect a standalone application
 
 Choose `rust`, `c`, `typescript` (Node), `go`, `java` or `dotnet`. The sample

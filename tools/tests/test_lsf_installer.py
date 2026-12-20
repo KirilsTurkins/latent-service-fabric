@@ -289,6 +289,29 @@ class InstallerTests(unittest.TestCase):
             with self.assertRaisesRegex(DevError, 'client-only-installation-requires-linux'):
                 lsf_launcher.run(['client', 'inspect', '--state-root', str(self.store)], {'sourceCommit': COMMIT})
 
+    @unittest.skipUnless(sys.platform == 'linux', 'native server runs on Linux')
+    def test_evaluate_checks_the_child_before_sending_any_readiness_command(self):
+        config = self.store / 'config'
+        paths.new_directory(config)
+        paths.write_new(config / 'node.json', encode({'nodeId': 'owned', 'bind': '127.0.0.1:38381'}))
+        # Skip the initial bind diagnostic to exercise a collision after it passed.
+        event = {'schemaVersion': 'latent.standalone.status.v1', 'event': 'ready',
+                 'nodeId': 'owned', 'endpoint': '127.0.0.1:38381'}
+        with (mock.patch.object(lsf_native.node_output, 'check_port'),
+              mock.patch.object(lsf_native, 'command', return_value={'authenticated': True, 'activationReady': True}) as rpc,
+              mock.patch.object(lsf_native, 'sample', return_value={'accepted': True}) as sample):
+            for wrong in (None, dict(event, nodeId='neighbor'), dict(event, endpoint='127.0.0.1:38382')):
+                code = ('raise SystemExit(1)' if not wrong else
+                        f'import time; print({json.dumps(wrong)!r}, flush=True); time.sleep(10)')
+                with self.subTest(wrong=wrong), self.assertRaises(DevError):
+                    lsf_native.evaluate(self.root, self.store, [sys.executable, '-I', '-c', code], [])
+                rpc.assert_not_called()
+                sample.assert_not_called()
+            code = f'import time; print({json.dumps(event)!r}, flush=True); time.sleep(10)'
+            result = lsf_native.evaluate(self.root, self.store, [sys.executable, '-I', '-c', code], [])
+            self.assertTrue(result['example']['accepted'])
+            rpc.assert_called_once()
+
     def test_native_plan_has_no_unrequested_service_and_distinct_purge(self):
         with mock.patch.object(sys, 'platform', 'linux'), mock.patch.object(os, 'geteuid', return_value=1401, create=True):
             command = lsf_native.parser()

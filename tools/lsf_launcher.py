@@ -548,7 +548,9 @@ def isolated(argv):
         except Usage as error:
             report(machine, **error.result())
         except (DevError, InstallError) as error:
-            report(machine, ok=False, error=str(error), next='lsf doctor')
+            hint = ('Retry when the configured loopback port is free.' if str(error) == 'loopback-port-in-use'
+                    else 'lsf doctor')
+            report(machine, ok=False, error=str(error), next=hint)
     except KeyboardInterrupt:
         return 130
     except (OSError, KeyError, TypeError, ValueError, RecursionError, zipfile.BadZipFile):
