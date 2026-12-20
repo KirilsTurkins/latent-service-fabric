@@ -10,6 +10,8 @@ Use a private working directory and an ordinary account. Choose one host.
 
 - **Windows x86-64** with WSL2 available. Use PowerShell on Windows.
   The first run can import an LSF-managed distribution with your consent.
+  C# capsules use the packaged compiler inside Linux. You can build and
+  run them without installing a .NET SDK or WebAssembly workload on Windows.
 - **Ubuntu 24.04 x86-64** with Linux 6.8 or newer, glibc 2.39 or newer,
   private local storage and an administrator-installed CPython 3.13.17 at
   `/usr/local/bin/python3.13`. The helper checks its own interpreter.
@@ -27,11 +29,10 @@ You see the download request before it starts. To check beforehand, add
 
 ## Install the command
 
-These commands target **0.1.0-beta.1**. On the Development channel, first
-check that the [release](https://github.com/KirilsTurkins/latent-service-fabric/releases)
-contains the launcher for this version. Until publication use only an
-[approved candidate](developer-setup.md#install-the-candidate-launcher) or the guide matching
-your installed release. Older toolkits have their own [workspace setup](developer-setup.md).
+Use the **0.1.0-beta.1** launcher from [GitHub Releases](https://github.com/KirilsTurkins/latent-service-fabric/releases/tag/0.1.0-beta.1).
+For a different version, choose the guide matching your installed release.
+If you are testing a development build, follow the
+[approved candidate instructions](developer-setup.md#install-the-candidate-launcher).
 
 The command reads the package location and hash from the project's
 protected tag. Review the [trust and installation details](../how-to/install-lsf.md)

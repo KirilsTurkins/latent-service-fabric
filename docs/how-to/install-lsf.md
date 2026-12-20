@@ -25,10 +25,9 @@ before downloading. Use `Get-Command lsf -All` in PowerShell or `type -a lsf`
 in Bash to spot a conflicting command. Choose a new environment if another
 product owns that name.
 
-The commands below target **0.1.0-beta.1**. On Development, first confirm
-the [release](https://github.com/KirilsTurkins/latent-service-fabric/releases)
-is published and review `packaging/dev/lsf-requirements.txt` at the
-protected release tag.
+For [0.1.0-beta.1](https://github.com/KirilsTurkins/latent-service-fabric/releases/tag/0.1.0-beta.1),
+review [the pinned requirements](https://github.com/KirilsTurkins/latent-service-fabric/blob/0.1.0-beta.1/packaging/dev/lsf-requirements.txt)
+before installing.
 
 ```sh
 python -I -m pip install --no-deps -r https://raw.githubusercontent.com/KirilsTurkins/latent-service-fabric/0.1.0-beta.1/packaging/dev/lsf-requirements.txt

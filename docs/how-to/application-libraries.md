@@ -48,9 +48,11 @@ or `--tag` for a Go build tag. Review the native diff. Keep package names
 and public source references portable. Store credentials outside the
 repository and never put private registry tokens in a URL.
 
-Use `lsf library list` to see the accepted selection, `lsf library update`
-with the same selection arguments to change it, or `lsf library remove NAME`
-to propose removing it. Follow each proposal with review and apply. A
+Use `lsf library list` to see the accepted selection. To propose a change,
+replace `add` with `update` and specify the desired version or local path.
+For example, `lsf library update phrase --path libraries/phrase --license MIT`
+selects an edited copy of the C library above. To propose removing it, use
+`lsf library remove phrase`. Follow each proposal with review and apply. A
 package can be available and still require an unsupported runtime.
 The build checks compiler compatibility. If a reviewed compiler needs
 executable dependency inputs, it stops for a separate decision on those

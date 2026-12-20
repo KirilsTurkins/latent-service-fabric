@@ -48,9 +48,36 @@ On both hosts the C shipping project runs `shipping-0` first in the local
 Wasmtime test host. The schedule checks the actual typed reply, then verifies
 that packaging is still blocked until the full suite passes on a real node.
 
-Per-language result artifacts carry timings and project measurements.
 A missing host, skipped operation or portable-only test cannot establish
 a working installed node.
+
+## Read the measurements
+
+Download the `application-` artifact for the host, language and run
+attempt. Check `completed`, both selected run IDs and `source` in
+`application.json` before comparing results. Keep the report out of the
+application repository.
+
+- Compare `samples.creation` for each starter against its own beta.0
+  baseline. The limits use the number and uncompressed bytes of files,
+  including dotfiles, native manifests, locks and tests. The full walk
+  must agree with the staged Git blobs. `history` reports the packed
+  first commit and growth after each change separately.
+- `installation` separates environment creation from wheel installation.
+  The first two `commands` cover project creation with downloads and the
+  first node response. Inspect `stagesMillis` inside each command. A stage
+  can include another stage, so use `elapsedMillis` for the total.
+- Compare three warm invocations with another three on the same host
+  configuration, guest and workload. Flag a median above the baseline
+  median plus the largest of six median absolute deviations, half the
+  baseline median or 250 ms. This allows for runner variability and timer
+  noise on fast calls. Investigate the changed stage before updating a
+  baseline. This threshold does not predict first-run time on a new host.
+- Compare `firstApplication` and `secondApplication` for shared files and
+  downloads. The Linux C and Java jobs also report `tenApplications`,
+  `secondLanguage` and reclaimable bytes. Check `toolkitUpgrade` in the
+  Linux C job for the cost of keeping a second version. Distinguish logical
+  file sizes, allocated Linux blocks and temporary snapshots.
 
 ## Check the rendered guide
 

@@ -187,6 +187,13 @@ cannot replace them.
 
 ### C# project settings
 
+The packaged compiler builds the capsule on the Linux backend. To use
+Roslyn locally, open `Application.csproj` beside `application.code-workspace`
+with a C# language service that supports .NET 10. Run
+`lsf editor --prepare --apply` first to include generated types and
+reviewed references. This private project links to your C# sources.
+Keep editing those files in your checkout.
+
 Keep the application namespace and additional classes under the selected
 source directory. A `Capsule.csproj` can set `Nullable` to `enable`,
 `disable`, `annotations` or `warnings` alongside `TargetFramework` set to

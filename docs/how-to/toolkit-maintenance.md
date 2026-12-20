@@ -37,9 +37,9 @@ lsf update --apply
 
 The first command estimates the download. Staging installs the new tools
 separately. For one SDK, `lsf update --stage --from PATH --offline` can
-use a matching transfer. For several SDKs import each into the new
-installation with `lsf restore --lang LANGUAGE --from PATH --offline`
-before staging the workspace. Registry access for native library resolution
+use a matching transfer. For several SDKs, import each into the new
+installation before staging the workspace. For example, to import C from
+a transfer at `../c-tools`, use `lsf restore --lang c --from ../c-tools --offline`. Registry access for native library resolution
 needs `--online` and a separate decision. A changed native manifest, ABI,
 state binding, active counter, outstanding operation or remote target needs
 separate review. Keep using the previous release in that case.

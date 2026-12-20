@@ -2,9 +2,9 @@
 
 **0.1.0-beta.1** shortens the route from an empty directory to a working
 application. Install `lsf` once, choose a language, and keep the code and
-tests in a small standalone repository. On Development, check for the
-[matching release](https://github.com/KirilsTurkins/latent-service-fabric/releases)
-before using the published install commands.
+tests in a small standalone repository. Follow the
+[first application guide](application-development.md) to install the
+matching launcher and run a capsule.
 
 ## What goes into Git
 
