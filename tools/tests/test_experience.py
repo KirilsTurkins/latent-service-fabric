@@ -118,6 +118,22 @@ class Measurements(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
         self.assertEqual(app.rows[-1]['stage'], 'discarded-counter-reply')
 
+    def test_counter_edits_cover_the_actual_six_starters_including_c_header(self):
+        from tools.dev_workflow import compact_counter
+        from tools.experience import journey
+        self.assertEqual(len(compact_counter.RULES), 6)
+        for language, (name, code) in compact_counter.RULES.items():
+            with self.subTest(language=language):
+                root = self.root / language
+                handler = root / name
+                handler.parent.mkdir(parents=True)
+                for other in ('a_test.go', 'a.d.ts'):
+                    (root / 'src' / other).write_bytes(b'')
+                with self.assertRaisesRegex(DevError, 'no editable application source'):
+                    journey.editable_source(root)
+                handler.write_text(code, encoding='utf-8')
+                self.assertEqual(journey.editable_source(root), handler)
+
     def test_site_checks_distinguish_origin_refusal_from_method_refusal(self):
         from tools.experience import composition
         endpoint = 'http://127.0.0.1:12345/'
