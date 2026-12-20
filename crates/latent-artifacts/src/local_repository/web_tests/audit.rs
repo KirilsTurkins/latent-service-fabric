@@ -1,8 +1,8 @@
 use super::super::block_on;
 use super::*;
 use latent_audit::{
-    AuditFilter, AuditHandle, AuditLimits, AuditOperationResult, AuditQueryRequest,
-    AuditRecordData, AuditScope, AuditStoredRecord, AuditWorker, DirectoryPhase2AuditJournal,
+    AuditHandle, AuditLimits, AuditOperationResult, AuditRecordData, AuditStoredRecord,
+    AuditWorker, DirectoryPhase2AuditJournal,
 };
 use std::time::{Duration, Instant};
 
@@ -25,26 +25,9 @@ impl Journal {
     }
 
     fn rows(&self) -> Vec<AuditStoredRecord> {
-        let expires = Instant::now() + Duration::from_secs(5);
-        let ticket = loop {
-            match self.handle.query(
-                AuditQueryRequest {
-                    scope: AuditScope::Tenant(tenant()),
-                    filter: AuditFilter::default(),
-                    cursor: None,
-                    limit: 32,
-                    maximum_bytes: 64 * 1024,
-                },
-                expires,
-            ) {
-                Ok(ticket) => break ticket,
-                Err(failure) if failure.message == "audit-busy" && Instant::now() < expires => {
-                    std::thread::yield_now()
-                }
-                Err(failure) => panic!("audit query: {failure:?}"),
-            }
-        };
-        ticket.blocking_wait().unwrap().records().to_vec()
+        super::super::tenant_audit_page(&self.handle, tenant(), 32)
+            .records()
+            .to_vec()
     }
 }
 

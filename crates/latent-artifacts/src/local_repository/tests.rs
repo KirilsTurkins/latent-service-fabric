@@ -70,6 +70,39 @@ const PLACEHOLDER_DIGEST: &str =
     "sha256:1111111111111111111111111111111111111111111111111111111111111111";
 static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(unix)]
+fn tenant_audit_page(
+    handle: &latent_audit::AuditHandle,
+    tenant: latent_core::TenantId,
+    limit: usize,
+) -> latent_audit::AuditPage {
+    use latent_audit::{AuditFilter, AuditQueryRequest, AuditScope};
+
+    let request = AuditQueryRequest {
+        scope: AuditScope::Tenant(tenant),
+        filter: AuditFilter::default(),
+        cursor: None,
+        limit,
+        maximum_bytes: 64 * 1024,
+    };
+    // Acknowledgement can precede the worker releasing its bookkeeping lock.
+    // Retry only admission of the read. An accepted query gets one wait.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match handle.query(request.clone(), deadline) {
+            Ok(ticket) => return ticket.blocking_wait().unwrap(),
+            Err(error)
+                if error.code == PlatformErrorCode::ResourceExhausted
+                    && error.message == "audit-busy"
+                    && Instant::now() < deadline =>
+            {
+                thread::yield_now();
+            }
+            Err(error) => panic!("audit query failed: {error:?}"),
+        }
+    }
+}
+
 struct TempRoot(PathBuf);
 
 impl TempRoot {
