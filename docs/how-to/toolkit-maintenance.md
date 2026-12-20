@@ -18,6 +18,20 @@ without contacting the other host. It cannot certify remote storage,
 installed tools or a free remote port. A build asks separately before
 provisioning or connecting.
 
+### If setup stops while verifying files
+
+If you see `source-changed-during-read`, LSF could not confirm a stable
+copy of a file. Let other downloads or edits finish, then retry the same
+command. For a transfer, finish copying the entire directory before running
+`lsf offline verify --from PATH` again.
+
+A `developer-bundle-identity` error means the bundle format, version or
+source commit differs from the expected selection. Check `lsf version` and
+the installation or transfer you chose. If the published files disagree,
+keep the working installation and report the release and failing command.
+Editing the lock or accepting a different checksum would invalidate the
+verification.
+
 ## Review a release change
 
 Install the [new launcher](install-lsf.md) alongside the old one. A new
