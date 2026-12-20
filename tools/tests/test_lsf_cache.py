@@ -72,6 +72,75 @@ class Recovery(unittest.TestCase):
         lsf_inventory.cache(list(args), self.root, lambda mode, **kwargs: result.update(kwargs))
         return result
 
+    def test_cold_writers_wait_for_one_verified_expansion(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, Event
+
+        root = self.root / 'cold'
+        metadata = state.load(self.source, 'developer-bundle.json')
+        both = Barrier(2, timeout=10)
+        arrived = Event()
+
+        def restore():
+            both.wait()
+            store = versions.ensure_store(root)
+            arrived.set()
+            with versions.writer(store, 'catalog.lock', wait=15):
+                return bundle.cache(store, self.source, metadata)
+
+        with patch.object(bundle, 'publish_cache', wraps=bundle.publish_cache) as publish:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                versions.ensure_store(root)
+                with state.lock(root, 'catalog.lock'):
+                    tasks = [pool.submit(restore) for _ in range(2)]
+                    self.assertTrue(arrived.wait(10))
+                    with self.assertRaisesRegex(DevError, 'toolkit-busy'), versions.writer(root, 'catalog.lock', wait=0):
+                        self.fail('must not steal a live lock')
+                first, second = [job.result(timeout=30) for job in tasks]
+            publish.assert_called_once()
+        self.assertEqual(first, second)
+        self.assertEqual([first], list((root / 'bundles').iterdir()))
+        bundle.verify_cache(second, metadata)
+
+    def test_retry_only_lock_acquisition(self):
+        import errno
+
+        for code in (errno.EACCES, errno.EAGAIN):
+            attempted = []
+            with self.subTest(code=code), self.assertRaises(OSError) as exc:
+                with versions.writer(self.root, wait=0.1):
+                    attempted.append(True)
+                    if len(attempted) == 1:
+                        raise OSError(code, 'interrupted stage')
+            self.assertEqual(exc.exception.errno, code)
+            self.assertEqual([True], attempted)
+
+    def test_full_disk_before_publication_leaves_the_prior_selection_available(self):
+        import errno
+
+        prior = state.load(self.source, 'developer-bundle.json')
+        archive = self.source / 'second.zip'
+        with zipfile.ZipFile(self.source / 'sdk.zip') as original, zipfile.ZipFile(archive, 'w') as staged:
+            for name in original.namelist():
+                staged.writestr(name, original.read(name))
+            staged.comment = b'second selection'
+        selected = dict(prior, archive={'name': archive.name, 'size': archive.stat().st_size,
+                                        'sha256': digest(archive.read_bytes())})
+        create = paths.write_new
+
+        def no_space(path, raw):
+            if path.name == 'verified-bundle.json':
+                raise OSError(errno.ENOSPC, 'no room for receipt')
+            create(path, raw)
+
+        with patch.object(paths, 'write_new', no_space), self.assertRaises(OSError) as exc:
+            bundle.cache(self.root, self.source, selected)
+        self.assertEqual(exc.exception.errno, errno.ENOSPC)
+        self.assertEqual([self.slot], list((self.root / 'bundles').iterdir()))
+        self.assertEqual(self.record, state.load(self.root, self.kit))
+        bundle.verify_cache(self.slot, prior)
+        self.assertNotEqual(self.slot, bundle.cache(self.root, self.source, selected))
+
     def test_default_and_offline_pins_readers_and_project_dependencies(self):
         self.assertIn(self.key, self.cli('prune')['reclaim'])
         state.atomic(self.root, 'current-c-standard.json', {'selection': self.kit})

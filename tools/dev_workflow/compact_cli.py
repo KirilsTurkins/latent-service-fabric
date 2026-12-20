@@ -305,7 +305,8 @@ def dispatch(args, terminal):
         require(args.receipt and args.inputs, 'supply both the trusted installer receipt and its inputs')
         receipt = args.receipt.absolute()
         record = decode(paths.read(receipt.parent, receipt.name, 16384))
-        return store.register(cli._root(root), args.inputs.absolute(), record,
+        from .toolkit_versions import ensure_store
+        return store.register(ensure_store(root), args.inputs.absolute(), record,
                               verifier=args.verifier, ssh=args.ssh_backend, frontend_manifest=args.frontend_manifest)
     if command == 'migrate':
         from . import compact_migration
@@ -660,6 +661,8 @@ def main(argv=None):
             next_step = 'lsf library restore --from PACK'
         elif 'library inputs changed' in code:
             next_step = 'lsf library resolve'
+        elif code == 'toolkit-busy':
+            next_step = 'Wait for the other install or restore to finish and retry.'
         elif 'toolkit' in code or 'selection absent' in code or 'tools missing' in code:
             next_step = 'lsf restore'
         elif code in (state.WORKSPACE_LIMIT, state.WSL_LIMIT):

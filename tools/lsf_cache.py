@@ -109,8 +109,8 @@ def catalog(root, *, explicit=None, verify=False):
 
 @contextmanager
 def maintenance(root):
-    from tools.lsf_inventory import writer
-    with writer(root, wait=0), state.lock(root, 'catalog.lock'), state.lock(root, 'bundle.lock'), versions.exclusive(root):
+    with versions.writer(root, wait=0), state.lock(root, 'catalog.lock'), state.lock(root, 'bundle.lock'), \
+            versions.exclusive(root):
         yield
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import errno
 import os
 import re
+import time
 from contextlib import contextmanager, ExitStack
 from secrets import token_hex
 
@@ -60,6 +61,37 @@ def blocked(root, source):
 
 def check(root, source):
     require(not blocked(root, source), 'this toolkit is blocked locally, review an alternative with the operator')
+
+
+def ensure_store(root):
+    # Concurrent launches may see an absent directory at the same time.
+    # A caller that loses creation must still validate ownership and every path component.
+    if not os.path.lexists(root):
+        try:
+            paths.new_directory(root)
+        except FileExistsError:
+            pass
+    paths.private_root(root)
+    return root
+
+
+@contextmanager
+def writer(root, name='install.lock', *, wait=900):
+    """Wait for a cold installer. Never retry anything inside the lock."""
+    deadline = time.monotonic() + wait
+    with ExitStack() as stack:
+        while True:
+            try:
+                stack.enter_context(state.lock(root, name, timeout=min(1, max(0, deadline - time.monotonic()))))
+                break
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise DevError('toolkit-busy') from exc
+                time.sleep(min(remaining, 0.05))
+        yield
 
 
 @contextmanager

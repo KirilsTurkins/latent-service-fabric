@@ -177,12 +177,10 @@ def executable_tree(root: Path, selected: dict) -> None:
 
 def cache(root: Path, source: Path, selected: dict) -> Path:
     """Populate or recheck the same finite cache used by dev acquire."""
-    from . import state
-    cache = root / "bundles"
-    if not cache.exists():
-        paths.new_directory(cache)
+    from .toolkit_versions import ensure_store, writer
     name = selected["archive"]["sha256"][7:]
-    with state.lock(root, "bundle.lock"):
+    with writer(root, "bundle.lock"):
+        cache = ensure_store(root / "bundles")
         destination = cache / name
         if destination.exists():
             verify_cache(destination, selected)

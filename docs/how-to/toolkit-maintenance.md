@@ -86,6 +86,11 @@ also leaves the workspace reservations in place.
 
 ## Inspect and recover storage
 
+Two projects can restore the same SDK at once. The second installer waits
+for the first to publish a complete copy, then verifies it before reuse.
+If you see `toolkit-busy`, let the other install or restore finish before
+retrying. An interrupted expansion leaves the previous selection available.
+
 Run `lsf cache list --json`. Shared bytes count local installation files
 once per stored copy. Logical bytes count the expanded SDK per project.
 Linux also reports allocated blocks. Library packs, private runtime state,
