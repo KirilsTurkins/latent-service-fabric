@@ -118,6 +118,63 @@ class Measurements(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
         self.assertEqual(app.rows[-1]['stage'], 'discarded-counter-reply')
 
+    def test_authored_wit_is_checked_independently_of_the_resolved_world(self):
+        from types import SimpleNamespace
+        from tools.dev_workflow import compact_methods as methods
+        from tools.experience import article
+
+        surface = methods.declared('shop:quotes@1.0.0', ['quote(items: u32) -> u32'])
+        source = self.root / 'api.wit'
+        spec = SimpleNamespace(template='greeting', api='api.wit', tenant='shop')
+        for imports in ('', '    import wasi:clocks/monotonic-clock@0.2.0;\n'):
+            preset = surface.document('world service {\n' + imports + '    export api;\n}\n')
+            source.write_bytes(surface.document())
+            expected = {'runtimeImports': methods.imports(preset.decode())}
+
+            def inspect(directory, *args):
+                self.assertEqual(args, ('api', 'inspect', '--wit'))
+                files = {'app/wit/world.wit': preset}
+                methods.apply(spec, files, {spec.api: (directory / spec.api).read_bytes()}, {})
+                wit = files['app/wit/world.wit'].decode()
+                return {'origin': spec.api, 'wit': wit, 'runtimeImports': methods.imports(wit)}
+
+            result = article.inspect_authored(SimpleNamespace(call=inspect), self.root, expected)
+            self.assertIn(b'// Quote prices', result)
+            self.assertEqual(source.read_bytes(), result)
+            source.write_bytes(surface.document())
+            old = dict(expected, origin=spec.api, wit=preset.decode())
+            with self.assertRaisesRegex(DevError, 'authored interface'):
+                article.inspect_authored(SimpleNamespace(call=lambda *_: old), self.root, expected)
+
+    def test_only_test_revisions_may_reuse_the_exact_signed_pair(self):
+        import json
+        source, head = 'a' * 40, 'b' * 40
+        check = {'filename': 'tools/experience/article.py', 'status': 'modified'}
+        allowed = dict(status='ahead', base=source, head=head, files=[check])
+        with patch.object(subprocess, 'check_output') as compare:
+            package.verify_revision(source, source)
+            compare.assert_not_called()
+            compare.return_value = json.dumps(allowed)
+            package.verify_revision(source, head)
+            self.assertIn(f'{source}...{head}', compare.call_args.args[0][2])
+            for bad in (dict(status='diverged'), dict(base=head), dict(head=source), dict(files=[]),
+                        dict(files=[check] * 300), dict(files=[dict(check, status='renamed')]),
+                        dict(files=[check, dict(check, filename='tools/lsf_launcher.py')])):
+                compare.return_value = json.dumps(allowed | bad)
+                with self.assertRaisesRegex(DevError, 'candidate changed'):
+                    package.verify_revision(source, head)
+
+    def test_archive_rejects_a_swapped_plan_before_installation(self):
+        from tools.dev_workflow.common import digest
+        binary = self.root / 'experience.pyz'
+        package.probe(binary, selection_hash=digest(b'original'))
+        (self.root / 'selection.json').write_bytes(b'changed')
+        result = subprocess.run([sys.executable, '-I', '-B', binary, '--language', 'c',
+                                 '--work', 'work', '--output', 'output'], cwd=self.root, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b'candidate selection changed', result.stderr)
+        self.assertFalse((self.root / 'work').exists())
+
     def test_isolated_zipapp_imports_without_project_code_sdk_or_checkout(self):
         binary = self.root / 'experience.pyz'
         package.probe(binary)
