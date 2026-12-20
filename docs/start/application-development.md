@@ -23,8 +23,8 @@ launcher uses GitHub to fetch and verify the selected tools.
 
 Plan for **several GB of free disk** for the selected compiler, verified
 downloads, installation and temporary builds. The exact amount depends on
-the language and backend. C has a smaller download than Java or .NET.
-You see the download request before it starts. To check beforehand, add
+the language and backend. [Compare the first download for each language](../how-to/install-lsf.md#first-project-downloads)
+before choosing one. To preview the packages for your own machine, add
 `--plan` to the `lsf new` command below.
 
 ## Install the command

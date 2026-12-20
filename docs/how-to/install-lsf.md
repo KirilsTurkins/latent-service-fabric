@@ -66,6 +66,29 @@ carries its own verification roots. A development candidate needs a
 separately approved candidate launcher and exact run identities. It cannot
 install a released server.
 
+### First project downloads
+
+These are the approximate package downloads for `lsf new hello` with an
+empty cache on **0.1.0-beta.1**, after installing the launcher. Each column
+includes the selected compiler, host tools and disposable test node.
+The Windows column also includes the managed WSL2 image.
+
+| `--lang` | Linux | Windows with WSL2 |
+| --- | ---: | ---: |
+| `rust` | 685 MiB | 735 MiB |
+| `c` | 160 MiB | 211 MiB |
+| `typescript` | 297 MiB | 348 MiB |
+| `go` | 172 MiB | 223 MiB |
+| `java` | 639 MiB | 690 MiB |
+| `dotnet` | 912 MiB | 962 MiB |
+
+Allow extra space for verification, unpacking and the build. A compatible
+second project reuses the installed SDK. For a stateful service, a site or
+a remote host, run the matching command with `--plan`. Each can select
+different packages.
+
+### Resume a download or move to another machine
+
 Retry a failed download to reuse verified complete files. Run
 `lsf cache list` to see local shared storage and project pins. Review
 `lsf cache prune` first. `lsf cache prune --apply` discards interrupted
