@@ -289,8 +289,13 @@ class InstallerTests(unittest.TestCase):
             with self.assertRaisesRegex(DevError, 'client-only-installation-requires-linux'):
                 lsf_launcher.run(['client', 'inspect', '--state-root', str(self.store)], {'sourceCommit': COMMIT})
 
-    @unittest.skipUnless(sys.platform == 'linux', 'native server runs on Linux')
     def test_evaluate_checks_the_child_before_sending_any_readiness_command(self):
+        # Windows selectors cannot monitor process pipes. The fixture emits a
+        # single stdout line or EOF, so the desktop can read that line directly.
+        if os.name == 'nt':
+            def chunks(child):
+                yield child.stdout, child.stdout.readline()
+            self.enterContext(mock.patch.object(lsf_native.node_output, 'pipe_chunks', chunks))
         config = self.store / 'config'
         paths.new_directory(config)
         paths.write_new(config / 'node.json', encode({'nodeId': 'owned', 'bind': '127.0.0.1:38381'}))
