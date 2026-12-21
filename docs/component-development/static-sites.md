@@ -228,10 +228,10 @@ The profile fixes status 404 and cannot name a renderer or another publication.
 
 This is an optional closed-contract extension, retaining `lsf.web-release.v1`
 and `static-site-v1`. Omitting it preserves existing manifests and empty-miss
-behavior. Older closed readers, including the retained alpha.4/alpha.5 tools,
-reject the new member. Use matching beta capture, package, admission and
-node tools, then recapture, resign and republish. Do not patch an existing signed
-manifest. Historical release receipts and documentation remain unchanged.
+behavior. The alpha.4 and alpha.5 tools reject the new member. Use matching
+beta tools for capture, packaging, admission and node operation. To add the
+document, capture the site again, sign the new package and publish it. Do not
+patch a signed manifest.
 
 Resolution remains exact signed route, exact asset, directory index, then SPA
 fallback. An eligible navigation that still misses can select the 404 document;

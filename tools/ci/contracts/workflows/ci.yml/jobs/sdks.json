@@ -20,8 +20,7 @@
       {
         "uses": "dtolnay/rust-toolchain",
         "with": {
-          "components": "rustfmt",
-          "toolchain": "1.97.1"
+          "components": "rustfmt"
         }
       },
       {
@@ -128,7 +127,7 @@
   },
   "jobId": "sdks",
   "kind": "job",
-  "reviewReason": "Retry interrupted downloads of the pinned Gradle archive with bounded time and attempts. Keep digest verification before extraction.",
+  "reviewReason": "The pinned Rust action already selects 1.97.1. Remove the unsupported toolchain input and keep rustfmt and all SDK checks.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/ci.yml"
 }

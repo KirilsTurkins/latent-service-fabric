@@ -81,9 +81,16 @@ application repository.
   first commit and growth after each change separately.
 - `installation` separates environment creation from wheel installation.
   The first two `commands` cover project creation with downloads and the
-  first node response. Inspect `stagesMillis` inside each command. A stage
-  can include another stage, so use `elapsedMillis` for the total.
-- Compare three warm invocations with another three on the same host
+  first node response. Check `prompts` for these interactive commands and
+  `decisions` for later scripted calls. The times in `stagesMillis` can
+  overlap. Use `elapsedMillis` for the total.
+- Use the selected release files to measure package downloads. On Windows,
+  `downloadBytes` includes the extracted Linux verifier. Subtract the size
+  of `gh-linux` to compare that total with the package estimate from
+  `--plan`. To measure the additional network transfer, use the size of the
+  pinned verifier archive.
+- For the [timing check](../../tools/experience/measure.py), compare three
+  warm invocations with another three on the same host
   configuration, guest and workload. Flag a median above the baseline
   median plus the largest of six median absolute deviations, half the
   baseline median or 250 ms. This allows for runner variability and timer
@@ -95,7 +102,7 @@ application repository.
   Linux C job for the cost of keeping a second version. Distinguish logical
   file sizes, allocated Linux blocks and temporary snapshots.
 
-## Read project size and timing results
+## Check a starter locally
 
 For a quick check, run this command from the LSF repository against a
 fresh starter with its own Git root. Use a disposable checkout. The
@@ -118,16 +125,6 @@ Each standard starter, including Task.Delay, must fit in eight files and
 there is a matching beta.0 starter, require at least 70% fewer bytes and,
 for standard starters, at least 90% fewer files. Blank projects and
 broker-free counters have only the absolute limits.
-
-Open `application.json` in the matching workflow artifact. Inspect
-`commands` for individual actions, prompts, elapsed time and download
-bytes. Compare `firstApplication` with `secondApplication` for shared
-storage. Compare warm runs only for the same host and workload. The
-[timing check](../../tools/experience/measure.py) uses the median of at
-least three calls. The allowance above the baseline median is the largest
-of six median absolute deviations, half the median and 250 ms. This keeps
-an isolated slow call or small differences in process startup from
-dominating the comparison. Cold setup and network time stay separate.
 
 ## Check the rendered guide
 

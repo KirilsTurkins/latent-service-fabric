@@ -71,7 +71,9 @@ install a released server.
 These are the approximate package downloads for `lsf new hello` with an
 empty cache on **0.1.0-beta.1**, after installing the launcher. Each column
 includes the selected compiler, host tools and disposable test node.
-The Windows column also includes the managed WSL2 image.
+The Windows column includes the managed WSL2 image. Windows also downloads
+a pinned Linux copy of GitHub CLI so the guest can check signatures. Allow
+another 14 MiB for that archive and 39 MiB for the extracted verifier.
 
 | `--lang` | Linux | Windows with WSL2 |
 | --- | ---: | ---: |
