@@ -44,6 +44,21 @@ pub(super) struct Record {
 }
 
 impl Record {
+    pub fn public_status(&self) -> ActivationStatus {
+        let mut status = self.status.clone();
+        // Phases are append-only under the journal lock. Keep one copy until
+        // a caller requests a snapshot, with later fields winning as before.
+        for event in &self.events {
+            status.metadata.extend(
+                event
+                    .attributes
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.clone())),
+            );
+        }
+        status
+    }
+
     pub fn public_events(&self) -> Vec<ActivationEvent> {
         self.events
             .iter()

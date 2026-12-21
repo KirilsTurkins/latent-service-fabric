@@ -246,6 +246,39 @@ async fn compact_local_export_matches_async_export_order_cost_eviction_and_snaps
 }
 
 #[tokio::test]
+async fn changed_correlation_is_revalidated_even_for_an_active_token() {
+    let (observer, _, _, runtime) = setup(
+        SharedActivationObserverConfig::default(),
+        TelemetryPipelineConfig::default(),
+    );
+    let mut source = context(5);
+    observer.on_observation(&source, &event(ActivationObservationKind::Received));
+    let resolved = event(ActivationObservationKind::Phase {
+        phase: ActivationPhase::Resolved,
+        sequence: 2,
+    });
+    source.revision = Some(RevisionId("refused\nrevision".to_owned()));
+    observer.on_observation(&source, &resolved);
+    assert_eq!(observer.snapshot().invalid_records, 1);
+    assert!(observer
+        .correlation(&source.activation_id)
+        .unwrap()
+        .revision
+        .is_none());
+    source.revision = Some(RevisionId("admitted".to_owned()));
+    observer.on_observation(&source, &resolved);
+    assert_eq!(observer.correlation(&source.activation_id).unwrap(), source);
+    source.release = Some(ReleaseDigest("x".repeat(513)));
+    observer.on_observation(
+        &source,
+        &event(terminal(ActivationOutcomeClass::GuestSuccess)),
+    );
+    assert_eq!(observer.snapshot().invalid_records, 2);
+    assert_eq!(observer.snapshot().active_correlations, 0);
+    runtime.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn resolved_context_actual_grant_and_monotonic_terminal_are_exported() {
     let (observer, sink, handle, runtime) = setup(
         SharedActivationObserverConfig::default(),

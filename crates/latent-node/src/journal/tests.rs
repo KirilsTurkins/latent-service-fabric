@@ -224,6 +224,47 @@ fn full_record_reservation_enforces_bytes_independently_of_active_count() {
 }
 
 #[test]
+fn status_projects_committed_phases_in_order_without_changing_event_history() {
+    let (journal, _) = journal(1, 2);
+    let input = envelope("project");
+    let mut owner = journal.begin(&input).expect("begin");
+    let status = || {
+        journal
+            .status(&input.target.tenant, &input.activation_id)
+            .unwrap()
+            .unwrap()
+            .metadata
+    };
+    let first = Metadata::from([
+        ("revision".to_owned(), "selected".to_owned()),
+        ("other".to_owned(), "retained".to_owned()),
+    ]);
+    owner
+        .advance(ActivationPhase::Resolved, first.clone())
+        .unwrap();
+    let snapshot = status();
+    owner
+        .advance(
+            ActivationPhase::Admitted,
+            Metadata::from([("revision".to_owned(), "admitted".to_owned())]),
+        )
+        .unwrap();
+    let expected = Metadata::from([
+        ("revision".to_owned(), "admitted".to_owned()),
+        ("other".to_owned(), "retained".to_owned()),
+    ]);
+    assert_eq!(snapshot, first);
+    assert_eq!(status(), expected);
+    owner.finish(outcome());
+    assert_eq!(status(), expected);
+    let events = journal
+        .events(&input.target.tenant, &input.activation_id)
+        .unwrap();
+    assert_eq!(events[1].attributes, first);
+    assert_eq!(events[2].attributes.len(), 1);
+}
+
+#[test]
 fn invalid_phase_and_oversized_attributes_do_not_mutate_the_record() {
     let (journal, _) = journal(1, 2);
     let input = envelope("one");

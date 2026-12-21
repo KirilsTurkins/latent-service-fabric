@@ -90,13 +90,11 @@ impl JournalOwner {
         }
         let available =
             self.journal.inner.config.maximum_record_bytes - record.bytes - TERMINAL_RESERVE_BYTES;
+        // Reserve both the retained event and its public status projection.
         let attribute_bytes = bytes::metadata(&attributes, available / 2)? * 2;
         let now = sample
             .unix_millis()
             .max(record.status.last_updated_unix_millis);
-        if !attributes.is_empty() {
-            record.status.metadata.extend(attributes.clone());
-        }
         record.status.phase = phase;
         record.status.last_updated_unix_millis = now;
         record.events.push(Event {
