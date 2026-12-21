@@ -287,6 +287,16 @@ class NativeOwnershipTests(unittest.TestCase):
             time.sleep(0.005)
         self.fail("synthetic child never published readiness")
 
+    def test_private_input_delivered_once_and_closed(self):
+        message = b"bounded" * 585 + b"!"
+        cmd = [sys.executable, "-c", "import sys; d=sys.stdin.buffer.read(); print(len(d),d[-1:])"]
+        result = run_owned(cmd, cwd=Path.cwd(), stdin_bytes=message)
+        self.assertTrue(result.cleaned)
+        self.assertEqual(result.output.strip(), b"4096 b'!'")
+        self.assertEqual(run_owned(cmd, cwd=Path.cwd()).output.strip(), b"0 b''")
+        with self.assertRaises(ValueError):
+            run_owned(cmd, cwd=Path.cwd(), stdin_bytes=message + b"!")
+
     def test_success_reaps_process(self):
         result = self.execute("print('hello')")
         self.assertEqual(result.output, b"hello\n")
