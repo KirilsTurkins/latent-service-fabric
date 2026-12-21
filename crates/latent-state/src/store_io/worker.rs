@@ -13,14 +13,14 @@ enum Action<S> {
 }
 
 fn next<S>(control: &Control<S>, recovery: bool) -> Action<S> {
+    let available = control.available(recovery);
     let mut state = control
         .state
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     loop {
         if matches!(state.bootstrap, Bootstrap::Spawning) {
-            state = control
-                .changed
+            state = available
                 .wait(state)
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             continue;
@@ -78,8 +78,7 @@ fn next<S>(control: &Control<S>, recovery: bool) -> Action<S> {
             }
             return Action::Exit;
         }
-        state = control
-            .changed
+        state = available
             .wait(state)
             .unwrap_or_else(std::sync::PoisonError::into_inner);
     }

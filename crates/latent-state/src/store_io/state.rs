@@ -350,6 +350,9 @@ impl<S> State<S> {
 
 pub(super) struct Control<S> {
     pub state: Mutex<State<S>>,
+    pub ordinary: Condvar,
+    pub recovery: Condvar,
+    #[cfg(test)]
     pub changed: Condvar,
     pub clock: Arc<dyn ActivationClock>,
 }
@@ -367,14 +370,52 @@ impl<S> Control<S> {
         }
         self.notify();
     }
+    pub fn available(&self, recovery: bool) -> &Condvar {
+        if recovery {
+            &self.recovery
+        } else {
+            &self.ordinary
+        }
+    }
+
+    pub fn submitted(&self, recovery: bool) {
+        self.available(recovery).notify_one();
+        #[cfg(test)]
+        self.changed.notify_all();
+    }
+
+    pub fn wake_all(&self) {
+        self.ordinary.notify_all();
+        self.recovery.notify_all();
+    }
+
     pub fn notify(&self) {
-        let waker = self
+        // A release can unblock a writer in either partition. Wake one
+        // worker in each partition with pending work, including destructors.
+        // Closing and bootstrap transitions must reach every worker.
+        let state = self
             .state
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let ordinary = !state.queue.is_empty() || !state.retirements.is_empty();
+        let recovery = !state.recovery_queue.is_empty() || !state.recovery_retirements.is_empty();
+        let closed = state.closed;
+        let waker = state
             .drain_waiter
             .as_ref()
             .and_then(|(_, waker)| waker.clone());
+        drop(state);
+        if closed {
+            self.wake_all();
+        } else {
+            if ordinary {
+                self.ordinary.notify_one();
+            }
+            if recovery {
+                self.recovery.notify_one();
+            }
+        }
+        #[cfg(test)]
         self.changed.notify_all();
         if let Some(waker) = waker {
             waker.wake();
