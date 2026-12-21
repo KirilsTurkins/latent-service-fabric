@@ -51,6 +51,17 @@ pub enum Stage {
     TranslationAndCodegen,
     LinkAndPlan,
     WaiterDelivery,
+    InstancePermit,
+    DecodeInput,
+    HostState,
+    StoreCreate,
+    StoreLimits,
+    Instantiate,
+    ExportLookup,
+    CallAndPostReturn,
+    EncodeResult,
+    StoreDrop,
+    ReuseProof,
 }
 
 #[derive(Clone, Copy)]

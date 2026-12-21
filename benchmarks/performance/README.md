@@ -171,6 +171,14 @@ No payloads or credentials go into the stage buffer. The node writes it only
 after owners stop. CPU, faults and RSS are process or cgroup totals. Live
 thread scheduling counters exclude threads that have already exited.
 
+For a generic component, follow `InstancePermit`, `DecodeInput`,
+`HostState`, `StoreCreate`, `StoreLimits`, `Instantiate` and `ExportLookup`
+to separate setup costs. `CallAndPostReturn` includes the guest, any
+host calls and Wasmtime's completion work. `EncodeResult`, `StoreDrop`
+and `ReuseProof` distinguish output conversion from physical retirement.
+Pooling can reuse a slot only after retirement. Each call gets fresh
+guest state. A failed operation may end before later spans start.
+
 ### Probe a shared HTTP/2 channel
 
 Use the same baseline checkout and isolated CPU and memory groups as the
