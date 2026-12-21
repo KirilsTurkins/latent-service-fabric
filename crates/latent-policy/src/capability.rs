@@ -84,19 +84,35 @@ fn identifier(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_.:/@".contains(&byte))
 }
 
+#[cfg(test)]
+#[test]
+fn bounded_unique_rejects_late_repeats_and_extra_values() {
+    let mut ids: Vec<_> = (0..MAX_SET_ENTRIES).collect();
+    assert!(unique(&ids, |_| true));
+    assert!(!unique(&ids, |v| *v != 3));
+    ids.reverse();
+    assert!(unique(&ids, |_| true));
+    ids.push(MAX_SET_ENTRIES);
+    assert!(!unique(&ids, |_| true));
+    ids.pop();
+    ids[MAX_SET_ENTRIES - 1] = ids[0];
+    assert!(!unique(&ids, |_| true));
+}
+
 fn unique<T: Ord>(values: &[T], validate: impl Fn(&T) -> bool) -> bool {
+    // At most sixteen entries, usually one to four. Check the borrowed
+    // slice directly on every admission without building temporary trees.
+    const _: () = assert!(MAX_SET_ENTRIES <= 16);
     values.len() <= MAX_SET_ENTRIES
         && values.iter().all(validate)
         && values
             .iter()
-            .collect::<std::collections::BTreeSet<_>>()
-            .len()
-            == values.len()
+            .enumerate()
+            .all(|(i, value)| !values[..i].contains(value))
 }
 
 fn publication(value: &str) -> bool {
-    value.len() == latent_core::PublicationId::TEXT_BYTES
-        && value.parse::<latent_core::PublicationId>().is_ok()
+    latent_core::PublicationId::is_canonical(value)
 }
 
 // Runtime and Phase 4 policies are explicit opt-ins. Their exact contracts and
