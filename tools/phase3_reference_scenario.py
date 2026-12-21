@@ -73,6 +73,9 @@ def invoke(client, records, publications, activation, path="/", route="green", e
     result = client.call(*invocation_arguments(client, activation, path, route))
     observation = decode_render(result, records, publications, expected_status)
     observation.update(activationId=activation, roundTripMicros=int((time.monotonic() - started) * 1000000))
+    cost = result["data"]["consumption"]
+    observation["resources"] = {field: int(cost[field])
+                                for field in ("wallTimeMicros", "peakMemoryBytes", "cpuFuel", "outboundRequests")}
     return observation
 
 
@@ -121,16 +124,21 @@ def assets(client, node, records, publications):
         require(1 <= len(record["assets"]) <= 8, "reference-asset-count")
         for asset in record["assets"]:
             path = "/_lsf/assets/" + publications[name] + asset["path"]
+            start = time.monotonic_ns()
             body, headers = http(client, node, path)
+            elapsed = time.monotonic_ns() - start
             require(len(body) == asset["size"] and "sha256:" + hashlib.sha256(body).hexdigest() == asset["digest"],
                     "reference-immutable-asset-digest")
             require(headers["cache-control"] == "private, max-age=31536000, immutable"
                     and headers["content-type"] == asset["mediaType"], "reference-asset-headers")
             empty, _headers = http(client, node, path, method="HEAD")
             require(not empty, "reference-asset-head-body")
+            start = time.monotonic_ns()
             empty, _headers = http(client, node, path, method="HEAD", expected=304, headers={"If-None-Match": headers["etag"]})
+            conditional = time.monotonic_ns() - start
             require(not empty, "reference-asset-304-body")
-            verified.append({"publication": publications[name], "path": asset["path"], "digest": asset["digest"]})
+            verified.append({"publication": publications[name], "path": asset["path"], "digest": asset["digest"],
+                             "getTimeNs": elapsed, "conditionalHeadTimeNs": conditional, "size": len(body)})
         for private in ("/server/renderer.wasm", "/metadata/web-application.json", "/package/sbom.cdx.json", "/../catalog.json"):
             http(client, node, "/_lsf/assets/" + publications[name] + private, expected=(400, 404))
         denied, fields = http(client, node, "/_lsf/assets/" + publications[name] + record["assets"][0]["path"],

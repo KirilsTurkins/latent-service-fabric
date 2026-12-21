@@ -265,6 +265,8 @@ def main():
         run(args, report)
     except (Exception, KeyboardInterrupt) as failure:
         report["passed"] = False
+        if hasattr(failure, "startup_failure"):
+            report["startupFailure"] = failure.startup_failure
         report["failure"] = str(failure) if isinstance(failure, WorkflowError) else "reference-invalid-input-or-process"
         print("Angular reference failed: " + report["failure"], file=sys.stderr)
         if not isinstance(failure, WorkflowError):
