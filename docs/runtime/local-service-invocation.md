@@ -39,9 +39,10 @@ with a finite child ceiling and installs the resulting shared adapter through
 weak, so the adapter cannot create a backend/manager ownership cycle. The node
 must select [descendant and provider budgets](descendant-budgets.md). Standalone startup installs
 the adapter when that profile and a capability runtime are supplied. The
-standalone `providers.localService` entry now selects one explicit local callee,
-deployment and exported contract; its consumer binding compiles through the same
-checked `isolated-local` owner. See [standalone local-service configuration](../reference/standalone-providers.md)
+standalone `providers.localService` entry selects an explicit callee,
+deployment and exported contract. Use `providers.additionalLocalServices`
+for further targets in the same tenant. Every edge needs its own checked
+`isolated-local` binding and caller grant. See [standalone local-service configuration](../reference/standalone-providers.md)
 for the accepted fields and admission rules. Other trusted embeddings retain the
 Rust composition above. A declared import or policy CRUD alone cannot install
 this authority.

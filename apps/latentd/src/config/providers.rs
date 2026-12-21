@@ -59,6 +59,9 @@ pub struct ConfiguredProviders {
     pub metrics: Option<MetricsInstallation>,
     #[serde(default, deserialize_with = "present")]
     pub local_service: Option<LocalServiceInstallation>,
+    /// Further exact targets in the same tenant, charged against the shared descriptor limit.
+    #[serde(default)]
+    pub additional_local_services: Vec<LocalServiceInstallation>,
     #[serde(default, deserialize_with = "present")]
     pub events: Option<EventInstallation>,
     #[serde(default, deserialize_with = "present")]
@@ -93,6 +96,7 @@ impl ConfiguredProviders {
             secrets: None,
             metrics: None,
             local_service: None,
+            additional_local_services: Vec::new(),
             events: None,
             clock_monotonic: None,
             clock_wall: None,
@@ -246,9 +250,6 @@ pub(super) fn derive(
     if let Some(metrics) = &providers.metrics {
         metrics.validate()?;
     }
-    if let Some(local) = &providers.local_service {
-        local.validate_installation(providers)?;
-    }
     if let Some(events) = &providers.events {
         events.validate_installation(providers)?;
     }
@@ -318,6 +319,7 @@ impl ConfiguredProviders {
 
     pub(crate) fn definitions(&self) -> Result<Vec<BindingDefinition>, PlatformError> {
         self.validate_scalar_aliases()?;
+        self.validate_local_services()?;
         self.bindings.iter().enumerate().map(|(index, binding)| {
             if [&binding.name, &binding.tenant, &binding.consumer_service,
                 &binding.provider_service, &binding.provider_binding, &binding.contract]
@@ -339,7 +341,7 @@ impl ConfiguredProviders {
                 "latent:blob/blob@0.2.0" => self.blob.as_ref().map(|blob| &blob.identity),
                 "latent:secrets/reader@0.1.0" => self.secrets.as_ref().map(|v| &v.identity),
                 "latent:telemetry/custom@0.1.0" => self.metrics.as_ref().map(|v| &v.identity),
-                "latent:service/invoke@0.1.0" => self.local_service.as_ref().map(|v| &v.identity),
+                "latent:service/invoke@0.1.0" => self.local_service_binding(binding).map(|v| &v.identity),
                 "latent:events/publisher@0.2.0" => self.events.as_ref().map(|v| &v.identity),
                 "latent:clock/monotonic@0.1.0" => self.clock_monotonic.as_ref().map(|v| &v.identity),
                 "latent:clock/wall@0.1.0" => self.clock_wall.as_ref().map(|v| &v.identity),
@@ -358,8 +360,7 @@ impl ConfiguredProviders {
                 consumer["route"] = serde_json::json!(route);
             }
             let (provider, mode, allowed) = if binding.contract == latent_capabilities::broker::SERVICE_INVOCATION_CAPABILITY {
-                let local = self.local_service.as_ref().ok_or_else(|| invalid("providers.localService"))?;
-                local.validate()?;
+                let local = self.local_service_binding(binding).ok_or_else(|| invalid("providers.localService"))?;
                 if binding.consumer_service == local.identity.service {
                     return Err(invalid("providers.localService.selfBinding"));
                 }

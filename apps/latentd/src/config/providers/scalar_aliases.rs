@@ -119,6 +119,11 @@ impl ConfiguredProviders {
                 .iter()
                 .map(|value| &value.identity),
         )
+        .chain(
+            self.additional_local_services
+                .iter()
+                .map(|value| &value.identity),
+        )
     }
 
     pub(super) fn descriptor_count(&self) -> usize {
