@@ -1204,7 +1204,6 @@ jobs:
           python-version: 3.13.17
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
         with:
-          toolchain: 1.97.1
           components: rustfmt
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {chromium, expect} from '@playwright/test';
-import {serveBuiltSite, validateBuiltSite} from '../lib/built-site.mjs';
+import {serveBuiltSite, validateBuiltInputs} from '../lib/built-site.mjs';
 import {waitForHydration} from '../lib/browser-readiness.mjs';
 import {generatedDirectory} from '../lib/prepare.mjs';
 import {assetRoute, readSource, repositoryRoot, sha256, websiteRoot} from '../lib/repository.mjs';
@@ -35,9 +35,9 @@ async function waitForImage(page) {
 
 try {
   for (const variant of ['project', 'root']) {
-    const built = validateBuiltSite(path.join(websiteRoot, 'build', variant));
-    const server = await serveBuiltSite(path.join(websiteRoot, 'build', variant), built.manifest.baseUrl);
-    const prefix = server.origin + built.manifest.baseUrl.slice(0, -1);
+    const {manifest} = validateBuiltInputs(path.join(websiteRoot, 'build', variant));
+    const server = await serveBuiltSite(path.join(websiteRoot, 'build', variant), manifest.baseUrl);
+    const prefix = server.origin + manifest.baseUrl.slice(0, -1);
     try {
       for (const mode of ['light', 'dark']) {
         const context = await browser.newContext({viewport: {width: 1280, height: 900}, colorScheme: mode, reducedMotion: 'reduce'});
@@ -198,7 +198,7 @@ try {
           await screenshot(page, `${variant}-${mode}-reflow-200`);
           assert.equal(await page.evaluate(() => [...document.querySelectorAll('*')].filter(element => getComputedStyle(element).animationName !== 'none').length), 0);
           assert.deepEqual(errors, []);
-          results.push({variant, mode, source: built.manifest.revision, dirty: built.manifest.dirty, reading, controls, hoveredControls, keyboardStops, firstPaint: 'system theme with hydration held; persisted theme on reload', reflow: '390px mobile and 640 CSS px equivalent to 1280px at 200%', requests: 'same-origin only', errors: 0});
+          results.push({variant, mode, source: manifest.revision, dirty: manifest.dirty, reading, controls, hoveredControls, keyboardStops, firstPaint: 'system theme with hydration held; persisted theme on reload', reflow: '390px mobile and 640 CSS px equivalent to 1280px at 200%', requests: 'same-origin only', errors: 0});
         } finally {
           allowHydration = true;
           for (const resume of hydrationRequests.splice(0)) resume();
@@ -222,8 +222,8 @@ try {
         page.setDefaultTimeout(10000);
         page.on('pageerror', error => errors.push(error.message));
         try {
-          const asset = built.manifest.assets.find(asset => asset.path === entry.path);
-          const original = built.manifest.assets.find(asset => asset.path === entry.source);
+          const asset = manifest.assets.find(asset => asset.path === entry.path);
+          const original = manifest.assets.find(asset => asset.path === entry.source);
           assert.ok(asset);
           if (entry.source) assert.ok(original);
           const beforeAfter = [];
