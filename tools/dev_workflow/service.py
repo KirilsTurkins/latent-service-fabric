@@ -213,8 +213,13 @@ def restart_delay(previous: dict) -> float:
             or any(type(when.get(field)) is not int or when[field] <= 0 for field in ("monotonic", "wall"))
             or previous.get("guestInstance") != guest_instance()):
         return 5
+    # Only the previous authenticated node's setting bounds its lease.
+    # A new configuration can never shorten the delay on an older receipt.
+    lease = when.get("clockLeaseSeconds", 5)
+    if type(lease) is not int or not 1 <= lease <= 5:
+        return 5
     elapsed = min(time.monotonic_ns() - when["monotonic"], time.time_ns() - when["wall"])
-    return max(0, 5_000_000_000 - max(0, elapsed)) / 1_000_000_000
+    return max(0, lease * 1_000_000_000 - max(0, elapsed)) / 1_000_000_000
 
 
 def wait_for_restart_lease(root: Path, node_config: dict) -> None:
@@ -375,7 +380,10 @@ def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> in
                                     and (http_peer_owner is None or http_peer_owner.failure is None)
                                     and (event_peer_owner is None or event_peer_owner.failure is None))
                             if current["cleanShutdown"]:
-                                current["reapedAt"] = {"monotonic": time.monotonic_ns(), "wall": time.time_ns()}
+                                current["reapedAt"] = {
+                                    "monotonic": time.monotonic_ns(), "wall": time.time_ns(),
+                                    "clockLeaseSeconds": node_config.get("supplyChain", {}).get("clockLeaseSeconds", 5),
+                                }
                             if output.provider_shutdown is not None:
                                 current["providerShutdown"] = output.provider_shutdown
                             if output.metrics is not None:

@@ -161,9 +161,25 @@ def require_task_fixtures(root: Path, descriptor: dict, fixtures: dict | None) -
                 "dotnet-task-delay-requires-prepare-test-with-app-task-delay-fixtures-json")
 
 
+def foreground_engine(config):
+    """The supervised process exits after one command. Prefer a short compile."""
+    engine = config["engine"]
+    require("optimization" not in engine and "isolatedAot" not in config,
+            "foreground-requires-default-compiler")
+    engine["optimization"] = "fast-compile"
+    policy = config["supplyChain"]
+    if policy["mode"] == "enforced":
+        # A shorter valid lease limits the delay before the next start. The
+        # runtime still persists and enforces the full anti-rollback ceiling.
+        policy.setdefault("clockLeaseSeconds", 2)
+
+
 def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "trusted-local",
             tool_root: Path | None = None, fixtures: dict | None = None,
-            local_service_refusal_observation: bool = False, web=None) -> dict:
+            local_service_refusal_observation: bool = False, web=None, foreground=False) -> dict:
+    require(type(foreground) is bool and (not foreground or (
+        web is None and fixtures is None and descriptor.get("hostAbi") != TRANSACTION_HOST_ABI)),
+        "foreground-requires-standalone-stateless-test")
     require(type(local_service_refusal_observation) is bool and (not local_service_refusal_observation
             or fixtures is not None and "localService" in fixtures), "explicit-local-service-observation-required")
     if web is not None:
@@ -216,6 +232,7 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
             require(plan["scope"] == scope(descriptor) and plan["admission"] == admission,
                     "test-profile-is-owned-by-another-project")
             require(plan.get("fixtures") == fixtures, "test-fixture-selection-changed")
+            require(plan.get("foreground", False) is foreground, "test-foreground-selection-changed")
             require(plan.get("web") == web, "web-profile-selection-changed")
             require(plan.get("localServiceRefusalObservation", False) is local_service_refusal_observation,
                     "local-service-observation-selection-changed")
@@ -233,10 +250,14 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
                 value.setdefault('cache', {}).update(sourceBytes=134217728, compiledImageBytes=268435456)
             if signing is not None:
                 value["supplyChain"] = {"mode": "enforced", "policyFile": str(root / "test-signing/policy.json")}
+            if foreground:
+                foreground_engine(value)
             fixture_check = node_fixtures.check_configuration(root, value) if fixtures is not None else None
             plan = {"scope": scope(descriptor), "before": digest(raw), "after": digest(encode(value)),
                     "configuration": value, "providers": selected, "profile": value["securityProfile"],
                     "admission": admission, "signing": signing, "fixtures": fixtures, "fixtureCheck": fixture_check}
+            if foreground:
+                plan["foreground"] = True
             if descriptor["tenant"] != "examples":
                 from tools.native_runtime.configuration import client_document
                 client = runtime / "config/client"

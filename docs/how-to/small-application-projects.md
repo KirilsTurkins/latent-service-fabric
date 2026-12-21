@@ -21,6 +21,13 @@ disposable node and retains the private workspace. A signed replacement
 requires a new exact fixture. A failed operation may need `lsf recover`.
 Never retry a mutation to find out what happened.
 
+For a new standalone stateless project without extra providers, the
+foreground node uses `fast-compile`. It compiles the component again in
+each fresh process, even when the SDK reuses an unchanged build. A signed
+foreground node uses a two-second clock lease. A restart can pause until
+the preceding node's lease is covered. The runtime still checks the
+persisted clock before it serves the next request.
+
 | Task | Command |
 | --- | --- |
 | Build [a multi-capsule application](application-workspaces.md) | `lsf workspace new orders` |

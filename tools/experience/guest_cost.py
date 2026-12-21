@@ -105,6 +105,12 @@ def trial(pid, control, folder, config, sample, limits, publication, component):
 def compare(workspace, component, engines):
     results = {}
     with fixture.prepare(workspace, component) as (folder, config, bundle, source, descriptor):
+        # Hold the compiler and lease fixed even for the separate guest rebuild.
+        # The installed end-to-end trials measure the foreground profile as shipped.
+        if config.get('engine', {}).get('optimization') == 'fast-compile':
+            del config['engine']['optimization']
+            if config['supplyChain'].get('clockLeaseSeconds') == 2:
+                del config['supplyChain']['clockLeaseSeconds']
         control = fixture.binaries(workspace) / 'latent'
         sample = examples(source, descriptor['service'])
         limits = state.load(source, descriptor['artifacts']['capsule'])['execution']['limits']
