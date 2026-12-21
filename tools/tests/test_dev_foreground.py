@@ -67,7 +67,6 @@ class ForegroundCalls(unittest.TestCase):
             active.call.assert_called_once()
             process.assert_not_called()
 
-    @unittest.skipUnless(sys.platform == "linux" and sys.version_info >= (3, 13), "Linux verified helper")
     def test_verified_helper_cannot_change_mid_command(self):
         import zipfile
         with tempfile.TemporaryDirectory() as work:
@@ -83,7 +82,19 @@ class ForegroundCalls(unittest.TestCase):
             config = {"kind": "linux", "helper": str(script), "helperSha256": common.digest(script.read_bytes()),
                       "python": sys.executable}
             client = backend.Backend(config, "test-one", folder)
-            with channel.connect(client):
+            # The packaged Windows controller normally launches the guest via WSL.
+            # Exercise its real pipe and process owner against a local test peer.
+            # Linux uses the production descriptor-pinned bootstrap.
+            command = backend.command
+            if os.name == "nt":
+                def command(config, mode):
+                    return [sys.executable, "-I", "-B", "-c",
+                            "import hashlib,sys; p,expected=sys.argv[1:3]; sys.path.insert(0,p); "
+                            "from tools.dev_workflow import helper; "
+                            "helper.conversation(lambda: sys.exit(126) if 'sha256:'+"
+                            "hashlib.sha256(open(p,'rb').read()).hexdigest()!=expected else None)",
+                            config["helper"], config["helperSha256"]]
+            with patch.object(backend, "command", command), channel.connect(client):
                 owner = client.channel.owner
                 stat = script.stat()
                 old = script.read_bytes()
@@ -113,7 +124,6 @@ class LocalDeployment(unittest.TestCase):
             different["manifest"]["spec"][key] = value
             self.assertFalse(helper.same_deployment(different, manifest, saved, "op", intent))
 
-    @unittest.skipUnless(sys.platform == "linux", "node lifecycle")
     def test_credit_only_confirmed_elapsed_time_from_same_guest(self):
         from tools.dev_workflow import service
         stamp = dict(cleanShutdown=True, guestInstance={"bootId": "a"}, reapedAt={"wall": 100, "monotonic": 100})
