@@ -58,6 +58,9 @@ def main() -> None:
             ([
                 "cargo", "test", "--locked", "-p", "latent-local-blobs", "--lib",
                 "local::", "--", "--test-threads=1",
+                # Only the separately registered size sweep is opt-in. Keep
+                # every storage regression and reject any other ignored case.
+                "--skip", "local::tests::performance::local_transfer_sizes",
             ], "local::", False),
             ([
                 "cargo", "test", "--locked", "-p", "latent-commit", "--lib",

@@ -114,6 +114,7 @@ class QualificationProcessControls(unittest.TestCase):
             self.assertEqual(calls[0][0][6], "local::")
             self.assertNotIn("--exact", calls[0][0])
             self.assertNotIn("--ignored", calls[0][0])
+            self.assertEqual(calls[0][0][-2:], ["--skip", "local::tests::performance::local_transfer_sizes"])
             for command, *_ in calls[1:]:
                 self.assertIn("--ignored", command)
                 self.assertIn("--exact", command)
