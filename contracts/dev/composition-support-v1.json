@@ -71,8 +71,8 @@
     },
     "publication-identity": {
       "path": "crates/latent-core/src/publication.rs",
-      "digest": "sha256:eb21318b4c58828db5c71636a5243386aa96138289cd9dc7cc32d2e2eee24ac8",
-      "commit": "068988e0d118fd50675d4cece3c76c799eb78830"
+      "digest": "sha256:2049dcee761734acccf4bdef17fd2861c35644a8b792425eae73aeadf99caf4d",
+      "commit": "2d8e8f85602536768dbd8c91421ce154d6728402"
     },
     "revision-identity": {
       "path": "crates/latent-manifest/src/schema.rs",

@@ -47,14 +47,19 @@ WORKER_CONTROLS = {
 
 
 def compile_project(output, native, *, standard_runtime=None, rust_bin=None, worker_control=None):
-    project = create(output / 'project', 'greeting')
-    config = project / 'capsule-project.json'
-    profile = {**read_json(config), 'target': COMPONENT_TARGET}
+    selection = {}
+    worker = False
     if standard_runtime is not None:
         from tools.rust_standard_logging_inputs import CLOSED, THREAD
         from tools.rust_standard_sysroot_build import THREAD_PROFILE
         receipt = read_json(standard_runtime / 'std-sysroot-build.json')
-        profile['runtimeProfile'] = THREAD if receipt['profile'] == THREAD_PROFILE else CLOSED
+        worker = receipt['profile'] == THREAD_PROFILE
+        selection['runtimeProfile'] = THREAD if worker else CLOSED
+    # Match the worker's compiler graph without declaring any platform
+    # imports. A direct async export must remain a closed interface.
+    project = create(output / 'project', 'greeting', worker_bindings=worker)
+    config = project / 'capsule-project.json'
+    profile = {**read_json(config), 'target': COMPONENT_TARGET, **selection}
     config.write_bytes(canonical(profile) + b'\n')
     wit = project / 'wit/world.wit'
     original = wit.read_bytes()

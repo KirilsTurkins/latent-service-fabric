@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "reviewedAt": "2026-12-17",
+  "reviewedAt": "2026-12-21",
   "node": {
     "version": "24.22.3",
     "repository": "nodejs/node",
@@ -26,14 +26,14 @@
     "commit": "61aa00df822d0eb76d0362eb8b6fdd3527693efe"
   },
   "typescript": {
-    "version": "7.0.2",
+    "version": "7.1.2",
     "repository": "microsoft/TypeScript",
-    "commit": "2bd066d87f5bafd315be9f40889d0a60b9e58e0b"
+    "commit": "715a8bf8d11b6ffac48be74167ea8caefa09e7a7"
   },
   "playwright": {
-    "version": "1.66.0",
+    "version": "1.66.1",
     "repository": "microsoft/playwright",
-    "commit": "3c14ce782706e0a5c474a7034e5eafbd4fe0b7a4"
+    "commit": "4222ebe7f99e30789ee65f29b14ac9f29f7ff9bd"
   },
   "reviewedOverrides": [
     {

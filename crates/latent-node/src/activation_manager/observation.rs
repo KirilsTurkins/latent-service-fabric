@@ -50,7 +50,7 @@ pub(super) struct ObservationServices {
 
 pub(super) struct Observation {
     services: ObservationServices,
-    context: Option<ActivationObservationContext>,
+    context: Option<Arc<ActivationObservationContext>>,
     canary: Option<CanarySample>,
     started: Instant,
     last_phase: ActivationPhase,
@@ -93,7 +93,8 @@ impl Observation {
                 release: None,
                 revision: None,
                 route_generation: None,
-            });
+            })
+            .map(Arc::new);
         let started = services.clock.monotonic_now();
         let observation = Self {
             services,
@@ -219,6 +220,7 @@ impl Observation {
                 {
                     return;
                 }
+                let context = Arc::make_mut(context);
                 context.release = Some(resolved.release.clone());
                 context.revision = Some(resolved.revision.clone());
                 context.route_generation = Some(resolved.route_generation);
@@ -241,7 +243,7 @@ impl Observation {
             kind,
         };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            observer.on_observation(context, &event);
+            observer.on_shared_observation(context, &event);
         }));
         if result.is_err() {
             increment(&self.services.counters.panics);

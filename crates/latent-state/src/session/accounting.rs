@@ -47,12 +47,10 @@ pub(super) fn row_expectation(
     key: &[u8],
     original: Option<Vec<u8>>,
 ) -> Result<crate::embedded::ExpectedRow, StateError> {
-    let mut bytes = codec::key_prefix(scope)?;
-    bytes.extend_from_slice(key);
     Ok(crate::embedded::ExpectedRow {
         key: RowKey {
             family: Family::State,
-            key: bytes,
+            key: codec::physical_key(scope, key)?,
         },
         value: original,
     })

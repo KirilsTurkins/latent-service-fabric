@@ -68,7 +68,7 @@ impl OwnedPolicyDecision {
             hash.update(bytes);
         };
         for text in [
-            &self.snapshot.tenant.0,
+            &self.snapshot.tenant().0,
             &self.input.service,
             &self.input.publication,
             &self.input.capability,
@@ -112,7 +112,6 @@ impl PolicyStore {
             captured = Some(OwnedPolicyDecision {
                 snapshot: PolicySnapshot {
                     owner: Arc::clone(&original.owner),
-                    tenant: original.tenant.clone(),
                     policies: original.policies.clone(),
                     binding: original.binding.clone(),
                     lease,

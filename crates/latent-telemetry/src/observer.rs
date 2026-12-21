@@ -196,8 +196,28 @@ impl SharedActivationObserver {
         true
     }
 
-    fn observe(&self, context: &ActivationObservationContext, event: &ActivationObservation) {
-        let Some(correlation) = self.update(context, event) else {
+    fn observe(
+        &self,
+        context: &ActivationObservationContext,
+        event: &ActivationObservation,
+        shared: Option<&Arc<ActivationObservationContext>>,
+    ) {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.publish(context, event, shared);
+        }))
+        .is_err()
+        {
+            self.dropped(&self.counters.panics);
+        }
+    }
+
+    fn publish(
+        &self,
+        context: &ActivationObservationContext,
+        event: &ActivationObservation,
+        shared: Option<&Arc<ActivationObservationContext>>,
+    ) {
+        let Some(correlation) = self.update(context, event, shared) else {
             return;
         };
         // All exporter submission and formatting happens after releasing the
@@ -211,8 +231,16 @@ impl SharedActivationObserver {
         &self,
         context: &ActivationObservationContext,
         event: &ActivationObservation,
+        shared: Option<&Arc<ActivationObservationContext>>,
     ) -> Option<Correlation> {
         use latent_core::measurement::{Sample, Stage};
+        let same = |entry: &Correlation| {
+            std::ptr::eq(entry.context.as_ref(), context) || entry.context.as_ref() == context
+        };
+        let retain = || match shared {
+            Some(original) if redaction::compact(context) => Arc::clone(original),
+            _ => Arc::new(context.clone()),
+        };
         let sample = Sample::for_activation(&context.activation_id.0);
         let received = matches!(event.kind, ActivationObservationKind::Received);
         let mut validate = received;
@@ -231,7 +259,7 @@ impl SharedActivationObserver {
                 || state
                     .entries
                     .get(&context.token)
-                    .is_some_and(|entry| entry.context.as_ref() == context)
+                    .is_some_and(|entry| same(entry))
             {
                 break (state, hold);
             }
@@ -254,7 +282,7 @@ impl SharedActivationObserver {
             state.entries.insert(
                 context.token,
                 Box::new(Correlation {
-                    context: Arc::new(context.clone()),
+                    context: retain(),
                     received_at: event.occurred_at_unix_millis,
                     granted: None,
                     phase: ActivationPhase::Received,
@@ -274,8 +302,8 @@ impl SharedActivationObserver {
         };
         // A revision pin may appear after receipt. Only publish a fresh, bounded
         // copy when the contents change. In-flight exports retain their snapshot.
-        if validate && !received && entry.context.as_ref() != context {
-            entry.context = Arc::new(context.clone());
+        if validate && !received && !same(entry) {
+            entry.context = retain();
         }
         entry.previous_phase = None;
         if let ActivationObservationKind::Phase { phase, .. } = event.kind {
@@ -328,13 +356,15 @@ impl ActivationObserver for SharedActivationObserver {
         context: &ActivationObservationContext,
         event: &ActivationObservation,
     ) {
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.observe(context, event);
-        }))
-        .is_err()
-        {
-            self.dropped(&self.counters.panics);
-        }
+        self.observe(context, event, None);
+    }
+
+    fn on_shared_observation(
+        &self,
+        context: &Arc<ActivationObservationContext>,
+        event: &ActivationObservation,
+    ) {
+        self.observe(context, event, Some(context));
     }
 }
 

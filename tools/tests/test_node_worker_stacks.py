@@ -12,7 +12,7 @@ from tools import qualify_node_worker_stacks as reference
 class NodeWorkerStackReference(unittest.TestCase):
     def test_fixed_registry_closure_matches_maintained_lock_and_unknown_inputs_refuse(self):
         raw = reference.locked(reference.ROOT)
-        self.assertEqual(len(tomllib.loads(raw.decode())["package"]), 17)
+        self.assertEqual(len(tomllib.loads(raw.decode())["package"]), 18)
         self.assertEqual(hashlib.sha256(raw).hexdigest(), reference.LOCK_SHA256)
         workspace = (reference.ROOT / "Cargo.lock").read_bytes()
         for kind in ("identity", "local", "registry"):

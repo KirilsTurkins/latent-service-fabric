@@ -46,7 +46,7 @@ def componentizer_adapter(original:bytes)->tuple[bytes,dict]:
     The caller writes a fresh copy into its owned protected compiler staging
     directory. All original public compiler inputs remain separately verified.
     """
-    expected='2d85cde1324c606cd0ddb8163789ef17e7e9556e15b235eb0d9f0e7e03a2550b'
+    expected='0211127fbf74803bdcf234abe32bb1ad46f50203293fcc423b7deb71b5459842'
     if hashlib.sha256(original).hexdigest()!=expected:
         raise ValueError('unreviewed-componentize-js-source')
     anchors=[

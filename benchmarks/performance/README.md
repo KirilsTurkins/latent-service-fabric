@@ -171,6 +171,28 @@ No payloads or credentials go into the stage buffer. The node writes it only
 after owners stop. CPU, faults and RSS are process or cgroup totals. Live
 thread scheduling counters exclude threads that have already exited.
 
+### Probe a shared HTTP/2 channel
+
+Use the same baseline checkout and isolated CPU and memory groups as the
+scheduled run. Both trees need built node binaries. This control uses the
+reference capsules and the same release-mode client in both directions.
+
+```bash
+cargo build --locked --release -p latent-optimization-bench --bin optimization-transport
+python3 -m tools.performance.transport --reference "$ref" --candidate "$PWD" \
+  --client target/release/optimization-transport --engine latency --enforce \
+  --output "$runs/transport.json"
+```
+
+The client opens a 16 KiB stream window for a 96 KiB Echo. It checks 64 replies
+to another principal on that connection before reading the large body, then
+repeats and drops the unread stream. It also checks malformed, cross-tenant
+and expired requests, times new connections, and interrupts compute calls.
+Each interruption records the next tenant's successful reply separately from
+the observation of terminal resource use. This includes polling time. A
+completion racing cancellation stays in the inventory and contributes no
+cancellation sample. Inspect the final cell counts before using these timings.
+
 ## Installed developer loop
 
 Use the [packaged qualification workflow](../../.github/workflows/developer-packaged-qualification.yml)
@@ -198,6 +220,16 @@ the file, restore its timestamp and run again. Check the exact response,
 build key and component digest. Include all pre-dispatch decisions and stop
 the timer after process exit. Report setup, first build and cleanup separately.
 A changed command must rebuild. An unchanged command must reuse its build.
+
+For a Rust project that only exports the generated service, the installed
+compiler can use its pinned `wit-bindgen` CLI to emit the export bindings.
+It compiles the locked runtime crate without the host procedural macro
+graph. This keeps edits independent of paths left by an earlier build.
+The source snapshot retains the original manifest and handler. The build
+observation separately identifies the projected manifest, generated bindings
+and compiler input module. A changed input fails the final check. Custom
+bindings, SDK imports, additional source files, captured dependencies and
+special runtime profiles keep their original compiler path.
 
 On Linux the observer samples the isolated account's total live resident
 bytes and CPU ticks every 20 ms, including detached helper processes. CPU
@@ -343,6 +375,19 @@ existing publication lifecycle budget. Inspect the initial and fresh-process
 reopen summaries, collector samples and retained file counts separately.
 A process total includes the workload after readiness.
 
+Add `--runtime "$BIN" --client "$CLIENT" --enforce` to launch a real node
+and exercise the reopened catalog. Set `BIN` to the corresponding directory
+containing `latentd` and `latent`, and use the same release-built
+`optimization-client` for both runs. In `served.json`, `readyNs` and
+`firstResponseNs` both start at process launch. The latter ends when the
+parent observes the first RPC reply, including the client process start and
+connection. Subsequent windows check the response, release digest and
+generation/revision pair across one weight-only deployment change.
+During the change, inspect `refusals` and `outcomes` on every window.
+A refused attempt is counted against goodput and never retried. Node
+inventory checks run before and after the edit so the control worker stays
+available to the writer. Private credentials and data are discarded on exit.
+
 The registry requires the pinned minimal Zot binary and a local test-only
 SDK package. The event driver verifies the pinned Linux NATS archive,
 runs an owned TLS peer and also accepts `--suite recovery`. Keep peer
@@ -412,3 +457,31 @@ approval and a longer origin lifetime. Only the two hits may avoid a new
 store. The personal cookie and expired request must execute again. Use the
 maintained static site browser workflow for navigation across replacement,
 rollback and revocation.
+
+### Compare guest builds and node changes
+
+In **Developer packaged qualification**, use `applications-guests` with
+the same two approved development runs as the installed comparison. This
+Linux schedule runs independently of the five developer timing pairs.
+Select one language for diagnosis or all six for comparison. Each row in
+`comparison.guests` identifies the compiled component and hashes of the
+tested inputs and expected results, never a project path or credential.
+
+For both greeting and shipping, the beta.1 component runs on both node
+builds. The rebuilt component then runs on the same candidate node build.
+Each process starts with an empty prepared cache. A stopped signed
+installation retains its exact release and grants in a private copy.
+Provider-free local projects use the verified kit signer and an isolated
+test policy. The probe checks a cold success, two credential refusals,
+a declared error and a successful retry, then alternates inputs for 100
+calls. One cold miss and 102 hits are required. The build column includes
+the first `lsf run` with its reported stage costs.
+
+Report the nearest-rank p99 of `wallTimeMicros` per language alongside
+fuel, guest peak bytes, prepared bytes and node CPU ticks converted to
+nanoseconds. The separate `callerNs` and `windowNs` include one fresh
+client process per call. Their throughput describes that serial client.
+Portable components do not expose an equivalent first-instruction or
+handler-entry clock in every language. Use the stage probe for engine
+preparation, instance and teardown attribution. Child calls and outbound
+requests are subsets of host calls.

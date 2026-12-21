@@ -195,7 +195,7 @@ one connection and one close for each exchange.
 The optional `rust-wasi-p2-tcp-v1` profile uses the shipped Rust 1.97.1 `wasm32-wasip2` sysroot.
 The SDK records the original compiler output and checks the public component interfaces after
 internal composition. Policy binds the socket provider and composer digests to the dedicated
-`https://latent.dev/build/rust-wasi-socket-capsule/v3` build predicate for new kits.
+`https://latent.dev/build/rust-wasi-socket-capsule/v4` build predicate for new kits.
 The provider observes a pending socket in intervals of up to ten seconds until the original
 WASI deadline or a readiness event. Previously prepared v1 and v2 kits retain their original
 provider digest and require their matching predicate.
@@ -205,14 +205,14 @@ Select `rust-wasi-p2-tcp-timers-v1` for a numeric TCP client that also uses
 `latent:runtime/activation@0.1.0` alongside the ordinary socket, monotonic clock
 and random imports. Grant `wait-for` on the activation provider and configure
 finite wait and timer limits. This profile uses the
-`https://latent.dev/build/rust-wasi-socket-timers-capsule/v3` predicate.
+`https://latent.dev/build/rust-wasi-socket-timers-capsule/v4` predicate.
 The host can cancel the wait at the root deadline. A failed wait traps because
 WASI poll cannot return an error. It cannot report early timer success.
 
 Select `rust-wasi-p2-tcp-wall-entropy-timers-v1` for the same waits alongside
 the wall clock and entropy grants used by STARTTLS. Use the same profile when
 preparing the provider and generating the project. Its build predicate is
-`https://latent.dev/build/rust-wasi-socket-wall-entropy-timers-capsule/v3`.
+`https://latent.dev/build/rust-wasi-socket-wall-entropy-timers-capsule/v4`.
 The encrypted mail example waits before opening a socket and checks that
 omitting the activation grant prevents peer contact.
 

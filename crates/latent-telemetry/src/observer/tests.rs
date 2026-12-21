@@ -42,7 +42,10 @@ fn phase_logs_charge_the_public_record_and_decline_truncated_contexts() {
         assert_eq!(log.attributes["route_generation"], value.to_string());
         let record = TelemetryRecord::Log(log);
         let bytes = crate::pipeline::record::retained_bytes(&record, usize::MAX).unwrap();
-        assert_eq!(compact.bytes(), Some(bytes));
+        assert_eq!(
+            compact.checked_bytes(&TelemetryPipelineConfig::default()),
+            Some(bytes)
+        );
         for maximum_record_bytes in [bytes - 1, bytes] {
             for maximum_attributes in [12, 13] {
                 let config = TelemetryPipelineConfig {
@@ -51,7 +54,7 @@ fn phase_logs_charge_the_public_record_and_decline_truncated_contexts() {
                     ..Default::default()
                 };
                 assert_eq!(
-                    compact.valid(&config),
+                    compact.checked_bytes(&config).is_some(),
                     maximum_record_bytes >= bytes && maximum_attributes >= 13
                 );
             }
@@ -90,7 +93,10 @@ fn deferred_lifecycle_records_keep_public_costs_and_limits() {
             }
             .materialize(usize::MAX);
             let bytes = crate::pipeline::record::retained_bytes(&full, usize::MAX).unwrap();
-            assert_eq!(record.bytes(), Some(bytes));
+            assert_eq!(
+                record.checked_bytes(&TelemetryPipelineConfig::default()),
+                Some(bytes)
+            );
             for maximum_record_bytes in [bytes - 1, bytes] {
                 for maximum_attribute_value_bytes in [1, 12, 16, 128] {
                     let config = TelemetryPipelineConfig {
@@ -99,7 +105,7 @@ fn deferred_lifecycle_records_keep_public_costs_and_limits() {
                         ..Default::default()
                     };
                     assert_eq!(
-                        record.valid(&config),
+                        record.checked_bytes(&config).is_some(),
                         maximum_record_bytes >= bytes
                             && maximum_attribute_value_bytes >= source.contract.0.len()
                     );
@@ -724,6 +730,32 @@ async fn retained_allowlist_capacities_and_index_arithmetic_are_bounded() {
         ..SharedActivationObserverConfig::default()
     };
     assert!(SharedActivationObserver::new(handle, config).is_err());
+    runtime.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn compact_projection_is_shared_but_spare_capacity_is_never_retained() {
+    let (observer, _, _, runtime) = setup(
+        SharedActivationObserverConfig::default(),
+        TelemetryPipelineConfig::default(),
+    );
+    let compact = Arc::new(context(41).clone());
+    observer.on_shared_observation(&compact, &event(ActivationObservationKind::Received));
+    let mut excess = context(42);
+    excess.activation_id.0.reserve(65_536);
+    let excess = Arc::new(excess);
+    observer.on_shared_observation(&excess, &event(ActivationObservationKind::Received));
+    {
+        let state = observer.lock();
+        assert!(Arc::ptr_eq(
+            &state.entries[&compact.token].context,
+            &compact
+        ));
+        let copy = &state.entries[&excess.token].context;
+        assert!(!Arc::ptr_eq(copy, &excess));
+        assert_eq!(copy, &excess);
+        assert!(redaction::compact(copy));
+    }
     runtime.shutdown().await.unwrap();
 }
 

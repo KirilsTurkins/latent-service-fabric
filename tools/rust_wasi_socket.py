@@ -16,10 +16,14 @@ from tools.rust_capsule_project import ROOT, checked_path, digest, fresh, invent
 TARGET = 'wasm32-wasip2'
 WASI = '0.2.9'
 SDK = 'sdk/rust-wasi-socket'
-TIMER_RUNTIME_DIGEST = 'sha256:3b8e63ed24276dc3c02ece97a156b3b22523827ad7734abfa68ff811d7c7703d'
-TIMER_RUNTIME_SIZE = 162512
-SECURE_TIMER_RUNTIME_DIGEST = 'sha256:c796396259da5113fc9e11de827c541e7773cf5c940ed0c8fe26e957fa7512ae'
-SECURE_TIMER_RUNTIME_SIZE = 167675
+V3_TIMER_RUNTIME_DIGEST = 'sha256:3b8e63ed24276dc3c02ece97a156b3b22523827ad7734abfa68ff811d7c7703d'
+TIMER_RUNTIME_DIGEST = 'sha256:90b8cd529986d549ccd86361f84991d968732a9dd6e468d364199dc27bb72a73'
+V3_TIMER_RUNTIME_SIZE = 162512
+TIMER_RUNTIME_SIZE = 162_338
+V3_SECURE_TIMER_RUNTIME_DIGEST = 'sha256:c796396259da5113fc9e11de827c541e7773cf5c940ed0c8fe26e957fa7512ae'
+SECURE_TIMER_RUNTIME_DIGEST = 'sha256:d1cd6f04c2b6ce7ab15e3622ca8c7734f69092c33bd6127f09cae9319b1369cf'
+V3_SECURE_TIMER_RUNTIME_SIZE = 167675
+SECURE_TIMER_RUNTIME_SIZE = 167_774
 SHARED = 'sdk/dotnet-guest/runtime'
 MODULES = {'quota.rs': 'http/quota.rs', 'streams.rs': 'socket/streams.rs',
            'tcp.rs': 'socket/tcp.rs', 'udp.rs': 'socket/udp.rs', 'closed_support.rs': 'closed_support.rs'}
@@ -33,16 +37,20 @@ RECIPE = ('tools/rust_wasi_socket.py', 'tools/rust_wasi_socket_compose.py', 'too
           *('wit/platform/' + name + '/package.wit' for name in PLATFORM))
 LEGACY_RUNTIME_DIGEST = 'sha256:2d36a923c2ad92eedfb288ebaa0aae5005fe6f56aa86abf3011f9cfba7487c05'
 V2_RUNTIME_DIGEST = 'sha256:44760f78b3bf61dfc9487721594ffb3dc7afb8f324b13aa1a80693ee7615ca9e'
-RUNTIME_DIGEST = 'sha256:e67e5b0731082d8383dfc2d8773bafc7515d720201bb1050f1ef303375a68fbf'
+V3_RUNTIME_DIGEST = 'sha256:e67e5b0731082d8383dfc2d8773bafc7515d720201bb1050f1ef303375a68fbf'
+RUNTIME_DIGEST = 'sha256:dff89e38376bcd08ac11f3f53c0829faf96492dfd7ccdbcde5f0930a574a2724'
 LEGACY_RUNTIME_SIZE = 150_597
 V2_RUNTIME_SIZE = 150_593
-RUNTIME_SIZE = 150_601
+V3_RUNTIME_SIZE = 150_601
+RUNTIME_SIZE = 150_711
 LEGACY_SECURE_RUNTIME_DIGEST = 'sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f'
 V2_SECURE_RUNTIME_DIGEST = 'sha256:920d8753864c4aa1926dc39fde969eb4cb1f6af947ee844fbe012ac0f7106cdc'
-SECURE_RUNTIME_DIGEST = 'sha256:508c740de8e1f0d0fd748c70de0014bcfb9cc7d92e47302824ff242799a9332c'
+V3_SECURE_RUNTIME_DIGEST = 'sha256:508c740de8e1f0d0fd748c70de0014bcfb9cc7d92e47302824ff242799a9332c'
+SECURE_RUNTIME_DIGEST = 'sha256:83a4dee911315b4436ae0a3eff13654538e0752fd0abd4a5fe619a9056291eab'
 LEGACY_SECURE_RUNTIME_SIZE = 154_963
 V2_SECURE_RUNTIME_SIZE = 154_958
-SECURE_RUNTIME_SIZE = 155_188
+V3_SECURE_RUNTIME_SIZE = 155_188
+SECURE_RUNTIME_SIZE = 155_030
 # The original numeric recipe retains its pinned provider and composer identities.
 ORIGINAL_NUMERIC_RECIPE = 'sha256:974365955a718f8fe2032de47275ece2d7fd6044888827df28b678b34ecdb138'
 
@@ -177,28 +185,32 @@ def build_component(project: Path, output: Path, *, cargo: Path, rustc: Path, wa
     return file_identity(component, 'socket-runtime')
 
 
-def build_type(profile, *, version=3, historical=False):
+def build_type(profile, *, version=4, historical=False):
     name = {PROFILE: 'rust-wasi-socket-capsule', WASI_WALL_ENTROPY: 'rust-wasi-socket-wall-entropy-capsule',
             WASI_TIMERS: 'rust-wasi-socket-timers-capsule',
             WASI_WALL_ENTROPY_TIMERS: 'rust-wasi-socket-wall-entropy-timers-capsule'}[profile]
     if historical:
         version = 1
-    if version not in (1, 2, 3) or (profile in WASI_WITH_TIMERS and version != 3):
+    if version not in (1, 2, 3, 4) or (profile in WASI_WITH_TIMERS and version < 3):
         raise ValueError('rust-wasi-socket-version')
     return f'https://latent.dev/build/{name}/v{version}'
 
 
-def observe(directory: Path, *, profile=PROFILE, version=3, historical=False):
+def observe(directory: Path, *, profile=PROFILE, version=4, historical=False):
     if profile not in WASI_SOCKETS:
         raise ValueError('rust-wasi-socket-profile')
     versions = {
-        WASI_TIMERS: {3: (TIMER_RUNTIME_DIGEST, TIMER_RUNTIME_SIZE)},
-        WASI_WALL_ENTROPY_TIMERS: {3: (SECURE_TIMER_RUNTIME_DIGEST, SECURE_TIMER_RUNTIME_SIZE)},
+        WASI_TIMERS: {3: (V3_TIMER_RUNTIME_DIGEST, V3_TIMER_RUNTIME_SIZE),
+                      4: (TIMER_RUNTIME_DIGEST, TIMER_RUNTIME_SIZE)},
+        WASI_WALL_ENTROPY_TIMERS: {3: (V3_SECURE_TIMER_RUNTIME_DIGEST, V3_SECURE_TIMER_RUNTIME_SIZE),
+                                  4: (SECURE_TIMER_RUNTIME_DIGEST, SECURE_TIMER_RUNTIME_SIZE)},
         PROFILE: {1: (LEGACY_RUNTIME_DIGEST, LEGACY_RUNTIME_SIZE), 2: (V2_RUNTIME_DIGEST, V2_RUNTIME_SIZE),
-                  3: (RUNTIME_DIGEST, RUNTIME_SIZE)},
+                  3: (V3_RUNTIME_DIGEST, V3_RUNTIME_SIZE),
+                  4: (RUNTIME_DIGEST, RUNTIME_SIZE)},
         WASI_WALL_ENTROPY: {1: (LEGACY_SECURE_RUNTIME_DIGEST, LEGACY_SECURE_RUNTIME_SIZE),
                             2: (V2_SECURE_RUNTIME_DIGEST, V2_SECURE_RUNTIME_SIZE),
-                            3: (SECURE_RUNTIME_DIGEST, SECURE_RUNTIME_SIZE)},
+                            3: (V3_SECURE_RUNTIME_DIGEST, V3_SECURE_RUNTIME_SIZE),
+                            4: (SECURE_RUNTIME_DIGEST, SECURE_RUNTIME_SIZE)},
     }
     if (1 if historical else version) not in versions[profile]:
         raise ValueError('rust-wasi-socket-version')

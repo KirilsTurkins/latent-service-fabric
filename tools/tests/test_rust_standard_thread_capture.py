@@ -141,7 +141,11 @@ class StandardThreadCapture(unittest.TestCase):
                 opening, opening + b' generate_all,', 1))
             self.assertEqual(after['src/lib.rs'].split(b'#[cfg(target_arch', 1)[0],
                              before['src/lib.rs'].split(b'#[cfg(target_arch', 1)[0])
-            self.assertEqual(after['Cargo.toml'], before['Cargo.toml'])
+            self.assertIn(b'wit-bindgen = "=0.64.1"', before['Cargo.toml'])
+            self.assertEqual(after['Cargo.toml'], before['Cargo.toml'].replace(
+                b'wit-bindgen = "=0.64.1"', b'wit-bindgen = "=0.63.0"'))
+            self.assertIn(b'name = "wit-bindgen"\nversion = "0.63.0"', after['Cargo.lock'])
+            self.assertNotIn(b'version = "0.64.1"', after['Cargo.lock'])
             self.assertEqual(descriptor['limits'], json.loads(before['capsule-project.json'])['limits'])
             self.assertNotIn('grants', descriptor)
             for name in ('latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0',

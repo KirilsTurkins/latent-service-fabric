@@ -25,6 +25,17 @@ impl std::error::Error for PublicationIdParseError {}
 impl PublicationId {
     pub const TEXT_BYTES: usize = 83;
 
+    /// Validate the complete canonical form without allocating an owned ID.
+    #[must_use]
+    pub fn is_canonical(value: &str) -> bool {
+        value.len() == Self::TEXT_BYTES
+            && value
+                .strip_prefix("publication:sha256:")
+                .is_some_and(|hex| {
+                    hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                })
+    }
+
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -45,10 +56,7 @@ impl PublicationId {
 impl FromStr for PublicationId {
     type Err = PublicationIdParseError;
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        let hex = value
-            .strip_prefix("publication:sha256:")
-            .ok_or(PublicationIdParseError)?;
-        if hex.len() != 64 || !hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        if !Self::is_canonical(value) {
             return Err(PublicationIdParseError);
         }
         Ok(Self(value.into()))

@@ -284,9 +284,30 @@ impl Encoder {
     ) -> Result<(), PlatformError> {
         self.open(b'[', values.len())?;
         let element = list.ty();
-        for (index, value) in values.iter().enumerate() {
-            self.comma(index)?;
-            self.value(&element, value)?;
+        // The list type is invariant. Serialize bulk integers through the
+        // scalar writer, preserving the same node, comma and buffer order
+        // (including the first failing charge) without recursive dispatch.
+        macro_rules! integers {
+            ($kind:ident) => {
+                for (index, item) in values.iter().enumerate() {
+                    self.comma(index)?;
+                    let Val::$kind(number) = item else {
+                        return Err(invalid_result());
+                    };
+                    self.node()?;
+                    serde_json::to_writer(&mut self.output, number).map_err(|_| limit())?;
+                }
+            };
+        }
+        match element {
+            Type::U8 => integers!(U8),
+            Type::U32 => integers!(U32),
+            _ => {
+                for (index, value) in values.iter().enumerate() {
+                    self.comma(index)?;
+                    self.value(&element, value)?;
+                }
+            }
         }
         self.close(b']')
     }

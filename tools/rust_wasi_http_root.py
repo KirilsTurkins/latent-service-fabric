@@ -108,7 +108,7 @@ def argument(graph: dict, name: str, value) -> str:
     return name
 
 
-BINDGEN_OPTIONS = {'0.62.0': 'async: false', '0.63.0': 'sync: true'}
+BINDGEN_OPTIONS = {'0.62.0': 'async: false', '0.63.0': 'sync: true', '0.64.1': 'sync: true'}
 
 
 def captured_bindgen_rows(lock: bytes) -> list[dict]:
@@ -205,7 +205,7 @@ def selected_bindgen(lock: bytes, *, manifest: bytes | None = None,
     return version
 
 
-def forwarding_source(graph: dict, *, bindgen_version: str = '0.63.0') -> tuple[bytes, list[dict]]:
+def forwarding_source(graph: dict, *, bindgen_version: str = '0.64.1') -> tuple[bytes, list[dict]]:
     if bindgen_version not in BINDGEN_OPTIONS:
         raise ValueError('rust-http-root-exact-captured-bindgen-required')
     option = BINDGEN_OPTIONS[bindgen_version]

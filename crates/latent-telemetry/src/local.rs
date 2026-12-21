@@ -134,11 +134,12 @@ impl StructuredLocalSink {
     pub(crate) fn push_lifecycle_record(
         &self,
         log: crate::observer::LifecycleRecord,
+        bytes: usize,
     ) -> Result<(), PlatformError> {
-        let bytes = log
-            .bytes()
-            .filter(|&bytes| bytes <= self.config.maximum_bytes);
-        self.retain(Record::Event(log), bytes)
+        self.retain(
+            Record::Event(log),
+            (bytes <= self.config.maximum_bytes).then_some(bytes),
+        )
     }
 
     fn retain(&self, record: Record, bytes: Option<usize>) -> Result<(), PlatformError> {

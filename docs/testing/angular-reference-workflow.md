@@ -11,7 +11,18 @@ resources before teardown.
 
 Use `tools/build_angular_reference.py` for the maintained two-build application, then the ignored `phase3_reference_fixture::export_actual_angular_reference_fixtures` fixture export and `tools/run_angular_reference_workflow.py`. The runner requires the actual CLI, node, compiler, build fixtures, pinned Node.js, Chromium and installed toolchain paths. The framework and runtime support boundary is documented in [Angular builds](../component-development/angular-build.md).
 
+For comparisons, build each side with its own CLI, adapter source, signing
+fixture exporter, compiler and node. The renderer profile covers the adapter
+source bytes. Mixing these inputs can yield a correctly rejected publication.
+Hold the Node.js and Chromium versions, served application and resource
+limits fixed. Use a fresh private fixture directory for every run.
+
 ## Reading the timings
+
+Each asset entry records the GET and conditional HEAD round trips in
+nanoseconds. The render observations include guest fuel, wall time, peak
+accounted memory and outbound calls alongside the CLI round trip. A failed
+node startup retains the bounded diagnostic when available.
 
 The public browser opens `/`, `/data` and `/` in separate pages in one
 Chromium context. These navigations run with normal browser caching. Only

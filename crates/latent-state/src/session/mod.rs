@@ -623,14 +623,20 @@ impl StateSession {
         } else {
             None
         };
-        let space = codec::key_prefix(&self.scope)?;
-        let mut physical_prefix = space.clone();
-        physical_prefix.extend_from_slice(prefix);
+        let physical_prefix = codec::physical_key(&self.scope, prefix)?;
+        let space = &physical_prefix[..physical_prefix.len() - prefix.len()];
+        let mut seek = Vec::new();
         let mut entries = Vec::new();
         let mut encoded_bytes = 0usize;
         loop {
-            let Some(candidate) =
-                self.next_candidate(view, prefix, &space, &physical_prefix, after.as_deref())?
+            let Some(candidate) = self.next_candidate(
+                view,
+                prefix,
+                space,
+                &physical_prefix,
+                after.as_deref(),
+                &mut seek,
+            )?
             else {
                 return Ok(StatePage {
                     entries,
@@ -686,16 +692,19 @@ impl StateSession {
         space: &[u8],
         physical_prefix: &[u8],
         after: Option<&[u8]>,
+        seek: &mut Vec<u8>,
     ) -> Result<Option<Candidate>, StateError> {
         let physical_after = after.map(|after| {
-            let mut key = space.to_vec();
-            key.extend_from_slice(after);
-            key
+            seek.clear();
+            seek.reserve(space.len() + after.len());
+            seek.extend_from_slice(space);
+            seek.extend_from_slice(after);
+            seek.as_slice()
         });
         let raw = view.scan_after(
             Family::State,
             physical_prefix,
-            physical_after.as_deref(),
+            physical_after,
             1,
             2 * 1024 * 1024 + 4096,
         )?;
@@ -961,11 +970,9 @@ fn namespace_key(scope: &StateScope) -> Result<RowKey, StateError> {
 }
 fn state_key(scope: &StateScope, key: &[u8]) -> Result<RowKey, StateError> {
     check_key(key)?;
-    let mut bytes = codec::key_prefix(scope)?;
-    bytes.extend_from_slice(key);
     Ok(RowKey {
         family: Family::State,
-        key: bytes,
+        key: codec::physical_key(scope, key)?,
     })
 }
 fn usage_key(scope: &StateScope) -> Result<RowKey, StateError> {

@@ -31,7 +31,7 @@
       {
         "env": {
           "GH_TOKEN": "${{ github.token }}",
-          "LSF_PAIRED_INSTALLS": "${{ inputs.platform == 'applications-performance' }}"
+          "LSF_PAIRED_INSTALLS": "${{ inputs.platform == 'applications-performance' || inputs.platform == 'applications-guests' }}"
         },
         "if": "startsWith(inputs.platform, 'applications')",
         "name": "Assemble the matching launcher and independent checkout measurements",
@@ -51,7 +51,7 @@
   },
   "jobId": "support",
   "kind": "job",
-  "reviewReason": "Prepare both authenticated installation inputs for a paired application run only on the opt-in performance schedule.",
+  "reviewReason": "Compare fixed signed guest components and SDK rebuilds on fresh Linux nodes in a separate schedule.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-packaged-qualification.yml"
 }

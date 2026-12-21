@@ -162,7 +162,7 @@ impl PolicyStore {
             .iter()
             .map(|row| {
                 Ok(Loaded {
-                    stamp: Stamp::new(row.revision),
+                    stamp: Stamp::new(row),
                     document: row
                         .document
                         .as_ref()

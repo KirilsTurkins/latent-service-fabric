@@ -91,7 +91,7 @@ def arm(app, parent, language, index):
     return result
 
 
-def run(support, work, projects, candidate, verifier, language, report):
+def run(support, work, projects, candidate, verifier, language, report, *, guests=False):
     base = work / 'release'
     base.mkdir(mode=0o700)
     cli, env, installed = invocations.install(support / 'reference', base, verifier=verifier)
@@ -110,6 +110,11 @@ def run(support, work, projects, candidate, verifier, language, report):
                             'referenceInstallation': installed, 'trials': rows,
                             'candidateWheel': (support / 'install.txt').read_text('ascii').strip().split(':')[-1],
                             'driver': digest((support / 'experience.pyz').read_bytes())}
+    if guests:
+        require(candidate.backend == 'linux', 'guest comparison requires Linux')
+        from . import guest_cost
+        report['comparison']['guests'] = guest_cost.run(clients, folders, language)
+        return
     for pair in range(PAIRS):
         for side in list(clients)[::1 if pair % 2 == 0 else -1]:
             trial = arm(clients[side], folders[side], language, pair)

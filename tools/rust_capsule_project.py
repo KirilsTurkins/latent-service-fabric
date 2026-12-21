@@ -145,13 +145,42 @@ def fresh(directory: Path) -> Path:
     return directory
 
 
-def locked_dependencies(name: str) -> bytes:
-    """Use a reviewed Cargo-generated lock, allowing only the root name to vary."""
+# The owned-worker catalogue authenticates the complete compiler WIT sections.
+# Its generator and encoder must move with a new authenticated worker graph.
+WORKER_BINDGEN = "0.63.0"
+WORKER_GRAPH = {"0.64.1": WORKER_BINDGEN, "0.264.0": "0.262.0", "0.2.192": "0.2.191"}
+
+
+def binding_lock(*, worker=False) -> str:
     raw = (ROOT / "tools/rust_capsule.lock").read_text()
+    if not worker:
+        return raw
+    registry = tomllib.loads((ROOT / "tools/rust_worker_registry.lock").read_text())
+    digests = {(row["name"], row["version"], row.get("source")): row.get("checksum")
+               for row in registry["package"]}
+    for row in tomllib.loads(raw)["package"]:
+        version = WORKER_GRAPH.get(row["version"])
+        if version is not None:
+            checksum = digests[(row["name"], version, row["source"])]
+            raw = raw.replace(row["checksum"], checksum)
+    for version, replacement in WORKER_GRAPH.items():
+        raw = raw.replace(version + '"', replacement + '"')
+    if f'name = "wit-bindgen"\nversion = "{WORKER_BINDGEN}"' not in raw:
+        raise ValueError("unreviewed Rust worker binding graph")
+    return raw
+
+
+def locked_dependencies(name: str, *, worker=False) -> bytes:
+    """Use a reviewed Cargo-generated lock, allowing only the root name to vary."""
+    raw = binding_lock(worker=worker)
     reviewed = tomllib.loads(raw)
     authoritative = tomllib.loads((ROOT / "Cargo.lock").read_text())
     packages = {(p["name"], p["version"], p.get("source")): p
                 for p in authoritative["package"]}
+    if worker:
+        registry = tomllib.loads((ROOT / "tools/rust_worker_registry.lock").read_text())
+        packages.update({(p["name"], p["version"], p.get("source")): p for p in registry["package"]
+                         if p["version"] in WORKER_GRAPH.values()})
     template = "latent-capsule-template"
     for package in reviewed["package"]:
         if package["name"] == template:
@@ -273,7 +302,7 @@ def template_source(root: Path, template: str) -> Path:
 
 
 def create(directory: Path, template: str, name: str | None = None, *, runtime_profile=None,
-           event_profile: str | None = None) -> Path:
+           event_profile: str | None = None, worker_bindings: bool = False) -> Path:
     if event_profile is not None and (template != "transactional-aggregate"
             or not isinstance(event_profile, str)
             or re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event_profile) is None):
@@ -312,8 +341,17 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
             "`cargo test --locked --offline --lib` here.\n\n"
             "Check the Wasm component and the deployment separately with `dev build` and `dev test`.\n")
     vendor = sdk_files()
+    worker_bindings = worker_bindings or standard.has_threads(selected_runtime)
+    if worker_bindings:
+        dependencies = pins["rust"]["dependencies"]
+        declaration = f'wit-bindgen = "={dependencies["wit-bindgen"]}"'.encode()
+        if vendor["Cargo.toml"].count(declaration) != 1:
+            raise ValueError("unexpected worker binding selection")
+        vendor["Cargo.toml"] = vendor["Cargo.toml"].replace(
+            declaration, f'wit-bindgen = "={WORKER_BINDGEN}"'.encode())
+        dependencies["wit-bindgen"] = WORKER_BINDGEN
     files = {"src/lib.rs": code.encode(), "wit/world.wit": wit,
-             "Cargo.lock": locked_dependencies(name),
+             "Cargo.lock": locked_dependencies(name, worker=worker_bindings),
              "rust-toolchain.toml": read_file(ROOT / "rust-toolchain.toml"),
              ".gitignore": b"/target/\n",
              "README.md": (f"# {name}\n\nEdit `src/lib.rs` and `wit/world.wit`. Keep `vendor/lsf` unchanged.\n"

@@ -479,10 +479,22 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
             167_675,
         ),
         (
+            &secure,
+            RUST_WASI_SOCKET_WALL_ENTROPY_TIMERS_V4_BUILD_TYPE,
+            "sha256:d1cd6f04c2b6ce7ab15e3622ca8c7734f69092c33bd6127f09cae9319b1369cf",
+            167_774,
+        ),
+        (
             &value,
             RUST_WASI_SOCKET_TIMERS_V3_BUILD_TYPE,
             "sha256:3b8e63ed24276dc3c02ece97a156b3b22523827ad7734abfa68ff811d7c7703d",
             162_512,
+        ),
+        (
+            &value,
+            RUST_WASI_SOCKET_TIMERS_V4_BUILD_TYPE,
+            "sha256:90b8cd529986d549ccd86361f84991d968732a9dd6e468d364199dc27bb72a73",
+            162_338,
         ),
         (
             &value,
@@ -491,10 +503,22 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
             150_601,
         ),
         (
+            &value,
+            RUST_WASI_SOCKET_V4_BUILD_TYPE,
+            "sha256:dff89e38376bcd08ac11f3f53c0829faf96492dfd7ccdbcde5f0930a574a2724",
+            150_711,
+        ),
+        (
             &secure,
             RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE,
             "sha256:508c740de8e1f0d0fd748c70de0014bcfb9cc7d92e47302824ff242799a9332c",
             155_188,
+        ),
+        (
+            &secure,
+            RUST_WASI_SOCKET_WALL_ENTROPY_V4_BUILD_TYPE,
+            "sha256:83a4dee911315b4436ae0a3eff13654538e0752fd0abd4a5fe619a9056291eab",
+            155_030,
         ),
     ] {
         let mut current = legacy.clone();
@@ -514,9 +538,13 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
             RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE,
             RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE,
             RUST_WASI_SOCKET_V3_BUILD_TYPE,
+            RUST_WASI_SOCKET_V4_BUILD_TYPE,
             RUST_WASI_SOCKET_TIMERS_V3_BUILD_TYPE,
+            RUST_WASI_SOCKET_TIMERS_V4_BUILD_TYPE,
             RUST_WASI_SOCKET_WALL_ENTROPY_TIMERS_V3_BUILD_TYPE,
+            RUST_WASI_SOCKET_WALL_ENTROPY_TIMERS_V4_BUILD_TYPE,
             RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE,
+            RUST_WASI_SOCKET_WALL_ENTROPY_V4_BUILD_TYPE,
         ] {
             policy["requirements"][0]["buildType"] = kind.into();
             let result = verifier(&policy).verify_package(&subject(), evidence.as_ref(), NOW);

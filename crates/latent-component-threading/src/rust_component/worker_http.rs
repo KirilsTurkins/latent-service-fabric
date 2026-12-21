@@ -22,9 +22,19 @@ mod current {
         digest: [u8; 32],
     }
 
-    // The beta.1 adapter grows by 41 bytes. Retain the complete outer
-    // framing for each signed SDK and check the nested guest independently.
+    // The 0.64.1 HTTP adapter contributes 338704 bytes. Preserve each prior
+    // SDK's complete envelope and independently validate the selected guest.
     const OUTER: Shell = Shell {
+        offset: 340588,
+        kind: 4,
+        bytes: 362974,
+        digest: [
+            0xe3, 0x4a, 0x02, 0xad, 0xc2, 0x91, 0xd2, 0xda, 0x14, 0x44, 0x68, 0x1b, 0xaf, 0x12,
+            0x38, 0xde, 0x25, 0x8d, 0x9c, 0x14, 0x50, 0x18, 0x25, 0x73, 0xe1, 0x34, 0xed, 0xfe,
+            0xc9, 0xe8, 0xf5, 0xdf,
+        ],
+    };
+    const BETA_1_OUTER: Shell = Shell {
         offset: 339080,
         kind: 4,
         bytes: 361466,
@@ -145,6 +155,7 @@ mod current {
     pub fn verify(wrapped: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
         let (component, delta) = rust_original_delta::split_unverified(wrapped)?;
         let application = child(component, &OUTER)
+            .or_else(|_| child(component, &BETA_1_OUTER))
             .or_else(|_| child(component, &BETA_0_OUTER))
             .or_else(|_| child(component, &PRE_BETA_OUTER))
             .or_else(|_| child(component, &LARGER_OUTER))

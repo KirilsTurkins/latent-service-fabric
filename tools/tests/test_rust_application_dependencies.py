@@ -196,7 +196,8 @@ class StagedRustLinker(unittest.TestCase):
                     self.assertEqual(args, (project, output, sdk / "bin/capsule-contracts", None,
                                            "https://github.com/KirilsTurkins/latent-service-fabric"))
                     self.assertEqual(kwargs, {"offline": True, "host_linker": project.parent / "build-cache/host-linker",
-                                              "rust_bin": sdk / "rust/bin", "executable_approval": approval})
+                                              "rust_bin": sdk / "rust/bin", "executable_approval": approval,
+                                              "direct_exports_only": True})
 
                 with patch.dict(os.environ, {"PATH": str(ambient), "CARGO_HOME": str(ambient / "cargo")}), \
                         patch.object(adapter.platform, "machine", return_value="x86_64"), \

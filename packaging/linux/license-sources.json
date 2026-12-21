@@ -46,17 +46,17 @@
     },
     {
       "repository": "https://github.com/grpc/grpc-rust",
-      "sourceCommit": "d58edc2d0013a5a8644209555423416ce4594202",
+      "sourceCommit": "d993440cf0f035a86931e6f7dfaae35fbfe2eaa3",
       "license": "MIT",
-      "sourceUrl": "https://github.com/grpc/grpc-rust/blob/d58edc2d0013a5a8644209555423416ce4594202/LICENSE",
+      "sourceUrl": "https://github.com/grpc/grpc-rust/blob/d993440cf0f035a86931e6f7dfaae35fbfe2eaa3/LICENSE",
       "donor": {
         "name": "tonic",
-        "version": "0.14.10",
+        "version": "0.14.11",
         "file": "LICENSE"
       },
       "sha256": "5c686e0f7978412b49187ae0e9f77e9b52eea9d8d2e6c0de8694b35817d873b1",
       "packages": {
-        "tonic-prost": "0.14.10"
+        "tonic-prost": "0.14.11"
       }
     },
     {

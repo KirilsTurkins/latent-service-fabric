@@ -17,7 +17,7 @@ from tools.tests import test_rust_dependency_authoring as fixture
 
 
 class CargoResolverSelection(unittest.TestCase):
-    def test_worker_cache_fetches_only_the_locked_executor_and_timer(self):
+    def test_worker_cache_fetches_only_the_locked_executor_timer_and_generator(self):
         from tools import dev_rust_thread_runtime as runtime, rust_standard_thread_profile as profile
         from tools import rust_standard_timer_profile as timer
         commands = []
@@ -27,7 +27,7 @@ class CargoResolverSelection(unittest.TestCase):
             self.assertEqual(args[:-1], ('fetch', '--locked', '--manifest-path'))
             self.assertEqual(tomllib.loads(manifest.read_text())['dependencies'], {
                 profile.EXECUTOR: {'version': '=' + profile.EXECUTOR_VERSION, 'features': ['thread-pool']},
-                timer.PACKAGE: '=' + timer.VERSION})
+                timer.PACKAGE: '=' + timer.VERSION, 'wit-bindgen': '=0.63.0'})
             commands.append((label, cargo, manifest.with_name('Cargo.lock').read_bytes()))
 
         packages = runtime.fetch_worker_registry('installed-cargo', capture)

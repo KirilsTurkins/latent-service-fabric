@@ -101,7 +101,8 @@ def call(control, fixture, args, *, payload=None, app=False, timeout=30):
 
 
 @contextlib.contextmanager
-def serve(binary, control, fixture, *, enforce, cpus, client_cpus, diagnostic=None, shared_group=None):
+def serve(binary, control, fixture, *, enforce, cpus, client_cpus, diagnostic=None, shared_group=None,
+          ready_seconds=30):
     command = [str(binary), "serve", "--config", str(getattr(fixture, 'node', fixture.path / 'node.json'))]
     env = {k: v for k, v in os.environ.items() if not k.startswith("LSF_STAGE_")}
     if diagnostic:
@@ -115,7 +116,7 @@ def serve(binary, control, fixture, *, enforce, cpus, client_cpus, diagnostic=No
             owner = harness.OwnedProcess(command, fixture.path / f"server-{fixture.launches}.log",
                                          "installed", 900, ROOT, env=env)
         try:
-            event = owner.ready()
+            event = owner.ready(timeout=ready_seconds)
             if harness.endpoint(event) != "http://" + fixture.settings["bind"]:
                 raise ValueError("unexpected installed endpoint")
             with machine.affinity(client_cpus):

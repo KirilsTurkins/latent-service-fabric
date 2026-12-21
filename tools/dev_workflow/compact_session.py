@@ -378,6 +378,8 @@ class Session:
             with self.step('prepare'), state.lock(self.ws):
                 self.check()
                 preparation = {'consent': True, 'admission': self.item['admission']}
+                if self.view.spec.profile == 'standard' and not self.view.access and self.view.spec.template != 'task-delay':
+                    preparation['foreground'] = True
                 if self.view.access and self.view.access.fixtures:
                     preparation['fixtures'] = dict(self.view.access.fixtures)
                     if self.item.get('provider'):

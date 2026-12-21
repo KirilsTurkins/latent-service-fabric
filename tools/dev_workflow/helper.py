@@ -494,7 +494,7 @@ def operate(request, root, prepare_state_roots, transaction_status, *, prior_too
                 members(arguments, {"aggregate"})
                 return perform(root, arguments["aggregate"])
             from .node_test_profile import prepare
-            members(arguments, {"consent", "admission"}, {"toolRoot", "fixtures"})
+            members(arguments, {"consent", "admission"}, {"toolRoot", "fixtures", "foreground"})
             installation(root)
             descriptor = state.load(root, "project.json")["descriptor"]
             tool_root = arguments.get("toolRoot")
@@ -502,7 +502,8 @@ def operate(request, root, prepare_state_roots, transaction_status, *, prior_too
                 from .tool_install import selected_root
                 tool_root = selected_root(root, descriptor)
             return prepare(root, descriptor, consent=arguments["consent"], admission=arguments["admission"],
-                           tool_root=Path(tool_root) if tool_root else None, fixtures=arguments.get("fixtures"))
+                           tool_root=Path(tool_root) if tool_root else None, fixtures=arguments.get("fixtures"),
+                           foreground=arguments.get("foreground", False))
         if operation == "recover":
             return recover(root, arguments)
         if operation == "purge":

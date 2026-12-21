@@ -24,17 +24,17 @@ use state::State;
 
 pub(super) fn params(
     types: &[Type],
-    payload: &[u8],
+    input: super::parse::Checked<'_>,
     limits: ValueCodecLimits,
 ) -> Result<Vec<Val>, PlatformError> {
-    params_with_state(types, payload, State::new(limits))
+    params_with_state(types, input, State::new(limits))
         .map(|owned| owned.values)
         .map_err(|(error, _)| error)
 }
 
 pub(super) fn params_accounted(
     types: &[Type],
-    payload: &[u8],
+    input: super::parse::Checked<'_>,
     limits: ValueCodecLimits,
     budget: &latent_core::ActivationBudget,
 ) -> Result<super::memory::OwnedValues, (PlatformError, bool)> {
@@ -42,21 +42,22 @@ pub(super) fn params_accounted(
     state.memory = super::memory::Escrow::new(Some(budget));
     // Normalized input and serde's escaped-string scratch may coexist and
     // reallocate. This input-sized escrow precedes either allocation.
-    let scratch = payload
+    let scratch = input
+        .bytes
         .len()
         .checked_mul(4)
         .and_then(|n| n.checked_add(256))
         .ok_or_else(|| (super::limit(), false))?;
     state.memory.add(scratch).map_err(|error| (error, true))?;
-    params_with_state(types, payload, state)
+    params_with_state(types, input, state)
 }
 
 fn params_with_state(
     types: &[Type],
-    payload: &[u8],
+    input: super::parse::Checked<'_>,
     mut state: State,
 ) -> Result<super::memory::OwnedValues, (PlatformError, bool)> {
-    let normalized = super::parse::normalize_negative_zero(payload);
+    let normalized = input.normalized();
     let mut deserializer = serde_json::Deserializer::from_slice(&normalized);
     let result = sequences::Params {
         state: &mut state,

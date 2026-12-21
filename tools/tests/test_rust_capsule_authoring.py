@@ -15,6 +15,50 @@ from tools import rust_capsule_project as project
 from tools import rust_standard_logging_inputs as standard
 
 
+class ExportBindingsTests(unittest.TestCase):
+    def setUp(self):
+        from tools import rust_direct_bindings as direct
+        self.direct = direct
+        self.pins = {"template": {"name": "greeting"},
+                     "toolchain": {"rust": {"dependencies": {"wit-bindgen": "0.64.1"}}}}
+        self.files = {
+            "src/lib.rs": b"fn message() {}\n" + direct.BRIDGE + b"\n}\n",
+            "wit/world.wit": b"world service {}",
+            "Cargo.toml": (b'[package]\nname = "hello"\nversion = "1.0.0"\n'
+                           b"[target.'cfg(target_arch = \"wasm32\")'.dependencies]\n"
+                           b'wit-bindgen = "=0.64.1"\n' + direct.SDK + b'\n[workspace]\n'),
+            "Cargo.lock": b"original",
+        }
+
+    def test_only_plain_generated_export_uses_the_cli(self):
+        for extra in ({"src/other.rs": b""}, {"wit/extra.wit": b""},
+                      {"latent.dependencies.json": b"{}"}, {"build.rs": b""},
+                      {"wit/world.wit": b"world service { import x; }"},
+                      {"src/lib.rs": b"use latent_guest::guest;\n" + self.files["src/lib.rs"]},
+                      {"src/lib.rs": self.files["src/lib.rs"].replace(b"service", b"alternate")},
+                      {"Cargo.toml": self.files["Cargo.toml"] + b"\n[features]\nother=[]\n"}):
+            with self.subTest(paths=tuple(extra)):
+                self.assertIsNone(self.direct.select({**self.files, **extra}, self.pins))
+        self.pins["template"]["name"] = "transactional-aggregate"
+        self.assertIsNone(self.direct.select(self.files, self.pins))
+
+    def test_recheck_keeps_locked_inputs_and_rejects_replaced_compiler_bytes(self):
+        chosen = self.direct.select(self.files, self.pins)
+        self.assertEqual(set(chosen), {"src/lib.rs", "Cargo.toml"})
+        self.assertIn(b'include!("lsf_service.rs")', chosen["src/lib.rs"])
+        self.assertIn(b"default-features = false", chosen["Cargo.toml"])
+        chosen[self.direct.GENERATED] = b"generated"
+        for path in chosen:
+            edited = {**self.files, **chosen, path: b"replaced"}
+            with self.assertRaisesRegex(ValueError, "changed during compilation"):
+                self.direct.recheck(edited, self.files, chosen)
+        actual = {**self.files, **chosen}
+        materials = self.direct.recheck(actual, self.files, chosen)
+        self.assertEqual(actual, self.files)
+        self.assertEqual(len(materials), 3)
+        self.assertEqual({row["digest"] for row in materials}, {project.digest(raw) for raw in chosen.values()})
+
+
 class PrintedAuthoringGuideTests(unittest.TestCase):
     def test_six_numbered_tutorial_steps_own_their_bash_commands(self):
         from tools.qualify_rust_capsules import guide_steps, read_authoring_guide
@@ -180,7 +224,7 @@ class RustProjectTests(unittest.TestCase):
         toolchain = {"contracts": {}, "rust": {"dependencies": {"wit-bindgen": "0.62.0"}}}
         self.assertEqual(build.binding_generator_version(toolchain), "0.62.0")
         toolchain["contracts"]["wit-bindgen-cli"] = "0.62.0"
-        toolchain["rust"]["dependencies"]["wit-bindgen"] = "0.63.0"
+        toolchain["rust"]["dependencies"]["wit-bindgen"] = "0.64.1"
         self.assertEqual(build.binding_generator_version(toolchain), "0.62.0")
 
     @classmethod

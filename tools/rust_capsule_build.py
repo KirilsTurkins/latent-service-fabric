@@ -33,7 +33,8 @@ RECIPE = ("tools/rust_capsule.py", "tools/rust_capsule_project.py", "tools/rust_
           "tools/dev_workflow/common.py", "tools/dev_workflow/transaction_binding.py")
 RECIPE += ("tools/application_dependencies.py", "tools/application_dependency_store.py", "tools/application_dependency_tools.py",
            "tools/application_dependency_approval.py", "tools/rust_application_dependencies.py", "tools/captured_compiler_isolation.py")
-RECIPE += ("tools/rust_dependency_authoring.py", "tools/cargo_native_authoring.py", "tools/rust_capsule.lock") + guest_authoring_frontend.RECIPE
+RECIPE += ("tools/rust_dependency_authoring.py", "tools/cargo_native_authoring.py", "tools/rust_capsule.lock",
+           "tools/rust_worker_registry.lock") + guest_authoring_frontend.RECIPE
 RECIPE += ("tools/guest_dependency_inputs.py", "tools/dev_workflow/__init__.py",
            "tools/dev_workflow/project.py", "tools/dev_workflow/dependencies.py",
            "tools/dev_workflow/resource_inputs.py",
@@ -42,7 +43,7 @@ RECIPE += ("tools/guest_dependency_inputs.py", "tools/dev_workflow/__init__.py",
 RECIPE += ("tools/transaction_guest_project.py", "tools/dev_workflow/transaction_binding.py")
 RECIPE += (*guest_compatibility_build.RECIPE, guest_compatibility_build.RETENTION_SOURCE)
 RECIPE += guest_compatibility_context_build.RECIPE
-RECIPE += ('tools/guest_runtime_receipts.py',)
+RECIPE += ('tools/guest_runtime_receipts.py', 'tools/rust_direct_bindings.py')
 RECIPE += ('tools/dev_workflow/executable_approval.py', 'tools/rust_compiler_environment.py')
 RECIPE += guest_resources.RECIPE
 STANDARD_RECIPE = (
@@ -504,6 +505,7 @@ def compile_contracts(commands, contracts: Path, files: dict[str, bytes], world:
 def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path | None,
           repository: str, *, offline: bool = False, host_linker: Path | None = None,
           rust_bin: Path | None = None, executable_approval: str | None = None,
+          direct_exports_only: bool = False,
           standard_runtime: Path | None = None, http_runtime: Path | None = None,
           timer_runtime: Path | None = None,
           wasi_sdk: Path | None = None, _deadline: float | None = None) -> Path:
@@ -696,6 +698,11 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             if version != ["wit-bindgen-cli", binding_generator_version(pins["toolchain"])]:
                 raise ValueError("wit-bindgen CLI does not match the project pin")
             binding_digest = binding_check(work, pins, commands, paths["wit-bindgen"])
+            export_inputs = None
+            if (direct_exports_only and runtime_profile == standard.DEFAULT and closure is None
+                    and offline and rust_bin is not None and executable_approval is None):
+                from tools import rust_direct_bindings
+                export_inputs = rust_direct_bindings.prepare(work, files, pins, commands, paths["wit-bindgen"])
             stage = "compile"
             diagnostics = ["--message-format=json"] if packager is None or uses_timers else []
             compile_arguments = ["rustc", "--locked", "--release", "--lib", "--target", target, *diagnostics]
@@ -830,6 +837,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 environment_guard.check_unchanged(commands.environment)
                 if output_guard is not None:
                     output_guard.check_unchanged()
+            if export_inputs is not None:
+                export_materials = rust_direct_bindings.recheck(captured_files, files, export_inputs)
             observed.check_unchanged()
             if captured_files != files:
                 raise ValueError("project changed during the observed build")
@@ -839,6 +848,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             for material in materials:
                 if file_identity(paths[material["name"]], material["name"]) != material:
                     raise ValueError("tool binary changed during the build")
+            if export_inputs is not None:
+                materials.extend(export_materials)
             if prepared_runtime is not None:
                 prepared_runtime.check()
                 if thread_component is not None:

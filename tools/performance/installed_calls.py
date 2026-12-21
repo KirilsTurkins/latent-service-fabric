@@ -10,7 +10,7 @@ from .run import harness, rpc_offers
 from .windows import window
 
 
-def batch(server, driver: Path, label: str, plan, count, warm=0):
+def window_calls(server, driver: Path, label: str, plan, count, warm=0):
     if not 0 < count <= 10000 or not 0 <= warm <= 100 or not label.replace("-", "").isalnum():
         raise ValueError("unbounded installed call window")
     fixture = server.fixture
@@ -19,11 +19,20 @@ def batch(server, driver: Path, label: str, plan, count, warm=0):
     plan = {**plan, "warmup_attempts": warm, "measured_attempts": count, "concurrency": 1,
             "maximum_output_bytes": 8 * 1024**2 + (count + warm) * 16384}
     start = machine.sample(server.owner, server.group)
-    harness.batch({"id": label, "client_plan": plan}, label, "lsf", "http://" + fixture.settings["bind"],
-                  server.owner, driver, directory, fixture.path, credential=token)
+    _, first = harness.batch({"id": label, "client_plan": plan}, label, "lsf",
+                             "http://" + fixture.settings["bind"], server.owner,
+                             driver, directory, fixture.path, credential=token)
     usage = machine.delta(start, machine.sample(server.owner, server.group))
     path = directory / "client/attempts.jsonl"
     summary = window(rpc_offers(path, {**plan, "run_id": label}), count, 0, plan["budget_millis"] * 1000)
+    return path, summary, {"case": label, "calls": count, "useful_per_second": summary["goodput"], "server": usage,
+                           "latency_us": summary["all_offers_us"], "outcomes": summary["outcomes"],
+                           "first_response_ns": first - server.owner.started_ns if first is not None else None}
+
+
+def batch(server, driver: Path, label: str, plan, count, warm=0):
+    path, summary, receipt = window_calls(server, driver, label, plan, count, warm)
+    fixture = server.fixture
     if summary["useful"] != count:
         raise ValueError(f"{label} unexpected outcome {summary['outcomes']}")
     charges = []
@@ -41,8 +50,7 @@ def batch(server, driver: Path, label: str, plan, count, warm=0):
             or any(c["active"] or c["queueDepth"] or c["quarantined"] for c in inventory["cellCapacity"])
             or int(inventory["cacheSummary"]["preparing"])):
         raise ValueError("installed workload still active")
-    return {"case": label, "calls": count, "useful_per_second": summary["goodput"], "server": usage,
-            "latency_us": summary["all_offers_us"], "cache": inventory["cacheSummary"],
+    return {**receipt, "cache": inventory["cacheSummary"],
             "child_calls": sorted({int(row["child_calls"]) for row in charges}),
             "median_fuel": statistics.median(int(row["cpu_fuel"]) for row in charges),
             "peak_memory_bytes": max(int(row["peak_memory_bytes"]) for row in charges),

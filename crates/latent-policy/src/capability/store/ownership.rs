@@ -76,13 +76,20 @@ impl Owner {
         self.readers.load(Ordering::Acquire) + self.mutation_readers.load(Ordering::Acquire)
     }
 }
+/// A record cannot change tenant or name across revisions. Keep this
+/// immutable identity with the original revision witness, so snapshots
+/// retain one owner instead of allocating the same strings on every check.
 pub(super) struct Stamp {
     pub revision: AtomicU64,
+    pub tenant: latent_core::TenantId,
+    pub id: Box<str>,
 }
 impl Stamp {
-    pub fn new(revision: u64) -> Arc<Self> {
+    pub fn new(record: &super::RecordView) -> Arc<Self> {
         Arc::new(Self {
-            revision: AtomicU64::new(revision),
+            revision: AtomicU64::new(record.revision),
+            tenant: latent_core::TenantId(record.tenant.clone()),
+            id: record.id.as_str().into(),
         })
     }
 }

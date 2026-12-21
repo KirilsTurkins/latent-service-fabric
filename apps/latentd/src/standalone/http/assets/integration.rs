@@ -307,7 +307,7 @@ async fn assets_and_response_cache_keep_independent_accounting_and_both_stop_on_
 async fn real_get_head_conditionals_and_atomic_release_replacement_never_need_a_renderer() {
     let h = Harness::new().await;
     let first = h.publish("first", b"<h1>one</h1>");
-    let (code, headers, bytes) = h.call("GET", &first, "", node_fixture::TOKEN).await;
+    let (code, headers, bytes) = h.serial_call("GET", &first, "", node_fixture::TOKEN).await;
     assert_eq!(code, 200);
     assert_eq!(bytes, b"<h1>one</h1>");
     assert!(headers.contains("Content-Type: text/html\r\n"));
@@ -316,14 +316,14 @@ async fn real_get_head_conditionals_and_atomic_release_replacement_never_need_a_
         .to_ascii_lowercase()
         .contains("x-content-type-options: nosniff"));
     let first_tag = etag(&headers).to_owned();
-    let (_, head, body) = h.call("HEAD", &first, "", node_fixture::TOKEN).await;
+    let (_, head, body) = h.serial_call("HEAD", &first, "", node_fixture::TOKEN).await;
     assert!(head.contains("Content-Length: 12\r\n"));
     assert_eq!(etag(&head), first_tag);
     assert!(body.is_empty());
     let condition = format!("If-None-Match: W/{first_tag}\r\n");
     for method in ["GET", "HEAD"] {
         let (status, header, body) = h
-            .call(method, &first, &condition, node_fixture::TOKEN)
+            .serial_call(method, &first, &condition, node_fixture::TOKEN)
             .await;
         assert_eq!(status, 304);
         assert!(!header.contains("Content-Length:"));
@@ -332,17 +332,19 @@ async fn real_get_head_conditionals_and_atomic_release_replacement_never_need_a_
     let second = h.publish("replacement", b"<h1>two</h1>");
     assert_ne!(first, second);
     let (code, header, body) = h
-        .call("GET", &second, &condition, node_fixture::TOKEN)
+        .serial_call("GET", &second, &condition, node_fixture::TOKEN)
         .await;
     assert_eq!(code, 200);
     assert_ne!(etag(&header), first_tag);
     assert_eq!(body, b"<h1>two</h1>");
     assert_eq!(
-        h.call("GET", &first, "", node_fixture::TOKEN).await.2,
+        h.serial_call("GET", &first, "", node_fixture::TOKEN)
+            .await
+            .2,
         b"<h1>one</h1>"
     );
     let (code, _, body) = h
-        .call(
+        .serial_call(
             "GET",
             &second,
             &format!("If-Match: {first_tag}\r\nIf-None-Match: *\r\n"),
