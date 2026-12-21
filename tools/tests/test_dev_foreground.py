@@ -162,7 +162,7 @@ class CompilerInputs(unittest.TestCase):
                 paths.verify_files(folder, [dict(entry, size=len(raw))], 128, "changed")
 
     def test_prior_inputs_are_copied_and_rechecked_against_current_kit(self):
-        from tools.dev_guest_tools import reuse_file
+        from tools.dev_workflow.paths import reuse_file
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             path, target = folder / "input", folder / "new"

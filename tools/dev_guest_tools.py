@@ -17,48 +17,12 @@ ZIG_BYTES = 55478392
 ZIG_INDEX_SHA256 = "ef56c81e58b41a72b2200506d4de22d7814123a19366036bb8b818433c1f58c4"
 
 
-def reuse_file(root, entry, target, check):
-    """Only import declared compiler bytes into the new private attempt."""
-    import hashlib
-    # The Windows protected opener reports a generic refusal for an absent
-    # file. The no-follow open is still mandatory after this early miss.
-    if os.name == 'nt' and not os.path.lexists(root / paths.relative(entry['path'])):
-        return False
-    from contextlib import ExitStack
-    with ExitStack() as stack:
-        try:
-            descriptor = stack.enter_context(paths.opened(root, entry['path']))
-        except FileNotFoundError:
-            return False
-        with target.open('xb') as output:
-            before = os.fstat(descriptor)
-            size = 0
-            checksum = hashlib.sha256()
-            if before.st_size == entry['size']:
-                while raw := os.read(descriptor, 1024 * 1024):
-                    check()
-                    size += len(raw)
-                    if size > entry['size']:
-                        break
-                    checksum.update(raw)
-                    output.write(raw)
-                if size == entry['size'] and 'sha256:' + checksum.hexdigest() == entry['sha256']:
-                    return True
-    target.unlink()
-    return False
-
-
-def previous_kit(part):
-    selected = os.environ.get("LSF_VERIFIED_KIT_INPUTS")
-    return paths.absolute(Path(selected)) / part if selected else None
-
-
 def reuse_zig(sdk, destination, check):
     """Copy only files named by the signed tool inventory's Zig index."""
     import tempfile
     from tools.dev_workflow.common import decode, digest
 
-    root = previous_kit('zig')
+    root = paths.previous_kit('zig')
     if root is None or not (sdk / 'zig-inputs.json').exists():
         return False
     maximum = 12 * 1024**2
@@ -81,7 +45,7 @@ def reuse_zig(sdk, destination, check):
             total += entry['size']
             require(0 <= entry['size'] <= 256 * 1024**2 and total <= 512 * 1024**2, 'guest-linker-expanded-limit')
             target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            if not reuse_file(root, entry, target, check):
+            if not paths.reuse_file(root, entry, target, check):
                 return False
             target.chmod(0o700 if name == 'zig' else 0o600)
         require((private / 'zig').is_file(), 'guest-linker-binary-missing')

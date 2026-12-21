@@ -145,6 +145,42 @@ def digest_file(root: Path, name: str, maximum: int = MAX_FILE, *, check=None) -
         return "sha256:" + checksum.hexdigest(), size
 
 
+def reuse_file(root, entry, target, check):
+    """Only import declared compiler bytes into the new private attempt."""
+    import hashlib
+    # The Windows protected opener reports a generic refusal for an absent
+    # file. The no-follow open is still mandatory after this early miss.
+    if os.name == 'nt' and not os.path.lexists(root / relative(entry['path'])):
+        return False
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        try:
+            descriptor = stack.enter_context(opened(root, entry['path']))
+        except FileNotFoundError:
+            return False
+        with target.open('xb') as output:
+            before = os.fstat(descriptor)
+            size = 0
+            checksum = hashlib.sha256()
+            if before.st_size == entry['size']:
+                while raw := os.read(descriptor, 1024 * 1024):
+                    check()
+                    size += len(raw)
+                    if size > entry['size']:
+                        break
+                    checksum.update(raw)
+                    output.write(raw)
+                if size == entry['size'] and 'sha256:' + checksum.hexdigest() == entry['sha256']:
+                    return True
+    target.unlink()
+    return False
+
+
+def previous_kit(part):
+    selected = os.environ.get("LSF_VERIFIED_KIT_INPUTS")
+    return absolute(Path(selected)) / part if selected else None
+
+
 def verify_files(root, entries, limit, error, *, check=None):
     """Hash every file. Only independent large inputs use worker threads.
 
