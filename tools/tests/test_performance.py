@@ -191,6 +191,26 @@ class ArrivalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 boundary(mutated)
 
+    def test_control_requires_exact_repeated_fields_and_private_identity(self):
+        import io
+        from time import monotonic_ns
+        from tools.performance.http_controls import response
+
+        class Peer(io.BytesIO):
+            recv = io.BytesIO.read
+
+        raw = (b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nX-Subject: web-user\r\n"
+               b"X-Activation: act-1\r\nX-Tag: alpha\r\nX-Tag: beta\r\n\r\nbody")
+        activation, first, last, received = response(Peer(raw), monotonic_ns(), b"body", False)
+        self.assertEqual((activation, received), (b"act-1", len(raw)))
+        self.assertGreaterEqual(last, first)
+        for changed in (raw.replace(b"alpha", b"beta"), raw.replace(b"web-user", b"foreign"),
+                        raw.replace(b"X-Tag:", b"Authorization: leaked\r\nX-Tag:"),
+                        raw.replace(b"Content-Length: 4", b"Content-Length: 4\r\nContent-Length: 4"),
+                        raw[:-1], raw + b"extra"):
+            with self.assertRaises(ValueError):
+                response(Peer(changed), monotonic_ns(), b"body", False)
+
     def test_authentication_and_fresh_http_activation(self):
         from tools.performance.http_load import validate
         body = b'{"greeting":"Hello Browser"}'

@@ -1,3 +1,5 @@
+mod performance;
+
 use super::{fixture, Request, Store};
 use crate::{
     config::NodeConfig,

@@ -61,14 +61,57 @@ def materialize(capsules, directory, settings):
     return package
 
 
-def attach(instance, startup):
+def sign(helper, package, settings, directory):
+    """Issue a one-hour, public-only test policy for the buffered web guest."""
+    import shutil
+    from tools.run_native_vm import check_public_fixture
+
+    inputs = directory / "inputs"
+    root = inputs / "examples/web"
+    wit = root / "wit"
+    wit.mkdir(parents=True, mode=0o700)
+    for name, target in (("component", "component.wasm"), ("manifest", "capsule.json")):
+        shutil.copyfile(package[name], root / target)
+    for module in ("context", "web"):
+        shutil.copyfile(ROOT / "wit/platform" / module / "package.wit", wit / f"{module}.wit")
+    (wit / "world.wit").write_text(
+        "package optimization:web@0.1.0;\nworld service {\n"
+        "  import latent:context/context@0.1.0;\n  export latent:web/application@0.1.0;\n}\n",
+        encoding="utf-8")
+    source = directory / "wit-inputs.json"
+    write(source, {"world": "optimization:web/service@0.1.0", "sources": [
+        {"path": "wit/" + path.name, "content": path.read_text(encoding="utf-8")}
+        for path in sorted(wit.glob("*.wit"))]})
+    generated = directory / "generated"
+    subprocess.run([ROOT / "target/release/examples/capsule_contracts", source, generated],
+                   timeout=30, check=True)
+    for name in ("contracts.json", "wit-lock.json"):
+        shutil.copyfile(generated / name, root / name)
+    layers = [
+        ("component.wasm", "component", "application/wasm"),
+        ("capsule.json", "capsule-manifest", "application/vnd.latent.capsule.manifest.v1+json"),
+        ("contracts.json", "contracts", "application/vnd.latent.contracts.v1+json"),
+        ("wit-lock.json", "wit-lock", "application/vnd.latent.wit-lock.v1+json")]
+    layers.extend(("wit/" + path.name, "asset", "text/plain") for path in sorted(wit.glob("*.wit")))
+    write(root / "package-source.json", {
+        "formatVersion": 1, "kind": "capsule", "name": "web-contract", "version": "0.1.0",
+        "entrypoint": "component.wasm", "annotations": {"org.latent.test-only": "native-runtime-vm"},
+        "layers": [{"path": name, "source": name, "role": role, "mediaType": media}
+                   for name, role, media in layers]})
+    signed = directory / "signed"
+    subprocess.run([helper, "--test-only-web", inputs, signed], timeout=60, check=True)
+    check_public_fixture(signed, file_id(package["component"])[7:])
+    package["signed"] = signed
+    settings["supplyChain"] = {"mode": "enforced", "policyFile": str(signed / "policy.json")}
+
+
+def attach(instance, startup, transport=None):
     endpoint = startup["httpEndpoint"]
     if not re.fullmatch(r"127\.0\.0\.1:[0-9]{1,5}", endpoint):
         raise ValueError("unexpected listener")
     instance.web = ("127.0.0.1", int(endpoint.split(":")[1]))
     path = instance.path
     deployment = json.loads((path / "deploy-0.log").read_bytes())["data"]["deployment"]
-    operation = "web-http"
     write(path / "pin.json", [{"profile": "buffered-v1", "method": "post", "scheme": "http",
                                "authority": HTTP["host"], "path": HTTP["path"], "query": {"none": None},
                                "headers": [], "media-type": {"some": HTTP["content_type"]},
@@ -80,20 +123,31 @@ def attach(instance, startup):
     pin = result["data"]["resolvedRevision"]
     if pin["publicationId"] != deployment["publication"]["id"]:
         raise ValueError("wrong web revision")
+    if transport:
+        scheme = "https" if transport["mode"] == "tls" else "http"
+        for method in ("POST", "GET"):
+            apply(instance, pin, deployment, method, scheme, "/", "prefix")
+    else:
+        apply(instance, pin, deployment, HTTP["method"], "http", HTTP["path"], "exact")
+
+
+def apply(instance, pin, deployment, method, scheme, route, match):
+    path = instance.path
+    operation = "web-http" if method == "POST" else "web-get"
     trigger = json.loads((ROOT / "examples/http-application/trigger.json").read_bytes())
     trigger["metadata"].update(tenant=TENANT, name=operation)
     trigger["spec"]["target"].update(service="web", publication=pin["publicationId"], revision=pin["revisionId"],
                                      deploymentGeneration=int(deployment["generation"]))
-    trigger["spec"]["configuration"].update(scheme="http", host=HTTP["host"], pathMatch="exact",
-                                            path=HTTP["path"], method=HTTP["method"])
-    write(path / "trigger.json", trigger)
+    trigger["spec"]["configuration"].update(scheme=scheme, host=HTTP["host"], pathMatch=match,
+                                            path=route, method=method)
+    write(path / f"{operation}.json", trigger)
     absent = subprocess.run([instance.control, "--config", instance.config, "--output", "json",
                              "trigger", "get", operation], stdout=subprocess.PIPE, timeout=5, check=False)
     if absent.returncode != 6:
         raise ValueError("trigger already present or lookup failed")
     state = json.loads(absent.stdout)["data"]["stateVersion"]
-    applied = harness.cli(instance.control, instance.config, ["trigger", "apply", str(path / "trigger.json"),
+    applied = harness.cli(instance.control, instance.config, ["trigger", "apply", str(path / f"{operation}.json"),
                           "--operation-id", operation, "--expected-generation", "0", "--expected-state-version",
-                          state], path / "trigger.log")
+                          state], path / f"{operation}.log")
     if applied["outcomeKnown"] is not True:
         raise ValueError("unknown trigger state")

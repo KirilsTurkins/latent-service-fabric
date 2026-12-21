@@ -12,7 +12,7 @@ import tempfile
 import time
 
 from tools import run_optimization_benchmarks as harness
-from . import campaign, counter, http_load, installed, machine, state, state_model
+from . import campaign, counter, http_load, installed, machine, product, state, state_model
 from .plan import file_id
 from .run import rpc, server
 from .score import require
@@ -88,8 +88,7 @@ def interval(host, pool, client, case, step, index, spin, quick):
 def pressure(args, host, placement, fixture, seed, case):
     rate = 24
     count = 288 if args.smoke else 1536
-    target = args.node / "target/release"
-    steps = (target / "latentd", target / "latent", fixture)
+    steps = (args.node / "latentd", args.node / "latent", fixture)
     with installed.serve(*steps, **placement) as writer:
         counter.prepare(writer)
         empty = state.inspect(writer)
@@ -130,8 +129,10 @@ def compare(args):
         for part in ("services", "state"):
             (path / part).mkdir(mode=0o700)
         fixture = installed.clone(args.source, path / "state", state=True)
+        engine = product.configuration(vars(args))
+        product.select(fixture, engine)
         with server(args.node, args.capsules, path / "services", web=True, peers=args.peers,
-                    cpus=cpus, enforce=True) as host, machine.affinity(client):
+                    binaries=args.node, options=engine, cpus=cpus, enforce=True) as host, machine.affinity(client):
             start = snapshot(host, "start")
             first = rpc(host, args.driver / "optimization-client", case, 0, 2, warmup=1, peer=1)
             require(first["useful"] == 2, "initial hot request failed")
@@ -143,7 +144,7 @@ def compare(args):
             campaign.verify_quiet(host)
             report.update(start=start, finish=snapshot(host, "end"))
     return {**report, "peers": args.peers, "schedule": args.schedule, "seed": seed, "smoke": args.smoke,
-            "node": file_id(args.node / "target/release/latentd"), "clean": True}
+            "node": file_id(args.node / "latentd"), "engine": args.engine, "clean": True}
 
 
 def main():
@@ -151,6 +152,7 @@ def main():
     for name in ("source", "node", "capsules", "driver", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--engine", choices=("default", "latency"), default="default")
     parser.add_argument("--peers", type=int, choices=(5, 24), required=True)
     parser.add_argument("--schedule", choices=CASES, required=True)
     args = parser.parse_args()

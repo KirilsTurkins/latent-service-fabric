@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 from pathlib import Path
+import time
 
 from . import installed, installed_calls, local_install
 from .plan import RPC
@@ -37,20 +39,53 @@ def measure(server, driver, chain, count):
         yield entry
 
 
+def pressure(server, chain):
+    """Distinguish a prompt mapped refusal from a successful child call."""
+    fixture = server.fixture
+    budget = fixture.path / "pressure-budget.json"
+    installed.write(budget, {"childCalls": 16, "cpuFuel": 10**9, "logBytes": 0,
+                             "memoryBytes": 67108864, "wallTimeLimitMillis": 5000})
+    mode = 2 if chain else 1
+    digest = 0
+    for _ in range(16):
+        digest = (31 * digest + ord("a")) % 2**32
+    for name, value in (("ready", 0), ("no-cell", mode), ("no-cell-again", mode), ("independent", 0)):
+        activation = "pressure-" + name
+        started = time.monotonic_ns()
+        data = installed.call(server.control, fixture, [
+            "invoke", "--service", local_install.CALLER, "--contract", plan(value)["contract"],
+            "--function", "run", "--activation-id", activation, "--budget", str(budget),
+            "--budget-profile", "phase3", "--input", "-"], payload=json.dumps([value]).encode())
+        elapsed = time.monotonic_ns() - started
+        result = json.loads(base64.b64decode(data["payload"]["data"], validate=True))
+        charged = data["consumption"]
+        if (result != [14 if value else digest] or data["activationId"] != activation
+                or data["resolvedRevision"]["publicationId"] != fixture.deployed["publication"]
+                or int(charged["childCalls"]) != value or elapsed >= 5_000_000_000):
+            raise ValueError("unexpected child response or missed original deadline")
+        yield {"case": name, "outcome": "resource-exhausted" if value else "success",
+               "command_ns": elapsed, "wall_us": int(charged["wallTimeMicros"]),
+               "child_calls": int(charged["childCalls"]), "fuel": int(charged["cpuFuel"])}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("kit", "work", "installation", "driver", "node", "output"):
         parser.add_argument("--" + key, required=True, type=Path)
     parser.add_argument("--chain", action="store_true")
+    parser.add_argument("--short-pool", action="store_true")
     parser.add_argument("--count", type=int, default=64)
     args = parser.parse_args()
     args.output.mkdir(mode=0o700)
-    fixture = local_install.configure(args.output, args.work, args.kit, args.installation, args.chain)
+    fixture = local_install.configure(args.output, args.work, args.kit, args.installation, args.chain,
+                                      short_pool=args.short_pool)
     with installed.serve(args.node, args.installation / "bin/latent", fixture,
                          enforce=True, cpus=(0, 2, 4, 6), client_cpus=(8, 10, 12, 14)) as server:
         local_install.deploy(server, args.work, args.chain)
         with (args.output / "summary.jsonl").open("x") as stream:
-            for entry in measure(server, args.driver, args.chain, args.count):
+            entries = (pressure(server, args.chain) if args.short_pool
+                       else measure(server, args.driver, args.chain, args.count))
+            for entry in entries:
                 print(json.dumps(entry), file=stream, flush=True)
 
 

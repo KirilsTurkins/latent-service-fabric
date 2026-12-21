@@ -23,7 +23,7 @@ LEAF = "examples/local-leaf"
 TARGET = "examples:callee/api@1.0.0"
 
 
-def configure(path, work, payload, installation, chain):
+def configure(path, work, payload, installation, chain, *, short_pool=False):
     installed.private(path, True)
     signed = path / "test-signing"
     local_build.sign(work, payload, signed, chain=chain)
@@ -42,7 +42,8 @@ def configure(path, work, payload, installation, chain):
              "project": "callee", "recipeSha256": callee["trust"]}
     config, _ = node_test_profile.configuration(original, caller["descriptor"], {"localService": local}, root=source)
     config["supplyChain"] = {"mode": "enforced", "policyFile": str(signed / "policy.json")}
-    config["cells"][0].update(capacity=3, queueCapacity=4)
+    capacity = (2 if chain else 1) if short_pool else 3
+    config["cells"][0].update(capacity=capacity, queueCapacity=4)
     config["budgetProfile"].update(maximumDepth=3, maximumLiveDescendants=2, maximumLiveChildren=1)
     if chain:
         config["providers"]["additionalLocalServices"] = [
