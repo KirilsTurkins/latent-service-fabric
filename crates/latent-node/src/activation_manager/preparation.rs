@@ -23,6 +23,8 @@ impl Inner {
         budget: &ActivationBudget,
         transport: &TransportStop,
     ) -> Result<(PreparationKey, PreparedReadiness), PlatformError> {
+        let _ready = latent_core::measurement::Sample::for_activation(&envelope.activation_id.0)
+            .span(latent_core::measurement::Stage::Readiness);
         let release = &envelope
             .resolved_revision
             .as_ref()
@@ -95,6 +97,9 @@ impl Inner {
         key: &PreparationKey,
         ready: PreparedReadiness,
     ) -> Result<(PreparedUse, Vec<BoundImport>), PlatformError> {
+        let _materialize =
+            latent_core::measurement::Sample::for_activation(&envelope.activation_id.0)
+                .span(latent_core::measurement::Stage::Materialize);
         if control.token().is_cancelled() {
             return Err(cancelled(control.token()));
         }

@@ -106,10 +106,10 @@ def node_configuration(data_directory: Path) -> dict:
     }
 
 
-def cli_config(directory: Path, endpoint: str, name: str) -> Path:
+def cli_config(directory: Path, endpoint: str, name: str, *, tenant=TENANT, token=TOKEN) -> Path:
     path = directory / name
     write(path, {"formatVersion": 1, "defaultProfile": "benchmark", "profiles": [{
-        "name": "benchmark", "endpoint": endpoint, "tenant": TENANT, "token": TOKEN,
+        "name": "benchmark", "endpoint": endpoint, "tenant": tenant, "token": token,
         "connectTimeoutMillis": 5000, "rpcTimeoutMillis": 5000,
     }]})
     return path

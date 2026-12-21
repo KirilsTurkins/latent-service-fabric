@@ -124,6 +124,13 @@ impl Inner {
             return Ok(());
         };
         let quarantined = lifecycle.quarantine_reason.is_some();
+        use latent_core::measurement::{Sample, Stage};
+        let _disposition =
+            Sample::for_activation(&lifecycle.activation_id().0).span(if quarantined {
+                Stage::Quarantine
+            } else {
+                Stage::Disposition
+            });
         let quarantine_reason = lifecycle.quarantine_reason.take();
         let disposition = async move {
             if let Some(reason) = quarantine_reason {
@@ -154,6 +161,8 @@ impl Inner {
         mut envelope: ActivationEnvelope,
         lifecycle: &mut Lifecycle,
     ) -> Result<ActivationOutcome, PlatformError> {
+        use latent_core::measurement::{Sample, Stage};
+        let sample = Sample::for_activation(&envelope.activation_id.0);
         let token = lifecycle.registration().token();
         let transport = Arc::clone(&lifecycle.transport_stop);
         if token.is_cancelled() {
@@ -182,10 +191,12 @@ impl Inner {
                 &self.clock,
                 &transport,
             );
+            let select = sample.span(Stage::Select);
             let catalog = self.dependencies.catalog.pin()?;
             let resolved = wait
                 .check(|| catalog.resolve(&envelope.target, Some(&envelope.activation_id.0)))
                 .await?;
+            drop(select);
             Some(
                 wait.check(|| {
                     self.resolve_and_admit_input(
@@ -300,6 +311,7 @@ impl Inner {
             }
         };
         let scheduled = if let Some(permit) = permit {
+            let _queue = sample.span(Stage::Queue);
             stage(
                 self.dependencies
                     .scheduler
@@ -351,6 +363,9 @@ impl Inner {
         prepared: PreparedUse,
         imports: Vec<BoundImport>,
     ) -> Result<ActivationOutcome, PlatformError> {
+        use latent_core::measurement::{Sample, Stage};
+        let sample = Sample::for_activation(&envelope.activation_id.0);
+        let checks = sample.span(Stage::FinalChecks);
         let expiry = budget.deadline().monotonic();
         if control.token().is_cancelled() {
             return Err(cancelled(control.token()));
@@ -392,6 +407,8 @@ impl Inner {
         };
         lifecycle.advance(ActivationPhase::Running, Metadata::new())?;
         lifecycle.transport_stop.mark_backend_started();
+        drop(checks);
+        let running = sample.span(Stage::Execution);
         let report = execution(
             self.dependencies
                 .backend
@@ -403,6 +420,7 @@ impl Inner {
             control.transport(),
         )
         .await;
+        drop(running);
         if let Some(host) = lifecycle.transaction_host.as_ref() {
             host.observe_host_result(report.host_result);
         }
@@ -452,6 +470,8 @@ impl Inner {
             Arc<dyn latent_routing::ActivationCatalog>,
         )>,
     ) -> Result<(AdmissionPermit, Option<latent_core::ChildBudgetOwner>), PlatformError> {
+        let _admit = latent_core::measurement::Sample::for_activation(&envelope.activation_id.0)
+            .span(latent_core::measurement::Stage::Admit);
         // A single immutable catalog view supplies both revision selection and
         // policy, even if a deployment changes while this invocation is queued.
         let (resolved, catalog) = if let Some(selected) = selected {

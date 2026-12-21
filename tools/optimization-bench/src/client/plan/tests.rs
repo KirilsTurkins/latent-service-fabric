@@ -68,3 +68,24 @@ fn malformed_workload_and_unknown_plan_fields_are_rejected() {
     value["retry_count"] = json!(1);
     assert!(serde_json::from_value::<Plan>(value).is_err());
 }
+
+#[test]
+fn paced_arrivals_are_opt_in_bounded_and_keep_legacy_plans_unchanged() {
+    let mut plan = fixture();
+    plan.schedule = Schedule::Paced {
+        interval_nanos: 100_000,
+        burst: 2,
+    };
+    assert!(plan.validate().is_err());
+    plan.schema = "latent.optimization.client-plan.v2".into();
+    assert!(plan.validate().is_ok());
+    for (interval_nanos, burst) in [(0, 1), (10_000, 0), (1, 3), (u64::MAX, 1)] {
+        plan.schedule = Schedule::Paced {
+            interval_nanos,
+            burst,
+        };
+        assert_eq!(plan.validate(), Err("invalid-arrival-schedule"));
+    }
+    plan.schedule = Schedule::ClosedLoop;
+    assert!(plan.validate().is_err());
+}

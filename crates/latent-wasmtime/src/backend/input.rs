@@ -87,7 +87,26 @@ impl WasmtimeBackend {
             .await
         };
         timing.backend_total_micros = elapsed_micros(started);
-        self.lock_timings().insert(activation_id.0, timing);
+        {
+            use latent_core::measurement::{Sample, Stage};
+            let sample = Sample::for_activation(&activation_id.0);
+            sample.record(Stage::BackendSetup, timing.backend_setup_micros);
+            sample.record(Stage::Guest, timing.guest_call_micros);
+            sample.record(Stage::HostImports, timing.host_call_micros);
+            sample.record(Stage::HostCalls, timing.host_call_count);
+            sample.record(Stage::PostReturn, timing.component_post_return_micros);
+            sample.record(
+                Stage::Reclamation,
+                timing.activation_resource_reclamation_micros,
+            );
+            sample.record(Stage::Classification, timing.outcome_classification_micros);
+            sample.record(Stage::BackendTotal, timing.backend_total_micros);
+            let wait = sample.span(Stage::TimingWait);
+            let mut store = self.lock_timings();
+            drop(wait);
+            let _hold = sample.span(Stage::TimingHold);
+            store.insert(activation_id.0, timing);
+        }
         // The actual invoking future and its Store have been destroyed before
         // returning here. Release conservative cached-stack capacity before
         // either observer publishes the final reusable proof.

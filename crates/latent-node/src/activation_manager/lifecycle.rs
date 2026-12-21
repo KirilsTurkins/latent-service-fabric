@@ -241,6 +241,8 @@ impl Lifecycle {
     }
 
     fn publish(&mut self, mut outcome: ActivationOutcome) -> ActivationOutcome {
+        let _publish = latent_core::measurement::Sample::for_activation(&self.activation_id().0)
+            .span(latent_core::measurement::Stage::Retirement);
         let commit_accepted = self.registration().commit_accepted();
         if let Some(stop) = self.transport_stop.failure().filter(|_| !commit_accepted) {
             // Raw interruption is provisional, not an accepted explicit Cancel.

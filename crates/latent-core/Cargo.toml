@@ -13,6 +13,7 @@ workspace = true
 [features]
 # Opt-in neutral helpers; no production dependencies or runtime scheduling hooks.
 test-support = []
+measurement-stages = []
 
 [dependencies]
 bytes.workspace = true

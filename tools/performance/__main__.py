@@ -1,0 +1,98 @@
+"""python3 -m tools.performance --help"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from .plan import LOAD, ROOT, WARM, manifest
+from .score import evaluate, require
+
+
+def read(path):
+    require(path.is_file() and path.stat().st_size <= 16 * 1024**2, "input exceeds 16 MiB")
+    return json.loads(path.read_bytes())
+
+
+def execute(args):
+    from . import build, campaign, controls, report
+    if args.mode == "smoke":
+        print(controls.smoke(ROOT, args.target, args.profile))
+        return 0
+    require(not args.output.exists() and args.output.parent.is_dir(), "choose a fresh output file")
+    args.hints = LOAD["search_start"]
+    args.cases = args.cases or WARM
+    require(1 <= args.pairs <= 100 and len(args.cases) == len(set(args.cases)), "invalid repetitions or cases")
+    if args.mode == "full":
+        require(args.calibration and args.pairs >= LOAD["minimum_pairs"], "need calibration and at least five pairs")
+    inputs = build.prepare(args)
+    if args.mode == "profile":
+        from .profile import profile
+        inputs["diagnostic"] = profile(args)
+        from .linux_profile import diagnostic
+        inputs["profiles"] = [diagnostic(args, name, case) for name in ("perf", "heaptrack")
+                              if getattr(args, name) for case in ("echo", "transform")]
+    elif args.mode == "controls":
+        inputs["controls"] = controls.controls(args)
+        inputs["clock"] = controls.clock()
+    else:
+        if args.mode in ("repeat", "full"):
+            control = read(args.calibration)
+            args.anchor = report.calibration(control)
+            require(all(control[key] == inputs[key] for key in ("driver", "reference", "plan")),
+                    "changed reference or client")
+            require(control["host"] == campaign.machine.environment(args.output.parent), "host changed")
+            inputs["calibration"] = control
+        campaign.trials(args, inputs, lambda text: print(text, flush=True))
+    inputs["complete"] = True
+    campaign.checkpoint(args.output, inputs)
+    if args.mode == "calibrate":
+        print(json.dumps(report.calibration(inputs)))
+    if args.mode == "full":
+        data = {"schema": "lsf.performance.pairs.v1", "candidate": inputs["candidate"]["commit"],
+                "pairs": args.pairs, "rows": report.observations(inputs)}
+        summary = evaluate(data, family=["warm_p99_us", "useful_per_second"])
+        print(json.dumps(summary, indent=2))
+        return int(summary["decision"] != "partial")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Standalone performance comparisons")
+    parser.add_argument("mode", choices=("plan", "smoke", "calibrate", "repeat", "controls", "profile", "full", "score"))
+    parser.add_argument("--reference", type=Path, help="clean beta.1 checkout")
+    parser.add_argument("--candidate", type=Path, default=ROOT)
+    parser.add_argument("--profile", default="release", choices=("debug", "release"), help="smoke only")
+    parser.add_argument("--target", type=Path, default=ROOT / "target", help="existing smoke target root")
+    parser.add_argument("--pairs", type=int, default=5)
+    parser.add_argument("--cases", choices=WARM, nargs="+")
+    parser.add_argument("--calibration", type=Path)
+    parser.add_argument("--reuse", action="store_true", help="recheck local source and binary receipts")
+    parser.add_argument("--enforce", action="store_true", help="also bound the diagnostic controls")
+    parser.add_argument("--perf", type=Path, help="optional installed Linux perf executable for profile")
+    parser.add_argument("--heaptrack", type=Path, help="optional installed libheaptrack_preload.so for profile")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--input", type=Path)
+    args = parser.parse_args()
+    if args.mode == "plan":
+        print(json.dumps(manifest(), indent=2))
+        return 0
+    if args.mode == "score":
+        if not args.input:
+            parser.error("score requires --input")
+        result = evaluate(read(args.input))
+        print(json.dumps(result, indent=2))
+        return int(result["decision"] != "pass")
+    if args.mode != "smoke" and (not args.output or not args.reference):
+        parser.error("choose --reference and --output outside the repository")
+    if args.mode in ("repeat", "full") and not args.calibration:
+        parser.error("choose --calibration")
+    if args.mode in ("calibrate", "repeat", "controls"):
+        args.candidate = args.reference
+    if args.output:
+        args.output = args.output.resolve()
+    return execute(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

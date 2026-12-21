@@ -78,6 +78,17 @@ impl<R: InvocationRuntime + ?Sized + 'static> InvocationService for InvocationSe
         &self,
         mut request: Request<proto::InvokeRequest>,
     ) -> Result<Response<proto::InvokeResponse>, Status> {
+        use latent_core::measurement::{Sample, Stage};
+        let sample_id = Sample::for_activation(
+            request
+                .get_ref()
+                .activation_id
+                .as_deref()
+                .unwrap_or_default(),
+        );
+        let _wire = sample_id.span(Stage::WireOwner);
+        let validate = sample_id.span(Stage::WireValidate);
+        sample_id.record(Stage::InputBytes, request.get_ref().payload.len() as u64);
         let context = authentication::take_context(
             &mut request,
             &self.limits,
@@ -141,6 +152,7 @@ impl<R: InvocationRuntime + ?Sized + 'static> InvocationService for InvocationSe
         };
         // Keep the owner outside select: Tokio destroys moved branch futures
         // before invoking a handler, which would lose the deadline drop cause.
+        drop(validate);
         let mut invocation = PendingInvocation {
             future: Some(self.runtime.invoke(command, cancellation.clone())),
             cancellation,
@@ -168,9 +180,13 @@ impl<R: InvocationRuntime + ?Sized + 'static> InvocationService for InvocationSe
         };
         invocation.armed = false;
         drop(invocation);
+        let _encode = sample_id.span(Stage::Encode);
         let response = result.map_err(platform_status)?;
         validation::validate_runtime_response(&response, &self.limits)?;
         let response = conversion::public_invocation_response_to_proto(response, &self.limits);
+        if let Some(proto::invoke_response::Result::Success(result)) = &response.result {
+            sample_id.record(Stage::ReplyBytes, result.payload.len() as u64);
+        }
         ensure_encoded_size(&response, self.limits.max_message_bytes)?;
         Ok(Response::new(response))
     }
