@@ -37,7 +37,8 @@ def send(server, driver, mode, count, rate, *, audit=False):
 
 
 class Trial:
-    def __init__(self, source, folder, node, control, driver, *, cpus, client_cpus, enforce=True):
+    def __init__(self, source, folder, node, control, driver, *, cpus, client_cpus, enforce=True, engine=None):
+        self.engine = engine
         self.source, self.folder = source, folder
         self.node, self.control, self.driver = node, control, driver
         self.placement = dict(enforce=enforce, cpus=cpus, client_cpus=client_cpus)
@@ -45,7 +46,9 @@ class Trial:
     def sample(self, mode, count, rate, *, audit=False, diagnostic=None):
         started = time.monotonic_ns()
         with tempfile.TemporaryDirectory(dir=self.folder) as temporary:
+            from .product import select
             fixture = installed.clone(self.source, Path(temporary), state=True)
+            select(fixture, self.engine)
             steps = (self.node, self.control, fixture)
             with installed.serve(*steps, **self.placement, diagnostic=diagnostic) as server:
                 prepare(server)
@@ -78,7 +81,9 @@ class Trial:
 
     def recovery(self):
         with tempfile.TemporaryDirectory(dir=self.folder) as temporary:
+            from .product import select
             fixture = installed.clone(self.source, Path(temporary), state=True)
+            select(fixture, self.engine)
             steps = (self.node, self.control, fixture)
             with installed.serve(*steps, **self.placement) as server:
                 prepare(server)

@@ -48,6 +48,17 @@ includes observed build provenance and license texts. It excludes private
 test keys and expiring admission policy. No reproducible-build or SLSA level
 is claimed.
 
+The native Linux builder needs `llvm-tools-preview` from the pinned Rust
+toolchain. It compiles an instrumented node, runs 64 checked requests to the
+maintained Echo capsule on a private loopback endpoint, then merges only the
+node's sample. The final executables use that profile with the original
+x86-64 CPU baseline. The profile, training credentials and sample state are
+temporary. The provenance records the source, compiler, recipe, input hashes,
+merged profile digest and flags. No externally supplied profile is accepted.
+A plain locked Cargo release build remains available for an unprofiled
+comparison. Timing and execution order can affect profile counts, so compare
+artifact digests from the actual build used for each run.
+
 Before publication the gate checks the authenticated archive's `LICENSE`
 and `NOTICE` digests against the reviewed checkout. Generated release notes
 link to that exact source and identify Elastic License 2.0 (`Elastic-2.0`)
