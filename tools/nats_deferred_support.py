@@ -49,6 +49,19 @@ class DeferredClient(Client):
         if "error" in response:
             raise RuntimeError("finite durable stream creation failed")
 
+    def create_input(self):
+        stream = self.request("$JS.API.STREAM.CREATE.INBOX", {
+            "name": "INBOX", "subjects": ["lsf.trigger.a"],
+            "storage": "file", "num_replicas": 1, "retention": "limits",
+            "discard": "new", "max_msgs": 64, "max_bytes": 1048576,
+            "max_msg_size": 65536, "max_age": 0, "duplicate_window": 30000000000,
+            "deny_delete": True, "deny_purge": True,
+        })
+        if "error" in stream:
+            raise RuntimeError("bounded broker input stream creation failed")
+        self.create_input_consumer()
+        return {**self.qualification(), "streamCreated": stream["created"]}
+
     def create_input_consumer(self):
         response = self.request("$JS.API.CONSUMER.DURABLE.CREATE.INBOX.INPUT", {
             "stream_name": "INBOX", "config": {
@@ -73,18 +86,11 @@ class DeferredClient(Client):
             print(json.dumps(self.qualification(), separators=(",", ":")))
         elif operation == "input-inspection-setup":
             self.request("$JS.API.STREAM.DELETE.INBOX", {})
-            stream = self.request("$JS.API.STREAM.CREATE.INBOX", {
-                "name": "INBOX", "subjects": ["lsf.trigger.a"],
-                "storage": "file", "num_replicas": 1, "retention": "limits",
-                "discard": "new", "max_msgs": 64, "max_bytes": 1048576,
-                "max_msg_size": 65536, "max_age": 0, "duplicate_window": 30000000000,
-                "deny_delete": True, "deny_purge": True,
-            })
-            self.create_input_consumer()
+            qualification = self.create_input()
             published = self.request("lsf.trigger.a", ["unclaimed"])
-            if any("error" in value for value in (stream, published)):
+            if "error" in published:
                 raise RuntimeError("bounded broker inspection fixture setup failed")
-            print(json.dumps({**self.qualification(), "streamCreated": stream["created"]}))
+            print(json.dumps(qualification))
         elif operation == "input-inspection-state":
             print(json.dumps(self.request("$JS.API.CONSUMER.INFO.INBOX.INPUT", {})))
         elif operation == "input-inspection-recreate-consumer":

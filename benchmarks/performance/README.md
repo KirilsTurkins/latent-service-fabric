@@ -366,6 +366,32 @@ command. Recovery reads must reproduce every successful identity, one replay
 and the final 16 counts without changing command or effect counts. The
 operator token and raw replies remain inside the disposable workspace.
 
+### Recover a transactional JetStream delivery
+
+Use the same Linux installation, counter build prerequisites and test signer
+as the signed state trials. Supply the reviewed NATS Server 2.14.6 Linux
+x86-64 archive. Only run this on a disposable test host.
+
+```sh
+python3 -m tools.performance.inbox --installation "$release" \
+  --node "$candidate/target/release/latentd" --control "$reference/target/release/latent" \
+  --archive "$archive" --signer "$kit/sdk/bin/capsule-test-signer" \
+  --output "$runs/inbox.json"
+```
+
+The test enrolls a fresh source, publishes a single increment of seven
+and withholds the broker permission to acknowledge it. It reads the new
+value through the application credential and checks the retained commit
+after stopping. It restores that permission on the same durable consumer
+and restarts both owners. Expect two deliveries, one backend start, one
+recovered result and a final value of seven. A stopped-node inspection
+checks both acknowledgement positions and the original attempt.
+
+The local intervals end at an observed reply. They include client work and
+polling. Restart time excludes the required stopped-node lease wait. The
+delivery-error count includes an outstanding pull cancelled during shutdown.
+The last delivery must independently report the expected disposition.
+
 ### Exercise the installed Order Draft
 
 On Linux x86-64, use a private, disposable LSF state root with a verified
