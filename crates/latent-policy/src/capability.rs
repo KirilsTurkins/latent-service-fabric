@@ -184,17 +184,7 @@ fn operation(contract: &str, name: &str) -> bool {
             "shutdown",
             "close",
         ],
-        "latent:http/streaming@0.3.0" => &[
-            "open",
-            "write",
-            "finish",
-            "read",
-            "chunk-bytes",
-            "trailers",
-            "abort-upload",
-            "abort-body",
-        ],
-        "latent:http/phase-timing@0.4.0" => &[
+        "latent:http/streaming@0.3.0" | "latent:http/phase-timing@0.4.0" => &[
             "open",
             "write",
             "finish",
@@ -206,50 +196,57 @@ fn operation(contract: &str, name: &str) -> bool {
         ],
         "latent:telemetry/custom@0.1.0" => &["emit-metric"],
         "latent:service/invoke@0.1.0" => &["call"],
-        "latent:state/key-value@0.2.0" => &[
-            "acquire-command",
-            "acquire-query",
-            "info",
-            "query-info",
-            "get",
-            "get-query",
-            "scan",
-            "scan-query",
-            "describe-page",
-            "page-next",
-            "put",
-            "delete",
-            // Host domain operations use the same current policy intersection;
-            // these labels do not add guest WIT functions or constructors.
-            "commit",
-            "read-result",
-            "read-delegated-result",
-            "inspect-effect",
-            "cancel-command",
-            "namespace-create",
-            "namespace-inspect",
-            "namespace-list",
-            "namespace-quiesce",
-            "namespace-retire",
-            "namespace-destroy",
-            "namespace-recreate",
-            "namespace-snapshot",
-            "namespace-inspect-restore",
-            "namespace-restore",
-            "namespace-schema-migrate",
-            "namespace-review-recovery",
-            "namespace-enroll-inbox-source",
-            "namespace-resume",
-            "effect-plan",
-            "effect-reconcile",
-            "effect-redrive",
-            "effect-terminate",
-            "state-checkpoint",
-            "purge-expired-payload",
-            "reclaim-retired-payload",
-        ],
+        "latent:state/key-value@0.2.0" => return state_operation(name),
         "latent:intents/staging@0.1.0" => &["stage"],
         _ => return false,
     };
     operations.contains(&name)
+}
+
+// Match by length and literal instead of walking the entire state vocabulary
+// for every imported operation and restriction in a live policy evaluation.
+fn state_operation(name: &str) -> bool {
+    matches!(
+        name,
+        "acquire-command"
+            | "acquire-query"
+            | "info"
+            | "query-info"
+            | "get"
+            | "get-query"
+            | "scan"
+            | "scan-query"
+            | "describe-page"
+            | "page-next"
+            | "put"
+            | "delete"
+            // Host domain operations use the same current policy intersection;
+            // these labels do not add guest WIT functions or constructors.
+            | "commit"
+            | "read-result"
+            | "read-delegated-result"
+            | "inspect-effect"
+            | "cancel-command"
+            | "namespace-create"
+            | "namespace-inspect"
+            | "namespace-list"
+            | "namespace-quiesce"
+            | "namespace-retire"
+            | "namespace-destroy"
+            | "namespace-recreate"
+            | "namespace-snapshot"
+            | "namespace-inspect-restore"
+            | "namespace-restore"
+            | "namespace-schema-migrate"
+            | "namespace-review-recovery"
+            | "namespace-enroll-inbox-source"
+            | "namespace-resume"
+            | "effect-plan"
+            | "effect-reconcile"
+            | "effect-redrive"
+            | "effect-terminate"
+            | "state-checkpoint"
+            | "purge-expired-payload"
+            | "reclaim-retired-payload"
+    )
 }

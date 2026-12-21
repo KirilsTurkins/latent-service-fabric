@@ -1,4 +1,6 @@
-use super::{invalid, operation, unique, CapabilityCeiling, ResourceConstraint, ResourceTarget};
+use super::{
+    invalid, operation, resources::CheckedTarget, unique, CapabilityCeiling, ResourceConstraint,
+};
 use latent_core::PlatformError;
 use serde::{Deserialize, Serialize};
 
@@ -60,14 +62,14 @@ impl GrantRestriction {
     pub(super) fn narrow(
         &self,
         operation: &str,
-        target: &ResourceTarget<'_>,
+        target: CheckedTarget<'_>,
         ceiling: CapabilityCeiling,
     ) -> Option<CapabilityCeiling> {
         if (!self.operations.is_empty() && !self.operations.iter().any(|value| value == operation))
             || self
                 .resources
                 .as_ref()
-                .is_some_and(|value| !value.covers(target))
+                .is_some_and(|value| !value.covers_checked(target))
         {
             return None;
         }

@@ -273,7 +273,16 @@ pub enum ResourceTarget<'a> {
     },
 }
 
+// A proof about syntax only. Its borrow ties every rule and narrowing to
+// this exact immutable target in the current evaluation.
+#[derive(Clone, Copy)]
+pub(super) struct CheckedTarget<'a>(&'a ResourceTarget<'a>);
+
 impl ResourceTarget<'_> {
+    pub(super) fn checked(&self) -> Option<CheckedTarget<'_>> {
+        self.valid().then_some(CheckedTarget(self))
+    }
+
     /// Validate only the closed target grammar, without allocating a JSON DTO.
     /// This is not a policy decision, provider installation, or execution grant.
     /// Serialized explanation inputs retain their separate document bounds.
@@ -392,11 +401,15 @@ impl ResourceConstraint {
         )
     }
 
+    #[cfg(test)]
     pub(super) fn covers(&self, target: &ResourceTarget<'_>) -> bool {
-        if !target.valid() {
-            return false;
-        }
-        match (self, target) {
+        target
+            .checked()
+            .is_some_and(|target| self.covers_checked(target))
+    }
+
+    pub(super) fn covers_checked(&self, target: CheckedTarget<'_>) -> bool {
+        match (self, target.0) {
             (Self::Context, ResourceTarget::Context)
             | (Self::Clock, ResourceTarget::Clock)
             | (Self::Random, ResourceTarget::Random) => true,
