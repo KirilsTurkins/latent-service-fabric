@@ -26,13 +26,13 @@
     },
     "provider-configuration": {
       "path": "apps/latentd/src/config/providers.rs",
-      "digest": "sha256:6174eff90b05fd3a13e6b8447a4e341efaa5b740b77b12e5ceb8142b2e188a6a",
-      "commit": "5c4454f8699bf43d09f95e3646df57c58dc8314a"
+      "digest": "sha256:9d46fac4e27957a72e948b514501ef51d94e811f9ede083a0b06d6449cba4ab7",
+      "commit": "c49bd6f2d14dd23775a759800307eb323780681e"
     },
     "node-composition": {
       "path": "apps/latentd/src/config/runtime.rs",
-      "digest": "sha256:0f439ea155616b63ecb7588597b965ffe31ffc41e70ea84dc6dd1c29a2850e03",
-      "commit": "67b1b1b5ba09a08bc4f00c2a64f463c3854f3a81"
+      "digest": "sha256:04bcb1de69207f2bd0b91faac6811935c533f5530143974885c5984576bc1ef9",
+      "commit": "04a5fdc564661c35ce38b95bf7d9c91f52ca79db"
     },
     "sealed-web-projection": {
       "path": "crates/latent-artifacts/src/local_repository/web/projection/metadata.rs",

@@ -246,7 +246,7 @@ impl LocalActivationJournal {
             .records
             .get(activation_id)
             .filter(|record| &record.tenant == tenant)
-            .map(|record| record.status.clone()))
+            .map(|record| record.public_status()))
     }
 
     pub fn events(

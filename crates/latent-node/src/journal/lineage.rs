@@ -39,9 +39,8 @@ impl RegistrationScope<'_> {
             Self::Broker(call) => {
                 // This checks the original live session, cancellation, ledger,
                 // deadline and exact broker-selected Service publication.
-                let selected = call.local_invocation_target(&envelope.target)?;
-                if selected.target != envelope.target
-                    || parent_id != call.activation_id()
+                call.check_local_envelope(&envelope.target)?;
+                if parent_id != call.activation_id()
                     || envelope.root_activation_id != *call.root_activation_id()
                     || envelope.principal != call.local_invocation_principal(tenant.clone())
                     || !owns_broker_parent(

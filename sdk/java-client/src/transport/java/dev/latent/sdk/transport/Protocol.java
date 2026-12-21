@@ -360,18 +360,42 @@ final class Protocol {
         };
     }
 
+    // One instance per decoded message. Descriptor indexes are dense even
+    // when wire tags are sparse or a later schema reserves earlier numbers.
+    static final class SeenFields {
+        private long low;
+        private Set<Integer> high;
+        private Set<Descriptors.OneofDescriptor> groups;
+
+        void accept(Descriptors.FieldDescriptor field) {
+            if (!field.isRepeated()) {
+                int index = field.getIndex();
+                if (index < Long.SIZE) {
+                    long bit = 1L << index;
+                    require((low & bit) == 0);
+                    low |= bit;
+                } else {
+                    if (high == null) high = new HashSet<>();
+                    require(high.add(index));
+                }
+            }
+            if (field.getContainingOneof() != null) {
+                if (groups == null) groups = new HashSet<>();
+                require(groups.add(field.getContainingOneof()));
+            }
+        }
+    }
+
     static void validateWire(CodedInputStream input, Descriptors.Descriptor descriptor, int depth) throws java.io.IOException {
         require(depth <= 32);
-        Set<Integer> seen = new HashSet<>();
-        Set<Descriptors.OneofDescriptor> groups = new HashSet<>();
+        var seen = new SeenFields();
         int entries = 0;
         while (!input.isAtEnd()) {
             require(++entries <= 65536);
             int tag = input.readTag();
             var field = descriptor.findFieldByNumber(tag >>> 3);
             if (field != null) {
-                require(field.isRepeated() || seen.add(field.getNumber()));
-                if (field.getContainingOneof() != null) require(groups.add(field.getContainingOneof()));
+                seen.accept(field);
                 if (field.getJavaType() == Descriptors.FieldDescriptor.JavaType.MESSAGE) {
                     require((tag & 7) == 2);
                     int size = input.readRawVarint32();

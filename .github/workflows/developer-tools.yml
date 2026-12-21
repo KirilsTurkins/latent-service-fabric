@@ -303,6 +303,24 @@ jobs:
           set -euo pipefail
           python3 -B tools/build_dev_clients.py --output target/dev-clients --c-build target/client-c --dotnet-build sdk/dotnet/Latent.Sdk.Transport/bin/Debug/net8.0
           python3 -B tools/run_dev_client_examples.py --candidate target/dev-clients/candidate --output "$RUNNER_TEMP/external-clients"
+      - name: Time the six external clients against the installed beta.1 reference
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          reference="$RUNNER_TEMP/lsf-client-reference"
+          archive="$reference/runtime.tar.gz"
+          mkdir "$reference" "$reference/node"
+          timeout 180s curl -fsSL --retry 2 --proto '=https' --max-filesize 42774001 \
+            https://github.com/KirilsTurkins/latent-service-fabric/releases/download/0.1.0-beta.1/dev-native-lsf-0.1.0-beta.1-x86_64-unknown-linux-gnu.tar.gz \
+            -o "$archive"
+          printf '%s  %s\n' b7fd51e4e02b2dabd7bd21f354a284bc0d4b67cb443eb087859363207ab68751 "$archive" | sha256sum --check --strict
+          tar --extract --gzip --no-same-owner --file "$archive" --directory "$reference/node"
+          cargo build --locked --manifest-path tools/native-fixture/Cargo.toml --target-dir "$PWD/target"
+          python3 -B -m tools.performance.clients --clients "$RUNNER_TEMP/external-clients/clients" \
+            --release "$reference/node" --signer "$PWD/target/debug/latent-native-vm-fixture" \
+            --output "$reference/timings.json"
       - name: Attest the external client candidate
         if: github.event_name != 'pull_request'
         id: attest-clients

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 
-from . import campaign, installed, machine
+from . import campaign, installed, machine, product as runtime
 from .plan import PLAN, RPC, assignment, fingerprint, signature
 from .score import require
 from tools import run_optimization_benchmarks as harness
@@ -51,32 +51,38 @@ def invoke(server, client, plan, index):
     return {"latency_ns": latency, "connect_ns": int(ready["connect_nanos"]), "server": usage}
 
 
-def sample(folder, source, node, control, client, language, cpus, client_cpus, *, diagnostic=None):
+def sample(folder, source, node, control, client, language, cpus, client_cpus, *, diagnostic=None, engine=None):
     plan = greeting(language)
     fixture = installed.clone(source, folder)
     require(fixture.settings["engine"] == {"javaGuest": language == "java"}
             and len(fixture.settings["cells"]) == 1 and fixture.settings["cells"][0]["capacity"] == 1,
             "use the stopped greeting's standard cell and portable engine")
+    runtime.select(fixture, engine)
     with installed.serve(node, control, fixture, enforce=True, cpus=cpus, client_cpus=client_cpus,
                          diagnostic=diagnostic) as server:
-        require(empty(server.inventory), "nonempty application cache")
-        cold = invoke(server, client, plan, 0)
-        warm = invoke(server, client, plan, 1)
-        deployment = fixture.deployed
-        status = installed.call(control, fixture, ["release", "lifecycle",
-                                "--publication", deployment["publication"]])["status"]
-        require(status["eligibility"] == "RELEASE_LIVE_ELIGIBILITY_ELIGIBLE"
-                and status["record"]["componentDigest"] == deployment["componentDigest"],
-                "ineligible release")
-        inventory = installed.call(control, fixture, ["node", "get", fixture.settings["nodeId"]])["inventory"]
-        cache = inventory["cacheSummary"]
-        require(int(cache["misses"]) == 1 and int(cache["entries"]) == 1 and int(cache["hits"]) >= 1
-                and int(cache["preparing"]) == 0 and not int(inventory["quotas"]["usage"]["activeActivations"])
-                and all(not (row["active"] or row["queueDepth"] or row["quarantined"])
-                        for row in inventory["cellCapacity"]), "unexpected compilation or incomplete drain")
-        return {"language": language, "startup_ns": server.startup_ns, "first": cold, "prepared": warm,
-                "cache": cache, "workload": fingerprint([fixture.identity, plan]),
-                "component": deployment["componentDigest"]}
+        return pair(server, client, plan, language, 0)
+
+
+def pair(server, client, plan, language, index):
+    fixture = server.fixture
+    require(empty(server.inventory), "nonempty application cache")
+    cold = invoke(server, client, plan, index)
+    warm = invoke(server, client, plan, index + 1)
+    deployment = fixture.deployed
+    status = installed.call(server.control, fixture, ["release", "lifecycle",
+                            "--publication", deployment["publication"]])["status"]
+    require(status["eligibility"] == "RELEASE_LIVE_ELIGIBILITY_ELIGIBLE"
+            and status["record"]["componentDigest"] == deployment["componentDigest"],
+            "ineligible release")
+    inventory = installed.call(server.control, fixture, ["node", "get", fixture.settings["nodeId"]])["inventory"]
+    cache = inventory["cacheSummary"]
+    require(int(cache["misses"]) == 1 and int(cache["entries"]) == 1 and int(cache["hits"]) >= 1
+            and int(cache["preparing"]) == 0 and not int(inventory["quotas"]["usage"]["activeActivations"])
+            and all(not (row["active"] or row["queueDepth"] or row["quarantined"])
+                    for row in inventory["cellCapacity"]), "unexpected compilation or incomplete drain")
+    return {"language": language, "startup_ns": server.startup_ns, "first": cold, "prepared": warm,
+            "cache": cache, "workload": fingerprint([fixture.identity, plan]),
+            "component": deployment["componentDigest"]}
 
 
 def trials(args, inputs):
@@ -88,9 +94,10 @@ def trials(args, inputs):
         for language in GUESTS:
             source = getattr(args, language).absolute()
             for side in assignment(pair):
-                binary = getattr(args, side) / "target/release/latentd"
+                binary = runtime.directory(args, side) / "latentd"
                 with tempfile.TemporaryDirectory(dir=home) as dirname:
-                    row = sample(Path(dirname), source, binary, control, args.driver, language, cpus, client)
+                    row = sample(Path(dirname), source, binary, control, args.driver, language, cpus, client,
+                                 engine=runtime.configuration(inputs[side]))
                 inputs["trials"].append({"pair": pair, "side": side, **row})
                 campaign.checkpoint(args.output, inputs)
                 print(language, pair, side, row["first"]["latency_ns"] / 1000, "us", flush=True)

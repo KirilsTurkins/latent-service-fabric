@@ -455,6 +455,16 @@ Configure a nonzero `maximumChildCalls` and enough cell capacity for parent and
 child; delegation remains bounded by the existing depth, descendant and parent
 budget rules. Startup does not publish or deploy either component.
 
+For a chain from A through B to C, install B as `localService`. Add C to
+`additionalLocalServices` using the same fields. Give A a binding to B and
+B a separate binding to C, each with its own caller grant and its own
+provider binding ID. No permission is transitive. All local installations
+must be in the first target's tenant. Use different provider IDs, service
+names and deployment IDs. The shared ceiling of 14 provider descriptors
+and 16 consumer bindings still applies. Three live activations need three
+available cells, two permitted descendants and sufficient depth, fuel,
+memory and time at each hop.
+
 An `events` entry contains `identity`, `configuration`, `credentialDirectory`,
 `credentialReference` and `credentialFile`. Set `credentialUsername` for a
 broker user and put its password in the credential file. Omit the username

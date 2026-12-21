@@ -220,12 +220,24 @@ async fn phase(
                 // This outer future runs on the calling thread of block_on.
                 // RPCs and the channel driver run on independent runtime workers.
                 // Use the absolute offset, never the previous actual dispatch.
-                if let Some(wait) =
-                    Duration::from_nanos(scheduled).checked_sub(anchor.instant.elapsed())
-                {
-                    std::thread::sleep(wait);
+                let due = anchor.instant + Duration::from_nanos(scheduled);
+                // Keep the final fraction of one timer tick on the sender's
+                // CPU. Late offers still carry their original deadline.
+                let sleep = due
+                    .saturating_duration_since(Instant::now())
+                    .saturating_sub(Duration::from_micros(100));
+                if !sleep.is_zero() {
+                    std::thread::sleep(sleep);
                 }
-                while let Some(result) = pending.try_join_next() {
+                while Instant::now() < due {
+                    std::hint::spin_loop();
+                }
+                // Serialization of other completions can wait until after
+                // dispatch unless a slot is actually needed for this offer.
+                while pending.len() >= context.plan.concurrency as usize {
+                    let Some(result) = pending.try_join_next() else {
+                        break;
+                    };
                     let row = result.map_err(|_| "invocation-task-failed")?;
                     records.accept(&row, output, first, client_started, &anchor)?;
                 }

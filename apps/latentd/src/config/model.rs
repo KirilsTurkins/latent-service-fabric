@@ -173,6 +173,7 @@ pub enum EngineOptimization {
     #[default]
     Speed,
     SpeedAndSize,
+    FastCompile,
 }
 
 #[derive(Clone, Deserialize)]

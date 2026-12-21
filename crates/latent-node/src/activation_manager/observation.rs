@@ -213,6 +213,12 @@ impl Observation {
                 });
             }
             if let Some(context) = &mut self.context {
+                if context.release.as_ref() == Some(&resolved.release)
+                    && context.revision.as_ref() == Some(&resolved.revision)
+                    && context.route_generation == Some(resolved.route_generation)
+                {
+                    return;
+                }
                 context.release = Some(resolved.release.clone());
                 context.revision = Some(resolved.revision.clone());
                 context.route_generation = Some(resolved.route_generation);

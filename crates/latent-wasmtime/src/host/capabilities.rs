@@ -124,15 +124,7 @@ impl HostCapabilities {
         digest: Option<latent_capabilities::broker::CapabilityRequestDigest>,
     ) -> Result<latent_capabilities::broker::CapabilityDispatch, PlatformError> {
         let session = self.session.as_ref().ok_or_else(super::service::denied)?;
-        let target = session.local_invocation_target(requested)?;
-        let resource = ResourceTarget::Service {
-            service: &target.target.service.0,
-            publication: target
-                .publication
-                .as_ref()
-                .expect("compiled scoped target")
-                .as_str(),
-        };
+        let resource = session.local_service_resource(requested)?;
         let mut cost = CapabilityCallCost::new(output_bytes).with_typed_input_bytes(typed_bytes);
         if let Some(digest) = digest {
             cost = cost.with_typed_request_digest(digest);

@@ -19,9 +19,9 @@ from .windows import NS, Offer, window
 
 @contextlib.contextmanager
 def server(source: Path, capsules: Path, directory: Path, *, native=False, web=False, churn=False,
-           enforce=False, cpus=None, options=None, peers=0, profile="release", target=None, env=None):
+           enforce=False, cpus=None, options=None, peers=0, profile="release", target=None, env=None, binaries=None, web_profile=None):
     target = target or source / "target"
-    control, binary = (target / profile / name for name in ("latent", "latentd"))
+    control, binary = ((binaries or target / profile) / name for name in ("latent", "latentd"))
     arm = "native" if native else "lsf"
     if native:
         command = [str(target / profile / "optimization-native"), "--listen", "127.0.0.1:0",
@@ -35,6 +35,15 @@ def server(source: Path, capsules: Path, directory: Path, *, native=False, web=F
         if web:
             from . import http
             packages = [http.materialize(capsules, directory / "fixtures", settings)]
+            if web_profile:
+                settings["httpIngress"]["transport"] = web_profile
+                http.sign(ROOT / "tools/native-fixture/target/release/latent-native-vm-fixture",
+                          packages[0], settings, directory)
+            if peers:
+                from .tenants import provision
+                rpc_inputs = fixtures.materialize(capsules / "optimization/optimization-capsule.wasm",
+                                                  directory / "rpc-inputs")
+                packages.extend(provision(directory, rpc_inputs[0], settings, peers))
         else:
             packages = fixtures.materialize(capsules / "optimization/optimization-capsule.wasm",
                                             directory / "fixtures")
@@ -46,6 +55,9 @@ def server(source: Path, capsules: Path, directory: Path, *, native=False, web=F
         fixtures.write(config, settings)
         config.chmod(0o600)
         harness.seed(binary, control, config, packages, directory)
+        if web_profile:
+            # The signed admission clock floor survives the seed process.
+            time.sleep(6)
         command = [str(binary), "serve", "--config", str(config)]
     with machine.node_group(enforce) as group:
         # Charge the image read to the launcher in both arms, including the first run.
@@ -63,7 +75,7 @@ def server(source: Path, capsules: Path, directory: Path, *, native=False, web=F
                 instance.config = fixtures.cli_config(directory, address, "measured-client.json")
                 harness.ready_node(control, instance.config, directory, "measured")
                 if web:
-                    http.attach(instance, event["record"])
+                    http.attach(instance, event["record"], web_profile)
             instance.ready_ns = time.monotonic_ns() - owner.started_ns
             yield instance
             owner.stop()

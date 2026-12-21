@@ -101,12 +101,13 @@ def call(control, fixture, args, *, payload=None, app=False, timeout=30):
 
 
 @contextlib.contextmanager
-def serve(binary, control, fixture, *, enforce, cpus, client_cpus, diagnostic=None):
+def serve(binary, control, fixture, *, enforce, cpus, client_cpus, diagnostic=None, shared_group=None):
     command = [str(binary), "serve", "--config", str(getattr(fixture, 'node', fixture.path / 'node.json'))]
     env = {k: v for k, v in os.environ.items() if not k.startswith("LSF_STAGE_")}
     if diagnostic:
         env.update(LSF_STAGE_STRIDE="1", LSF_STAGE_OUTPUT=str(diagnostic))
-    with machine.node_group(enforce) as group:
+    with (machine.node_group(enforce) if shared_group is None
+          else contextlib.nullcontext(shared_group)) as group:
         harness.digest(binary)
         harness.digest(control)
         with machine.launch(group, cpus):

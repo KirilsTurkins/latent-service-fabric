@@ -48,6 +48,25 @@ fixtures are local benchmark publications. Run installed, signed products
 separately before making product claims. Keep outputs private and follow the
 [retention rules](../../docs/testing/benchmark-retention.md).
 
+For an installed comparison, add `--runtime-package "$runtime"` to
+`full`, `state` and `portable`. Supply the root of a **verified** native
+candidate extracted from the same commit, with `bin/latentd` beneath it.
+The harness checks provenance and all three binary digests against the
+installation and source. These checks complement the publisher verification.
+Development test packages and differing toolchains are refused. The control
+continues to use the locked beta.1 source build.
+
+Choose one engine configuration before starting. Omit `--engine` for
+unchanged settings. To test the startup-oriented configuration, add
+`--engine latency` to **all three** comparisons. This selects
+`engine.optimization = "fast-compile"` and the bounded pooling allocator
+for multi-cell workloads. Single-cell nodes use on-demand allocation to avoid
+pool setup on the first call. Java always requires the on-demand allocator.
+The candidate identity records the choice. Mixing choices invalidates
+the combined score. The CPU, memory, worker, cell and cache ceilings stay
+fixed. Check compute-heavy workloads with both compiler choices before
+adopting the setting for other applications.
+
 ## Count work
 
 Echo and Transform share the same single-tenant authenticated Invoke endpoint,
@@ -224,6 +243,23 @@ The second invocation checks prepared reuse. Startup, connection and prepared
 latency are separate observations. Compare paired medians for the first
 invocation across independent resets.
 
+### Check isolated native reuse separately
+
+On Linux x86-64 the following diagnostic creates a private key and cache
+inside a temporary copy. It checks the original publication on every
+restart. Only a host audit hit for that exact component qualifies as a
+persistent hit. After the second process stops it withholds the private
+blob, checks bounded recompilation and requires a hit on the fourth launch.
+The source workspace is never modified. The second call in each process
+uses the prepared entry.
+
+```sh
+python3 -m tools.performance.aot --source "$rust_workspace" --language rust \
+  --node "$runtime/bin/latentd" --compiler "$runtime/bin/latent-aot-compiler" \
+  --control "$beta1/target/release/latent" --client "$PWD/target/release/optimization-client" \
+  --output "$results/native.json"
+```
+
 ## Durable commands and fresh reads
 
 Use a verified beta.1 developer runtime with the native compiler and example
@@ -240,7 +276,9 @@ python3 -m tools.performance state --reference "$beta1" --candidate "$candidate"
 ```
 
 The runner builds [the counter](counter/component.rs) with the maintained
-Rust SDK, signs it with disposable test trust and provisions an empty namespace.
+Rust SDK. Before each pair it signs those same bytes under fresh one-hour
+test trust and provisions an empty namespace shared by the two arms as a
+read-only starting point.
 Use enough disk for the toolchain, two store copies and the audit journal.
 Each arm starts from a fresh private copy. Provisioning, preparation,
 retirement, restart and durable lookup are reported separately from the
@@ -312,3 +350,65 @@ latency, bytes and cache outcomes separate from handler throughput. The
 streaming cases count bytes moved or copied at the host lowering boundary,
 excluding the separate copy into guest memory. See the [Angular workflow](../../docs/testing/angular-reference-workflow.md)
 for browser, uncached rendering and provider measurements.
+
+## Mixed pressure and recovery
+
+Use a fresh signed test workspace from `tools.performance.counter.setup`
+with the performance counter package, as in the state campaign above.
+The stateless node shares four physical cores, the 4 GiB cgroup and the
+task limit with the separately authenticated counter node. The two
+processes keep independent catalogs and credentials. This measures
+competition on one host. It cannot attribute a scheduling delay in one
+node to the other's internal queue.
+
+```sh
+python3 -m tools.performance.mixed --source "$counter_workspace" --node "$runtime/bin" --engine latency \
+  --driver "$PWD/target/release" --capsules "$beta1/target/capsules" \
+  --peers 24 --schedule held-out --output "$results/mixed.json"
+```
+
+Use the same signed input for both releases. Run with 5 and 24 RPC peers
+in addition to the web tenant. The steady schedule uses Echo and the
+held-out schedule uses Transform and a different order of cold tenants.
+Three 20-second cycles ramp, hold traffic, churn four cache entries,
+burst and recover. The counter competes at 24 requests/s and reopens for
+an audit of all original results. `--smoke` runs two shorter cycles.
+Resource deltas from overlapping callers include competing work. Do not
+sum them or treat the process RSS high water as live guest memory.
+
+### Dynamic HTTP, static reads and response caching
+
+```sh
+cargo build --locked --release --manifest-path tools/native-fixture/Cargo.toml
+cargo build --locked --release -p latent-packaging --example capsule_contracts
+python3 -m tools.performance.http_controls --node "$ref/target/release" \
+    --capsules "$ref/target/capsules" --output "$runs/http-reference.json"
+python3 -m tools.performance.http_controls --node "$runtime/bin" --engine latency \
+    --capsules "$ref/target/capsules" --output "$runs/http-installed.json"
+export LSF_WEB_COMPONENT="$ref/target/capsules/web-contract/component.wasm"
+cargo test --locked --release -p latentd --lib -- \
+    http::assets::integration::performance:: http::tests::cache::performance:: \
+    --include-ignored --test-threads=1 --nocapture
+```
+
+The control signs the web fixture under a disposable test-only policy and
+requires package admission in both arms. The separate paced comparison keeps
+the original development publication from the frozen calibration. The HTTP
+control uses OpenSSL to create a disposable certificate with the
+test origin as its subject alternative name. The client verifies this name
+and certificate on the TLS listener. Each row starts new connections. The
+first request on each connection includes setup. The timer stops after the
+last HTTP response byte. Request and response counts refer to HTTP bytes
+before TLS framing. Each reply needs a fresh activation, the expected
+principal, both header values in order and the full body. A separate pair of
+readers pauses for 15 ms after the first byte of a 256 KiB reply. The final
+GET checks recovery. The control never contributes to the paced HTTP score.
+
+The Rust cases report socket times, transferred bytes, guest starts and
+cache occupancy. The static publication contains HTML, JavaScript, CSS and
+an image. Conditional requests must return 304 with no payload. Parallel
+reads use the same two exchange slots. The public route has a one-second
+approval and a longer origin lifetime. Only the two hits may avoid a new
+store. The personal cookie and expired request must execute again. Use the
+maintained static site browser workflow for navigation across replacement,
+rollback and revocation.

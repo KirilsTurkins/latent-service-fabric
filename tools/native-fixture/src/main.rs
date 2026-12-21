@@ -146,8 +146,11 @@ fn package(bundled: &Path) -> Result<latent_packaging::PackageBundle> {
     with_inventory(input, &lock, PackagingLimits::default())
 }
 
-fn counter_package(directory: &Path) -> Result<latent_packaging::PackageBundle> {
-    let limits = PackagingLimits::phase4().map_err(|error| error.message)?;
+fn capsule_package(
+    directory: &Path,
+    expected_world: &str,
+    limits: PackagingLimits,
+) -> Result<latent_packaging::PackageBundle> {
     let source = latent_packaging::decode_package_source(
         &read(&directory.join("package-source.json"))?,
         limits,
@@ -162,8 +165,8 @@ fn counter_package(directory: &Path) -> Result<latent_packaging::PackageBundle> 
         .ok_or("missing WIT lock")?;
     let lock = latent_artifacts::package::decode_wit_lock(&layer.bytes, PackageLimits::default())
         .map_err(|error| error.message)?;
-    if lock.world != "examples:native-counter/service@1.0.0" {
-        return Err("unexpected native counter world".into());
+    if lock.world != expected_world {
+        return Err("unexpected test capsule world".into());
     }
     with_inventory(input, &lock, limits)
 }
@@ -227,7 +230,7 @@ fn with_inventory(
     Ok(build_package_with_sbom(input, inventory, limits).map_err(|_| "fixture-package-build")?)
 }
 
-fn policy(now: u64, publisher: &[u8; 32], builder: &[u8; 32]) -> Result<Value> {
+fn policy(now: u64, publisher: &[u8; 32], builder: &[u8; 32], tenant: &str) -> Result<Value> {
     let publisher = json!({"formatVersion":1,"scope":"native-vm-test","generation":1,
         "validFrom":now-60,"validUntil":now+7200,"maxSignatureLifetimeSeconds":7200,"maxProofAgeSeconds":3600,
         "keys":[{"publisherId":PUBLISHER,"publicKey":STANDARD.encode(publisher),"validFrom":now-60,"validUntil":now+7200}]});
@@ -248,7 +251,7 @@ fn policy(now: u64, publisher: &[u8; 32], builder: &[u8; 32]) -> Result<Value> {
             .to_string();
     Ok(
         json!({"formatVersion":1,"generation":1,"scope":"native-vm-test","validFrom":now-60,"validUntil":now+7200,
-        "tenants":[{"tenant":"examples","publishers":[PUBLISHER]}],"publisher":publisher,"builder":builder,
+        "tenants":[{"tenant":tenant,"publishers":[PUBLISHER]}],"publisher":publisher,"builder":builder,
         "publisherRevocations":{"formatVersion":1,"scope":"native-vm-test","policyDigest":publisher_digest,
             "generation":1,"validFrom":now-60,"validUntil":now+7200,"revokedKeys":[],"revokedPublishers":[]},
         "builderRevocations":{"formatVersion":1,"scope":"native-vm-test","policyDigest":builder_digest,
@@ -257,9 +260,20 @@ fn policy(now: u64, publisher: &[u8; 32], builder: &[u8; 32]) -> Result<Value> {
     )
 }
 
+#[derive(Clone, Copy)]
 enum Example {
     Echo,
+    Web,
     Counter,
+}
+
+impl Example {
+    fn tenant(self) -> &'static str {
+        match self {
+            Self::Web => "optimization",
+            Self::Echo | Self::Counter => "examples",
+        }
+    }
 }
 
 fn synthetic_observation(
@@ -290,7 +304,7 @@ fn synthetic_observation(
                 incremental: false,
             }),
         ),
-        Example::Counter => {
+        Example::Counter | Example::Web => {
             names.extend([
                 "contracts-tool",
                 "package-inputs",
@@ -301,7 +315,12 @@ fn synthetic_observation(
             (
                 RUST_CAPSULE_BUILD_TYPE,
                 BuildRecipe::RustCapsule(RustCapsuleBuildParameters {
-                    cargo_package: "native-counter".into(),
+                    cargo_package: if matches!(example, Example::Web) {
+                        "web-contract"
+                    } else {
+                        "native-counter"
+                    }
+                    .into(),
                     manifest_path: "Cargo.toml".into(),
                     crate_type: "cdylib".into(),
                     target: "wasm32-unknown-unknown".into(),
@@ -314,7 +333,7 @@ fn synthetic_observation(
     };
     let (revision, capture, completeness) = match example {
         Example::Echo => ("0".repeat(40), "git-archive-allowlist", "lockfile-only"),
-        Example::Counter => (
+        Example::Counter | Example::Web => (
             digest[7..].to_string(),
             "explicit-input-files",
             "declared-inputs-incomplete",
@@ -352,9 +371,18 @@ fn synthetic_observation(
     }
 }
 
-fn export(bundled: &Path, output: &Path) -> Result<()> {
+fn export(bundled: &Path, output: &Path, web: bool) -> Result<()> {
     fs::create_dir(output)?;
-    let bundle = package(bundled)?;
+    let example = if web { Example::Web } else { Example::Echo };
+    let bundle = if web {
+        capsule_package(
+            &bundled.join("examples/web"),
+            "optimization:web/service@0.1.0",
+            PackagingLimits::default(),
+        )?
+    } else {
+        package(bundled)?
+    };
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
     let publisher_key = generate_signing_key()?;
     let publisher_public = *publisher_key.public_key();
@@ -367,25 +395,23 @@ fn export(bundled: &Path, output: &Path) -> Result<()> {
     let builder_public = *builder_key.public_key();
     let builder =
         LocalBuilderSigner::from_pkcs8(builder_key.into_pkcs8(), BUILDER.into(), builder_public)?;
-    let policy = policy(now, &publisher_public, &builder_public)?;
+    let policy = policy(now, &publisher_public, &builder_public, example.tenant())?;
     write_json(&output.join("policy.json"), &policy)?;
     let approved = SupplyChainPolicy::from_json(&serde_json::to_vec(&policy)?)
         .map_err(|_| "fixture-policy")?;
     export_package(
-        bundle,
-        output,
-        now,
-        &publisher,
-        &builder,
-        &approved,
-        Example::Echo,
+        bundle, output, now, &publisher, &builder, &approved, example,
     )?;
     let counter = bundled.join("examples/counter");
-    if counter.try_exists()? {
+    if !web && counter.try_exists()? {
         let target = output.join("counter");
         fs::create_dir(&target)?;
         export_package(
-            counter_package(&counter)?,
+            capsule_package(
+                &counter,
+                "examples:native-counter/service@1.0.0",
+                PackagingLimits::phase4().map_err(|error| error.message)?,
+            )?,
             &target,
             now,
             &publisher,
@@ -438,7 +464,7 @@ fn export_package(
     verify_package_once(
         approved,
         PackageVerificationRequest {
-            tenant: &TenantId("examples".into()),
+            tenant: &TenantId(example.tenant().into()),
             package: &bundle,
             evidence: &evidence,
             unix_seconds: now,
@@ -466,11 +492,20 @@ fn export_package(
 
 fn main() {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
-    if arguments.len() != 3 || arguments[0] != "--test-only" {
-        eprintln!("usage: latent-native-vm-fixture --test-only BUNDLED_ROOT NEW_OUTPUT");
+    if arguments.len() != 3 || (arguments[0] != "--test-only" && arguments[0] != "--test-only-web")
+    {
+        eprintln!(
+            "usage: latent-native-vm-fixture (--test-only|--test-only-web) BUNDLED_ROOT NEW_OUTPUT"
+        );
         std::process::exit(2);
     }
-    if export(Path::new(&arguments[1]), Path::new(&arguments[2])).is_err() {
+    if export(
+        Path::new(&arguments[1]),
+        Path::new(&arguments[2]),
+        arguments[0] == "--test-only-web",
+    )
+    .is_err()
+    {
         eprintln!("native VM test fixture generation failed");
         std::process::exit(1);
     }

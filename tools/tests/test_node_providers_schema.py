@@ -148,6 +148,18 @@ class NodeProvidersSchema(unittest.TestCase):
             changed["localService"][key] = invalid
             self.assertFalse(VALIDATOR.is_valid(changed))
 
+    def test_additional_local_targets_require_a_primary_and_the_same_closed_shape(self):
+        value = self.example()
+        leaf = {"identity": {"id": "leaf", "tenant": "examples", "service": "examples/leaf", "epoch": 1},
+                "deployment": "leaf", "contract": "examples:leaf/api@1.0.0"}
+        value["additionalLocalServices"] = [leaf]
+        self.assertFalse(VALIDATOR.is_valid(value))
+        value["localService"] = {"identity": {"id": "local", "tenant": "examples", "service": "examples/callee", "epoch": 1},
+                                 "deployment": "dev-callee", "contract": "examples:callee/api@1.0.0"}
+        VALIDATOR.validate(value)
+        for invalid in ([dict(leaf, endpoint="https://foreign")], [leaf] * 14, None):
+            self.assertFalse(VALIDATOR.is_valid(dict(value, additionalLocalServices=invalid)))
+
     def test_documented_development_streams_have_closed_bounded_configuration_without_secrets(self):
         jsonschema.Draft202012Validator.check_schema(STREAM_SCHEMA)
         guide = (ROOT / "docs/reference/standalone-streams.md").read_text(encoding="utf-8")

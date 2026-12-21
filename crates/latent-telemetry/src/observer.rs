@@ -172,7 +172,11 @@ impl SharedActivationObserver {
             .map(|entry| entry.context.as_ref().clone())
     }
 
-    fn observe(&self, context: &ActivationObservationContext, event: &ActivationObservation) {
+    fn validate(
+        &self,
+        context: &ActivationObservationContext,
+        event: &ActivationObservation,
+    ) -> bool {
         if !redaction::valid_context(context, &self.config) {
             if matches!(event.kind, ActivationObservationKind::Terminal(_))
                 && context.activation_id.0.len() <= self.config.maximum_correlation_value_bytes
@@ -187,8 +191,12 @@ impl SharedActivationObserver {
                 }
             }
             self.dropped(&self.counters.invalid_records);
-            return;
+            return false;
         }
+        true
+    }
+
+    fn observe(&self, context: &ActivationObservationContext, event: &ActivationObservation) {
         let Some(correlation) = self.update(context, event) else {
             return;
         };
@@ -206,11 +214,30 @@ impl SharedActivationObserver {
     ) -> Option<Correlation> {
         use latent_core::measurement::{Sample, Stage};
         let sample = Sample::for_activation(&context.activation_id.0);
-        let waiting = sample.span(Stage::ObserverWait);
-        let mut state = self.lock();
-        drop(waiting);
-        let _hold = sample.span(Stage::ObserverHold);
-        if matches!(event.kind, ActivationObservationKind::Received) {
+        let received = matches!(event.kind, ActivationObservationKind::Received);
+        let mut validate = received;
+        let (mut state, _hold) = loop {
+            // Validate new and changed fields outside the lock. A later phase
+            // may reuse validation only for the entire stored snapshot, under
+            // the same guard that will publish this event.
+            if validate && !self.validate(context, event) {
+                return None;
+            }
+            let waiting = sample.span(Stage::ObserverWait);
+            let state = self.lock();
+            drop(waiting);
+            let hold = sample.span(Stage::ObserverHold);
+            if validate
+                || state
+                    .entries
+                    .get(&context.token)
+                    .is_some_and(|entry| entry.context.as_ref() == context)
+            {
+                break (state, hold);
+            }
+            validate = true;
+        };
+        if received {
             if state.entries.contains_key(&context.token) {
                 self.dropped(&self.counters.invalid_records);
                 return None;
@@ -247,7 +274,7 @@ impl SharedActivationObserver {
         };
         // A revision pin may appear after receipt. Only publish a fresh, bounded
         // copy when the contents change. In-flight exports retain their snapshot.
-        if entry.context.as_ref() != context {
+        if validate && !received && entry.context.as_ref() != context {
             entry.context = Arc::new(context.clone());
         }
         entry.previous_phase = None;

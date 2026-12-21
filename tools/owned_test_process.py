@@ -46,7 +46,8 @@ class ProcessFailure(RuntimeError):
 
 def run_owned(command: list[str], *, cwd: Path, env: dict[str, str] | None = None,
               timeout: float = 30, maximum: int = 65536,
-              cancel: threading.Event | None = None, separate_stderr: bool = False) -> Result:
+              cancel: threading.Event | None = None, separate_stderr: bool = False,
+              stdin_bytes: bytes = b"") -> Result:
     """Execute once, bounding combined output and startup/execution/reap together.
 
     There are no retries and no shell. A dedicated subreaper retires this
@@ -59,7 +60,7 @@ def run_owned(command: list[str], *, cwd: Path, env: dict[str, str] | None = Non
         raise ProcessFailure("unavailable-environment", "linux-process-owner-required")
     if (not math.isfinite(timeout) or not 0 < timeout <= 86400
             or type(maximum) is not int or not 0 <= maximum <= MAX_OUTPUT
-            or type(separate_stderr) is not bool
+            or type(separate_stderr) is not bool or not isinstance(stdin_bytes, bytes) or len(stdin_bytes) > 4096
             or not command or any(not isinstance(arg, str) or "\0" in arg for arg in command)):
         raise ValueError("invalid owned command limits or arguments")
     started = time.monotonic()
@@ -70,7 +71,7 @@ def run_owned(command: list[str], *, cwd: Path, env: dict[str, str] | None = Non
     work_deadline = retirement_deadline - min(2.0, timeout / 4)
     nonce = uuid.uuid4().hex
     data = (json.dumps(dict(command=command, cwd=str(cwd), env=env if env is not None else dict(os.environ),
-                            deadline=retirement_deadline, workDeadline=work_deadline)) + "\n").encode()
+                            deadline=retirement_deadline, workDeadline=work_deadline, stdinHex=stdin_bytes.hex())) + "\n").encode()
     if len(data) > 1024 * 1024:
         raise ProcessFailure("invalid-fixture", "launch-specification-limit")
     read_fd, write_fd = os.pipe()

@@ -176,7 +176,7 @@ reload live trust; the host replacement API owns that transaction.
 | `execution.maximumWallTimeMillis` | `1000` | Activation wall-time and transport request ceiling, 2–300000 ms. |
 | `execution.maximumLogBytes` | `16384` | Per-activation log allowance, 0–16384 bytes; zero denies logs. |
 | `engine.allocator` | `"on-demand"` | `"on-demand"` or `"pooling"`. Pooling derives its component and stack slots from the checked total execution-cell capacity. |
-| `engine.optimization` | `"speed"` | Cranelift `"speed"` or `"speed-and-size"`; both retain fuel, epoch interruption and async execution. |
+| `engine.optimization` | `"speed"` | Cranelift `"speed"`, `"speed-and-size"` or `"fast-compile"`. The last skips optional optimization passes to shorten first use. Measure compute-heavy guests before selecting it. All three retain fuel, epoch interruption and async execution. Each has a separate native image identity. Angular rendering requires `"speed"`. |
 | `limits.maximumComponentBytes` | `16777216` | Upload, repository and backend component ceiling, up to 64 MiB. |
 | `limits.maximumPayloadBytes` | `1048576` | Invocation/codec input and output ceiling, up to 1 MiB. |
 | `limits.maximumConnections` | `32` | Accepted transport connections, 1–1024. |

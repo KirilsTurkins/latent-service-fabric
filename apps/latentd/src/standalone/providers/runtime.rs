@@ -490,7 +490,7 @@ impl ProviderRuntime {
                 owner.metrics = Some(provider.clone());
                 owner.runtime.install_metrics(provider)?;
             }
-            if let Some(config) = &config.local_service {
+            for config in config.local_services() {
                 let registration = local_service::install(&broker, config)?;
                 let mut provider = owner.record(&config.identity, registration.reference());
                 provider.local_deployment =

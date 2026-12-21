@@ -8,10 +8,11 @@ internal static class WireShape
     {
         if (depth > 16) throw new GraphLimitException();
         if (transactional) budget.Spend(256 + 32L * descriptor.Fields.InFieldNumberOrder().Count());
-        var singular = new HashSet<int>();
-        var oneofs = new HashSet<OneofDescriptor>();
-        Dictionary<int, int>? counts = transactional ? new() : null;
-        Dictionary<int, HashSet<string>>? mapKeys = transactional ? new() : null;
+        ulong singular = 0;
+        HashSet<int>? highTags = null;
+        HashSet<OneofDescriptor>? oneofs = null;
+        Dictionary<int, int>? counts = null;
+        Dictionary<int, HashSet<string>>? mapKeys = null;
         while (!data.IsEmpty)
         {
             budget.Spend();
@@ -22,15 +23,27 @@ internal static class WireShape
             FieldDescriptor? field = descriptor.FindFieldByNumber(number);
             if (field is not null)
             {
-                if (!field.IsRepeated && !singular.Add(number)) throw new FormatException("duplicate singular protobuf field");
-                if (field.ContainingOneof is not null && !oneofs.Add(field.ContainingOneof)) throw new FormatException("contradictory protobuf oneof");
+                if (!field.IsRepeated)
+                {
+                    if (number < 64)
+                    {
+                        ulong bit = 1UL << number;
+                        if ((singular & bit) != 0) throw new FormatException("duplicate singular protobuf field");
+                        singular |= bit;
+                    }
+                    else if (!(highTags ??= new()).Add(number))
+                        throw new FormatException("duplicate singular protobuf field");
+                }
+                if (field.ContainingOneof is not null && !(oneofs ??= new()).Add(field.ContainingOneof))
+                    throw new FormatException("contradictory protobuf oneof");
                 if (wire != Expected(field.FieldType) && !(Packed(field) && wire == 2)) throw new FormatException("incorrect protobuf wire type");
                 if (transactional && field.IsRepeated)
                 {
                     int maximum = field.IsMap ? 32 : field.Name == "required_record_ids" ? 256 : 128;
-                    int count = counts!.GetValueOrDefault(number) + 1;
+                    counts ??= new();
+                    int count = counts.GetValueOrDefault(number) + 1;
                     if (count > maximum) throw new GraphLimitException();
-                    counts![number] = count;
+                    counts[number] = count;
                 }
             }
             switch (wire)
@@ -54,7 +67,8 @@ internal static class WireShape
                         if (transactional && field.IsMap)
                         {
                             string key = MapKey(content);
-                            if (!mapKeys!.TryGetValue(number, out var keys)) mapKeys[number] = keys = new(StringComparer.Ordinal);
+                            mapKeys ??= new();
+                            if (!mapKeys.TryGetValue(number, out var keys)) mapKeys[number] = keys = new(StringComparer.Ordinal);
                             if (!keys.Add(key)) throw new FormatException("duplicate protobuf map key");
                         }
                     }

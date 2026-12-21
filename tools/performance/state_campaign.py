@@ -87,23 +87,29 @@ def trials(args, inputs):
         folder = Path(dirname)
         package = counter.build(folder / "build", ROOT / "target/release/examples/capsule_contracts")
         release = args.installation.resolve(strict=True)
-        source = counter.setup(folder, release, package, helper)
         inputs.update(host=host, trials=[], fixture={"component": file_id(package / "component.wasm"),
             "helper": file_id(helper), "installer": file_id(release / "bin/latentd"),
             "mixed_rate": MIXED_RATE, "search": SEARCH})
         for pair in campaign.repeated_pairs(args, inputs):
-            for side in assignment(pair):
-                binary = getattr(args, side) / "target/release/latentd"
-                trial = Trial(source, folder, binary, control, driver, cpus=cpus, client_cpus=client)
-                if side not in inputs.get("diagnostics", {}):
-                    inputs.setdefault("diagnostics", {})[side] = {
-                        "recovery": trial.recovery(), "hot": trial.sample("hot", 320, 120),
-                        "read_only": trial.sample("read-only", 512, 100, audit=True)}
-                commands = trial.commands()
-                mixed = trial.mixed()
-                fixed = trial.sample("commands", STATE["command_window"], MIXED_RATE)
-                inputs["trials"].append({"pair": pair, "side": side, "commands": commands, "mixed": mixed,
-                                         "fixed": fixed})
-                campaign.checkpoint(args.output, inputs)
-                print(pair, side, commands["status"], commands["stable_rate"], mixed["limits"],
-                      mixed["by_operation"]["query"]["all_offers_us"]["p99"], flush=True)
+            # The signed test input has a one-hour lifetime. Give each
+            # complete pair its own signature over the same package and
+            # publication before starting any timers in either arm.
+            with tempfile.TemporaryDirectory(dir=folder) as scope:
+                source = counter.setup(Path(scope), release, package, helper)
+                for side in assignment(pair):
+                    from . import product
+                    binary = product.directory(args, side) / "latentd"
+                    trial = Trial(source, folder, binary, control, driver, cpus=cpus, client_cpus=client,
+                                  engine=product.configuration(inputs[side]))
+                    if side not in inputs.get("diagnostics", {}):
+                        inputs.setdefault("diagnostics", {})[side] = {
+                            "recovery": trial.recovery(), "hot": trial.sample("hot", 320, 120),
+                            "read_only": trial.sample("read-only", 512, 100, audit=True)}
+                    commands = trial.commands()
+                    mixed = trial.mixed()
+                    fixed = trial.sample("commands", STATE["command_window"], MIXED_RATE)
+                    inputs["trials"].append({"pair": pair, "side": side, "commands": commands, "mixed": mixed,
+                                             "fixed": fixed})
+                    campaign.checkpoint(args.output, inputs)
+                    print(pair, side, commands["status"], commands["stable_rate"], mixed["limits"],
+                          mixed["by_operation"]["query"]["all_offers_us"]["p99"], flush=True)

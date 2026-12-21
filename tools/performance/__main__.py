@@ -74,6 +74,9 @@ def main():
     for language in ("rust", "java"):
         parser.add_argument("--" + language, type=Path, help="stopped signed test workspace for " + language)
     parser.add_argument("--installation", type=Path, help="verified beta.1 developer installation runtime/current")
+    parser.add_argument("--runtime-package", type=Path, help="already verified, extracted native release candidate")
+    parser.add_argument("--engine", choices=("default", "latency"), default="default",
+                        help="candidate engine profile, applied consistently across the three comparisons")
     parser.add_argument("--target", type=Path, default=ROOT / "target", help="existing smoke target root")
     parser.add_argument("--pairs", type=int, default=5)
     parser.add_argument("--cases", choices=WARM, nargs="+")
@@ -109,6 +112,10 @@ def main():
         return int(result["decision"] != "pass")
     if args.mode != "smoke" and (not args.output or not args.reference):
         parser.error("choose --reference and --output outside the repository")
+    if (args.runtime_package or args.engine != "default") and args.mode not in ("full", "portable", "state"):
+        parser.error("packaged runtime and engine selection require full, portable or state mode")
+    if args.runtime_package:
+        args.runtime_package = args.runtime_package.resolve(strict=True)
     if args.mode == "portable" and (not args.rust or not args.java or args.pairs < LOAD["minimum_pairs"]):
         parser.error("portable needs stopped --rust and --java test workspaces and at least five pairs")
     if args.mode == "state" and (not args.installation or args.pairs < LOAD["minimum_pairs"]):

@@ -129,9 +129,15 @@ def seed(binary: Path, control: Path, config: Path, publications: list[dict], di
             if "credentials" in package:
                 selected_profile = fixtures.cli_config(directory, address, f"peer-{index}.json",
                                                        **package["credentials"])
-            published = cli(control, selected_profile, ["release", "publish", "--manifest", str(package["manifest"]),
-                "--component", str(package["component"]), "--contracts", str(package["contracts"])],
-                directory / f"publish-{index}.log")
+            if "signed" in package:
+                signed = package["signed"]
+                publish = ["release", "publish-package", str(signed / "package"),
+                           "--evidence", str(signed / "evidence/index.json"),
+                           "--operation-id", f"seed-release-{index}", "--expected-generation", "0"]
+            else:
+                publish = ["release", "publish", "--manifest", str(package["manifest"]),
+                           "--component", str(package["component"]), "--contracts", str(package["contracts"])]
+            published = cli(control, selected_profile, publish, directory / f"publish-{index}.log")
             deployment = json.loads(package["deployment"].read_bytes())
             deployment["spec"]["publication"] = published["data"]["release"]["publication"]["id"]
             selected = directory / f"deployment-{index}.json"

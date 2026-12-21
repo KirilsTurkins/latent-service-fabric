@@ -95,3 +95,74 @@ fn local_dispatcher_protected_configuration_rejects_ambiguous_provider_identity(
     assert!(super::NodeConfig::load(&path).unwrap().derive().is_err());
     assert!(!root.path().join("data").exists());
 }
+
+fn chained() -> Value {
+    let mut value = document();
+    value["providers"]["additionalLocalServices"] = json!([{
+        "identity":{"id":"leaf", "tenant":"examples", "service":"examples/leaf", "epoch":1},
+        "deployment":"leaf-blue", "contract":"examples:leaf/api@1.0.0"
+    }]);
+    value["providers"]["bindings"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "name":"leaf", "tenant":"examples", "consumerService":"examples/callee",
+            "providerService":"examples/leaf", "contract":"latent:service/invoke@0.1.0",
+            "providerBinding":"local-leaf"
+        }));
+    value
+}
+
+#[test]
+fn each_consumer_selects_its_own_exact_local_target() {
+    let value = chained();
+    let config = super::input::decode(&serde_json::to_vec(&value).unwrap()).unwrap();
+    let providers = config.providers.unwrap();
+    let definitions = providers.definitions().unwrap();
+    assert_eq!(definitions.len(), 2);
+    for (definition, (route, contract)) in definitions.iter().zip([
+        ("callee", "examples:callee/api@1.0.0"),
+        ("leaf-blue", "examples:leaf/api@1.0.0"),
+    ]) {
+        assert_eq!(definition.manifest.mode, BindingMode::IsolatedLocal);
+        assert_eq!(definition.manifest.provider.route.as_deref(), Some(route));
+        assert_eq!(definition.manifest.provider.contract.0, contract);
+    }
+}
+
+#[test]
+fn additional_targets_reject_aliases_self_calls_and_foreign_consumers() {
+    let rejects = |value: &Value| {
+        let config = super::input::decode(&serde_json::to_vec(value).unwrap()).unwrap();
+        assert!(config.providers.unwrap().definitions().is_err());
+    };
+    for (pointer, replacement) in [
+        ("/identity/id", "local"),
+        ("/identity/tenant", "foreign"),
+        ("/identity/service", "examples/callee"),
+        ("/deployment", "callee"),
+        ("/contract", "latent:service/invoke@0.1.0"),
+    ] {
+        let mut value = chained();
+        *value["providers"]["additionalLocalServices"][0]
+            .pointer_mut(pointer)
+            .unwrap() = json!(replacement);
+        rejects(&value);
+    }
+    let mut value = chained();
+    value["providers"]["bindings"][1]["consumerService"] = json!("examples/leaf");
+    rejects(&value);
+    let mut value = chained();
+    value["providers"]["bindings"][1]["tenant"] = json!("foreign");
+    rejects(&value);
+    let mut value = chained();
+    value["providers"]
+        .as_object_mut()
+        .unwrap()
+        .remove("localService");
+    rejects(&value);
+    let mut value = chained();
+    value["providers"]["clockMonotonic"] =
+        json!({"identity": value["providers"]["additionalLocalServices"][0]["identity"]});
+    rejects(&value);
+}
