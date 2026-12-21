@@ -59,7 +59,10 @@ def inspect(row, expected, candidate, controls):
         family = "developer" if row["metric"] in ("unchanged_ms", "edit_ms") else "node"
         identity = row["host"], family, arm["commit"]
         require(controls.setdefault(identity, arm["product"]) == arm["product"], "changed build")
-        require(controls.setdefault((row["host"], family), arm["machine"]) == arm["machine"], "host drift")
+        # An installed language pair and its repeats share one clean runner.
+        # The six signed toolchains ship in independent hosted jobs.
+        machine = (row["host"], family, row["case"] if family == "developer" else "standalone")
+        require(controls.setdefault(machine, arm["machine"]) == arm["machine"], "host drift")
     match = tuple(arms[0][field] for field in conditions)
     require(controls.setdefault(key, match) == match, "changed case across pairs")
     return key, pair

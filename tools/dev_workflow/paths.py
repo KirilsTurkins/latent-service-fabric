@@ -145,6 +145,49 @@ def digest_file(root: Path, name: str, maximum: int = MAX_FILE, *, check=None) -
         return "sha256:" + checksum.hexdigest(), size
 
 
+def verify_files(root, entries, limit, error, *, check=None):
+    """Hash every file. Only independent large inputs use worker threads.
+
+    Keep per-file no-follow traversal, before/after checks and size ceilings.
+    Cancellation and source observers belong to the controller thread, which
+    also handles the small files and joins every worker before returning.
+    """
+    def verify(entry, observe):
+        require(digest_file(root, entry["path"], limit, check=observe) == (entry["sha256"], entry["size"]), error)
+
+    threshold = 2 * 1024**2
+    if sum(item["size"] for item in entries) < 32 * 1024**2:
+        for entry in entries:
+            verify(entry, check)
+        return
+    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_EXCEPTION
+    from threading import Event
+    stopped = Event()
+
+    def active():
+        require(not stopped.is_set(), "verification-cancelled")
+
+    large = sorted((entry for entry in entries if entry["size"] >= threshold), key=lambda entry: -entry["size"])
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix="lsf-verify") as pool:
+        pending = [pool.submit(verify, entry, active) for entry in large]
+        try:
+            for entry in entries:
+                if entry["size"] < threshold:
+                    verify(entry, check)
+            while pending:
+                if check:
+                    check()
+                done, pending = wait(pending, timeout=0.025, return_when=FIRST_EXCEPTION)
+                for future in done:
+                    future.result()
+        finally:
+            stopped.set()
+            for future in pending:
+                future.cancel()
+    if check:
+        check()
+
+
 def new_directory(path: Path) -> None:
     absolute(path)
     with directory(path.parent):

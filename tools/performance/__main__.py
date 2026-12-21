@@ -67,7 +67,7 @@ def execute(args):
 
 def main():
     parser = argparse.ArgumentParser(description="Standalone performance comparisons")
-    parser.add_argument("mode", choices=("plan", "smoke", "calibrate", "repeat", "controls", "profile", "full", "state", "portable", "score"))
+    parser.add_argument("mode", choices=("plan", "smoke", "calibrate", "repeat", "controls", "profile", "full", "state", "portable", "combine", "score"))
     parser.add_argument("--reference", type=Path, help="clean beta.1 checkout")
     parser.add_argument("--candidate", type=Path, default=ROOT)
     parser.add_argument("--profile", default="release", choices=("debug", "release"), help="smoke only")
@@ -84,10 +84,23 @@ def main():
     parser.add_argument("--heaptrack", type=Path, help="optional installed libheaptrack_preload.so for profile")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--input", type=Path)
+    parser.add_argument("--applications", type=Path, help="directory with the twelve installed application reports")
+    parser.add_argument("--campaigns", type=Path, nargs=3, metavar=("WARM", "STATE", "COLD"))
     args = parser.parse_args()
     if args.mode == "plan":
         print(json.dumps(manifest(), indent=2))
         return 0
+    if args.mode == "combine":
+        from .combine import combine
+        from .campaign import checkpoint
+        if not (args.output and not args.output.exists() and args.applications):
+            parser.error("combine needs --applications and a fresh --output")
+        combined = combine(args.applications, args.campaigns or ())
+        result = evaluate(combined, family=None if args.campaigns else ("unchanged_ms", "edit_ms"))
+        print(json.dumps(result, indent=2))
+        if "reason" not in result:
+            checkpoint(args.output, combined)
+        return int(result["decision"] != ("pass" if args.campaigns else "partial"))
     if args.mode == "score":
         if not args.input:
             parser.error("score requires --input")

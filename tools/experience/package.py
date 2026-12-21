@@ -103,6 +103,9 @@ def prepare(support, selection, conductor):
         (support / 'install.txt').write_bytes((dist / 'install.txt').read_bytes())
     raw = (support / 'selection.json').read_bytes()
     require(json.loads(raw) == selection, 'selection changed during qualification setup')
+    if os.environ.get('LSF_PAIRED_INSTALLS') == 'true':
+        from .performance import prepare_reference
+        prepare_reference(support)
     probe(support / 'experience.pyz', selection_hash=digest(raw))
     browser = support / 'browser'
     browser.mkdir()

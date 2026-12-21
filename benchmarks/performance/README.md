@@ -152,6 +152,54 @@ No payloads or credentials go into the stage buffer. The node writes it only
 after owners stop. CPU, faults and RSS are process or cgroup totals. Live
 thread scheduling counters exclude threads that have already exited.
 
+## Installed developer loop
+
+Use the [packaged qualification workflow](../../.github/workflows/developer-packaged-qualification.yml)
+at the approved development revision. Supply the same two independent
+candidate policies and successful publisher run IDs as for the
+[installation schedule](../../docs/development/packaged-developer-qualification.md).
+Choose `applications-performance` and leave `performance_guest` at `all`.
+A single language can be selected for troubleshooting. This optional schedule
+runs only on an explicit dispatch.
+
+Each of the twelve jobs installs the pinned beta.1 release wheel and the
+candidate wheel into separate environments on one runner. Linux uses clean
+Ubuntu accounts. Windows uses a short store path and the installed WSL2
+backend. Both arms use the product's own authenticated toolkit selection.
+The release wheel refers to the published developer tools at
+`a698aa1e92ce23fed6dbc3adcf15567f5a2408e7`. The reference node source remains
+the beta.1 release tag. Each language keeps its own runner through all five
+pairs. Never pair data from different jobs.
+
+Each arm creates a fresh greeting, compiles it, receives its first answer
+and verifies the installed toolkit before timing. Use the existing backend
+with offline, fresh foreground processes. Time unchanged `lsf run` and
+`lsf invoke` separately. For the edit, substitute `Howdy` for `Hello`, flush
+the file, restore its timestamp and run again. Check the exact response,
+build key and component digest. Include all pre-dispatch decisions and stop
+the timer after process exit. Report setup, first build and cleanup separately.
+A changed command must rebuild. An unchanged command must reuse its build.
+
+On Linux the observer samples the isolated account's total live resident
+bytes and CPU ticks every 20 ms, including detached helper processes. CPU
+uses the larger of cumulative observed ticks and waited child time. Windows
+adds job-object CPU and peak committed bytes to the WSL observation. The
+resident sample is an estimate. It can miss short peaks and count shared
+pages more than once. Windows and guest peaks can occur at different
+instants. These figures describe a single installed command. The standalone
+node comparison uses kernel cgroup accounting.
+
+Download the twelve `application-*` artifacts into separate directories
+under one folder. Score the developer cases or supply all three raw
+standalone campaigns from the same source to build the complete comparison.
+
+```sh
+python3 -m tools.performance combine --applications "$runs/apps" --output "$runs/loops.json"
+python3 -m tools.performance combine --applications "$runs/apps" \
+  --campaigns "$runs/paired.json" "$runs/state.json" "$runs/first.json" --output "$runs/results.json"
+python3 -m tools.performance score --input "$runs/results.json"
+```
+
 ## Installed cold starts
 
 Use the verified beta.1 developer installation to build and run the stock

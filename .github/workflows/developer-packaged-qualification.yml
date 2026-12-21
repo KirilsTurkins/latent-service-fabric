@@ -23,9 +23,15 @@ on:
       platform:
         description: Fresh platform schedule to execute with the approved candidates
         type: choice
-        options: [all, windows, windows-recovery, linux, java-composition, applications, applications-linux, applications-windows]
+        options: [all, windows, windows-recovery, linux, java-composition, applications, applications-linux, applications-windows, applications-performance]
         default: all
         required: true
+      performance_guest:
+        description: Limit an installed performance comparison to one language
+        type: choice
+        options: [all, c, java, rust, go, typescript, dotnet]
+        default: all
+        required: false
       java_diagnostics:
         description: Build fresh provider-capable Java fixtures for the finite diagnostic campaign
         type: boolean
@@ -109,6 +115,7 @@ jobs:
         if: startsWith(inputs.platform, 'applications')
         env:
           GH_TOKEN: ${{ github.token }}
+          LSF_PAIRED_INSTALLS: ${{ inputs.platform == 'applications-performance' }}
         run: python3 -B -m tools.experience.package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -288,9 +295,9 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.platform == 'applications-windows' && '["windows-2025"]' || inputs.platform == 'applications-linux' && '["ubuntu-24.04"]' || '["ubuntu-24.04","windows-2025"]') }}
-        language: [c, java, rust, go, typescript, dotnet]
+        language: ${{ fromJSON(inputs.platform == 'applications-performance' && inputs.performance_guest && inputs.performance_guest != 'all' && format('["{0}"]', inputs.performance_guest) || '["c","java","rust","go","typescript","dotnet"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 220
+    timeout-minutes: ${{ inputs.platform == 'applications-performance' && 345 || 220 }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -307,10 +314,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GUEST_LANGUAGE: ${{ matrix.language }}
+          LSF_PAIRED_INSTALLS: ${{ inputs.platform == 'applications-performance' }}
         run: |
           $Support = Join-Path $env:RUNNER_TEMP 'packaged-support'
           if ($IsWindows) {
-            python -I -B "$Support/experience.pyz" --language $env:GUEST_LANGUAGE --work "$env:RUNNER_TEMP/clean-user" --output "$env:RUNNER_TEMP/experience-results"
+            $Schedule = if ($env:LSF_PAIRED_INSTALLS -eq 'true') { 'performance' } else { 'all' }
+            python -I -B "$Support/experience.pyz" --part $Schedule --language $env:GUEST_LANGUAGE --work "$env:RUNNER_TEMP/clean-user" --output "$env:RUNNER_TEMP/experience-results"
           } else {
             python3 -I -B "$Support/experience_linux.py" $env:GUEST_LANGUAGE
           }

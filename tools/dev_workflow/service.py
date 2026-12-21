@@ -202,6 +202,21 @@ def start(root: Path, helper: Path, *, original_after_refused_upgrade: bool = Fa
     raise DevError("workspace-readiness-deadline-status-required", uncertain=True)
 
 
+def restart_delay(previous: dict) -> float:
+    """Credit time since confirmed reap only in the same boot and PID namespace.
+
+    This is a scheduling hint. The runtime still enforces the persisted clock
+    floor, including after a suspend, wall-clock change or damaged receipt.
+    """
+    when = previous.get("reapedAt")
+    if (previous.get("cleanShutdown") is not True or not isinstance(when, dict)
+            or any(type(when.get(field)) is not int or when[field] <= 0 for field in ("monotonic", "wall"))
+            or previous.get("guestInstance") != guest_instance()):
+        return 5
+    elapsed = min(time.monotonic_ns() - when["monotonic"], time.time_ns() - when["wall"])
+    return max(0, 5_000_000_000 - max(0, elapsed)) / 1_000_000_000
+
+
 def wait_for_restart_lease(root: Path, node_config: dict) -> None:
     if node_config["supplyChain"]["mode"] != "enforced" or not (root / "lifecycle.json").exists():
         return
@@ -212,7 +227,7 @@ def wait_for_restart_lease(root: Path, node_config: dict) -> None:
         previous = state.load(root, "lifecycle.json")
         require(previous["state"] == "stopped" and previous.get("reaped") is True,
                 "confirm-stopped-owner-before-enforced-restart")
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + restart_delay(previous)
         while (remaining := deadline - time.monotonic()) > 0:
             time.sleep(min(0.1, remaining))
 
@@ -359,6 +374,8 @@ def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> in
                                 cleanShutdown=owner.process.returncode == 0 and output.clean_stop
                                     and (http_peer_owner is None or http_peer_owner.failure is None)
                                     and (event_peer_owner is None or event_peer_owner.failure is None))
+                            if current["cleanShutdown"]:
+                                current["reapedAt"] = {"monotonic": time.monotonic_ns(), "wall": time.time_ns()}
                             if output.provider_shutdown is not None:
                                 current["providerShutdown"] = output.provider_shutdown
                             if output.metrics is not None:

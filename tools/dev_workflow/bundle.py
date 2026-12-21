@@ -131,9 +131,7 @@ def verify_inventory(checksums: bytes, attestation: bytes, policy_value: dict, r
 
 def verify_cache(destination: Path, selected: dict, *, check=None) -> None:
     require(cached(destination) == selected, "partial-or-different-bundle-cache")
-    for entry in selected["files"]:
-        require(paths.digest_file(destination, entry["path"], MAX_BUNDLE, check=check) == (entry["sha256"], entry["size"]),
-                "verified-bundle-cache-changed")
+    paths.verify_files(destination, selected["files"], MAX_BUNDLE, "verified-bundle-cache-changed", check=check)
 
 
 def executable_tree(root: Path, selected: dict) -> None:

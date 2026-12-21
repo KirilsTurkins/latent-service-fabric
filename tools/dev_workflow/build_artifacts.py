@@ -56,7 +56,9 @@ def package(cli: Path, source: Path, artifacts: dict, deadline: float, check, *,
     component = paths.read(source, artifacts["component"], 64 * 1024 * 1024)
     require(component[:8] == b"\0asm\x0d\0\x01\0", "build-output-is-not-component-model")
     capsule = decode(paths.read(source, artifacts["capsule"], MAX_DOCUMENT))
-    require(capsule.get("component", {}).get("digest") == digest(component), "built-component-digest-mismatch")
+    component_digest = digest(component)
+    del component
+    require(capsule.get("component", {}).get("digest") == component_digest, "built-component-digest-mismatch")
     transaction_binding.check_package(source, artifacts, capsule)
     profile = ["--phase4"] if "transactionBinding" in artifacts else []
     invoke(cli, source, [*profile, "validate", "capsule", str(source / artifacts["capsule"])], deadline, check)
@@ -71,7 +73,7 @@ def package(cli: Path, source: Path, artifacts: dict, deadline: float, check, *,
                             *sbom, "--output-dir", str(destination)], deadline, check)
     result = invoke(cli, source, [*profile, "package", "inspect", str(destination)], deadline, check)
     sha(result.get("packageDigest"))
-    require(result.get("componentDigest") == digest(component) and result.get("trustEvaluated") is False
+    require(result.get("componentDigest") == component_digest and result.get("trustEvaluated") is False
             and result.get("executionAuthorized") is False, "assembled-package-identity-mismatch")
     return result
 

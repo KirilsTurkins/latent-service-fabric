@@ -23,7 +23,7 @@ from tools import dev_go_distribution, dev_typescript_distribution
 from tools.build_observation import build_environment, resolve_tools
 from tools.build_process import BuildProcessError, run_bounded_result
 from tools.dev_distribution import assemble, file_digest, project_notices
-from tools.dev_guest_tools import ZIG_BYTES, ZIG_SHA256, ZIG_VERSION
+from tools.dev_guest_tools import ZIG_BYTES, ZIG_INDEX_SHA256, ZIG_SHA256, ZIG_VERSION
 from tools.dev_workflow.common import GUEST_HOST_ABIS, HOST_ABI, PROTOCOL, TRANSACTION_HOST_ABI, encode, require
 from tools.dev_workflow.project import LANGUAGES
 from tools.install_guest_bindgen import URL as BINDGEN_URL
@@ -154,6 +154,35 @@ def download(destination: Path, source: dict, *, cache: Path | None = None) -> N
         if cache_created:
             cached.unlink(missing_ok=True)
         raise
+
+
+def zig_index(archive: Path):
+    """Bind the uncompressed files to the same pinned upstream archive."""
+    import hashlib
+    from tools.dev_workflow import paths
+    files, seen, size = [], set(), 0
+    prefix = "zig-x86_64-linux-" + ZIG_VERSION
+    with tarfile.open(archive, "r|xz") as package:
+        for i, member in enumerate(package):
+            require(i < 24000 and (member.isfile() or member.isdir()), "guest-linker-entry-limit-or-type")
+            if member.name == prefix:
+                require(member.isdir(), "guest-linker-archive-root")
+                continue
+            require(member.name.startswith(prefix + "/"), "guest-linker-archive-root")
+            name = paths.relative(member.name[len(prefix) + 1:].rstrip("/"))
+            alias = paths.alias(name)
+            require(alias not in seen, "guest-linker-entry-alias")
+            seen.add(alias)
+            entry = {"path": name}
+            if member.isfile():
+                size += member.size
+                require(0 <= member.size <= 256 * 1024**2 and size <= 512 * 1024**2, "guest-linker-expanded-limit")
+                with package.extractfile(member) as source:
+                    entry.update(size=member.size, sha256="sha256:" + hashlib.file_digest(source, "sha256").hexdigest())
+            files.append(entry)
+    encoded = encode({"archive": "sha256:" + ZIG_SHA256, "files": files})
+    require(hashlib.sha256(encoded).hexdigest() == ZIG_INDEX_SHA256, "guest-linker-index-mismatch")
+    return encoded
 
 
 def workspace_version() -> str:
@@ -402,6 +431,7 @@ def main() -> int:
         fetch_archive(archive, source)
         if name == "zig":
             distribution.copy(archive, payload / "sdk/zig.tar.xz")
+            (payload / "sdk/zig-inputs.json").write_bytes(zig_index(archive))
             with tarfile.open(archive, "r:xz") as source:
                 member = source.getmember("zig-x86_64-linux-" + ZIG_VERSION + "/LICENSE")
                 require(member.isfile() and member.size <= 65536, "zig-license-required")
