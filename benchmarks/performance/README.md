@@ -298,6 +298,28 @@ The second invocation checks prepared reuse. Startup, connection and prepared
 latency are separate observations. Compare paired medians for the first
 invocation across independent resets.
 
+### Compete for one cold compiler
+
+Run this diagnostic with the ordinary four-entry cache, one preparation
+slot and eight authenticated first requests. The two arms use the same
+driver and capsules. Each runs in a fresh process in both orders.
+
+```sh
+cargo build --locked --release -p latent-optimization-bench --bin optimization-transport --bin optimization-client
+python3 -m tools.performance.cold_burst --reference "$beta1/target/release" \
+  --candidate "$candidate/target/release" --driver "$PWD/target/release/optimization-client" \
+  --capsules "$beta1/target/capsules" --engine latency --output "$results/cold-burst.json"
+```
+
+A separate tenant offers 120 prepared Echo requests/s for two seconds.
+After 350 ms the transport driver issues eight calls on one established
+channel for one key or eight distinct keys. Each tenant has its own caller and component
+identity. Cache growth plus evictions counts completed insertions.
+Misses alone include unsuccessful lookups. Keep each refusal in the
+burst results. The separate sequential pass compares eight useful
+answers, including any eviction work, followed by 50 quiet-tenant
+requests and an empty admission and preparation check.
+
 ### Check isolated native reuse separately
 
 On Linux x86-64 the following diagnostic creates a private key and cache

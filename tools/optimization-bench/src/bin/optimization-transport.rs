@@ -10,6 +10,9 @@ use tonic::metadata::{Ascii, MetadataValue};
 use tonic::transport::{Channel, Endpoint};
 use tonic::{Code, Request};
 
+#[path = "../cold_burst.rs"]
+mod cold_burst;
+
 type Result<T> = std::result::Result<T, &'static str>;
 const QUIET: &str = "perftenant01";
 const PRIMARY: &str = "optimization";
@@ -20,6 +23,7 @@ struct Plan {
     address: SocketAddrV4,
     primary: String,
     alternate: String,
+    burst: Option<cold_burst::Input>,
 }
 
 struct Principal {
@@ -314,6 +318,9 @@ async fn run(plan: Plan) -> Result<Value> {
         .http2_adaptive_window(false)
         .connect_timeout(Duration::from_secs(3));
     let channel = endpoint.connect().await.map_err(|_| "dial")?;
+    if let Some(burst) = plan.burst {
+        return cold_burst::exercise(burst, channel).await;
+    }
     primary.checked(&channel, "warm-primary").await?;
     quiet.checked(&channel, "warm-quiet").await?;
     let mut malformed = primary.echo("malformed", "bad");
