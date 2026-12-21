@@ -48,6 +48,21 @@
             "required": false,
             "type": "boolean"
           },
+          "performance_guest": {
+            "default": "all",
+            "description": "Limit an installed performance comparison to one language",
+            "options": [
+              "all",
+              "c",
+              "java",
+              "rust",
+              "go",
+              "typescript",
+              "dotnet"
+            ],
+            "required": false,
+            "type": "choice"
+          },
           "platform": {
             "default": "all",
             "description": "Fresh platform schedule to execute with the approved candidates",
@@ -59,7 +74,8 @@
               "java-composition",
               "applications",
               "applications-linux",
-              "applications-windows"
+              "applications-windows",
+              "applications-performance"
             ],
             "required": true,
             "type": "choice"
@@ -96,7 +112,7 @@
     "support",
     "windows"
   ],
-  "reviewReason": "Add deliberate schedules for isolated Linux and Windows installations and run compact contract checks on application changes.",
+  "reviewReason": "Allow a paired performance schedule and a single language diagnostic on explicit dispatch. Keep the existing default and required jobs.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-packaged-qualification.yml"
 }
