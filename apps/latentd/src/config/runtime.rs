@@ -28,6 +28,7 @@ pub(super) fn wasmtime(
         compiler_optimization: match config.engine.optimization {
             EngineOptimization::Speed => CompilerOptimization::Speed,
             EngineOptimization::SpeedAndSize => CompilerOptimization::SpeedAndSize,
+            EngineOptimization::FastCompile => CompilerOptimization::FastCompile,
         },
         maximum_component_bytes: config.limits.maximum_component_bytes,
         maximum_memory_bytes: capacity.maximum_memory,

@@ -90,6 +90,7 @@ impl NativeThreadProfile {
 enum Optimization {
     Speed,
     SpeedAndSize,
+    FastCompile,
 }
 
 impl CompilerEngineSettings {
@@ -98,6 +99,7 @@ impl CompilerEngineSettings {
             optimization: match config.compiler_optimization {
                 CompilerOptimization::Speed => Optimization::Speed,
                 CompilerOptimization::SpeedAndSize => Optimization::SpeedAndSize,
+                CompilerOptimization::FastCompile => Optimization::FastCompile,
             },
             maximum_wasm_stack_bytes: config.maximum_wasm_stack_bytes,
             async_stack_bytes: config.async_stack_bytes,
@@ -129,6 +131,7 @@ impl CompilerEngineSettings {
         engine_config.cranelift_opt_level(match self.optimization {
             Optimization::Speed => OptLevel::Speed,
             Optimization::SpeedAndSize => OptLevel::SpeedAndSize,
+            Optimization::FastCompile => OptLevel::None,
         });
         engine_config.wasm_component_model(true);
         engine_config.wasm_component_model_async(true);

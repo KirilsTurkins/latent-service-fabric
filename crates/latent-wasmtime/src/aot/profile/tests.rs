@@ -48,6 +48,15 @@ fn runtime_engine_profile_matches_compiler_and_child_across_supported_settings()
                     engine_from_bootstrap(&paired.bootstrap().unwrap(), limits).unwrap();
                 assert_eq!(&actual, paired.engine_compatibility());
                 paired.check_engine(&child).unwrap();
+
+                config.compiler_optimization = CompilerOptimization::FastCompile;
+                let fast = ValidatedAotProfile::from_config(&config, limits).unwrap();
+                assert_ne!(fast.engine_compatibility(), paired.engine_compatibility());
+                assert!(fast.check_engine(&runtime).is_err());
+                let (quick_child, quick_actual) =
+                    engine_from_bootstrap(&fast.bootstrap().unwrap(), limits).unwrap();
+                assert_eq!(&quick_actual, fast.engine_compatibility());
+                fast.check_engine(&quick_child).unwrap();
             }
         }
     }

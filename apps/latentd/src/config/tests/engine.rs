@@ -120,7 +120,11 @@ fn java_guest_engine_is_explicit_and_does_not_raise_operator_limits() {
 #[test]
 fn finite_engine_profiles_derive_checked_pool_capacity_without_opening_storage() {
     for allocator in [EngineAllocator::OnDemand, EngineAllocator::Pooling] {
-        for optimization in [EngineOptimization::Speed, EngineOptimization::SpeedAndSize] {
+        for optimization in [
+            EngineOptimization::Speed,
+            EngineOptimization::SpeedAndSize,
+            EngineOptimization::FastCompile,
+        ] {
             let (directory, mut config) = config();
             config.engine = EngineConfig {
                 allocator,
@@ -157,10 +161,10 @@ fn finite_engine_profiles_derive_checked_pool_capacity_without_opening_storage()
             );
             assert_eq!(
                 settings.wasmtime.compiler_optimization,
-                if optimization == EngineOptimization::Speed {
-                    CompilerOptimization::Speed
-                } else {
-                    CompilerOptimization::SpeedAndSize
+                match optimization {
+                    EngineOptimization::Speed => CompilerOptimization::Speed,
+                    EngineOptimization::SpeedAndSize => CompilerOptimization::SpeedAndSize,
+                    EngineOptimization::FastCompile => CompilerOptimization::FastCompile,
                 }
             );
             assert_eq!(settings.wasmtime.maximum_memory_bytes, 64 * MIB as u64);
@@ -181,7 +185,7 @@ fn engine_json_has_closed_choices_and_preserves_omitted_defaults() {
         assert_eq!(explicit.engine, omitted.engine);
     }
     for allocator in ["on-demand", "pooling"] {
-        for optimization in ["speed", "speed-and-size"] {
+        for optimization in ["speed", "speed-and-size", "fast-compile"] {
             let source = document().replacen('{', &format!(
                 "{{\"engine\":{{\"allocator\":\"{allocator}\",\"optimization\":\"{optimization}\"}},"), 1);
             assert!(input::decode(source.as_bytes()).is_ok());
