@@ -106,18 +106,25 @@ impl Inner {
         grant: latent_core::EffectiveActivationBudget,
     ) -> Result<latent_activation::ActivationEnvelope, PlatformError> {
         let activation_id = self.ids.next_id()?;
+        let span_id = SpanId(activation_id.0.clone());
+        // start_child has already checked every requested field against the
+        // installed binding. Only the optional route needs normalization.
+        let mut requested = request.target;
+        if requested.route.is_none() {
+            requested.route.clone_from(&target.target.route);
+        }
         self.requests.build(ActivationRequest {
-            activation_id: Some(activation_id.clone()),
+            activation_id: Some(activation_id),
             parent_activation_id: Some(call.activation_id().clone()),
             root_activation_id: Some(call.root_activation_id().clone()),
             principal: call.local_invocation_principal(target.target.tenant.clone()),
-            target: target.target.clone(),
+            target: requested,
             deadline_unix_millis: grant.deadline.unix_millis(),
             priority: request.priority,
             // Host-derived span correlation cannot import guest lineage claims.
             trace: TraceContext {
                 trace_id: TraceId(call.root_activation_id().0.clone()),
-                span_id: SpanId(activation_id.0.clone()),
+                span_id,
                 trace_flags: 0,
                 baggage: Metadata::new(),
             },

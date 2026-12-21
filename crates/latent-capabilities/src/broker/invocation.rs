@@ -42,10 +42,10 @@ impl InvocationBindingTarget {
         })
     }
 
-    pub(super) fn resolve(
+    pub(super) fn checked(
         &self,
         requested: &InvocationTarget,
-    ) -> Result<ResolvedRevision, PlatformError> {
+    ) -> Result<&ResolvedRevision, PlatformError> {
         let target = &self.revision.target;
         if requested.tenant != target.tenant
             || requested.service != target.service
@@ -58,7 +58,14 @@ impl InvocationBindingTarget {
         {
             return Err(denied());
         }
-        let mut revision = self.revision.clone();
+        Ok(&self.revision)
+    }
+
+    pub(super) fn resolve(
+        &self,
+        requested: &InvocationTarget,
+    ) -> Result<ResolvedRevision, PlatformError> {
+        let mut revision = self.checked(requested)?.clone();
         revision.target.function.clone_from(&requested.function);
         Ok(revision)
     }
@@ -98,6 +105,27 @@ pub(super) fn validate_targets(
     Ok(())
 }
 impl CapabilitySession {
+    /// Borrow the exact service and publication for this dispatch. This
+    /// lookup cannot substitute for authorization by the broker.
+    pub fn local_service_resource(
+        &self,
+        requested: &InvocationTarget,
+    ) -> Result<latent_policy::capability::ResourceTarget<'_>, PlatformError> {
+        self.core.check()?;
+        let target = self
+            .core
+            .plan
+            .bindings
+            .iter()
+            .find_map(|binding| binding.invocation_target.as_ref())
+            .ok_or_else(denied)?
+            .checked(requested)?;
+        Ok(latent_policy::capability::ResourceTarget::Service {
+            service: &target.target.service.0,
+            publication: target.publication.as_ref().ok_or_else(denied)?.as_str(),
+        })
+    }
+
     /// A target lookup only. The adapter must still open and dispatch a Service
     /// resource handle for this exact scoped publication before child admission.
     pub fn local_invocation_target(
