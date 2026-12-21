@@ -1,0 +1,224 @@
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Build a quotation service
+
+A print shop charges three cents per label and handles at most 1,000
+labels per order. Return the price in cents. For an order above the limit,
+return a business error that the caller can handle.
+
+## Name the service and add an operation
+
+[Install the command](../start/application-development.md) and open a
+directory where you can create a project. Choose one language. In plain
+Markdown the choices are `rust`, `c`, `typescript`, `go`, `java` and `dotnet`.
+
+```bash lsf-command=guest
+lsf new quotes --lang rust --template blank --package shop:quotes
+cd quotes
+lsf api add quote --arg items:u32 --returns u32
+lsf api add quote --arg items:u32 --returns u32 --apply
+```
+
+The first `api add` previews changes. The second writes the signature,
+a method and one case. `shop/quotes` is the service. Its public interface
+is `shop:quotes@1.0.0`. The private development node uses that tenant for
+local testing. An operator must grant access to a shared tenant separately.
+
+## Implement the calculation
+
+Replace the indicated file. Keep `echo` to exercise two methods in one
+service. The order limit also keeps the multiplication in range.
+
+<Tabs groupId="lsf-example-guest" queryString="lsf-guest-language" defaultValue="rust" lazy>
+<TabItem value="rust" label="Rust">
+
+Open `src/lib.rs`.
+
+```rust
+pub fn echo(text: String) -> Result<String, String> {
+    Ok(text)
+}
+
+pub fn quote(items: u32) -> Result<u32, String> {
+    if items > 1000 {
+        return Err("At most 1000 items".into());
+    }
+    Ok(items * 3)
+}
+```
+
+Cargo.toml is the application manifest. Keep Cargo.lock alongside it. The generated component adapter stays in the build directory.
+
+</TabItem>
+<TabItem value="c" label="C">
+
+Open `src/main.c`.
+
+```c
+#include "lsf/handler.h"
+
+void echo(lsf_text text, lsf_reply *reply) {
+    lsf_join(reply, "", text, "");
+}
+
+void quote(uint32_t items, lsf_reply *reply) {
+    if (items > 1000) {
+        lsf_error(reply, "At most 1000 items");
+        return;
+    }
+    lsf_u32(reply, items * 3);
+}
+```
+
+The supplied header declares the reply helpers. Complete each reply once and return immediately after an error. Add local headers by selecting their library directory.
+
+</TabItem>
+<TabItem value="typescript" label="TypeScript">
+
+Open `src/main.ts`.
+
+```typescript
+import type * as Contract from '@lsf/contract';
+
+export const api: typeof Contract = {
+  echo(text) {
+    return text;
+  },
+  quote(items) {
+    if (items > 1000) throw 'At most 1000 items';
+    return items * 3;
+  },
+};
+```
+
+The generated contract checks the exported methods. A thrown string represents the declared error. No npm install is needed for this example.
+
+</TabItem>
+<TabItem value="go" label="Go">
+
+Open `src/greeting/greeting.go`.
+
+```go
+package greeting
+
+import "errors"
+
+func Echo(text string) (string, error) {
+	return text, nil
+}
+
+func Quote(items uint32) (uint32, error) {
+	if items > 1000 {
+		return 0, errors.New("At most 1000 items")
+	}
+	return items * 3, nil
+}
+```
+
+Keep the generated package name and the small go.mod. The errors package ships with Go. Only third-party modules need a dependency review.
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+Open `src/app/Handler.java`.
+
+```java
+package app;
+
+import dev.latent.guest.Result;
+
+public final class Handler {
+    public Result<String, String> echo(String text) {
+        return Result.ok(text);
+    }
+
+    public Result<Long, String> quote(Long items) {
+        if (items > 1000) return Result.err("At most 1000 items");
+        return Result.ok(items * 3);
+    }
+}
+```
+
+The generated bridge supplies a Long for the unsigned argument. The guest SDK provides Result and the compiler classpath. Keep the public class in its matching package.
+
+</TabItem>
+<TabItem value="csharp" label="C#">
+
+Open `src/Main.cs`.
+
+```csharp
+using ServiceWorld;
+namespace App;
+
+public class Handler
+{
+    public static Result<string, string> Echo(string text)
+    {
+        return Result<string, string>.Ok(text);
+    }
+
+    public static Result<uint, string> Quote(uint items)
+    {
+        if (items > 1000) return Result<uint, string>.Err("At most 1000 items");
+        return Result<uint, string>.Ok(items * 3);
+    }
+}
+```
+
+Use dotnet for the CLI language name. Keep Capsule.csproj for application references. ServiceWorld comes from the selected contract.
+
+</TabItem>
+</Tabs>
+
+## Test both outcomes
+
+In `tests/cases.toml`, leave the first `echo-example` case in place.
+Replace the `quote-example` block with these two cases.
+
+```toml
+[[case]]
+name = "quote-example"
+operation = "quote"
+args = [42]
+returns = 126
+
+[[case]]
+name = "large-order"
+operation = "quote"
+args = [1001]
+error = "At most 1000 items"
+```
+
+```bash
+lsf test
+lsf run --operation quote 42
+```
+
+All three application cases should pass. Some languages also run automatic
+checks for a denied runtime grant and a fresh call after that denial.
+The last call returns **126**, the price of
+42 labels in cents. A price of 42 means the generated method still echoes
+its argument. Run `lsf test large-order` to check just the declared error.
+The check uses the installed node with a fresh activation for each call.
+
+## Edit, share and extend the service
+
+- Preview `lsf editor --prepare --tasks`. Add `--apply` to write private
+  language service inputs and a workspace with build and test tasks.
+- The calculation uses only built-in facilities. For a tax or discount
+  library, use the [native dependency guide](../how-to/application-libraries.md).
+  Review the selected versions, notices and execution requirements before
+  applying the change. Commit only the application manifests, locks and code.
+- You own `quote` and `echo` in `lsf.toml`. The platform supplies its own
+  interfaces. To maintain your public WIT directly, run
+  `lsf api export api.wit --use --apply`, inspect the signatures with
+  `lsf api inspect --wit` and commit `api.wit` too. See
+  [changing an interface](../how-to/application-interfaces.md) before
+  changing a version used by a caller.
+- Commit `lsf.toml`, `lsf.lock`, source, tests, line-ending rules and any
+  language files. From an independent clone run `lsf restore --frozen`,
+  then `lsf test`. Each reviewer decides what to trust. Use an
+  [offline transfer](../how-to/toolkit-maintenance.md) when necessary.
+- Run `lsf stop` before switching development hosts. For a second service
+  that calls a price provider, follow [the workspace example](../how-to/application-workspaces.md).

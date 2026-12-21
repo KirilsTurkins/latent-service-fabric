@@ -1,0 +1,2542 @@
+{
+  "start": [
+    {
+      "type": "category",
+      "label": "Your first application",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "start/index",
+          "label": "Start with LSF"
+        },
+        {
+          "type": "doc",
+          "id": "start/application-development",
+          "label": "Application development"
+        },
+        {
+          "type": "doc",
+          "id": "start/developer-setup",
+          "label": "Get the developer tools"
+        },
+        {
+          "type": "doc",
+          "id": "start/development-workspace",
+          "label": "Set up your development workspace"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Install a node",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "installation",
+          "label": "Install or build LSF"
+        },
+        {
+          "type": "doc",
+          "id": "reference/standalone-node",
+          "label": "Standalone node"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Build from source",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "start/first-node",
+          "label": "Run your first node from source"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "What’s new in beta.1",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "start/development-changes",
+          "label": "What’s new in beta.1"
+        }
+      ]
+    }
+  ],
+  "learn": [
+    {
+      "type": "category",
+      "label": "Write and run capsules",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "learn/author-your-first-capsule",
+          "label": "Understand your first capsule"
+        },
+        {
+          "type": "doc",
+          "id": "learn/application-recipes",
+          "label": "Build a quotation service"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/creating-a-capsule",
+          "label": "Creating a capsule"
+        },
+        {
+          "type": "doc",
+          "id": "learn/create-a-stateful-capsule",
+          "label": "Create a stateful capsule"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/transactional-authoring",
+          "label": "Transactional aggregate guest"
+        },
+        {
+          "type": "doc",
+          "id": "learn/deliver-and-recover-a-capsule",
+          "label": "Edit, deploy and recover a capsule"
+        },
+        {
+          "type": "doc",
+          "id": "learn/use-capabilities",
+          "label": "Use capabilities in your capsule"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Call services",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "learn/use-a-client",
+          "label": "Call a capsule from your application"
+        },
+        {
+          "type": "doc",
+          "id": "learn/install-a-transaction-client",
+          "label": "Install a transaction client"
+        },
+        {
+          "type": "doc",
+          "id": "learn/call-a-stateful-capsule",
+          "label": "Call a stateful capsule"
+        },
+        {
+          "type": "doc",
+          "id": "learn/recover-a-draft",
+          "label": "Recover an Order Draft after restart"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Build web applications",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "learn/build-and-deliver-angular",
+          "label": "Build an Angular application and deliver it through LSF"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/angular-build",
+          "label": "Build your first Angular application"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Contracts and execution",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "learn/runtime-identities",
+          "label": "How a capsule becomes a running service"
+        },
+        {
+          "type": "doc",
+          "id": "learn/read-contracts-and-evidence",
+          "label": "Read a capsule contract"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Application concepts",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "component-development/c-compiled-resources",
+          "label": "Captured C23 resources"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/c-standard-facilities",
+          "label": "C standard clock and entropy profile"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/c-standard-logging",
+          "label": "Send C stdout and stderr to the log provider"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/canonical-async-join-state-accounting",
+          "label": "Canonical async JoinState backing"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/compiler-method-observations",
+          "label": "Java and .NET compiler method observations"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/dotnet-closed-filesystem",
+          "label": ".NET closed filesystem boundary"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/dotnet-standard-console",
+          "label": "Ordinary .NET Console logging"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/dotnet-standard-entropy",
+          "label": "Ordinary .NET secure entropy"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/dotnet-task-runtime",
+          "label": "Managed tasks, waits and timers in a C# guest"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/go-standard-entropy",
+          "label": "Read secure random bytes in Go"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/go-standard-logging",
+          "label": "Go standard logging"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/java-closed-filesystem",
+          "label": "Java closed filesystem boundary"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/java-resource-conformance",
+          "label": "Ordinary Java classpath resource conformance"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/java-standard-entropy",
+          "label": "Java bounded standard entropy"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/java-standard-logging",
+          "label": "Java bounded standard output"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/runtime-capabilities",
+          "label": "Guest API and runtime capabilities"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/rust-standard-entropy",
+          "label": "Explicit Rust entropy profile"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/standard-facilities",
+          "label": "Six-language standard facilities"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-buffer-profile",
+          "label": "Use Buffer in a TypeScript guest"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-buffer-qualification",
+          "label": "Check a TypeScript Buffer dependency"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-fetch-candidate",
+          "label": "Buffered Fetch with the streaming HTTP interface"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-fetch-profiles",
+          "label": "TypeScript Fetch API and profile selection"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-import-runtime-candidate",
+          "label": "TypeScript asynchronous imports"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-network-compatibility",
+          "label": "TypeScript network clients and Node modules"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-node-net",
+          "label": "Use TCP sockets from TypeScript"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-published-delay",
+          "label": "Use an npm timer dependency"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-standard-clocks",
+          "label": "TypeScript standard clock boundary"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-standard-console",
+          "label": "Log from a TypeScript guest"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-standard-entropy",
+          "label": "TypeScript standard entropy boundary"
+        }
+      ]
+    }
+  ],
+  "howTo": [
+    {
+      "type": "category",
+      "label": "Small application projects",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "how-to/install-lsf",
+          "label": "Install the LSF command"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/small-application-projects",
+          "label": "Small application projects"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/application-interfaces",
+          "label": "Give a capsule its own API"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/application-libraries",
+          "label": "Add a library and keep a clone small"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/application-access",
+          "label": "Add a resource or request a capability"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/application-state",
+          "label": "Keep a local counter and recover an update"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/application-workspaces",
+          "label": "Build two capsules in one project"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/application-web",
+          "label": "Serve a site with a local API"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/application-delivery",
+          "label": "Test and transfer an application"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/migrate-capsule",
+          "label": "Move an existing capsule to a small project"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/toolkit-maintenance",
+          "label": "Update a project and manage installed tools"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Developer tools",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "how-to/developer-commands",
+          "label": "Developer commands"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/inspect-a-composition",
+          "label": "Inspect a composition"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/portable-tests",
+          "label": "Run portable capsule tests on Windows"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/devcontainer",
+          "label": "Optional terminal devcontainer"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Libraries and generated source",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "how-to/add-application-libraries",
+          "label": "Add application libraries"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/choose-network-access",
+          "label": "Choose network access for a dependency"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/rust-library-authoring",
+          "label": "Rust application library inputs"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/c-dependencies",
+          "label": "Captured C libraries"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-library-authoring",
+          "label": "TypeScript application library inputs"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/go-library-authoring",
+          "label": "Go application module inputs"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/java-dependencies",
+          "label": "Java application JARs"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/dotnet-dependencies",
+          "label": "Captured NuGet application inputs"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/rust-dependencies",
+          "label": "Captured Cargo dependencies"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/c-generators",
+          "label": "Approved C source and header generation"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-generators",
+          "label": "Approved TypeScript source generators and scripts"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/go-generators",
+          "label": "Explicit Go source generators"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/java-generators",
+          "label": "Approved Java source generators and annotation processors"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Transactions and effects",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "operations/run-stateful-order-draft",
+          "label": "Run a stateful order draft"
+        },
+        {
+          "type": "doc",
+          "id": "operations/transaction-recovery",
+          "label": "Recover a transaction and inspect deferred work"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Web delivery",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "how-to/deliver-a-website",
+          "label": "Deliver a website"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/serve-angular-and-docusaurus",
+          "label": "Serve Angular and Docusaurus sites"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/static-site-and-api",
+          "label": "Serve a static site and a TypeScript API"
+        },
+        {
+          "type": "doc",
+          "id": "operations/static-release-workflow",
+          "label": "Release an existing frontend build"
+        },
+        {
+          "type": "doc",
+          "id": "operations/static-evidence-renewal",
+          "label": "Renew static-site evidence without losing audit history"
+        },
+        {
+          "type": "doc",
+          "id": "operations/static-route-sets",
+          "label": "Publish and recover a static route set"
+        },
+        {
+          "type": "doc",
+          "id": "operations/audit-journal-lifecycle",
+          "label": "Stopped-node audit-journal lifecycle"
+        },
+        {
+          "type": "doc",
+          "id": "operations/static-compression",
+          "label": "Serve gzip through the HTTPS edge"
+        },
+        {
+          "type": "doc",
+          "id": "operations/publication-retention",
+          "label": "Plan publication storage and maintenance"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/diagnose-angular-delivery",
+          "label": "Diagnose Angular build, delivery and hydration failures"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Run a container node",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "operations/container-runtime",
+          "label": "Run a node in a Linux container"
+        },
+        {
+          "type": "doc",
+          "id": "operations/local-storage-recovery",
+          "label": "Preserve and restore local node state"
+        },
+        {
+          "type": "doc",
+          "id": "operations/local-https-edge",
+          "label": "Serve a static site through a local HTTPS edge"
+        },
+        {
+          "type": "doc",
+          "id": "operations/readiness-probes",
+          "label": "Expose private HTTP readiness checks"
+        },
+        {
+          "type": "doc",
+          "id": "operations/headless-publication-ci",
+          "label": "Publish sites from a private CI runner"
+        },
+        {
+          "type": "doc",
+          "id": "operations/container-handover",
+          "label": "Replace a standalone container safely"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Operate a node",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "how-to/operate-and-contribute",
+          "label": "Inspect and stop a local node"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/reconcile-a-policy-change",
+          "label": "Change and revoke a capability policy"
+        },
+        {
+          "type": "doc",
+          "id": "package-delivery",
+          "label": "Deliver packages and recover changes"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/operate-capability-providers",
+          "label": "Diagnose provider failures"
+        },
+        {
+          "type": "doc",
+          "id": "operations/cross-origin-static-assets",
+          "label": "Share static assets with an approved browser origin"
+        },
+        {
+          "type": "doc",
+          "id": "operations/external-maintenance",
+          "label": "Bounded external maintenance triggers"
+        },
+        {
+          "type": "doc",
+          "id": "operations/paired-capsule-signing",
+          "label": "Sign independently built related capsules"
+        },
+        {
+          "type": "doc",
+          "id": "operations/publication-deletion",
+          "label": "Delete retired publication payloads explicitly"
+        },
+        {
+          "type": "doc",
+          "id": "operations/topology",
+          "label": "Operational topology"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Operations tasks",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "how-to/verify-candidate",
+          "label": "Recheck a transferred candidate"
+        }
+      ]
+    }
+  ],
+  "reference": [
+    {
+      "type": "category",
+      "label": "Command-line tools",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "reference/operator-cli",
+          "label": "Operator CLI"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Capsule language profiles",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "component-development/rust-authoring",
+          "label": "Rust compiler and runtime profile"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/c-authoring",
+          "label": "C compiler and runtime profile"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-authoring",
+          "label": "TypeScript compiler and runtime profile"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/go-authoring",
+          "label": "Go compiler and runtime profile"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/java-authoring",
+          "label": "Java compiler and runtime profile"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/dotnet-authoring",
+          "label": "C# compiler and runtime profile"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Client SDKs",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "reference/rust-client",
+          "label": "Bounded Rust RPC client"
+        },
+        {
+          "type": "doc",
+          "id": "reference/typescript-client",
+          "label": "Bounded Node.js client"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Capsules and publication",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "component-development/guest-sdk",
+          "label": "Guest SDK capability reference"
+        },
+        {
+          "type": "doc",
+          "id": "reference/developer-test-fixtures",
+          "label": "Developer test fixtures"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/packaging",
+          "label": "Deterministic package build and inspection"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/sbom",
+          "label": "Package SBOMs and bounded content policy"
+        },
+        {
+          "type": "doc",
+          "id": "reference/build-provenance",
+          "label": "Build observations and current builder trust"
+        },
+        {
+          "type": "doc",
+          "id": "reference/oci-bearer-read-auth",
+          "label": "Bounded OCI Bearer authentication"
+        },
+        {
+          "type": "doc",
+          "id": "reference/oci-network-profile",
+          "label": "Bounded OCI DNS and content redirects"
+        },
+        {
+          "type": "doc",
+          "id": "reference/oci-registry",
+          "label": "Bounded OCI registry adapter"
+        },
+        {
+          "type": "doc",
+          "id": "reference/package-admission",
+          "label": "Authenticated package admission"
+        },
+        {
+          "type": "doc",
+          "id": "reference/publication-api",
+          "label": "Publication selection in management APIs"
+        },
+        {
+          "type": "doc",
+          "id": "reference/publication-catalog",
+          "label": "Tenant-scoped publication catalog"
+        },
+        {
+          "type": "doc",
+          "id": "reference/publication-retention-pins",
+          "label": "Durable publication retention pins and tombstones"
+        },
+        {
+          "type": "doc",
+          "id": "reference/publication-runtime",
+          "label": "Publication-bound deployment and execution"
+        },
+        {
+          "type": "doc",
+          "id": "reference/publisher-trust",
+          "label": "Package publisher signatures and current trust"
+        },
+        {
+          "type": "doc",
+          "id": "reference/raw-artifact-cache",
+          "label": "Bounded raw artifact cache"
+        },
+        {
+          "type": "doc",
+          "id": "reference/release-compatibility",
+          "label": "Release and runtime compatibility"
+        },
+        {
+          "type": "doc",
+          "id": "reference/release-lifecycle",
+          "label": "Release lifecycle and evidence renewal"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "HTTP and web delivery",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "component-development/static-sites",
+          "label": "Package an observed static site"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/server-source",
+          "label": "Server source declarations and shared ingress"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/java-httpserver",
+          "label": "Java HttpServer source profile"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/java-http-context",
+          "label": "Context and budgets through a Java HTTP composition"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/java-http-composition",
+          "label": "Typed Java domain and generated HTTP adapter"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/java-httpurlconnection",
+          "label": "Use HttpURLConnection from Java"
+        },
+        {
+          "type": "doc",
+          "id": "reference/http-ingress",
+          "label": "Shared HTTP application ingress"
+        },
+        {
+          "type": "doc",
+          "id": "reference/http-response-cache",
+          "label": "Bounded HTTP response cache"
+        },
+        {
+          "type": "doc",
+          "id": "reference/http-triggers",
+          "label": "Scoped HTTP trigger routes"
+        },
+        {
+          "type": "doc",
+          "id": "reference/web-release-admission",
+          "label": "Exact web release admission"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Application inputs",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "component-development/application-dependencies",
+          "label": "Captured application dependencies"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/packaged-resources",
+          "label": "Immutable packaged resources"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/library-compatibility",
+          "label": "Dependency compatibility reports"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/go-dependencies",
+          "label": "Captured Go modules"
+        },
+        {
+          "type": "doc",
+          "id": "component-development/typescript-dependencies",
+          "label": "Captured npm dependencies"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Rollouts and recovery",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "package-operations",
+          "label": "Package and deployment operations"
+        },
+        {
+          "type": "doc",
+          "id": "deployment-rollouts",
+          "label": "Durable single-node rollouts"
+        },
+        {
+          "type": "doc",
+          "id": "canary-observation",
+          "label": "Observe canary outcomes"
+        },
+        {
+          "type": "doc",
+          "id": "canary-promotion",
+          "label": "Controlled canary promotion"
+        },
+        {
+          "type": "doc",
+          "id": "deployment-rollback",
+          "label": "Atomic eligible-release rollback"
+        },
+        {
+          "type": "doc",
+          "id": "deployment-audit",
+          "label": "Durable administrative audit"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Protocols and management",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "api-surface",
+          "label": "API surface map"
+        },
+        {
+          "type": "doc",
+          "id": "protocol/activation-lifecycle",
+          "label": "Activation lifecycle protocol"
+        },
+        {
+          "type": "doc",
+          "id": "protocol/commit-protocol",
+          "label": "Activation commit protocol"
+        },
+        {
+          "type": "doc",
+          "id": "protocol/contract-requirements",
+          "label": "Contract requirements"
+        },
+        {
+          "type": "doc",
+          "id": "protocol/http-applications",
+          "label": "Bounded HTTP application contract"
+        },
+        {
+          "type": "doc",
+          "id": "protocol/invocation-service",
+          "label": "Generic invocation service"
+        },
+        {
+          "type": "doc",
+          "id": "protocol/manifest-codec",
+          "label": "Manifest codec and admission contract"
+        },
+        {
+          "type": "doc",
+          "id": "protocol/package-format",
+          "label": "Package identity and artifact format"
+        },
+        {
+          "type": "doc",
+          "id": "protocol/platform-errors",
+          "label": "Platform error model"
+        },
+        {
+          "type": "doc",
+          "id": "protocol/state-management",
+          "label": "Authenticated transaction management"
+        },
+        {
+          "type": "doc",
+          "id": "protocol/transactions",
+          "label": "Transaction, query and durable effect contracts"
+        },
+        {
+          "type": "doc",
+          "id": "protocol/wit-values",
+          "label": "WIT value payloads"
+        },
+        {
+          "type": "doc",
+          "id": "reference/activation-inspection",
+          "label": "Authorized activation inspection"
+        },
+        {
+          "type": "doc",
+          "id": "reference/management-services",
+          "label": "Standalone management services"
+        },
+        {
+          "type": "doc",
+          "id": "reference/qualified-http-effects",
+          "label": "Qualified HTTP effects"
+        },
+        {
+          "type": "doc",
+          "id": "reference/standalone-providers",
+          "label": "Configure standalone providers"
+        },
+        {
+          "type": "doc",
+          "id": "reference/standalone-streams",
+          "label": "Development outbound TCP installation"
+        },
+        {
+          "type": "doc",
+          "id": "reference/target-inspection",
+          "label": "Immutable target inspection"
+        }
+      ]
+    }
+  ],
+  "understand": [
+    {
+      "type": "category",
+      "label": "Architecture",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "architecture/overview",
+          "label": "LSF architecture overview"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/control-plane",
+          "label": "Control-plane architecture"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/data-plane",
+          "label": "Data-plane architecture"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/execution-cells",
+          "label": "Execution-cell architecture"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/contracts-and-bindings",
+          "label": "Contracts and bindings"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/ingress-and-triggers",
+          "label": "Ingress and trigger architecture"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/identity-and-capabilities",
+          "label": "Identity and capability architecture"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/blob-model",
+          "label": "Blob model"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/security",
+          "label": "Security architecture"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/versioning-and-deployment",
+          "label": "Versioning and deployment"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Transactional state and recovery",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "architecture/state-and-effects",
+          "label": "State and effect architecture"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/application-schema-compatibility",
+          "label": "Exact application schema compatibility"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/namespace-history-epochs",
+          "label": "Namespace history and live version fences"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/transaction-retention",
+          "label": "Response retention and reserved storage recovery"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/logical-recovery-snapshot",
+          "label": "Bounded logical recovery snapshot"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/offline-recovery-guard",
+          "label": "Paused offline recovery"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/protected-offline-recovery",
+          "label": "Protected recovery and explicit resume"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/reviewed-older-history-restore",
+          "label": "Reviewed older-history restore"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/fixed-aggregate-offline-migration",
+          "label": "Fixed aggregate migration"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Planned cluster architecture",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "architecture/cluster-topology",
+          "label": "Cluster topology"
+        },
+        {
+          "type": "doc",
+          "id": "architecture/cluster-freshness-handoff",
+          "label": "Route freshness: Phase 5 implementation handoff"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Runtime and capabilities",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "runtime/activation-runtime",
+          "label": "Activation-owned runtime support"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/angular-backend-profile",
+          "label": "Scoped Angular render data"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/angular-renderer-profile",
+          "label": "Angular renderer execution profile"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/angular-renderer-runtime",
+          "label": "Angular in generic execution cells"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/async-host-io",
+          "label": "Bounded asynchronous host I/O"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/call-graph-fusion-research",
+          "label": "Call-graph fusion research"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/capabilities",
+          "label": "Activation-scoped capabilities"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/capability-audit",
+          "label": "Capability audit and inspection"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/capability-bindings",
+          "label": "Exact capability bindings"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/capability-broker",
+          "label": "Sealed activation capability broker"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/capability-policies",
+          "label": "Durable capability policies"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/continuation-eviction-research",
+          "label": "Continuation-eviction research"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/custom-metrics",
+          "label": "Bounded guest custom metrics"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/descendant-budgets",
+          "label": "Budgets and cancellation trees"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/execution-security-profiles",
+          "label": "Execution security profiles"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/go-activation",
+          "label": "Go goroutines, timers and activation limits"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/hardware-capabilities-research",
+          "label": "Hardware-capability research"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/host-abi-profile",
+          "label": "Host ABI compatibility profiles"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/java-activation-fibers",
+          "label": "Java activation fibers"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/java-exception-reference-spills",
+          "label": "java-exception-reference-spills.md"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/local-blobs",
+          "label": "Durable bounded local immutable blobs"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/local-secrets",
+          "label": "Protected local secrets"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/local-service-invocation",
+          "label": "Isolated local service invocation"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/native-sfi-research",
+          "label": "Native-SFI research and current native execution"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/nats-events",
+          "label": "Bounded NATS JetStream publication"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/nats-triggers",
+          "label": "Bounded NATS JetStream triggers"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/outbound-http",
+          "label": "Policy-scoped outbound HTTP"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/outbound-stream-fixtures",
+          "label": "Controlled outbound stream peer"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/outbound-stream-host-tls-accounting-plan",
+          "label": "Current bounded host TLS accounting work"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/outbound-stream-host-tls-review",
+          "label": "Direct host TLS source proposal and accounting gate"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/outbound-stream-kernel-accounting",
+          "label": "Current Linux stream kernel ownership"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/outbound-stream-operator",
+          "label": "Protected outbound stream administration"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/outbound-stream-profile",
+          "label": "Bounded standard outbound stream profile v1"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/outbound-stream-qualification",
+          "label": "Outbound stream implementation and qualification status"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/protected-configuration",
+          "label": "Protected standalone configuration files"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/provider-pools",
+          "label": "Shared provider pools"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/random-byte-lowering",
+          "label": "Random byte result retirement"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/random",
+          "label": "Budgeted cryptographic randomness"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/research-proposals",
+          "label": "Research proposals under review"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/resource-budgets",
+          "label": "Resource budgets, deadlines, and cancellation"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/s3-blobs",
+          "label": "S3 immutable blobs"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/streaming-http",
+          "label": "Bounded streaming HTTP"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/transport-connection-deadlines",
+          "label": "Standalone transport connection deadlines"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/trusted-aot",
+          "label": "Isolated trusted-local AOT compilation and native cache"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/userfault-pager-research",
+          "label": "User-space state-pager research"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/vault-secrets",
+          "label": "Vault KV-v2 secrets"
+        },
+        {
+          "type": "doc",
+          "id": "runtime/wasmtime",
+          "label": "Generic Wasmtime execution"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Security and trust",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "security/browser-boundary",
+          "label": "Browser and hydration boundary: same-origin-v1"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Execution and data models",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "activation-lifecycle",
+          "label": "Local activation lifecycle"
+        },
+        {
+          "type": "doc",
+          "id": "admission-control",
+          "label": "Single-node admission and overload control"
+        },
+        {
+          "type": "doc",
+          "id": "cli-completions",
+          "label": "Offline shell completions"
+        },
+        {
+          "type": "doc",
+          "id": "compatibility-catalogue/README",
+          "label": "Informational compatibility catalogue"
+        },
+        {
+          "type": "doc",
+          "id": "compatibility-catalogue/socket-clients-2026-12-13",
+          "label": "Standard socket observations"
+        },
+        {
+          "type": "doc",
+          "id": "compatibility-catalogue/v1/README",
+          "label": "Library compatibility observations"
+        },
+        {
+          "type": "doc",
+          "id": "compatibility-catalogue/v2/README",
+          "label": "Library compatibility observations"
+        },
+        {
+          "type": "doc",
+          "id": "compatibility-catalogue/v3/README",
+          "label": "Library compatibility observations"
+        },
+        {
+          "type": "doc",
+          "id": "compatibility-catalogue/v4/README",
+          "label": "Library compatibility observations"
+        },
+        {
+          "type": "doc",
+          "id": "deployment-routing",
+          "label": "Embedded deployment catalog and local routing"
+        },
+        {
+          "type": "doc",
+          "id": "immutable-browser-assets",
+          "label": "Immutable browser asset HTTP profile"
+        },
+        {
+          "type": "doc",
+          "id": "scheduling",
+          "label": "Bounded single-node fair scheduling"
+        },
+        {
+          "type": "doc",
+          "id": "telemetry",
+          "label": "Shared telemetry and node inventory"
+        }
+      ]
+    }
+  ],
+  "contribute": [
+    {
+      "type": "doc",
+      "id": "contribute/index",
+      "label": "Contribute to LSF"
+    },
+    {
+      "type": "doc",
+      "id": "development/toolchain",
+      "label": "Toolchain and reproducibility baseline"
+    },
+    {
+      "type": "doc",
+      "id": "development/local-tests",
+      "label": "Local test entry point"
+    },
+    {
+      "type": "doc",
+      "id": "development/deterministic-tests",
+      "label": "Deterministic timing and cancellation tests"
+    },
+    {
+      "type": "doc",
+      "id": "development/ci-profiles",
+      "label": "CI validation profiles"
+    },
+    {
+      "type": "category",
+      "label": "Documentation and website",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "development/website-code-examples",
+          "label": "Review language-switching examples"
+        },
+        {
+          "type": "doc",
+          "id": "development/website-discovery",
+          "label": "Maintain documentation discovery and local search"
+        },
+        {
+          "type": "doc",
+          "id": "development/website-examples",
+          "label": "Source-backed documentation examples"
+        },
+        {
+          "type": "doc",
+          "id": "development/website-publication",
+          "label": "Protected documentation publication"
+        },
+        {
+          "type": "doc",
+          "id": "development/website-theme",
+          "label": "Website theme and illustration review"
+        },
+        {
+          "type": "doc",
+          "id": "development/website-versions",
+          "label": "Documentation publication identities"
+        },
+        {
+          "type": "doc",
+          "id": "development/website",
+          "label": "Website development and validation"
+        },
+        {
+          "type": "doc",
+          "id": "svg-style",
+          "label": "Documentation SVG convention"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Build and testing references",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "doc",
+          "id": "development/activation-containment",
+          "label": "Activation containment"
+        },
+        {
+          "type": "doc",
+          "id": "development/aot-test-inputs",
+          "label": "Prepared AOT test inputs"
+        },
+        {
+          "type": "doc",
+          "id": "development/atomic-command-envelope",
+          "label": "Atomic command envelope"
+        },
+        {
+          "type": "doc",
+          "id": "development/build-foundation",
+          "label": "Executable build foundation"
+        },
+        {
+          "type": "doc",
+          "id": "development/c-capsule-qualification",
+          "label": "Check C capsule authoring"
+        },
+        {
+          "type": "doc",
+          "id": "development/c-runtime-context",
+          "label": "How the C guest runtime owns a worker"
+        },
+        {
+          "type": "doc",
+          "id": "development/c-thread-preparation",
+          "label": "Prepare a C guest with cooperative threads"
+        },
+        {
+          "type": "doc",
+          "id": "development/canonical-state-startup",
+          "label": "Canonical protected state startup"
+        },
+        {
+          "type": "doc",
+          "id": "development/ci-caching",
+          "label": "CI dependency caching"
+        },
+        {
+          "type": "doc",
+          "id": "development/ci-performance",
+          "label": "CI performance and coverage"
+        },
+        {
+          "type": "doc",
+          "id": "development/command-completion-coordinator",
+          "label": "Command completion coordinator"
+        },
+        {
+          "type": "doc",
+          "id": "development/command-delivery-notifications",
+          "label": "Bounded command delivery notifications"
+        },
+        {
+          "type": "doc",
+          "id": "development/command-execution-proof",
+          "label": "Actual command execution proof"
+        },
+        {
+          "type": "doc",
+          "id": "development/composition-support",
+          "label": "Composition support v1"
+        },
+        {
+          "type": "doc",
+          "id": "development/covered-clock-source",
+          "label": "Original covered clock metadata"
+        },
+        {
+          "type": "doc",
+          "id": "development/deferred-http-installation",
+          "label": "Signed deferred HTTP installation"
+        },
+        {
+          "type": "doc",
+          "id": "development/deferred-http",
+          "label": "Qualified deferred HTTP delivery"
+        },
+        {
+          "type": "doc",
+          "id": "development/deferred-jetstream",
+          "label": "Deferred JetStream delivery"
+        },
+        {
+          "type": "doc",
+          "id": "development/dispatcher-management-contract",
+          "label": "Dispatcher management contract"
+        },
+        {
+          "type": "doc",
+          "id": "development/dotnet-capsule-qualification",
+          "label": "Check C# capsule authoring"
+        },
+        {
+          "type": "doc",
+          "id": "development/dotnet-published-http",
+          "label": "Use Flurl and Refit in a C# guest"
+        },
+        {
+          "type": "doc",
+          "id": "development/dotnet-stackful-async-exports",
+          "label": "C# stackful canonical async exports"
+        },
+        {
+          "type": "doc",
+          "id": "development/dotnet-standard-http",
+          "label": "Use the default .NET HTTP handler"
+        },
+        {
+          "type": "doc",
+          "id": "development/dotnet-wasi-request-content-length",
+          "label": "Request content length at the captured WASI header boundary"
+        },
+        {
+          "type": "doc",
+          "id": "development/dotnet-wasi-synchronous-send",
+          "label": "Synchronous Send in the .NET WASI HTTP profile"
+        },
+        {
+          "type": "doc",
+          "id": "development/durable-dispatch-storage",
+          "label": "Durable dispatch storage"
+        },
+        {
+          "type": "doc",
+          "id": "development/durable-effect-authority",
+          "label": "Durable effect authority implementation"
+        },
+        {
+          "type": "doc",
+          "id": "development/durable-effect-transitions",
+          "label": "Durable effect transitions"
+        },
+        {
+          "type": "doc",
+          "id": "development/echo-backend",
+          "label": "Wasmtime echo backend"
+        },
+        {
+          "type": "doc",
+          "id": "development/editor-task-integration",
+          "label": "Set up your editor for a capsule"
+        },
+        {
+          "type": "doc",
+          "id": "development/effect-management-plans",
+          "label": "Finite effect management plans"
+        },
+        {
+          "type": "doc",
+          "id": "development/effect-rejection-observers",
+          "label": "Accepted policy and publication rejection"
+        },
+        {
+          "type": "doc",
+          "id": "development/entity-lanes",
+          "label": "Ephemeral entity lane integration"
+        },
+        {
+          "type": "doc",
+          "id": "development/fixed-cell-pool",
+          "label": "Bounded fixed execution-cell pool"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-capsule-qualification",
+          "label": "Check Go capsule authoring"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-closed-filesystem",
+          "label": "Go file APIs without a filesystem provider"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-closed-network",
+          "label": "Go guests without a TCP grant"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-default-http-libraries",
+          "label": "Go libraries that use the default HTTP client"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-http-context-cancellation",
+          "label": "Go typed HTTP context cancellation prerequisite"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-http-tenant-catalogue",
+          "label": "Catalogue-free Go HTTP and tenant reuse"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-managed-idle",
+          "label": "Go maintenance worker ownership"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-managed-timers",
+          "label": "Go timers, cancellation and deadlines"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-node-stop",
+          "label": "Stop and restart a node with live Go work"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-runtime-admission",
+          "label": "Go shared-cell admission and retirement"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-runtime-queued-ownership",
+          "label": "Queued Go invocations on a shared cell"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-smtp-starttls",
+          "label": "SMTP and STARTTLS from Go"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-stack-ceiling-v7",
+          "label": "Go v7 stack limits"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-standard-http-candidate",
+          "label": "Standard Go HTTP transport"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-standard-network",
+          "label": "Outbound TCP from a Go guest"
+        },
+        {
+          "type": "doc",
+          "id": "development/go-synchronization",
+          "label": "Check synchronization in a Go guest"
+        },
+        {
+          "type": "doc",
+          "id": "development/http-independent-installations",
+          "label": "Independent tenant HTTP installations"
+        },
+        {
+          "type": "doc",
+          "id": "development/http-phase-nominal-types",
+          "label": "HTTP phase nominal resource dependency"
+        },
+        {
+          "type": "doc",
+          "id": "development/http-response-reason-metadata",
+          "label": "Bounded HTTP response reason metadata"
+        },
+        {
+          "type": "doc",
+          "id": "development/installed-transaction-rpc",
+          "label": "Installed transaction RPCs"
+        },
+        {
+          "type": "doc",
+          "id": "development/intellij-idea",
+          "label": "IntelliJ IDEA 2026"
+        },
+        {
+          "type": "doc",
+          "id": "development/kernel-bank-reclamation-vm",
+          "label": "Fixed bank reservation reclamation"
+        },
+        {
+          "type": "doc",
+          "id": "development/kernel-native-constructor-vm",
+          "label": "Native stream constructor in a Linux VM"
+        },
+        {
+          "type": "doc",
+          "id": "development/kernel-native-return-vm",
+          "label": "Observe native root return in a controlled Linux VM"
+        },
+        {
+          "type": "doc",
+          "id": "development/local-release-catalog",
+          "label": "Local publication catalog"
+        },
+        {
+          "type": "doc",
+          "id": "development/make-commands",
+          "label": "Make commands"
+        },
+        {
+          "type": "doc",
+          "id": "development/manual-guide-checks",
+          "label": "Manual guide checks, 2026-09-23"
+        },
+        {
+          "type": "doc",
+          "id": "development/namespace-authority",
+          "label": "Namespace persistence and current authority"
+        },
+        {
+          "type": "doc",
+          "id": "development/native-admission-capacity",
+          "label": "Native admission and recovery capacity"
+        },
+        {
+          "type": "doc",
+          "id": "development/native-windows-qualification",
+          "label": "Native Windows capsule qualification"
+        },
+        {
+          "type": "doc",
+          "id": "development/optimistic-state-sessions",
+          "label": "Optimistic state sessions"
+        },
+        {
+          "type": "doc",
+          "id": "development/owned-test-processes",
+          "label": "Owned selected test processes"
+        },
+        {
+          "type": "doc",
+          "id": "development/packaged-developer-qualification",
+          "label": "Packaged developer qualification"
+        },
+        {
+          "type": "doc",
+          "id": "development/phase4-runtime",
+          "label": "Transaction host and original activation ownership"
+        },
+        {
+          "type": "doc",
+          "id": "development/protected-snapshots",
+          "label": "Protected snapshot custody"
+        },
+        {
+          "type": "doc",
+          "id": "development/protected-state-root",
+          "label": "Protected mutable state files"
+        },
+        {
+          "type": "doc",
+          "id": "development/provider-source-walkthrough",
+          "label": "Exercise provider integration from source"
+        },
+        {
+          "type": "doc",
+          "id": "development/rust-capsule-qualification",
+          "label": "Check Rust capsule authoring"
+        },
+        {
+          "type": "doc",
+          "id": "development/security-baseline",
+          "label": "Security baseline"
+        },
+        {
+          "type": "doc",
+          "id": "development/shared-state-store-owner",
+          "label": "Shared state store ownership"
+        },
+        {
+          "type": "doc",
+          "id": "development/standalone-quickstart",
+          "label": "Standalone echo quickstart"
+        },
+        {
+          "type": "doc",
+          "id": "development/transaction-checkpoint",
+          "label": "Protected transaction checkpoint"
+        },
+        {
+          "type": "doc",
+          "id": "development/transaction-clients",
+          "label": "Transaction clients"
+        },
+        {
+          "type": "doc",
+          "id": "development/transaction-http-v1",
+          "label": "Direct transaction HTTP binding v1"
+        },
+        {
+          "type": "doc",
+          "id": "development/transaction-writer-fence",
+          "label": "Atomic writer acceptance and coherent engine pages"
+        },
+        {
+          "type": "doc",
+          "id": "development/typescript-capsule-qualification",
+          "label": "Check TypeScript capsule authoring"
+        },
+        {
+          "type": "doc",
+          "id": "development/typescript-promise-library-build",
+          "label": "Intrinsic Promise library source build"
+        },
+        {
+          "type": "doc",
+          "id": "development/wasmtime-security-update",
+          "label": "Wasmtime security baseline and upgrade records"
+        },
+        {
+          "type": "doc",
+          "id": "development/windows-developer-workflow",
+          "label": "Windows developer controller implementation"
+        },
+        {
+          "type": "doc",
+          "id": "development/windows-qualification-handoff",
+          "label": "Windows developer support"
+        },
+        {
+          "type": "doc",
+          "id": "development/workflow-action-pins",
+          "label": "GitHub Actions pin review"
+        },
+        {
+          "type": "doc",
+          "id": "development/workspace-packages",
+          "label": "Workspace package architecture"
+        },
+        {
+          "type": "doc",
+          "id": "how-to/exercise-provider-failure-and-recovery",
+          "label": "Test provider denial and recovery"
+        },
+        {
+          "type": "doc",
+          "id": "operations/maintained-security-monitoring",
+          "label": "Activate and verify maintained-branch security monitoring"
+        },
+        {
+          "type": "doc",
+          "id": "operations/native-release-promotion",
+          "label": "Review and promote a native runtime release"
+        },
+        {
+          "type": "doc",
+          "id": "testing/angular-guide-workflow",
+          "label": "Angular learning path execution"
+        },
+        {
+          "type": "doc",
+          "id": "testing/angular-reference-workflow",
+          "label": "Check the Angular reference application"
+        },
+        {
+          "type": "doc",
+          "id": "testing/angular-renderer-qualification",
+          "label": "Check server rendering and browser hydration"
+        },
+        {
+          "type": "doc",
+          "id": "testing/angular-t1-workflow",
+          "label": "Actual Angular T1 management qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/audit-connected-memory",
+          "label": "Original connected audit memory ownership"
+        },
+        {
+          "type": "doc",
+          "id": "testing/benchmark-retention",
+          "label": "Benchmark storage and replay"
+        },
+        {
+          "type": "doc",
+          "id": "testing/browser-boundary",
+          "label": "Verify the browser boundary"
+        },
+        {
+          "type": "doc",
+          "id": "testing/c-installed-library",
+          "label": "Installed C library qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/c-library-ingestion",
+          "label": "C library ingestion qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/capability-handle-buffer-memory",
+          "label": "Original capability handle and copied-buffer memory"
+        },
+        {
+          "type": "doc",
+          "id": "testing/ci-cargo-recipes",
+          "label": "CI Cargo recipes and dependency-cache experiment"
+        },
+        {
+          "type": "doc",
+          "id": "testing/ci-command-contracts",
+          "label": "Ownership-local CI command contracts"
+        },
+        {
+          "type": "doc",
+          "id": "testing/ci-lanes",
+          "label": "Bounded runtime, provider and renderer CI lanes"
+        },
+        {
+          "type": "doc",
+          "id": "testing/ci-suite-inventory",
+          "label": "Exact CI suites and host correctness"
+        },
+        {
+          "type": "doc",
+          "id": "testing/cross-origin-static-assets",
+          "label": "Test cross-origin assets on signed publications"
+        },
+        {
+          "type": "doc",
+          "id": "testing/docker-comparison",
+          "label": "Docker comparison collection and replay"
+        },
+        {
+          "type": "doc",
+          "id": "testing/dotnet-finite-task-waits",
+          "label": "Check finite and cancellable .NET waits"
+        },
+        {
+          "type": "doc",
+          "id": "testing/dotnet-http-mixed",
+          "label": "Check .NET HTTP content, task lifetime and tenant isolation"
+        },
+        {
+          "type": "doc",
+          "id": "testing/dotnet-https-libraries",
+          "label": "Check .NET clients over HTTPS"
+        },
+        {
+          "type": "doc",
+          "id": "testing/dotnet-managed-closing",
+          "label": "Verify accepted work at .NET root return"
+        },
+        {
+          "type": "doc",
+          "id": "testing/dotnet-private-feed-lifecycle",
+          "label": "Authenticated private NuGet lifecycle"
+        },
+        {
+          "type": "doc",
+          "id": "testing/dotnet-reflection-boundaries",
+          "label": ".NET unsupported reflection and catalogue-free build qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/dotnet-reflection-qualification",
+          "label": "Captured .NET reflection qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/dotnet-resource-runtime",
+          "label": "Managed resource callbacks and standard facilities"
+        },
+        {
+          "type": "doc",
+          "id": "testing/go-resource-runtime",
+          "label": "Embed and read Go resources"
+        },
+        {
+          "type": "doc",
+          "id": "testing/guest-runtime-checks",
+          "label": "Checking a guest runtime change"
+        },
+        {
+          "type": "doc",
+          "id": "testing/host-codec-original-memory",
+          "label": "Ordinary host codec original-memory ownership"
+        },
+        {
+          "type": "doc",
+          "id": "testing/http-effect-conformance",
+          "label": "Qualified HTTP effect conformance"
+        },
+        {
+          "type": "doc",
+          "id": "testing/http-phase-operational-authority",
+          "label": "HTTP phase nominal ownership and operational authority"
+        },
+        {
+          "type": "doc",
+          "id": "testing/http-phase-timing",
+          "label": "Explicit HTTP phase timing"
+        },
+        {
+          "type": "doc",
+          "id": "testing/http-tls-peer",
+          "label": "Controlled HTTPS peer"
+        },
+        {
+          "type": "doc",
+          "id": "testing/installed-transaction-recovery",
+          "label": "Installed transaction recovery qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/invariants",
+          "label": "Test invariants"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-checkpoint-gc",
+          "label": "Java collection across parked continuations"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-dependency-checkpoints",
+          "label": "Java published dependency checkpoints"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-dependency-watch",
+          "label": "Java dependency watch qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-dotnet-late-facilities",
+          "label": "Accepted late facility callbacks in Java and .NET"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-exception-frame-storage",
+          "label": "Java exception-frame storage"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-exception-slot-lifetimes",
+          "label": "Java activation exception-buffer lifetimes"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-fiber-host-io",
+          "label": "Java fiber host import qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-guest-authoring",
+          "label": "Verify a Java guest build and deployment"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-http-composition",
+          "label": "Signed Java domain and ordinary HTTP adapter regression"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-http-fiber-lifecycle",
+          "label": "Check Java HTTP progress and cancellation"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-http-phase-timing",
+          "label": "Connect and read timeouts in Java"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-installed-library-inputs",
+          "label": "Installed Java library input controls"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-library-compiler-negatives",
+          "label": "Java library compiler negatives"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-library-ingestion",
+          "label": "Java library ingestion native controls"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-preparation-diagnostics",
+          "label": "Java preparation and activation diagnostic program"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-provider-timeout",
+          "label": "Composed Java provider-timeout fixture"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-published-http",
+          "label": "Check a Java HTTP dependency"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-published-worker-libraries",
+          "label": "Unchanged Java library worker qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-resource-runtime",
+          "label": "Java resources retained by ordinary timer callbacks"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-server-tenants",
+          "label": "Shared-node Java tenant isolation"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-standard-http",
+          "label": "Java ordinary URLConnection provider controls"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-standard-timers",
+          "label": "Java standard timer qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-transaction-diagnostics",
+          "label": "Java transaction fault capsule"
+        },
+        {
+          "type": "doc",
+          "id": "testing/java-transaction-qualification",
+          "label": "Signed Java transaction qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/kernel-cleanup-constructor-wait-source",
+          "label": "Retained cleanup constructor waits"
+        },
+        {
+          "type": "doc",
+          "id": "testing/kernel-cleanup-lifecycle-source",
+          "label": "Private cleanup lifecycle source programme"
+        },
+        {
+          "type": "doc",
+          "id": "testing/kernel-late-fd-root-source",
+          "label": "Original final-FD custody and late Root collection"
+        },
+        {
+          "type": "doc",
+          "id": "testing/kernel-native-factory-owner-source",
+          "label": "Native factory descriptor and constructor route"
+        },
+        {
+          "type": "doc",
+          "id": "testing/kernel-no-begin-root-final-free-source",
+          "label": "Initial-only Root physical return"
+        },
+        {
+          "type": "doc",
+          "id": "testing/kubernetes-comparison",
+          "label": "Kubernetes Service comparison"
+        },
+        {
+          "type": "doc",
+          "id": "testing/local-service-registry-retirement",
+          "label": "Verify local-service child retirement"
+        },
+        {
+          "type": "doc",
+          "id": "testing/metadata-working-set",
+          "label": "Metadata compilation: correctness and physical working set"
+        },
+        {
+          "type": "doc",
+          "id": "testing/native-stack-context-custody",
+          "label": "Native stack context physical custody"
+        },
+        {
+          "type": "doc",
+          "id": "testing/offline-trust",
+          "label": "Offline trust and registry availability"
+        },
+        {
+          "type": "doc",
+          "id": "testing/outbound-stream-conformance",
+          "label": "Outbound-stream adversarial conformance"
+        },
+        {
+          "type": "doc",
+          "id": "testing/resource-measurement",
+          "label": "Measure standalone resource ownership"
+        },
+        {
+          "type": "doc",
+          "id": "testing/runtime-security",
+          "label": "Integrated runtime security conformance"
+        },
+        {
+          "type": "doc",
+          "id": "testing/rust-combined-http-diagnostic",
+          "label": "Fixed Rust HTTP/thread diagnostic"
+        },
+        {
+          "type": "doc",
+          "id": "testing/rust-owned-thread-native-source",
+          "label": "Verify a Rust worker component"
+        },
+        {
+          "type": "doc",
+          "id": "testing/rust-owned-thread-source",
+          "label": "Rust workers, timers and HTTP"
+        },
+        {
+          "type": "doc",
+          "id": "testing/rust-private-dependency-ingestion",
+          "label": "Private Cargo dependency programme"
+        },
+        {
+          "type": "doc",
+          "id": "testing/rust-wasi-http-inputs",
+          "label": "Ordinary Rust WASI HTTP compiler inputs"
+        },
+        {
+          "type": "doc",
+          "id": "testing/rust-wasi-http-limits",
+          "label": "Rust ordinary HTTP individual limits"
+        },
+        {
+          "type": "doc",
+          "id": "testing/rust-wasi-http-runtime",
+          "label": "Selected Rust WASI HTTP runtime"
+        },
+        {
+          "type": "doc",
+          "id": "testing/s3-fixture",
+          "label": "Source-built S3 conformance fixture"
+        },
+        {
+          "type": "doc",
+          "id": "testing/sdk-browser-application",
+          "label": "TypeScript browser application qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/sdk-http-qualification",
+          "label": "Collect signed HTTP results across six SDKs"
+        },
+        {
+          "type": "doc",
+          "id": "testing/sdk-native-products",
+          "label": "Native products for SDK qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/sdk-network-qualification",
+          "label": "Signed socket programmes across six SDKs"
+        },
+        {
+          "type": "doc",
+          "id": "testing/standalone-state-runtime",
+          "label": "Standalone transaction runtime composition"
+        },
+        {
+          "type": "doc",
+          "id": "testing/standard-http-conformance",
+          "label": "Standard HTTP library conformance"
+        },
+        {
+          "type": "doc",
+          "id": "testing/stream-credential-handoff",
+          "label": "Real-node stream management credential handoff"
+        },
+        {
+          "type": "doc",
+          "id": "testing/stream-kernel-objects",
+          "label": "Maintained kernel object check"
+        },
+        {
+          "type": "doc",
+          "id": "testing/transaction-store-engine",
+          "label": "Transaction store engine qualification"
+        },
+        {
+          "type": "doc",
+          "id": "testing/typescript-fetch-buffered",
+          "label": "Check buffered TypeScript response bodies"
+        },
+        {
+          "type": "doc",
+          "id": "testing/typescript-published-fetch",
+          "label": "Verify Ky and Wretch in a TypeScript guest"
+        },
+        {
+          "type": "doc",
+          "id": "testing/typescript-resource-runtime",
+          "label": "TypeScript resource callbacks and physical retirement"
+        },
+        {
+          "type": "doc",
+          "id": "testing/typescript-runtime-limits",
+          "label": "TypeScript resource boundaries"
+        },
+        {
+          "type": "doc",
+          "id": "testing/typescript-runtime-retirement",
+          "label": "Ordinary pending Promise retirement"
+        },
+        {
+          "type": "doc",
+          "id": "testing/typescript-runtime-semantics",
+          "label": "Ordinary TypeScript scheduling"
+        }
+      ]
+    },
+    {
+      "type": "link",
+      "label": "Engineering records",
+      "href": "/docs/development/engineering-records/"
+    }
+  ],
+  "records": [
+    {
+      "type": "doc",
+      "id": "development/engineering-records",
+      "label": "Engineering references"
+    },
+    {
+      "type": "doc",
+      "id": "development/angular-build-evidence",
+      "label": "Angular build implementation and validation"
+    },
+    {
+      "type": "doc",
+      "id": "development/core-guide-validation",
+      "label": "Core learning-path validation"
+    },
+    {
+      "type": "doc",
+      "id": "development/native-release-gate",
+      "label": "Native release gate"
+    },
+    {
+      "type": "doc",
+      "id": "development/standalone-provider-validation",
+      "label": "Validate standalone providers"
+    },
+    {
+      "type": "doc",
+      "id": "development/wiki-migration",
+      "label": "Documentation ownership"
+    },
+    {
+      "type": "doc",
+      "id": "roadmap",
+      "label": "Engineering roadmap"
+    },
+    {
+      "type": "doc",
+      "id": "testing/sdk-provider-workflow",
+      "label": "Separate-node SDK provider workflow"
+    }
+  ]
+}

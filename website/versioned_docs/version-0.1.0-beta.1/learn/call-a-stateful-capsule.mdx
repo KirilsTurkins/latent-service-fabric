@@ -1,0 +1,190 @@
+import CodeExample from '@site/src/components/CodeExample';
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Call a stateful capsule
+
+Submit the first edit to Alice's Order Draft from a Linux application.
+You will ask the capsule to reject an edit, save a different edit, then
+look up both outcomes from new processes. The same program can recover a
+lost reply without sending a second edit.
+
+## Prepare a fresh draft
+
+1. Ask the operator to [run the signed draft](../operations/run-stateful-order-draft.md)
+   with a fresh Alice namespace, the two effect destinations and a grant for
+   Alice to edit and read her own results. Use the same signed backend for
+   the whole exercise. The first save stages **real** notifications, so use
+   dedicated test recipients.
+2. [Install one client](./install-a-transaction-client.mdx#select-a-language)
+   from the matching client bundle with the edit example. Stop
+   in `$Destination/clients/$Language`. The client and guest languages are
+   independent. Node.js, a JVM or the .NET runtime here runs an external
+   application. None of these processes executes the guest in the node.
+3. Use a private Bash session on the host with access to the management
+   loopback. Get the following values from the operator. Keep the principal
+   and namespace incarnation fixed. Never put a credential in an argument.
+
+| Variable | Value |
+| --- | --- |
+| `ENDPOINT` | Numeric management address such as `http://127.0.0.1:50051` using the assigned port |
+| `INCARNATION` | Original decimal incarnation of `examples/order-drafts-alice` |
+| `ROUTE` | [Installed service name](../operations/run-stateful-order-draft.md#give-the-client-its-route) without the tenant, for example `order-draft-rust-alice` for the default Rust guest |
+| `PUBLICATION` | Current publication authorized to read the original result |
+| `ALICE_INPUT` | Private file with Alice's current token on the first line, terminated by LF |
+
+Keep the route selected by the operator even if your client uses a different
+language. For example, a Go client editing the default Rust draft still uses
+`order-draft-rust-alice`. The namespace stays `order-drafts-alice`.
+
+The example targets `examples:order-draft/api@1.0.0` and entity `alice`.
+It requires revision `"0"` and explicitly checks that both the draft and
+summary keys are absent. An existing order is a conflict. Leave its history
+intact and use the [recovery path](./recover-a-draft.mdx) for existing edits.
+
+## Build the editor
+
+Use the [toolchain for your client](./install-a-transaction-client.mdx#build-and-run-the-example).
+Each tab defines a Bash array so you can run the commands below unchanged.
+
+<Tabs groupId="lsf-example-client" queryString="lsf-client-language" className="lsf-example-languages" defaultValue="rust">
+<TabItem value="rust" label="Rust">
+
+```bash
+unset CARGO_TARGET_DIR
+cargo build --locked -p latent-sdk --example order_draft_edit
+editor=(./target/debug/examples/order_draft_edit)
+```
+
+</TabItem>
+<TabItem value="typescript" label="TypeScript">
+
+```bash
+npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+editor=(node examples/order-draft-edit.mjs)
+```
+
+</TabItem>
+<TabItem value="go" label="Go">
+
+```bash
+GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -o order-draft-edit ./cmd/order-draft-edit
+editor=(./order-draft-edit)
+```
+
+</TabItem>
+<TabItem value="c" label="C">
+
+```bash
+cc -std=c11 -Iinclude examples/order_draft_edit.c liblatent.a libnghttp2.a -o order-draft-edit
+editor=(./order-draft-edit)
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```bash
+java FetchDependencies.java --download
+editor=(java -cp latent-java-client.jar dev.latent.sdk.examples.OrderDraftEdit)
+```
+
+</TabItem>
+<TabItem value="csharp" label="C#/.NET">
+
+```bash
+dotnet restore edit/OrderDraftEdit.csproj --locked-mode
+dotnet build edit/OrderDraftEdit.csproj --no-restore --disable-build-servers
+editor=(dotnet edit/bin/Debug/net8.0/OrderDraftEdit.dll)
+```
+
+</TabItem>
+</Tabs>
+
+## Record the requests before sending them
+
+Run this block **once** for a fresh draft. Save the private directory name.
+The two keys identify different business requests. Neither is the server's
+command ID or attempt ID. The editor accepts a lowercase letter followed by
+up to 62 lowercase letters, digits or hyphens. Units range from 0 to 10000.
+
+```bash
+umask 077
+Session=$(mktemp -d "$HOME/order-draft.XXXXXXXX")
+printf '%s\n' "$Session"
+printf '%s\n' "$INCARNATION" "$ROUTE" > "$Session/identity"
+printf 'draft-%s --reject 8\n' "$(cat /proc/sys/kernel/random/uuid)" > "$Session/reject"
+printf 'draft-%s --create 9\n' "$(cat /proc/sys/kernel/random/uuid)" > "$Session/create"
+```
+
+If you open a new shell, set `Session` to that same directory and restore
+the `editor` array from your language tab. Read the original inputs again
+instead of generating new keys. Confirm the operator still serves the same
+namespace and route.
+
+```bash
+mapfile -t identity < "$Session/identity"
+INCARNATION=${identity[0]}
+ROUTE=${identity[1]}
+read -r REJECTED_KEY reject_mode reject_units < "$Session/reject"
+read -r COMMITTED_KEY create_mode create_units < "$Session/create"
+draft() { "${editor[@]}" "$ENDPOINT" "$INCARNATION" "$ROUTE" "$@" < "$ALICE_INPUT"; }
+```
+
+## Observe a rejection, then a commit
+
+Run the rejection first. The guest stages two intents and returns a business
+error. The host discards the edits and intents and retains the rejection.
+Look for `rejected` followed by the command and attempt IDs.
+
+```bash
+draft "$REJECTED_KEY" "$reject_mode" "$reject_units"
+```
+
+**Stop if you do not have a confirmed rejection.** Follow the lookup steps
+below before deciding what to do. Once the rejection is known, submit the
+other request. A successful response prints `committed` and its own two
+IDs. The draft now has revision 1 and nine units. The two linked intents
+can still be pending.
+
+```bash
+draft "$COMMITTED_KEY" "$create_mode" "$create_units"
+```
+
+The example keeps the preconditions on the request. The host owns the final
+commit decision. The lookup branch has no path to invoke the guest again.
+
+<CodeExample example="client/order-draft-edit" region="edit-order-draft" />
+
+## Recover the original command
+
+If a reply is lost, look up **only the request you actually sent**. A local
+timeout, cancellation or stopped process gives no evidence that the node
+aborted. Keep the saved input and key private. Each invocation below opens
+a fresh bounded client and retires it before reporting the result.
+
+```bash
+draft "$REJECTED_KEY" --lookup "$PUBLICATION"
+```
+
+After the successful edit, have the operator
+[restart with retained state](../operations/transaction-recovery.md#restart-with-retained-state).
+Refresh `ENDPOINT`, `PUBLICATION` and Alice's token as needed. Repeat the
+rejection lookup and check the commit.
+
+```bash
+draft "$COMMITTED_KEY" --lookup "$PUBLICATION"
+```
+
+Both statuses and both pairs of IDs must match their original responses.
+The rejection remains rejected after the draft changes. If either command
+is unresolved, use the [outcome and recovery guide](../operations/transaction-recovery.md).
+A missing or expired result gives no permission to reuse a key for changed
+input or issue a replacement command. The editor never resubmits a mutation.
+
+Set `COMMAND` and `ATTEMPT` from the commit. Use the
+[read-only client](./install-a-transaction-client.mdx#build-and-run-the-example)
+to inspect the exact receipt and both effects, check Bob's denial and
+[read a fresh view](./recover-a-draft.mdx#4-read-the-current-draft).
+An acknowledged commit does not guarantee delivery. Ask the operator to
+[inspect both destinations](../operations/run-stateful-order-draft.md)
+before cleaning up the test installation.

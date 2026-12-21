@@ -329,10 +329,7 @@ changing production errors to fit the reporter's HTTP 403 observation. Signed
 signature/key/policy expiry is separately `PermissionDenied`; it is not the
 30-second maximum-proof-age condition exercised by this fixture.
 
-The fixture records commands and observations and only sets its passed result
-after all assertions complete. It is not a simulated multi-day production soak.
-Source coverage is not an execution result. Qualification requires the matching
-source/profile, completed fixture report and green repository CI. Failed or
-interrupted runs must not be presented as a completed lifecycle qualification.
-Keep the report-derived alpha.4 incident and alpha.5 source review separate from
-new test observations; neither establishes a newly executed alpha.5 soak.
+Use the completed fixture report and passing repository CI from the same
+source revision and profile to qualify this workflow. The fixture records
+success only after every assertion passes. It covers the bounded transitions
+above. A multi-day production soak needs its own observation period.

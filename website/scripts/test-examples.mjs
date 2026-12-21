@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {chromium, expect} from '@playwright/test';
-import {serveBuiltSite, validateBuiltSite} from '../lib/built-site.mjs';
+import {serveBuiltSite, validateBuiltExamples} from '../lib/built-site.mjs';
 import {waitForHydration} from '../lib/browser-readiness.mjs';
 import {generatedDirectory, prepare} from '../lib/prepare.mjs';
 import {websiteRoot} from '../lib/repository.mjs';
@@ -17,9 +17,9 @@ const results = [];
 try {
   for (const variant of ['project', 'root']) {
     const directory = path.join(websiteRoot, 'build', variant);
-    const built = validateBuiltSite(directory);
-    const server = await serveBuiltSite(directory, built.manifest.baseUrl);
-    const url = server.origin + built.manifest.baseUrl + 'docs/development/website-code-examples/';
+    const {manifest} = validateBuiltExamples(directory);
+    const server = await serveBuiltSite(directory, manifest.baseUrl);
+    const url = server.origin + manifest.baseUrl + 'docs/development/website-code-examples/';
     const context = await browser.newContext({permissions: ['clipboard-read', 'clipboard-write'], viewport: {width: 1280, height: 900}});
     await context.addInitScript(() => {
       if (!navigator.clipboard) return; // about:blank is not a secure clipboard context.
@@ -97,7 +97,7 @@ try {
         await block.getByText('Clipboard unavailable. Select and copy the code below.', {exact: true}).waitFor();
       } finally { await denied.close(); }
       // Exercise the actual learning page, not only developer UI specimens.
-      await page.goto(server.origin + built.manifest.baseUrl + 'docs/learn/use-a-client/', {waitUntil: 'domcontentloaded'});
+      await page.goto(server.origin + manifest.baseUrl + 'docs/learn/use-a-client/', {waitUntil: 'domcontentloaded'});
       await waitForHydration(page);
       const invocation = page.locator('[data-example="client/provider-invoke"]');
       assert.equal(await invocation.getByText('Choose a language', {exact: true}).count(), 1);
@@ -118,17 +118,17 @@ try {
         assert.ok(boxes.every(box => box.width > 0 && box.left >= 0 && box.right <= width + 1));
         await invocation.screenshot({path: path.join(output, `${variant}-sdk-${width}.png`)});
       }
-      await page.goto(server.origin + built.manifest.baseUrl + 'docs/learn/build-and-deliver-angular/', {waitUntil: 'domcontentloaded'});
+      await page.goto(server.origin + manifest.baseUrl + 'docs/learn/build-and-deliver-angular/', {waitUntil: 'domcontentloaded'});
       await waitForHydration(page);
       const angular = page.locator('[data-example="guest/angular-dependency"]');
       assert.equal(await angular.getByRole('tab').count(), 1);
       assert.equal(await angular.getByRole('tab', {name: 'TypeScript', exact: true}).count(), 1);
       assert.doesNotMatch(await angular.innerText(), /SHA-256|validation details|Source revision|source extraction only/i);
       await angular.screenshot({path: path.join(output, `${variant}-angular.png`)});
-      const transactions = await transactionGuides(page, server.origin + built.manifest.baseUrl,
-        built.manifest.dirty ? null : built.manifest.revision, examples.bundle);
+      const transactions = await transactionGuides(page, server.origin + manifest.baseUrl,
+        manifest.dirty ? null : manifest.revision, examples.bundle);
       assert.deepEqual(errors, []);
-      results.push({variant, transactions, sourceRevision: built.manifest.revision, documentVersion: examples.bundle.documentVersion, languages: 6,
+      results.push({variant, transactions, sourceRevision: manifest.revision, documentVersion: examples.bundle.documentVersion, languages: 6,
         staticVariants: true, synchronizedBlocks: 2, separateTargets: true, exactCopyPayload: true, nativeClipboard: true, deniedApis: true,
         keyboardRelations: true, mobileWidth: 390, hydrationErrors: 0});
     } finally { await context.close(); await server.close(); }
