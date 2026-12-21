@@ -25,6 +25,7 @@ impl Write for Capped {
                 .0
                 .capacity()
                 .saturating_mul(2)
+                .max(512)
                 .max(next)
                 .min(MAX_WIRE_BYTES);
             self.0

@@ -6,6 +6,9 @@ mod bearer;
 mod cache;
 #[path = "registry/fixtures.rs"]
 mod fixtures;
+#[cfg(unix)]
+#[path = "registry/performance.rs"]
+mod performance;
 #[path = "registry/provenance.rs"]
 mod provenance;
 #[path = "registry/signatures.rs"]

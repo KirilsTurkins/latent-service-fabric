@@ -24,10 +24,19 @@ fn phase_logs_charge_the_public_record_and_decline_truncated_contexts() {
         source.revision = Some(RevisionId("revision".into()));
         source.release = Some(ReleaseDigest("release".into()));
         let snapshot = Arc::new(source);
-        let phase = |bound| PhaseLog::new(&snapshot, bound, "admission", value, value, 55);
-        assert!(phase(3).is_none());
-        let compact = phase(128).unwrap();
-        let log = phase(128).unwrap().materialize();
+        let mut sample = event(ActivationObservationKind::Phase {
+            phase: latent_core::ActivationPhase::Admitted,
+            sequence: value,
+        });
+        sample.elapsed = Duration::from_micros(value);
+        let compact = LifecycleRecord::log(&snapshot, "admission", &sample);
+        assert!(!compact.fits(3));
+        assert!(compact.fits(128));
+        let TelemetryRecord::Log(log) =
+            LifecycleRecord::log(&snapshot, "admission", &sample).materialize(128)
+        else {
+            panic!("phase log");
+        };
         assert_eq!(log.attributes["sequence"], value.to_string());
         assert_eq!(log.attributes["elapsed_micros"], value.to_string());
         assert_eq!(log.attributes["route_generation"], value.to_string());
@@ -45,6 +54,61 @@ fn phase_logs_charge_the_public_record_and_decline_truncated_contexts() {
                     compact.valid(&config),
                     maximum_record_bytes >= bytes && maximum_attributes >= 13
                 );
+            }
+        }
+    }
+}
+
+#[test]
+fn deferred_lifecycle_records_keep_public_costs_and_limits() {
+    let source = Arc::new(context(3));
+    for kind in [
+        ActivationObservationKind::Received,
+        ActivationObservationKind::Cleanup(crate::ActivationCleanupDisposition::Released),
+        ActivationObservationKind::Cancellation(latent_core::CancelDisposition::Accepted),
+        terminal(ActivationOutcomeClass::GuestSuccess),
+        terminal(ActivationOutcomeClass::GuestDomainError),
+        terminal(ActivationOutcomeClass::PlatformFailure),
+    ] {
+        let mut sample = event(kind);
+        sample.elapsed = Duration::from_nanos(1_234_567);
+        let stage = formatting::stage(&sample.kind);
+        let log = LifecycleRecord::log(&source, stage, &sample);
+        let span = (stage == "completion").then(|| log.span(22, &sample));
+        for record in [Some(log), span].into_iter().flatten() {
+            assert!(!record.fits(3));
+            // String::clone may shrink spare capacity. Compare to a newly formatted
+            // public log to account for the original allocation.
+            let expected = LifecycleRecord::log(&source, stage, &sample);
+            let full = if matches!(
+                record.clone().materialize(usize::MAX),
+                TelemetryRecord::Span(_)
+            ) {
+                expected.span(22, &sample)
+            } else {
+                expected
+            }
+            .materialize(usize::MAX);
+            let bytes = crate::pipeline::record::retained_bytes(&full, usize::MAX).unwrap();
+            assert_eq!(record.bytes(), Some(bytes));
+            for maximum_record_bytes in [bytes - 1, bytes] {
+                for maximum_attribute_value_bytes in [1, 12, 16, 128] {
+                    let config = TelemetryPipelineConfig {
+                        maximum_record_bytes,
+                        maximum_attribute_value_bytes,
+                        ..Default::default()
+                    };
+                    assert_eq!(
+                        record.valid(&config),
+                        maximum_record_bytes >= bytes
+                            && maximum_attribute_value_bytes >= source.contract.0.len()
+                    );
+                }
+            }
+            if let TelemetryRecord::Span(span) = full {
+                assert_eq!(span.started_at_unix_nanos, 22_000_000);
+                assert_eq!(span.ended_at_unix_nanos, 23_234_567);
+                assert_eq!(span.attributes["sequence"], "7");
             }
         }
     }

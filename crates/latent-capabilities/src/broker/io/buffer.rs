@@ -11,7 +11,7 @@ pub struct IoBuffer {
     position: usize,
     length: usize,
     charge: Charge,
-    _host: Option<latent_core::budget::HostMemoryReservation>,
+    host: Option<latent_core::budget::HostMemoryReservation>,
     _metadata: Charge,
     _slot: Charge,
     pub(super) stream: Option<Shared<StreamLifetime>>,
@@ -66,7 +66,7 @@ impl IoBuffer {
             position: 0,
             length: 0,
             charge,
-            _host: native,
+            host: native,
             _metadata: meta,
             _slot: slot,
             stream: None,
@@ -75,7 +75,7 @@ impl IoBuffer {
     }
     #[cfg(test)]
     pub(super) fn charged_to(&self, budget: &latent_core::ActivationBudget) -> bool {
-        self._host
+        self.host
             .as_ref()
             .is_some_and(|guard| guard.is_from_budget(budget))
     }
@@ -114,6 +114,30 @@ impl IoBuffer {
             .filter(|n| *n <= self.length)
             .ok_or_else(invalid)?;
         Ok(())
+    }
+    /// One-use canonical lowering can take the original allocation. Leave the
+    /// logical result, operation, stream and buffer slots with the resource.
+    /// The two owners prepaid equal capacity. Only the guard accompanying the
+    /// allocation records physical bytes, regardless of which owner drops first.
+    pub(super) fn lower_bytes(
+        &mut self,
+        allowance: &mut super::IoMemory,
+        consume: bool,
+    ) -> Result<Zeroizing<Vec<u8>>, PlatformError> {
+        if self.charge.kind != Kind::Result || !allowance.belongs_to(&self.operation) {
+            return Err(invalid());
+        }
+        if consume && self.position == 0 && allowance.exchange_backing(&mut self.host) {
+            let mut storage = std::mem::take(&mut self.bytes);
+            storage.truncate(std::mem::take(&mut self.length));
+            return Ok(storage);
+        }
+        let bytes = Zeroizing::new(self.bytes().to_vec());
+        if bytes.capacity() > self.capacity() {
+            return Err(capacity());
+        }
+        allowance.confirm_host_capacity(bytes.capacity())?;
+        Ok(bytes)
     }
     /// Used only by the sealed transfer owner after spending its independently
     /// authorized cumulative output. It never exposes a movable `IoBuffer` to callers.

@@ -349,9 +349,24 @@ impl AsyncRead for TrackedStream {
     ) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
         let before = buffer.filled().len();
-        let result = match &mut this.stream {
-            Stream::Tcp(stream) => Pin::new(stream).poll_read(cx, buffer),
-            Stream::Tls(stream) => Pin::new(stream).poll_read(cx, buffer),
+        let mut read = |target: &mut ReadBuf<'_>| match &mut this.stream {
+            Stream::Tcp(stream) => Pin::new(stream).poll_read(cx, target),
+            Stream::Tls(stream) => Pin::new(stream).poll_read(cx, target),
+        };
+        // Hyper's adaptive read size limits its reservation request, while a
+        // BytesMut may already expose a larger spare region. Do not let a
+        // coalesced TCP response exceed the charged single-frame ceiling.
+        const FRAME: usize = 32768;
+        let result = if buffer.remaining() > FRAME {
+            let mut bounded = ReadBuf::new(buffer.initialize_unfilled_to(FRAME));
+            let result = read(&mut bounded);
+            let received = bounded.filled().len();
+            if matches!(result, Poll::Ready(Ok(()))) {
+                buffer.advance(received);
+            }
+            result
+        } else {
+            read(buffer)
         };
         if matches!(result, Poll::Ready(Ok(()))) {
             if let Some(capture) = &this.reason {

@@ -38,7 +38,7 @@ impl Expected {
             || result.revision != self.revision
             || result.release != self.release
             || result.route_generation.0 != generation
-            || result.attributes.len() != 2
+            || result.attributes.len() != 3
             || !result.attributes.contains_key("lsf.exports")
             || result
                 .attributes

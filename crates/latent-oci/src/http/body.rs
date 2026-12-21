@@ -20,8 +20,14 @@ impl Transport {
                 return Err(corrupt("oci-response-length-mismatch"));
             }
         }
-        let capacity = usize::try_from(response.content_length().unwrap_or(0).min(maximum as u64))
-            .map_err(|_| exhausted("oci-response-byte-limit"))?;
+        let capacity = usize::try_from(
+            response
+                .content_length()
+                .or(expected)
+                .unwrap_or(0)
+                .min(maximum as u64),
+        )
+        .map_err(|_| exhausted("oci-response-byte-limit"))?;
         let mut bytes = Vec::new();
         bytes
             .try_reserve_exact(capacity)

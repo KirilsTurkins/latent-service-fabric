@@ -10,3 +10,26 @@ resources before teardown.
 ## Reproduction
 
 Use `tools/build_angular_reference.py` for the maintained two-build application, then the ignored `phase3_reference_fixture::export_actual_angular_reference_fixtures` fixture export and `tools/run_angular_reference_workflow.py`. The runner requires the actual CLI, node, compiler, build fixtures, pinned Node.js, Chromium and installed toolchain paths. The framework and runtime support boundary is documented in [Angular builds](../component-development/angular-build.md).
+
+## Reading the timings
+
+The public browser opens `/`, `/data` and `/` in separate pages in one
+Chromium context. These navigations run with normal browser caching. Only
+the independent DOM identity tests intercept and pause the client script.
+`publicBrowser.timings` measures milliseconds from navigation start to the
+first response byte, complete HTML, first contentful paint, client script
+completion, hydration marker and first successful counter update. Subtract
+`clickMs` from `actionMs` to isolate the click response. Script transfer
+bytes can be zero on a browser cache hit. Decoded HTML and script bytes,
+the publication and the scoped provider result must still match.
+
+Compare the preparation and invocation durations with the node CPU tick
+deltas in `rendererResources` and the idle cell and quota readings after
+the browser sequence. The node RSS high water mark covers its lifetime.
+It includes earlier work and excludes Chromium. The direct cold and warm
+invocations include CLI overhead. The browser sequence includes the
+independent correctness checks, so its CPU delta covers all those requests.
+The peer receives one normal fetch per data navigation and one after a
+forced disconnect. Browser hydration must use transferred state without
+repeating the request. The server discards its activation after rendering,
+and the browser removes the consumed page from transfer state.

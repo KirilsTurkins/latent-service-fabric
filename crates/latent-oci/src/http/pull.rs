@@ -4,6 +4,7 @@ mod package;
 
 use super::{corrupt, invalid, transport, HttpOciRegistry, Result};
 use crate::{OciDescriptor, OciManifestBytes, OciReference};
+pub(crate) use envelope::blob_descriptor;
 use envelope::Envelope;
 use latent_artifacts::package::{artifact_blob_digest, OCI_MANIFEST_MEDIA_TYPE};
 use latent_core::{PackageDigest, PlatformErrorCode};

@@ -147,9 +147,9 @@ impl TelemetryHandle {
         self.enqueue(PipelineCommand::ActivationMetric(point))
     }
 
-    pub(crate) fn try_phase_log(
+    pub(crate) fn try_lifecycle_record(
         &self,
-        log: crate::observer::PhaseLog,
+        log: crate::observer::LifecycleRecord,
     ) -> Result<bool, PlatformError> {
         if self.is_closed() {
             increment(&self.counters.dropped_queue_closed);
@@ -159,7 +159,7 @@ impl TelemetryHandle {
             increment(&self.counters.dropped_invalid_record);
             return self.drop_result(TelemetryDropReason::InvalidRecord);
         }
-        self.enqueue(PipelineCommand::PhaseLog(log))
+        self.enqueue(PipelineCommand::LifecycleRecord(log))
     }
 
     fn enqueue(&self, command: PipelineCommand) -> Result<bool, PlatformError> {

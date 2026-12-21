@@ -1,3 +1,4 @@
+mod performance;
 use super::*;
 use latent_capabilities::broker::streaming_http::{
     StreamingHttpError as Error, StreamingHttpInvoker, StreamingHttpRequest,

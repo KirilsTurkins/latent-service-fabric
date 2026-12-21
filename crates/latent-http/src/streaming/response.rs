@@ -189,6 +189,17 @@ impl Body {
         // The caller supplies an upper bound, so a smaller provider window
         // can return a short chunk without exceeding its own reservation.
         let maximum = maximum.min(self.exchange.transfer.maximum_chunk_bytes());
+        // The next result cannot span another frame. For validated fixed
+        // framing, reserve only the remaining bytes. At a declared end keep
+        // one byte of capacity and the full slot until actual EOF is checked.
+        let bound = if self.pending.is_empty() {
+            self.expected
+                .map(|n| usize::try_from(n.saturating_sub(self.received)).unwrap_or(usize::MAX))
+                .unwrap_or(maximum)
+        } else {
+            self.pending.len()
+        };
+        let maximum = maximum.min(bound.max(1));
         // Reserve before transport work. A capacity rejection is retryable after
         // guest chunk Drop and must neither poll the socket nor poison framing.
         let mut chunk = self.exchange.transfer.output_buffer(maximum)?;

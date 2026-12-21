@@ -127,7 +127,12 @@ HTTPS and leaves this option disabled.
 digest, then follows the associated config and layers. Moving the tag cannot
 substitute another package during that pull. Descriptor sizes, hashes and
 envelope media types are checked before the complete request is exposed.
-Content hashing uses received bytes without JSON reserialization.
+Content hashing uses received bytes without JSON reserialization. Each verified
+layer moves directly into its ordered package slot. A direct, fixed-origin pull
+can read two different immutable layers together when an extra operation slot
+is available and another slot remains for other callers. Both reads consume the
+original deadline and the prepaid graph budget. Cached, challenge-based and
+network-policy pulls retain their sequential layer checks.
 
 The returned `OciPulledPackage` exposes a borrowed `request()` and keeps its
 package slot and raw-byte lease until dropped. Copying application data out of

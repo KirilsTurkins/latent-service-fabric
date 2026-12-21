@@ -80,11 +80,18 @@ impl Fixture {
     pub async fn new(config: TriggerConfig) -> Self {
         Self::open(tempfile::tempdir().unwrap(), config).await
     }
+    pub async fn open(directory: tempfile::TempDir, trigger_config: TriggerConfig) -> Self {
+        Self::observed(directory, trigger_config, None).await
+    }
     #[expect(
         clippy::too_many_lines,
         reason = "one explicit integration composition with a real publication catalog, route store and scheduler"
     )]
-    pub async fn open(directory: tempfile::TempDir, trigger_config: TriggerConfig) -> Self {
+    pub async fn observed(
+        directory: tempfile::TempDir,
+        trigger_config: TriggerConfig,
+        observer: Option<Arc<dyn latent_telemetry::ActivationObserver>>,
+    ) -> Self {
         let package = packages::callee(42);
         let catalog = Arc::new(
             DirectoryArtifactRepository::open_enforced(
@@ -195,7 +202,7 @@ impl Fixture {
             LocalActivationServices {
                 clock: Arc::new(SystemActivationClock),
                 ids: Arc::new(Ids(AtomicU64::new(0))),
-                observer: None,
+                observer,
                 canary: None,
             },
         )

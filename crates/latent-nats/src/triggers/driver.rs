@@ -83,6 +83,7 @@ impl NatsTriggers {
             Some(Instant::now() + Duration::from_millis(self.config.redelivery_delay_millis));
     }
     fn next_binding(&mut self) -> Option<(usize, usize)> {
+        let now = Instant::now();
         for _ in 0..self.tenants.len() {
             let tenant = self.next_tenant;
             self.next_tenant = (self.next_tenant + 1) % self.tenants.len();
@@ -90,7 +91,7 @@ impl NatsTriggers {
             for _ in 0..row.bindings.len() {
                 let index = row.bindings[row.cursor];
                 row.cursor = (row.cursor + 1) % row.bindings.len();
-                if self.retry_after[index].is_none_or(|time| time <= Instant::now()) {
+                if self.retry_after[index].is_none_or(|time| time <= now) {
                     return Some((tenant, index));
                 }
             }
@@ -405,14 +406,13 @@ impl NatsTriggers {
             if *stop.borrow() || stop.has_changed().is_err() {
                 break;
             }
-            if matches!(
-                Box::pin(self.step(manager, &mut stop)).await,
-                Err(EventError::Cancelled)
-            ) {
+            let started = Instant::now();
+            let step = Box::pin(self.step(manager, &mut stop)).await;
+            if matches!(step, Err(EventError::Cancelled)) {
                 break;
             }
             tokio::select! { biased; ()=stopped(&mut stop)=>break,
-            ()=tokio::time::sleep(Duration::from_millis(self.config.poll_interval_millis))=>{} }
+            ()=self.wait_for_turn(started, &step)=>{} }
         }
         self.close_idle()
     }

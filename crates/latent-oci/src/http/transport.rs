@@ -90,6 +90,19 @@ impl Transport {
             closed: AtomicBool::new(false),
         })
     }
+    /// An independent layer GET on the fixed-origin client can borrow an
+    /// existing operation slot. Leave room for another caller. The network
+    /// and challenge profiles keep their original sequencing.
+    pub(super) fn spare_download_slot(&self) -> Option<OwnedSemaphorePermit> {
+        if self.network.is_some()
+            || self.challenge.is_some()
+            || self.operations.available_permits() < 2
+        {
+            return None;
+        }
+        let slot = self.operations.clone().try_acquire_owned().ok()?;
+        (!self.closed.load(Ordering::Acquire)).then_some(slot)
+    }
     pub(crate) fn begin(&self, bytes: usize) -> Result<Operation> {
         let permit = self
             .operations

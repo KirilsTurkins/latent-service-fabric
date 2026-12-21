@@ -1,5 +1,5 @@
 use super::super::{invalid, Result};
-use crate::{OciDescriptor, OciManifestBytes, OciPushRequest, OciReference};
+use crate::{OciDescriptor, OciManifestBytes};
 use latent_artifacts::package::{
     decode_manifest, decode_referrer, ArtifactDescriptor, PackageLimits, PackageManifest,
     ReferrerManifest, OCI_MANIFEST_MEDIA_TYPE,
@@ -57,25 +57,9 @@ impl Envelope {
                     .ok_or_else(|| invalid("oci-size-overflow"))
             })
     }
-
-    pub(super) fn finish(
-        self,
-        reference: OciReference,
-        manifest: OciManifestBytes,
-        config: Vec<u8>,
-        layers: Vec<(ArtifactDescriptor, Vec<u8>)>,
-        limits: PackageLimits,
-    ) -> Result<OciPushRequest> {
-        match self {
-            Self::Package(_) => OciPushRequest::new(reference, manifest, config, layers, limits),
-            Self::Evidence(_) => {
-                OciPushRequest::new_referrer(reference, manifest, config, layers, limits)
-            }
-        }
-    }
 }
 
-pub(super) fn blob_descriptor(value: &ArtifactDescriptor) -> OciDescriptor {
+pub(crate) fn blob_descriptor(value: &ArtifactDescriptor) -> OciDescriptor {
     OciDescriptor {
         media_type: value.media_type.clone(),
         artifact_type: None,

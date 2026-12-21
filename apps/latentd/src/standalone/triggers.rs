@@ -183,7 +183,6 @@ async fn run(
     mut ready: watch::Receiver<bool>,
     mut stopped: watch::Receiver<bool>,
 ) -> (NatsTriggers, Result<(), EventError>) {
-    let delay = std::time::Duration::from_millis(poller.config().poll_interval_millis);
     loop {
         if *stopped.borrow() || stopped.has_changed().is_err() {
             break;
@@ -194,15 +193,14 @@ async fn run(
             }
             continue;
         }
-        if matches!(
-            Box::pin(poller.step(&manager, &mut stopped)).await,
-            Err(EventError::Cancelled)
-        ) {
+        let started = Instant::now();
+        let step = Box::pin(poller.step(&manager, &mut stopped)).await;
+        if matches!(step, Err(EventError::Cancelled)) {
             break;
         }
         tokio::select! { biased; () = stop(&mut stopped) => break,
             changed = ready.changed() => { if changed.is_err() { break; } },
-            () = tokio::time::sleep(delay) => {}
+            () = poller.wait_for_turn(started, &step) => {}
         }
     }
     let result = poller.close_idle();

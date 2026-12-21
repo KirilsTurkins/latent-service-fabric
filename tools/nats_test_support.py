@@ -10,6 +10,22 @@ import sys
 import time
 
 PASSWORD = "lsf-public-nats-password"
+
+
+def event_configuration(port, tls, store):
+    """Common limits, public test roles and TLS policy for both runners."""
+    return {"server_name":"lsf-conformance","port":port,"max_connections":32,"max_subscriptions":32,
+        "max_payload":65536,"write_deadline":"1s",
+        "jetstream":{"store_dir":store,"max_memory_store":16777216,"max_file_store":16777216},
+        "tls":{"cert_file":str(tls / "server.pem"),"key_file":str(tls / "server.key"),"handshake_first":True},
+        "authorization":{"users":[
+            {"user":"operator","password":PASSWORD,"permissions":{"publish":["$JS.API.>","lsf.trigger.a","lsf.trigger.b"],"subscribe":["_INBOX.ADMIN.>"]}},
+            {"user":"trigger-a","password":PASSWORD,"permissions":{"publish":["$JS.API.CONSUMER.INFO.TRIGGERA.*","$JS.API.CONSUMER.MSG.NEXT.TRIGGERA.*","$JS.ACK.TRIGGERA.>"],"subscribe":["_INBOX.LSF.>"]}},
+            {"user":"trigger-b","password":PASSWORD,"permissions":{"publish":["$JS.API.CONSUMER.INFO.TRIGGERB.*","$JS.API.CONSUMER.MSG.NEXT.TRIGGERB.*","$JS.ACK.TRIGGERB.>"],"subscribe":["_INBOX.LSF.>"]}},
+            {"user":"publisher","password":PASSWORD,"permissions":{"publish":["lsf.tests.allowed","lsf.tests.unrouted"],"subscribe":["_INBOX.LSF.>"]}},
+            {"user":"other","password":PASSWORD,"permissions":{"publish":["lsf.other.allowed"],"subscribe":["_INBOX.LSF.>"]}}]}}
+
+
 class Client:
     def __init__(self, port, ca, token_auth=None, *, server_name="127.0.0.1", password=PASSWORD):
         if server_name not in ("127.0.0.1", "localhost"):
@@ -83,10 +99,12 @@ class Client:
         if operation=="reset-fixture": self.reset(); return
         if operation in ("reset-triggers", "reset-many-triggers"):
             self.reset_triggers(128 if operation=="reset-many-triggers" else 1); return
+        if operation in ("publish-a", "publish-b"):
+            self.publish_trigger(operation[-1], [])
+            return
         if operation in ("publish-triggers", "publish-poison"):
             for name in ("a", "b"):
-                response=self.request("lsf.trigger."+name, [] if operation=="publish-triggers" else ["invalid-arity"])
-                if "error" in response: raise RuntimeError("trigger publication failed")
+                self.publish_trigger(name, [] if operation=="publish-triggers" else ["invalid-arity"])
             return
         if operation=="trigger-info":
             print(json.dumps([self.request("$JS.API.CONSUMER.INFO.TRIGGER"+name+".PROCESS",{}) for name in ("A","B")])); return
@@ -94,6 +112,11 @@ class Client:
             info=self.request("$JS.API.STREAM.INFO.ORDERS",{})
             print(json.dumps({"messages":info["state"]["messages"]})); return
         raise RuntimeError("unapproved fixture control operation")
+    def publish_trigger(self, name, payload):
+        response = self.request("lsf.trigger." + name, payload)
+        if response.get("stream") != "TRIGGER" + name.upper() or not response.get("seq"):
+            raise RuntimeError("trigger publication failed")
+
     def reset_triggers(self,count):
         for name in ("a","b"):
             stream="TRIGGER"+name.upper()

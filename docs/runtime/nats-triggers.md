@@ -76,7 +76,7 @@ cached component does not authorize a revoked publication.
 | Headers / protocol lines | At most 8 KiB each; finite control-frame processing |
 | Delivery operation timeout | 100–10,000 ms, one original deadline |
 | Root wall-time budget | Positive, at most the operation timeout |
-| Poll interval | 10–1,000 ms; one timer for the owner |
+| Poll interval | 10–1,000 ms between poll starts, with one timer for the owner. Time spent handling the previous delivery counts toward the interval. Empty and rejected pulls keep the full pause. When every binding is held, the owner waits for the earliest eligible binding. A late turn never triggers a catch-up burst. |
 | Broker delivery count | 1–16 |
 | Broker acknowledgement wait | At least operation timeout + 1,000 ms, at most 60,000 ms |
 | Negative-ack delay | 100–10,000 ms |

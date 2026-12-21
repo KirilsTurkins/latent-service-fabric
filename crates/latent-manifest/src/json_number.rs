@@ -6,12 +6,18 @@ use serde_json::Number;
 /// by JSON Schema Draft 2020-12. Lexical forms such as `1.0`, `1e0`, and
 /// `-0.0` are therefore integers.
 pub(crate) fn is_mathematical_integer(number: &Number) -> bool {
-    DecimalNumber::parse(number.as_str()).is_some_and(|value| value.is_integer())
+    number.as_u64().is_some()
+        || DecimalNumber::parse(number.as_str()).is_some_and(|value| value.is_integer())
 }
 
 /// Compares two finite JSON numbers without converting schema bounds through
 /// binary floating point.
 pub(crate) fn compare_numbers(left: &Number, right: &Number) -> Ordering {
+    // Resource declarations and their schema limits commonly use unsigned
+    // integer tokens. The decimal path still handles exponents and large values.
+    if let (Some(a), Some(b)) = (left.as_u64(), right.as_u64()) {
+        return a.cmp(&b);
+    }
     let left = DecimalNumber::parse(left.as_str())
         .expect("serde_json::Number always stores a valid finite JSON number");
     let right = DecimalNumber::parse(right.as_str())
@@ -542,6 +548,32 @@ mod tests {
     const I128_MAX: &str = "170141183460469231731687303715884105727";
     const I128_MAX_PLUS_ONE: &str = "170141183460469231731687303715884105728";
     const I128_MAX_PLUS_TWO: &str = "170141183460469231731687303715884105729";
+
+    #[test]
+    fn common_resource_bounds_preserve_exact_decimal_ordering() {
+        let tokens = [
+            "0",
+            "-0.0",
+            "1e-1",
+            "1",
+            "1.0",
+            "-1",
+            "10000000000",
+            "18446744073709551615",
+            "18446744073709551616",
+            "1e400",
+        ];
+        for a in tokens {
+            let original = DecimalNumber::parse(a).unwrap();
+            assert_eq!(is_mathematical_integer(&number(a)), original.is_integer());
+            for b in tokens {
+                assert_eq!(
+                    compare_numbers(&number(a), &number(b)),
+                    original.cmp(&DecimalNumber::parse(b).unwrap())
+                );
+            }
+        }
+    }
 
     #[test]
     fn canonicalizes_equivalent_non_integral_spellings() {

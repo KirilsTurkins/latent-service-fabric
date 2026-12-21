@@ -33,7 +33,7 @@ impl Serialize for Services<'_> {
     }
 }
 
-struct Service<'a>(RouteView<'a>);
+pub(super) struct Service<'a>(pub(super) RouteView<'a>);
 impl Serialize for Service<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut state = serializer.serialize_struct("Service", 4)?;

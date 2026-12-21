@@ -1,5 +1,6 @@
 //! Operator-installed pull triggers. Broker consumers own durable positions.
 mod acknowledgement;
+mod cadence;
 mod config;
 mod connection;
 mod consumer;

@@ -158,17 +158,13 @@ async fn worker(
                     .await;
                 }
             },
-            PipelineCommand::PhaseLog(log) => match &sink {
-                Exporter::Local(local) => export_local(|| local.push_phase_log(log), &counters),
+            PipelineCommand::LifecycleRecord(log) => match &sink {
+                Exporter::Local(local) => {
+                    export_local(|| local.push_lifecycle_record(log), &counters)
+                }
                 Exporter::Sink(_) => {
-                    export_record(
-                        TelemetryRecord::Log(log.materialize()),
-                        None,
-                        &sink,
-                        &config,
-                        &counters,
-                    )
-                    .await;
+                    export_record(log.materialize(usize::MAX), None, &sink, &config, &counters)
+                        .await;
                 }
             },
             PipelineCommand::CustomMetric(point, charge) => {

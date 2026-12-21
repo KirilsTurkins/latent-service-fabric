@@ -9,6 +9,8 @@ mod fixture;
 #[path = "local_service/packages.rs"]
 #[allow(dead_code)]
 mod packages;
+#[path = "nats_triggers/performance.rs"]
+mod performance;
 #[path = "nats_triggers/provider.rs"]
 mod provider;
 #[path = "nats_triggers/proxy.rs"]
