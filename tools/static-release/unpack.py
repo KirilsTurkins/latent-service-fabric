@@ -19,7 +19,7 @@ def unpack(root: Path):
     release = json.loads(raw)
     assert release['sourceCommit'] == source and release['version'] == '0.1.0-beta.1'
     archive = root / 'lsf-0.1.0-beta.1-x86_64-unknown-linux-gnu.tar.gz'
-    assert archive.stat().st_size == release['archive']['size'] == 42603138
+    assert archive.stat().st_size == release['archive']['size'] == 42736918
     with archive.open('rb') as stream:
         assert hashlib.file_digest(stream, 'sha256').hexdigest() == sums[archive.name] == archive_digest
     destination = root / 'extracted'

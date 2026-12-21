@@ -172,6 +172,12 @@ before directing developers to the release.
 
 ## 5. Publish the matching website
 
+Use the published `release.json` to update the container publisher policy
+and the two delivery workflows. In the [frontend unpacker](../../tools/static-release/unpack.py),
+pin the release commit, version, archive name, SHA-256 and exact byte count
+together. Run the unpacker against the verified release directory and check
+the two CI job contracts before opening the website PR.
+
 Create a new documentation snapshot bound to the actual runtime release commit,
 reviewed documentation commit and example source. Keep previous snapshots
 immutable and follow [versioned documentation](../development/website-versions.md).
