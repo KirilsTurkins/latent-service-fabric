@@ -52,10 +52,10 @@ class Measurements(unittest.TestCase):
         with self.assertRaisesRegex(DevError, 'different installed'):
             transition.frontend(app, self.root)
         def download(command, **_):
-            self.assertEqual(command[:4], ['gh', 'release', 'download', '0.1.0-beta.0'])
+            self.assertEqual(command[:4], ['gh', 'release', 'download', '0.1.0-beta.1'])
             Path(command[-1]).write_bytes(b'unverified setup')
         with patch.object(subprocess, 'run', side_effect=download) as run:
-            with self.assertRaisesRegex(DevError, 'wrong beta.0 installer'):
+            with self.assertRaisesRegex(DevError, 'wrong beta.1 installer'):
                 transition.predecessor(app, self.root / 'early')
             self.assertEqual(run.call_count, 1)
 

@@ -51,6 +51,16 @@ class ReleaseGateTests(unittest.TestCase):
                       "application-workspaces/", "/how-to/install-lsf/", "Wasmtime 48.0.12", "redb 5.0.1"):
             self.assertIn(value, named)
         self.assertNotIn("alpha.5", named)
+        performance = "0.1.0-beta.2"
+        self.assertEqual(release_title(performance),
+                         f"LSF {performance} - Faster requests, durable commands and local builds")
+        named = release_notes(dict(metadata, version=performance, archive={"name": "native.tar.gz"}), ci,
+                              dict(toolkit, assets=76, qualificationRun=790)).decode()
+        for value in (f"# LSF {performance}", f"{project}...{performance}", "native.tar.gz", "actions/runs/790",
+                      "lsf-requirements.txt", "lsf new hello --lang c", "lsf.lock", "76 original files",
+                      "benchmarks/performance/README.md", "wit-bindgen 0.64.1", "Wasmtime 48.0.12", "redb 5.0.1"):
+            self.assertIn(value, named)
+        self.assertNotIn(beta, named)
         for i, row in enumerate(metadata["files"]):
             self.assertIn(f"https://github.com/{REPOSITORY}/blob/{metadata['sourceCommit']}/{row['path']}", notes)
             for missing in (True, False):
@@ -305,15 +315,38 @@ class ReleaseGateTests(unittest.TestCase):
             with self.assertRaisesRegex(InstallError, "actual-counter-upgrade-pair"):
                 counter_upgrades(dict(report, predecessorCounterSha256=digest), manifest)
 
-    def test_patch_upgrade_keeps_the_exact_published_store_and_uses_a_separate_vm_archive(self):
+    def test_performance_upgrade_uses_the_published_predecessor_and_unchanged_engine(self):
         import json
+        from tools.native_runtime import transition
+        from tools.native_upgrade_candidate import PERFORMANCE_REHEARSAL, predecessor_ref
+
+        root = Path(__file__).resolve().parents[2]
+        approved = json.loads((root / "packaging/linux/compatibility.json").read_bytes())
+        identity, = approved["upgradeFrom"]
+        self.assertEqual(identity, PERFORMANCE_REHEARSAL | {
+            "archiveSha256": "81c318ab781730149bf316692395153287dd7d0d9b0f1701a3992f5147af0692"})
+        self.assertNotEqual(identity, PERFORMANCE_REHEARSAL)
+        self.assertEqual(predecessor_ref(PERFORMANCE_REHEARSAL), "refs/heads/release")
+        self.assertEqual(predecessor_ref(identity), "refs/heads/development")
+        old, _ = fixture(identity["version"], transactional=True)
+        old["sourceCommit"] = identity["sourceCommit"]
+        old["archive"]["sha256"] = identity["archiveSha256"]
+        old["engine"].update(hostAbiProfile="lsf-host-abi-phase3-v5", wasmtimeVersion="48.0.12")
+        target = copy.deepcopy(old)
+        target.update(version="0.1.0-beta.2", sourceCommit="c" * 40)
+        transition.check_engine(old, target)
+        for key in ("hostAbiProfile", "wasmtimeVersion", "dynamicDependencies", "transactionState"):
+            changed = copy.deepcopy(target)
+            changed["engine"][key] = None
+            with self.subTest(key=key), self.assertRaises(InstallError):
+                transition.check_engine(old, changed)
+
+    def test_patch_upgrade_keeps_the_exact_published_store_and_uses_a_separate_vm_archive(self):
         from tools.native_runtime import transition
         from tools.native_upgrade_candidate import Upgrade
         from tools.select_native_vm_artifact import predecessor_policy
 
         root = Path(__file__).resolve().parents[2]
-        approved = json.loads((root / "packaging/linux/compatibility.json").read_bytes())
-        self.assertEqual(approved["upgradeFrom"], [transition.PROJECT_PREDECESSOR])
         identity = transition.PROJECT_PREDECESSOR
         old, _ = fixture(identity["version"], transactional=True)
         old["sourceCommit"] = identity["sourceCommit"]

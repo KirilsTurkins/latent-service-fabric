@@ -377,12 +377,52 @@ def authenticate_developer_selection(arguments, publisher, policy):
     return selected
 
 
+PERFORMANCE_VERSION = "0.1.0-beta.2"
+
+
 def release_title(version: str) -> str:
+    if version == PERFORMANCE_VERSION:
+        return f"LSF {version} - Faster requests, durable commands and local builds"
     if version == transition.PROJECT_VERSION:
         return f"LSF {version} - Simple setup and small capsule projects"
     if version == transition.FIRST_STATE_VERSION:
         return f"LSF {version} - Transactional state and durable effects"
     return f"LSF {version} - Experimental native Linux runtime"
+
+
+def performance_notes(metadata: dict, toolkit: dict, source: str) -> str:
+    version = metadata["version"]
+    repository = f"https://github.com/{verify.REPOSITORY}"
+    docs = f"https://kirilsturkins.github.io/latent-service-fabric/docs/{version}"
+    return (
+        f"# LSF {version}\n\n"
+        "This beta focuses on request latency, durable commands and the time between a source edit "
+        "and the next checked response. Each invocation still starts with a fresh guest instance.\n\n"
+        "## Try the developer tools\n\n"
+        f"[Install LSF]({docs}/how-to/install-lsf/) on Linux or Windows with WSL2 using the "
+        f"[pinned installer]({source}/packaging/dev/lsf-requirements.txt). Create a project with "
+        "`lsf new hello --lang c`, enter `hello` and run `lsf run Ada`. Edit the greeting and run it "
+        "again. The foreground workflow reuses verified tool inputs and checks the current project "
+        "and access before executing it. Rust, Go, TypeScript, Java and C# are also available.\n\n"
+        f"For an existing project, [review the toolkit update]({docs}/how-to/toolkit-maintenance/) "
+        "and commit the reviewed `lsf.lock` with the source. The Rust guest bindings now use "
+        "wit-bindgen 0.64.1 for standard builds. Specialized worker adapters retain their own pins.\n\n"
+        "## Measure your workload\n\n"
+        f"The [benchmark guide]({source}/benchmarks/performance/README.md) separates warm requests, "
+        "portable first calls, durable writes, fresh queries and installed developer commands. "
+        "Use the same load, resources, guest bytes and trust policies on both sides. "
+        f"Review the [engine settings]({docs}/reference/standalone-node/) before enabling "
+        "`fast-compile`. It can reduce preparation time at the cost of steady-state guest speed.\n\n"
+        "## Native upgrade\n\n"
+        f"Start from the published {transition.PROJECT_VERSION} archive. Back up the node, "
+        f"[verify the archive]({source}/packaging/linux/INSTALL.md) named `{metadata['archive']['name']}` "
+        "and check retained deployments and command results after restart. Wasmtime 48.0.12 and "
+        "the redb 5.0.1 transaction format on local ext4 are unchanged. Direct downgrade is unsupported.\n\n"
+        f"[Full source comparison]({repository}/compare/{transition.PROJECT_VERSION}...{version})\n\n"
+        "## Release verification\n\n"
+        f"[Packaged developer qualification]({repository}/actions/runs/{toolkit['qualificationRun']}) "
+        "covers the selected developer artifacts. "
+    )
 
 
 def project_notes(metadata: dict, toolkit: dict, source: str) -> str:
@@ -512,7 +552,8 @@ def release_notes(metadata, reviewed_ci_url, toolkit=None):
             "#download-a-release-with-a-signed-toolkit) before running the starter. "
             "The original candidate signatures and their test scope still apply.\n"
         )
-    notes = {transition.FIRST_STATE_VERSION: beta_notes, transition.PROJECT_VERSION: project_notes}
+    notes = {transition.FIRST_STATE_VERSION: beta_notes, transition.PROJECT_VERSION: project_notes,
+             PERFORMANCE_VERSION: performance_notes}
     intro = (notes[metadata["version"]](metadata, toolkit, source)
              if toolkit is not None and metadata["version"] in notes else f"# LSF {metadata['version']}\n\n")
     return (
