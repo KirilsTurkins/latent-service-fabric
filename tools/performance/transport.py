@@ -18,7 +18,9 @@ from .tenants import identity
 def summary(data):
     interruptions = data['interrupted']
     if (len(data['served']) != 64 or len(data['abandoned']) != 64 or len(data['fresh']) != 16
-            or len(interruptions) != 16):
+            or len(interruptions) != 16 or len(data['ordinary']['echoNs']) != 128
+            or data['ordinary']['readerBatchNs'] or len(data['observed']['echoNs']) != 128
+            or len(data['observed']['readerBatchNs']) != 128):
         raise ValueError('incomplete transport observations')
     live = [r for r in interruptions if r['activeBeforeDrop'] and r['futureDropped']]
     cancelled = [r for r in live if r['terminal'] == 'cancelled']
@@ -29,6 +31,9 @@ def summary(data):
         return {'median': statistics.median(values) / 1e6, 'max': max(values) / 1e6}
 
     return {'inFlight': len(live), 'cancelled': len(cancelled),
+            'ordinaryMs': millis(data['ordinary']['echoNs']),
+            'observedMs': millis(data['observed']['echoNs']),
+            'readerBatchMs': millis(data['observed']['readerBatchNs']),
             'freshMs': millis([r['totalNs'] for r in data['fresh']]),
             'heldQuietMs': millis(data['served'] + data['abandoned']),
             'nextResponseMs': millis([r['recoveryNs'] for r in cancelled]),

@@ -193,6 +193,13 @@ the observation of terminal resource use. This includes polling time. A
 completion racing cancellation stays in the inventory and contributes no
 cancellation sample. Inspect the final cell counts before using these timings.
 
+The status comparison runs 128 alternating, authenticated Echo calls per
+arm. In the second arm each call overlaps three readers of the preceding
+terminal result and a lookup from the other tenant that must return no
+record. The three authorized results must agree on identity, disposition,
+timestamps and final consumption. `readerBatchMs` ends at the slowest of
+the four status RPCs. The ordinary and observed columns time Echo alone.
+
 ## Installed developer loop
 
 Use the [packaged qualification workflow](../../.github/workflows/developer-packaged-qualification.yml)
