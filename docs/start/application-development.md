@@ -10,6 +10,8 @@ Use a private working directory and an ordinary account. Choose one host.
 
 - **Windows x86-64** with WSL2 available. Use PowerShell on Windows.
   The first run can import an LSF-managed distribution with your consent.
+  C# capsules use the packaged compiler inside Linux. You can build and
+  run them without installing a .NET SDK or WebAssembly workload on Windows.
 - **Ubuntu 24.04 x86-64** with Linux 6.8 or newer, glibc 2.39 or newer,
   private local storage and an administrator-installed CPython 3.13.17 at
   `/usr/local/bin/python3.13`. The helper checks its own interpreter.
@@ -21,17 +23,16 @@ launcher uses GitHub to fetch and verify the selected tools.
 
 Plan for **several GB of free disk** for the selected compiler, verified
 downloads, installation and temporary builds. The exact amount depends on
-the language and backend. C has a smaller download than Java or .NET.
-You see the download request before it starts. To check beforehand, add
+the language and backend. [Compare the first download for each language](../how-to/install-lsf.md#first-project-downloads)
+before choosing one. To preview the packages for your own machine, add
 `--plan` to the `lsf new` command below.
 
 ## Install the command
 
-These commands target **0.1.0-beta.1**. On the Development channel, first
-check that the [release](https://github.com/KirilsTurkins/latent-service-fabric/releases)
-contains the launcher for this version. Until publication use only an
-[approved candidate](developer-setup.md#install-the-candidate-launcher) or the guide matching
-your installed release. Older toolkits have their own [workspace setup](developer-setup.md).
+Use the **0.1.0-beta.1** launcher from [GitHub Releases](https://github.com/KirilsTurkins/latent-service-fabric/releases/tag/0.1.0-beta.1).
+For a different version, choose the guide matching your installed release.
+If you are testing a development build, follow the
+[approved candidate instructions](developer-setup.md#install-the-candidate-launcher).
 
 The command reads the package location and hash from the project's
 protected tag. Review the [trust and installation details](../how-to/install-lsf.md)
@@ -45,7 +46,9 @@ python -I -m pip install --no-deps -r https://raw.githubusercontent.com/KirilsTu
 
 Run these commands where you want the new `hello` directory. Keep the
 terminal open while the first build completes. In plain Markdown, replace
-`rust` with one of the selections below.
+`rust` with one of the selections below. Git is optional. If you want a
+new Git repository, initialize it after `cd hello` and configure its
+remote before the first `lsf run`.
 
 ```bash lsf-command=guest
 lsf new hello --lang rust
@@ -103,9 +106,12 @@ and the tests when you change the expected result.
 ## Resume tomorrow or share the project
 
 Open the same directory with the launcher on PATH and run `lsf run Mira`.
-LSF reopens its private workspace. Use `lsf status` to see what it owns,
-`lsf recover` to inspect an interrupted operation and `lsf doctor` to
-diagnose the host. Review `lsf clean` to remove disposable workspace data.
+LSF reopens its private workspace. Use `lsf status` to see what it owns.
+After a failed run, `lsf logs --json` shows the last recorded stage and
+whether recovery is needed. It keeps private log files out of the result.
+Use `lsf recover` to inspect an
+interrupted operation and `lsf doctor` to diagnose the host. Review
+`lsf clean` to remove disposable workspace data.
 
 Commit the small tree, including `lsf.lock`. Edit `lsf.toml` to configure
 the app. LSF maintains the lock. The selected compiler, supplied contracts,
@@ -113,6 +119,12 @@ generated bindings, test credentials, receipts and outputs stay outside
 Git. Local builds send declared inputs to the selected development host.
 An [SSH or container workspace](development-workspace.md) transfers them
 to that explicit host. Review access before sending private source.
+
+Adding Git later, changing the repository’s local Git configuration or
+moving the project gives the checkout a new identity. Review the workspace
+and build permissions again when prompted.
+[Retire disposable workspaces](../how-to/toolkit-maintenance.md#free-a-workspace-slot)
+before changing the checkout if you no longer need them.
 
 A teammate installs the same launcher, clones the project, runs
 `lsf restore --frozen` and makes their own trust decisions. Use a

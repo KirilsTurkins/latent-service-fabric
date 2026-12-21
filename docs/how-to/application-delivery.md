@@ -14,10 +14,17 @@ lsf package --out ../delivery
 lsf delivery inspect ../delivery/artifact --receipt ../delivery/receipt.json
 ```
 
-`lsf test` builds and exercises the selected revision. `lsf package` reads
-that exact build without running the compiler again. A changed input needs
-another test. `lsf build` followed by `lsf package --unchecked` exports an
-inspection-only result. A named subset of tests cannot qualify a release.
+`lsf test` builds and exercises the selected revision. The packaging step
+reads that exact build without running the compiler again. A changed input
+needs another test. A named subset of tests cannot qualify a release.
+
+To inspect a build before running its tests, use a separate output directory.
+The resulting package is for inspection only.
+
+```sh
+lsf build
+lsf package --unchecked --out ../inspection
+```
 
 The artifact contains the observed build, the assembled package, WIT lock,
 component, embedded CycloneDX inventory and toolkit SPDX and notices.

@@ -53,8 +53,10 @@ port. A failed switch reopens the prior verified routes if still valid.
 Use Ctrl+C or `lsf stop`. After an uncertain cutover, stop the server, keep
 the original inputs, and inspect `lsf web recover`. This starts the original
 private node to look up its journal. Use `lsf web recover --apply` only to
-finish a reviewed route set. Resolve an unknown API operation before
-attempting another deployment. Use `lsf clean` to review removal.
+finish a reviewed route set. For example, a partial result can mean that
+GET was installed and HEAD is still missing. Recovery checks the first
+receipt and finishes the missing route. Resolve an unknown API operation
+before attempting another deployment. Use `lsf clean` to review removal.
 
 `lsf build` assembles without signing. `lsf test` checks a disposable
 publication and stops it. Use `lsf web serve --port 18742` for an explicit
@@ -93,7 +95,13 @@ returns 404 for an unknown path or 405 for an unmatched method. Site
 fallback never turns an API miss into successful HTML. In `[site]`,
 `fallback = "spa"` selects navigation fallback, `index = "redirect"`
 enables directory redirects and `notFound = "/404.html"` selects an
-intentional error asset. Keep the error page in the public directory.
+error page in the public directory.
+
+To check the custom 404, leave SPA fallback disabled and open a missing page
+in a browser tab. A plain HTTP request can return an empty 404. For a tool
+that sends no Fetch Metadata headers, request `text/html` explicitly to see
+the error page. See [static site routing](../component-development/static-sites.md)
+for how navigation and asset requests differ.
 
 Supply at most 252 public files, 8 MiB each and 16 MiB total, within
 the package and manifest budgets. Remove links, secrets, server files,

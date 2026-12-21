@@ -27,8 +27,9 @@ source files and commands for its supported build.
 | A static website or browser application | [Package a static site](component-development/static-sites.md) | Public files and a manifest describing their URLs. |
 | An Angular application with server rendering | [Build an Angular application](component-development/angular-build.md) | Browser files and a renderer for the supported Angular profile. |
 
-For a compact project use `lsf package` after the matching checks. For
-other build outputs, finish compiling and follow the
+For a compact project, run `lsf test` and then `lsf package --out ../delivery`.
+See [Test and transfer an application](how-to/application-delivery.md) for
+the handoff to a signer. For other build outputs, finish compiling and follow the
 [packaging guide](component-development/packaging.md).
 For a node that enforces publisher trust, also provide the required publisher
 signature, build provenance and [SBOM](component-development/sbom.md).

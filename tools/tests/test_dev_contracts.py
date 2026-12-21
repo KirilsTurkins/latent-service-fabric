@@ -720,14 +720,15 @@ class EditorDiagnostics(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="lsf spaces-") as temporary:
             root = Path(temporary)
             working = root / "src"
-            inputs = {"src/GrÃƒÆ’Ã‚Â¼ÃƒÆ’Ã…Â¸e.rs", "src/business.cs"}
+            filename = "Grüße.rs"
+            inputs = {f"src/{filename}", "src/business.cs"}
             rust = {"reason": "compiler-message", "message": {"level": "error", "message": "wrong type\nsecond line",
-                "code": {"code": "E0308"}, "spans": [{"file_name": "GrÃƒÆ’Ã‚Â¼ÃƒÆ’Ã…Â¸e.rs", "line_start": 12, "column_start": 3, "is_primary": True}]}}
+                "code": {"code": "E0308"}, "spans": [{"file_name": filename, "line_start": 12, "column_start": 3, "is_primary": True}]}}
             output = ("\x1b[31mbusiness.cs(7,2): error CS1002: expected semicolon\x1b[0m\r\n"
                       "../../secret.rs:1:1: error: unrelated\r\n" + json.dumps(rust, ensure_ascii=False) + "\r\n").encode()
             records = diagnostics.collect(b"", output, root, working, inputs)
             self.assertEqual([(record["path"], record["line"], record["column"]) for record in records],
-                             [("src/business.cs", 7, 2), ("src/GrÃƒÆ’Ã‚Â¼ÃƒÆ’Ã…Â¸e.rs", 12, 3)])
+                             [("src/business.cs", 7, 2), (f"src/{filename}", 12, 3)])
             for record, line in zip(records, diagnostics.editor_lines(diagnostics.for_host(records, root))):
                 match = re.fullmatch(editor.PATTERN, line)
                 self.assertIsNotNone(match)

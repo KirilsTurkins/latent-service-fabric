@@ -8,6 +8,15 @@ files, notices and executable content. The bytes live in private storage.
 
 ## Try a local C header
 
+Check the **Linux build host** first. C builds with library inputs use
+Bubblewrap and require permission to create a private user namespace.
+The managed WSL2 image supplies Bubblewrap. For SSH and development
+containers, check the Linux machine that runs the compiler. Some container
+policies block a nested sandbox even when a plain greeting builds. If the
+library passes review but the build fails, check the sandbox prerequisites
+with the host operator or use a supported host. Keep the compiler sandbox
+and the container's security policy enabled.
+
 In a C greeting project, put an application-owned header in
 `libraries/phrase/greeting.h`. Use the actual license for your file.
 
@@ -48,9 +57,11 @@ or `--tag` for a Go build tag. Review the native diff. Keep package names
 and public source references portable. Store credentials outside the
 repository and never put private registry tokens in a URL.
 
-Use `lsf library list` to see the accepted selection, `lsf library update`
-with the same selection arguments to change it, or `lsf library remove NAME`
-to propose removing it. Follow each proposal with review and apply. A
+Use `lsf library list` to see the accepted selection. To propose a change,
+replace `add` with `update` and specify the desired version or local path.
+For example, `lsf library update phrase --path libraries/phrase --license MIT`
+selects an edited copy of the C library above. To propose removing it, use
+`lsf library remove phrase`. Follow each proposal with review and apply. A
 package can be available and still require an unsupported runtime.
 The build checks compiler compatibility. If a reviewed compiler needs
 executable dependency inputs, it stops for a separate decision on those
@@ -70,9 +81,14 @@ lsf library inspect --from ../inputs.lsf
 lsf library verify --from ../inputs.lsf
 ```
 
-For the same toolkit on a new clone, check `lsf restore --plan` and use
-`lsf restore --frozen --libraries ../inputs.lsf`. For an authenticated
-mirror, use `lsf restore --frozen --registry ../mirror.json`. The private
+On a new clone, check `lsf restore --plan` and use
+`lsf restore --frozen --libraries ../inputs.lsf`. If the toolkit is
+already installed and only the pinned library graph is missing, use
+`lsf library restore --from ../inputs.lsf --offline`. Neither operation
+authorizes a build.
+
+For an authenticated mirror, use
+`lsf restore --frozen --registry ../mirror.json`. The private
 file has a `url` for an HTTPS directory and an optional `authorizationEnv`
 naming a bearer-token environment variable. Publish the exact pack there
 as `graph-<hex of the dependencies pin>.lsf`. LSF checks every byte against

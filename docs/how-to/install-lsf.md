@@ -25,10 +25,9 @@ before downloading. Use `Get-Command lsf -All` in PowerShell or `type -a lsf`
 in Bash to spot a conflicting command. Choose a new environment if another
 product owns that name.
 
-The commands below target **0.1.0-beta.1**. On Development, first confirm
-the [release](https://github.com/KirilsTurkins/latent-service-fabric/releases)
-is published and review `packaging/dev/lsf-requirements.txt` at the
-protected release tag.
+For [0.1.0-beta.1](https://github.com/KirilsTurkins/latent-service-fabric/releases/tag/0.1.0-beta.1),
+review [the pinned requirements](https://github.com/KirilsTurkins/latent-service-fabric/blob/0.1.0-beta.1/packaging/dev/lsf-requirements.txt)
+before installing.
 
 ```sh
 python -I -m pip install --no-deps -r https://raw.githubusercontent.com/KirilsTurkins/latent-service-fabric/0.1.0-beta.1/packaging/dev/lsf-requirements.txt
@@ -66,6 +65,29 @@ sizes, hashes, executable inventory and host targets. The installed command
 carries its own verification roots. A development candidate needs a
 separately approved candidate launcher and exact run identities. It cannot
 install a released server.
+
+### First project downloads
+
+These are the approximate package downloads for `lsf new hello` with an
+empty cache on **0.1.0-beta.1**, after installing the launcher. Each column
+includes the selected compiler, host tools and disposable test node.
+The Windows column also includes the managed WSL2 image.
+
+| `--lang` | Linux | Windows with WSL2 |
+| --- | ---: | ---: |
+| `rust` | 685 MiB | 735 MiB |
+| `c` | 160 MiB | 211 MiB |
+| `typescript` | 297 MiB | 348 MiB |
+| `go` | 172 MiB | 223 MiB |
+| `java` | 639 MiB | 690 MiB |
+| `dotnet` | 912 MiB | 962 MiB |
+
+Allow extra space for verification, unpacking and the build. A compatible
+second project reuses the installed SDK. For a stateful service, a site or
+a remote host, run the matching command with `--plan`. Each can select
+different packages.
+
+### Resume a download or move to another machine
 
 Retry a failed download to reuse verified complete files. Run
 `lsf cache list` to see local shared storage and project pins. Review
@@ -121,9 +143,11 @@ Choose `rust`, `c`, `typescript` (Node), `go`, `java` or `dotnet`. The sample
 uses Order Draft and its query, create and lookup operations. Windows users
 need a separate Linux environment for these clients. The application owns
 the example and `lsf-client.lock`. Native SDK sources, libraries, build
-metadata and compiler output stay outside the checkout. Preview
-`lsf client add` in an existing repository, then repeat with `--apply` to
-add a separate `lsf-client` directory. Keep an existing native build intact.
+metadata and compiler output stay outside the checkout.
+
+In an existing Go repository, preview `lsf client add --lang go`, then
+repeat with `--apply` to add a separate `lsf-client` directory. Your existing
+build files stay intact. For a new standalone project, run the following.
 
 ```sh
 lsf client new orders --lang go
@@ -169,21 +193,41 @@ installation. Other project files and recovery records remain.
 Use `lsf client build --offline` once the chosen native compiler and its
 locked dependencies are available. An offline client bundle transfers the
 verified SDKs. Native toolchains and their language-specific caches are
-separate. See [transaction clients](../development/transaction-clients.md)
+separate.
+
+### Update a client
+
+Keep the previous launcher environment until the new SDK works with your
+service. From the client directory, use the new launcher to compare the
+SDK pins. The preview leaves the application and its lock untouched.
+
+```sh
+lsf client update --json
+```
+
+If the change is expected, run `lsf client update --apply`. Review the
+`lsf-client.lock` diff and rebuild with `lsf client build`. This changes
+the SDK selection and preserves your source. Check the operator's current
+runtime profile and repeat the read-only connectivity check before
+submitting any edits. See [transaction clients](../development/transaction-clients.md)
 for additional operations.
 
 ## Try a native server
 
-`lsf server plan` is read only. `lsf server evaluate` verifies the native
-archive, installs into the user's private evaluation directory, starts a
+`lsf server plan` is read only. Use `lsf server verify` to authenticate the
+archive before installing or to check an existing installation. This can
+download release files. `lsf server evaluate` verifies the archive,
+installs into the user's private evaluation directory, starts a
 foreground node, checks authenticated readiness, publishes a local example,
 invokes it and stops. Repeat to use retained data. `lsf server serve`
 starts the installed example until Ctrl+C. In another terminal, use
 `lsf server status` to inspect the installation and `lsf server readiness`
 to check authenticated admission while the foreground node is running.
-Stop it before reviewing `lsf server remove`. Add `--apply` to uninstall and keep the
-data. Purge additionally needs `--confirm-installation` with the retained
-installation identity. Never remove another user's installation.
+Stop it before reviewing `lsf server remove`. Add `--apply` to uninstall
+and keep the data. To preview permanent removal of that retained data,
+run `lsf server purge` without `--apply`. Check the installation identity
+and your backup first. Deleting the data requires both `--apply` and
+`--confirm-installation` with the retained identity.
 
 For a persistent installation, use a separately trusted administrative
 environment. Review `lsf server plan --system --trust-policy PATH`, the

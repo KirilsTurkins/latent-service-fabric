@@ -40,12 +40,10 @@ required.
 - [Migrate a beta project](docs/how-to/migrate-capsule.md) or
   [keep a compiler workspace under explicit control](docs/start/developer-setup.md).
 
-LSF is experimental. These instructions target **0.1.0-beta.1**.
-On Development, check for a matching [published release](https://github.com/KirilsTurkins/latent-service-fabric/releases)
-before installing. The [documentation website](https://kirilsturkins.github.io/latent-service-fabric/)
-keeps [the current changes](docs/start/development-changes.md) separate
-from older versioned guides. Hostile multitenancy and production performance
-remain outside the tested scope.
+LSF is experimental. These instructions use [0.1.0-beta.1](https://github.com/KirilsTurkins/latent-service-fabric/releases/tag/0.1.0-beta.1).
+Read [what changed in beta.1](docs/start/development-changes.md) or choose
+the guide for your installed version on the [documentation website](https://kirilsturkins.github.io/latent-service-fabric/).
+Hostile multitenancy and production performance remain outside the tested scope.
 
 ## What you can build
 

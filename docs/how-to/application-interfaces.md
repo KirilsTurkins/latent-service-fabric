@@ -155,8 +155,9 @@ the native Cargo project. Use `--member NAME` inside a shared workspace.
 Remote preparation still needs explicit backend approval. No test node or
 production credential is required for generating these files.
 
-Use `lsf editor check` to detect a stale view and `lsf editor --apply` to
-refresh it. A handler edit reuses prepared declarations. If the interface,
+Use `lsf editor check` to detect a stale view. Preview the changes with
+`lsf editor refresh` and apply them with `lsf editor refresh --apply`.
+A handler edit reuses prepared declarations. If the interface,
 SDK or dependency lock changed, repeat `--prepare --apply`. Review the
 compiler location in the original handler on failure. For tools that
 need local discovery, `--link --apply` can add a
@@ -186,6 +187,13 @@ their declarations and runtime. A package, npm alias or `paths` override
 cannot replace them.
 
 ### C# project settings
+
+The packaged compiler builds the capsule on the Linux backend. To use
+Roslyn locally, open `Application.csproj` beside `application.code-workspace`
+with a C# language service that supports .NET 10. Run
+`lsf editor --prepare --apply` first to include generated types and
+reviewed references. This private project links to your C# sources.
+Keep editing those files in your checkout.
 
 Keep the application namespace and additional classes under the selected
 source directory. A `Capsule.csproj` can set `Nullable` to `enable`,

@@ -1,21 +1,17 @@
 # C# compiler and runtime profile
 
 Use `lsf new hello --lang dotnet` for [a small application](../start/application-development.md).
-Edit the C# handler in the application project. For a second example,
-[implement a typed quotation service](../learn/application-recipes.mdx).
-The commands below explain [expanded projects](creating-a-capsule.md)
-and the compiler profile behind the packaged tools.
+Edit `src/Main.cs` and run `lsf run`. The packaged compiler runs on the
+Linux backend. No Windows .NET workload is required. To navigate types in
+Roslyn, follow [C# project settings](../how-to/application-interfaces.md#c-project-settings).
+For a second example, [implement a typed quotation service](../learn/application-recipes.mdx).
 
-For the Roslyn design-time project, use the
-[installed editor command](../development/editor-task-integration.md#c-and-net) after `dev init`.
+## Build from a source checkout
 
-This reference is for compiler integration, custom package signing and direct
-node admission. The complete source recipe is retained here for developers who
-need to work below the packaged workflow.
-
-
-Create an independent C# project, edit its typed contract, and run its signed
-package on a local node. Your application lives outside the LSF checkout.
+The rest of this guide covers compiler integration, custom package signing
+and direct node admission for [expanded projects](creating-a-capsule.md).
+If you started with `dev init`, see the
+[expanded project editor instructions](../development/editor-task-integration.md#c-and-net).
 
 Use Linux x86-64, Python 3.13.17, Rust 1.97.1 and .NET SDK **10.0.100**.
 The captured compiler uses Componentize.NET 0.8.0-preview00011 and its exact

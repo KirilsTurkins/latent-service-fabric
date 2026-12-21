@@ -18,6 +18,20 @@ without contacting the other host. It cannot certify remote storage,
 installed tools or a free remote port. A build asks separately before
 provisioning or connecting.
 
+### If setup stops while verifying files
+
+If you see `source-changed-during-read`, LSF could not confirm a stable
+copy of a file. Let other downloads or edits finish, then retry the same
+command. For a transfer, finish copying the entire directory before running
+`lsf offline verify --from PATH` again.
+
+A `developer-bundle-identity` error means the bundle format, version or
+source commit differs from the expected selection. Check `lsf version` and
+the installation or transfer you chose. If the published files disagree,
+keep the working installation and report the release and failing command.
+Editing the lock or accepting a different checksum would invalidate the
+verification.
+
 ## Review a release change
 
 Install the [new launcher](install-lsf.md) alongside the old one. A new
@@ -37,9 +51,9 @@ lsf update --apply
 
 The first command estimates the download. Staging installs the new tools
 separately. For one SDK, `lsf update --stage --from PATH --offline` can
-use a matching transfer. For several SDKs import each into the new
-installation with `lsf restore --lang LANGUAGE --from PATH --offline`
-before staging the workspace. Registry access for native library resolution
+use a matching transfer. For several SDKs, import each into the new
+installation before staging the workspace. For example, to import C from
+a transfer at `../c-tools`, use `lsf restore --lang c --from ../c-tools --offline`. Registry access for native library resolution
 needs `--online` and a separate decision. A changed native manifest, ABI,
 state binding, active counter, outstanding operation or remote target needs
 separate review. Keep using the previous release in that case.
@@ -73,6 +87,12 @@ has a workspace. A pending operation keeps its slot until the helper confirms
 what happened. An SSH account can have a different set of reservations.
 The check does not contact the remote host.
 
+Before you move a directory, initialize Git in an existing project or change
+its local Git configuration, finish pending operations in the original
+checkout. Use `lsf status` and `lsf recover` there. If you have retained
+state, keep the original checkout and toolkit available. A new workspace
+does not inherit access to that state.
+
 If a build reports `workspace-count-limit` or `wsl-workspace-count-limit`,
 choose a disposable project you no longer need. In **that** project,
 check `lsf status`, run `lsf stop`, then review `lsf clean`. Retry the
@@ -105,7 +125,8 @@ counts local expansions. Untrusted or incomplete records prevent cleanup.
   still requires a recoverable verified archive and no active readers,
   pending approvals, workspaces or project pins.
 - Keep an additional offline pin with `lsf cache pin --bundle SHA256 --apply`.
-  Use `unpin` to release just that pin. Neither command removes the archive.
+  Use `lsf cache unpin --bundle SHA256 --apply` to release just that pin.
+  Neither command removes the archive.
 - Review `lsf cache repair --bundle SHA256` and add `--apply` to reconstruct
   an SDK from a verified local archive. A damaged copy stays under the
   reported private name. If the archive or launcher's selected frontend is
@@ -120,5 +141,6 @@ counts local expansions. Untrusted or incomplete records prevent cleanup.
   only local copy. Keep a [reviewed backup](application-libraries.md).
 - To stop using a withdrawn toolkit, run `lsf cache block --source COMMIT --apply`
   with the full developer source from the local inventory. The decision is
-  local to this user. Use `unblock` only after independent review. Offline
-  inspection cannot establish current publisher revocation status.
+  local to this user. Offline inspection cannot establish current publisher
+  revocation status. Only after independent review, use
+  `lsf cache unblock --source COMMIT --apply` to allow that source again.
