@@ -81,6 +81,11 @@ pub(super) async fn invoke(context: Arc<Context>, offer: Offer) -> Attempt {
             cpu_fuel: context.plan.cpu_fuel,
             memory_bytes: context.plan.memory_bytes,
             log_bytes: context.plan.log_bytes,
+            child_calls: if context.plan.function == "run" {
+                16
+            } else {
+                0
+            },
             wall_time_limit_millis: Some(context.plan.budget_millis),
             ..Default::default()
         }),

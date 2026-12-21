@@ -1,4 +1,4 @@
 name = "local-call"
-status = "specified"
-iterations = 30
-warmup_iterations = 5
+status = "implemented"
+iterations = 64
+warmup_iterations = 0

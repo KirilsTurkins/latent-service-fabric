@@ -70,6 +70,8 @@ impl Plan {
                 return Err("invalid-greeting");
             }
             br#"[{"ok":"Hello, World!"}]"#.to_vec()
+        } else if self.function == "run" {
+            self.local_result()?
         } else {
             latent_optimization_workloads::invoke(&self.function, &payload)
                 .map_err(|_| "invalid-workload-input")?
@@ -119,7 +121,7 @@ impl Plan {
             || !self.services.iter().all(|service| identifier(service))
             || !matches!(
                 self.function.as_str(),
-                "echo" | "compute" | "transform" | "greet"
+                "echo" | "compute" | "transform" | "greet" | "run"
             )
         {
             return Err("invalid-plan-target");
@@ -132,6 +134,31 @@ impl Plan {
             return Err("invalid-plan-endpoint");
         }
         self.validate_work()
+    }
+
+    fn local_result(&self) -> Result<Vec<u8>> {
+        let Some([mode]) = self.payload.as_array().map(Vec::as_slice) else {
+            return Err("invalid-local-payload");
+        };
+        let mode = mode.as_u64().ok_or("invalid-local-mode")?;
+        if self.arm != "lsf"
+            || self.tenant != "examples"
+            || self.services != ["examples/local-caller"]
+            || self.contract != "examples:greeting/api@1.0.0"
+            || !matches!(mode, 0..=7 | 10..=13)
+        {
+            return Err("invalid-local-fixture");
+        }
+        let length = if mode < 10 { 16 } else { 49_152 };
+        let sum = (0..length).fold(0_u32, |s, _| s.wrapping_mul(31).wrapping_add(97));
+        let answer = match mode {
+            4 => 10,
+            5 => 15,
+            7 => 11,
+            3 | 13 => sum.wrapping_mul(2),
+            _ => sum,
+        };
+        Ok(format!("[{answer}]").into_bytes())
     }
 
     fn validate_work(&self) -> Result<()> {

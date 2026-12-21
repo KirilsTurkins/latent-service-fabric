@@ -15,6 +15,28 @@ pub(in super::super) fn fixture() -> Plan {
 }
 
 #[test]
+fn signed_local_work_is_compared_to_the_direct_result() {
+    let mut plan = fixture();
+    plan.function = "run".into();
+    plan.payload = json!([0]);
+    assert!(plan.prepare().is_err());
+    plan.tenant = "examples".into();
+    plan.services = vec!["examples/local-caller".into()];
+    plan.contract = "examples:greeting/api@1.0.0".into();
+    let direct = plan.prepare().unwrap().expected;
+    for mode in [1, 2, 6] {
+        plan.payload = json!([mode]);
+        assert_eq!(plan.prepare().unwrap().expected, direct);
+    }
+    plan.payload = json!([12]);
+    assert_ne!(plan.prepare().unwrap().expected, direct);
+    for invalid in [json!([8]), json!([2, 3]), json!(["1"])] {
+        plan.payload = invalid;
+        assert!(plan.prepare().is_err());
+    }
+}
+
+#[test]
 fn installed_greeting_has_a_fixed_answer_and_cannot_use_the_echo_oracle() {
     let mut plan = fixture();
     plan.function = "greet".into();
