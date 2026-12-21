@@ -350,6 +350,43 @@ command. Recovery reads must reproduce every successful identity, one replay
 and the final 16 counts without changing command or effect counts. The
 operator token and raw replies remain inside the disposable workspace.
 
+### Exercise the installed Order Draft
+
+On Linux x86-64, use a private, disposable LSF state root with a verified
+transaction kit for the requested language. Run from the repository root
+with the matching Python toolchain and the installed `lsf` on PATH. Supply
+the pinned Linux amd64 NATS Server 2.14.6 archive. The driver checks the
+archive and executable against the packaged transaction example.
+
+```sh
+umask 077
+lsf restore --lang c --profile transaction --state-root "$STORE" --from "$INPUTS" --offline --json
+python3 -m tools.performance.draft --store "$STORE" --language c \
+  --archive "$NATS_ARCHIVE" --disconnect --backlog --output "$RUN/draft.json"
+```
+
+This creates a temporary signed test workspace, local credentials, two
+loopback TLS recipients and an empty namespace. The driver compiles the
+maintained counter for configuration inspection and then builds the Order
+Draft against those exact destinations. Both builds, deployment, CLI startup,
+reopen and removal are part of the application time. Keep these separate
+from the storage-only comparison.
+
+Two application clients edit the same absent draft with different unit
+counts. Exactly one commits. A confirmed abort, a declared rejection and a
+same-key replay must leave no extra revision or delivery. `--disconnect`
+loses the HTTPS reply after acceptance. `--backlog` holds eight effects
+across a paused restart, resumes delivery and issues another edit and
+fresh query. The check links each stored payload and idempotency key to
+the original command. The first edit and the additional backlog have
+separate counts.
+
+`commitToRecordMillis` is the difference between persisted timestamps.
+It includes paused time. `resumeThroughObservationNs` uses a monotonic
+clock and includes the foreground edit, query and receipt lookups.
+Neither is a wire-only round trip. Compare the same kit, provider
+settings and flags in each run, and use a separate output file each time.
+
 ## Catalog, web and provider workloads
 
 Use release-mode test executables from the selected checkout. Obtain their
