@@ -37,12 +37,13 @@ fn explicit_default_matches_the_pinned_engine_layout_and_optimization() {
 }
 
 #[test]
-fn four_profiles_bind_actual_engine_policy_and_remain_distinct() {
+fn profiles_bind_actual_engine_policy_and_remain_distinct() {
     let mut identities = BTreeSet::new();
     for allocator in [InstanceAllocator::OnDemand, InstanceAllocator::Pooling] {
         for optimization in [
             CompilerOptimization::Speed,
             CompilerOptimization::SpeedAndSize,
+            CompilerOptimization::FastCompile,
         ] {
             let policy = WasmtimeConfig {
                 instance_allocator: allocator,
@@ -60,6 +61,7 @@ fn four_profiles_bind_actual_engine_policy_and_remain_distinct() {
                 Some(match optimization {
                     CompilerOptimization::Speed => OptLevel::Speed,
                     CompilerOptimization::SpeedAndSize => OptLevel::SpeedAndSize,
+                    CompilerOptimization::FastCompile => OptLevel::None,
                 })
             );
             assert_eq!(
@@ -97,7 +99,7 @@ fn four_profiles_bind_actual_engine_policy_and_remain_distinct() {
             }
         }
     }
-    assert_eq!(identities.len(), 4);
+    assert_eq!(identities.len(), 6);
 }
 
 #[test]

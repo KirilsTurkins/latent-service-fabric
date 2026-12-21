@@ -72,11 +72,13 @@ pub struct DevelopmentClockReadings {
     pub wall_unix_millis: u64,
 }
 
-/// Safe Cranelift optimization policies; neither choice changes containment.
+/// Cranelift code generation policies with the same containment requirements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompilerOptimization {
     Speed,
     SpeedAndSize,
+    /// Favor preparation time over generated-code speed for short handlers.
+    FastCompile,
 }
 pub use engine::NativeThreadProfile;
 
@@ -86,6 +88,7 @@ impl CompilerOptimization {
         match self {
             Self::Speed => "speed",
             Self::SpeedAndSize => "speed-and-size",
+            Self::FastCompile => "fast-compile",
         }
     }
 }
