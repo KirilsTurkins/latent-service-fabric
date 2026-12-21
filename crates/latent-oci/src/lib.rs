@@ -10,6 +10,8 @@ mod http;
 mod manifest;
 mod upload;
 
+#[cfg(feature = "bundle-inspection")]
+pub use http::OciInspectedPackage;
 pub use http::{
     BearerIdentity, BearerUsage, HttpOciRegistry, OciPulledPackage, RegistryActions,
     RegistryAddressPolicy, RegistryConfig, RegistryCredentials, RegistryDestination,

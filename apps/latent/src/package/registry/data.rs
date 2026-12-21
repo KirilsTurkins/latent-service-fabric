@@ -10,7 +10,7 @@ use latent_artifacts::{
 };
 use latent_core::PackageDigest;
 use latent_oci::{OciManifestBytes, OciPushRequest, OciReference};
-use latent_packaging::{BundleInput, PackageBundle};
+use latent_packaging::PackageBundle;
 use serde_json::Value;
 
 pub(super) struct Push {
@@ -140,30 +140,16 @@ pub(super) fn request_size(request: &OciPushRequest) -> Result<usize, Failure> {
         |sum, (_, bytes)| sum.checked_add(bytes.len()).ok_or_else(limit),
     )
 }
-pub(super) fn copy_package(
+pub(super) fn inspection_budget(
     request: &OciPushRequest,
     budget: &Budget,
-) -> Result<Owned<PackageBundle>, Failure> {
-    let layout = request.layout().ok_or_else(association)?;
+) -> Result<super::budget::Charge, Failure> {
+    request.layout().ok_or_else(association)?;
     let size = request_size(request)?;
     if size > MAX_PACKAGE {
         return Err(limit());
     }
-    let charge = budget.reserve(size)?;
-    let input = BundleInput {
-        manifest: request.manifest().as_bytes().to_vec(),
-        configuration: request.config_bytes().to_vec(),
-        layers: layout
-            .config()
-            .layers
-            .iter()
-            .zip(request.layers())
-            .map(|(layer, (_, bytes))| (layer.path.clone(), bytes.to_vec()))
-            .collect(),
-    };
-    let package = latent_packaging::inspect_bundle(input, super::super::limits())
-        .map_err(super::super::failure)?;
-    Ok(charge.own(package))
+    budget.reserve(size)
 }
 pub(super) fn kind(artifact_type: &str) -> Option<EvidenceKind> {
     [

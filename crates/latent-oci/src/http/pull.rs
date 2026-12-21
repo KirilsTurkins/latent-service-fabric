@@ -11,6 +11,8 @@ use latent_core::{PackageDigest, PlatformErrorCode};
 use reqwest::{Method, StatusCode};
 use tokio::time::Instant;
 
+#[cfg(feature = "bundle-inspection")]
+pub use package::OciInspectedPackage;
 pub use package::OciPulledPackage;
 
 pub(crate) struct FetchedManifest {

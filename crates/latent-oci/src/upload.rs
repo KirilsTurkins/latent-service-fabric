@@ -36,6 +36,28 @@ enum UploadLayout {
 }
 
 impl OciPushRequest {
+    #[cfg(feature = "bundle-inspection")]
+    pub(crate) fn into_bundle_input(self) -> Result<latent_packaging::BundleInput, PlatformError> {
+        let UploadLayout::Package(layout) = self.layout else {
+            return Err(error(
+                PlatformErrorCode::InvalidArgument,
+                "oci-package-required",
+            ));
+        };
+        let layers = layout
+            .config()
+            .layers
+            .iter()
+            .zip(self.layers.into_vec())
+            .map(|(layer, bytes)| (layer.path.clone(), bytes.into_vec()))
+            .collect();
+        Ok(latent_packaging::BundleInput {
+            manifest: self.manifest.into_bytes(),
+            configuration: self.config_bytes.into_vec(),
+            layers,
+        })
+    }
+
     /// Associate a checked manifest and config with the precise bytes supplied
     /// by this registry. Only this function can fill the layers here. Public
     /// callers supplying arbitrary buffers must still use the checked constructor.

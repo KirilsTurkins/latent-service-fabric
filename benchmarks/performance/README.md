@@ -526,6 +526,33 @@ streaming cases count bytes moved or copied at the host lowering boundary,
 excluding the separate copy into guest memory. See the [Angular workflow](../../docs/testing/angular-reference-workflow.md)
 for browser, uncached rendering and provider measurements.
 
+### Time a signed deployment through rollback
+
+Use two directories containing matching release builds of `latent` and
+`latentd`. Set `ZOT` to the minimal Linux peer above. Use absolute paths
+and put the fresh test keys in a private temporary directory.
+
+```bash
+umask 077
+trial=$(mktemp -d)
+LSF_OPERATOR_FIXTURE_ROOT="$trial/signed" cargo test --locked --release \
+  -p latent-policy --lib export_operator_workflow_fixture -- --ignored --test-threads=1
+python3 -m tools.performance.delivery --fixture "$trial/signed" --peer "$ZOT" \
+  --reference "$BEFORE" --candidate "$AFTER" --output "$trial/transfer.json"
+```
+
+Run promptly while the test signatures are fresh. Each pair uses a new
+node and a local directory, authenticated loopback TLS or the same TLS
+session path through a relay. The relay waits 3 ms per read of up to
+16 KiB plus a 2 MiB/s byte charge. Its counters include TLS framing.
+The driver checks all package and evidence bytes, both release pins and
+route generations, then verifies the rollback receipt and first result
+after restart. Times include CLI startup. It reports CLI child CPU and
+block counts separately from the live node's Linux I/O counters. A
+page-cache hit can have zero physical reads. The fixed clock lease wait
+is outside reopen and first-call timings. Keep only the numeric output
+and discard the temporary test credentials after the run.
+
 ## Mixed pressure and recovery
 
 Use a fresh signed test workspace from `tools.performance.counter.setup`

@@ -22,6 +22,8 @@ pub use network::{
     RegistryAddressPolicy, RegistryDestination, RegistryNetworkPolicy, RegistryNetworkUsage,
     RegistryResolution,
 };
+#[cfg(feature = "bundle-inspection")]
+pub use pull::OciInspectedPackage;
 pub use pull::OciPulledPackage;
 use std::sync::Arc;
 use tokio::time::Instant;

@@ -1,5 +1,6 @@
 """Run a release registry harness on loopback with the pinned Linux test peer."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -40,26 +41,15 @@ def configure(peer, root):
     return f"https://127.0.0.1:{port}"
 
 
-def exercise(args, root):
-    origin = configure(args.peer, root)
-    env = dict(os.environ, LSF_OCI_TEST_ORIGIN=origin, LSF_OCI_TEST_CA_DER=str(root / "ca.der"),
-               LSF_OCI_MEASURE_PACKAGE=str(args.package.resolve(strict=True)))
-    command = [args.binary.resolve(strict=True), "--ignored", "--nocapture", "--test-threads=1"]
+@contextmanager
+def running(peer, root):
+    origin = configure(peer, root)
     with subprocess.Popen([root / "zot", "serve", root / "config.json"], cwd=root,
                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                           stderr=subprocess.DEVNULL) as child:
         try:
             ready(origin, root / "ca.pem", timeout=10)
-            for name in ("real_tls_registry_roundtrips_tag_race_auth_and_referrers",
-                         "performance::benchmark_tls_registry_delivery"):
-                if child.poll() is not None:
-                    raise RuntimeError("private registry ended early")
-                result = subprocess.run([*command, "--exact", name], env=env, timeout=300,
-                                        stdout=subprocess.PIPE, text=True)
-                print(result.stdout, end="", flush=True)
-                result.check_returncode()
-                if "test result: ok. 1 passed" not in result.stdout:
-                    raise RuntimeError("missing registry test")
+            yield origin, child
         finally:
             child.terminate()
             try:
@@ -67,6 +57,23 @@ def exercise(args, root):
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.wait(timeout=5)
+
+
+def exercise(args, root):
+    with running(args.peer, root) as (origin, child):
+        env = dict(os.environ, LSF_OCI_TEST_ORIGIN=origin, LSF_OCI_TEST_CA_DER=str(root / "ca.der"),
+                   LSF_OCI_MEASURE_PACKAGE=str(args.package.resolve(strict=True)))
+        command = [args.binary.resolve(strict=True), "--ignored", "--nocapture", "--test-threads=1"]
+        for name in ("real_tls_registry_roundtrips_tag_race_auth_and_referrers",
+                     "performance::benchmark_tls_registry_delivery"):
+            if child.poll() is not None:
+                raise RuntimeError("private registry ended early")
+            result = subprocess.run([*command, "--exact", name], env=env, timeout=300,
+                                    stdout=subprocess.PIPE, text=True)
+            print(result.stdout, end="", flush=True)
+            result.check_returncode()
+            if "test result: ok. 1 passed" not in result.stdout:
+                raise RuntimeError("missing registry test")
 
 
 def main():

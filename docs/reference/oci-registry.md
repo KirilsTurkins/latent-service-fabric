@@ -135,8 +135,11 @@ original deadline and the prepaid graph budget. Cached, challenge-based and
 network-policy pulls retain their sequential layer checks.
 
 The returned `OciPulledPackage` exposes a borrowed `request()` and keeps its
-package slot and raw-byte lease until dropped. Copying application data out of
-that borrow creates caller-owned retention. Low-level `pull_manifest`,
+package slot and raw-byte lease until dropped. With `bundle-inspection` enabled,
+`into_inspected` transfers those exact buffers through the package inspector.
+The CLI uses this path and holds the original registry permits and its own
+inspection budget through evidence checks and directory export. A failed
+inspection releases the download. Copies made by callers need their own budget. Low-level `pull_manifest`,
 `pull_blob`, `resolve` and `list_referrers` likewise transfer their returned
 buffers/metadata to the caller; a caller retaining many results must impose its
 own aggregate budget. These limits are not a process-RSS guarantee.
