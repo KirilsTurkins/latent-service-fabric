@@ -338,7 +338,8 @@ class SecurityFixtureTests(unittest.TestCase):
         packages = npm_packages(self.root, entry)
         lock = decode_json(read_file(self.root, entry["lock"]))
         self.assertEqual(len(packages), len(lock["packages"]) - 1)
-        self.assertEqual(len(packages), 145)
+        self.assertEqual(len(packages), 143)
+        self.assertTrue({"init-package-json", "promzard"}.isdisjoint(row.name for row in packages))
         values = {(row.name, row.version) for row in packages}
         self.assertIn(("npm", "12.2.3"), values)
         self.assertIn(("ip-address", "10.7.7"), values)
