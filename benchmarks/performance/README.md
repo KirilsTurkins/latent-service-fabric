@@ -453,7 +453,7 @@ archive and executable against the packaged transaction example.
 
 ```sh
 umask 077
-lsf restore --lang c --profile transaction --state-root "$STORE" --from "$INPUTS" --offline --json
+lsf restore --lang c --template order-draft --state-root "$STORE" --from "$INPUTS" --offline --json
 python3 -m tools.performance.draft --store "$STORE" --language c \
   --archive "$NATS_ARCHIVE" --disconnect --backlog --output "$RUN/draft.json"
 ```
