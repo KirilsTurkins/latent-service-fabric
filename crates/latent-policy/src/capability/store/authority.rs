@@ -4,8 +4,8 @@ use super::super::{
 };
 use super::{
     mutation::check_deadline,
-    ownership::{Owner, Stamp},
-    Compiled, PolicyReadLease, PolicyStore, RecordKind,
+    ownership::{Lease, Stamp},
+    Compiled, PolicyStore, RecordKind,
 };
 use latent_artifacts::ReleaseUseEligibility;
 use latent_core::{InvocationPrincipal, PlatformError, TenantId};
@@ -22,6 +22,22 @@ struct Pinned {
     revision: u64,
     document: Arc<Compiled>,
 }
+// Keep the common one-policy selection inline. Multi-policy pinning still
+// preserves the complete submitted order and every individual stamp.
+#[derive(Clone)]
+enum Policies {
+    One(Pinned),
+    Several(Vec<Pinned>),
+}
+impl Policies {
+    fn iter(&self) -> std::slice::Iter<'_, Pinned> {
+        match self {
+            Self::One(pin) => std::slice::from_ref(pin),
+            Self::Several(pins) => pins.as_slice(),
+        }
+        .iter()
+    }
+}
 /// Descriptive captured record identity; it cannot be replayed as a live grant.
 #[derive(Debug, Clone, Copy)]
 pub struct CapabilityPolicyRevision<'a> {
@@ -32,10 +48,9 @@ pub struct CapabilityPolicyRevision<'a> {
 /// Immutable validated rows from one configured owner. Retaining this snapshot
 /// does not keep an old revision eligible after update/revocation or shutdown.
 pub struct PolicySnapshot {
-    owner: Arc<Owner>,
-    policies: Vec<Pinned>,
+    policies: Policies,
     binding: Pinned,
-    lease: PolicyReadLease,
+    lease: Lease,
 }
 /// Facts must come from the transport/activation's trusted context. Claims and
 /// guest-supplied metadata are deliberately not consumed by the language.
@@ -107,7 +122,7 @@ impl PolicyStore {
         }
         let _fence = self.owner.fence.try_read().map_err(|_| unavailable())?;
         for snapshot in snapshots {
-            if !Arc::ptr_eq(&self.owner, &snapshot.owner) {
+            if !Arc::ptr_eq(&self.owner, &snapshot.lease.owner) {
                 return Err(denied());
             }
             snapshot.check()?;
@@ -130,7 +145,7 @@ impl PolicyStore {
         {
             return Err(invalid());
         }
-        let lease = self.owner.lease()?;
+        let lease = self.owner.snapshot_lease()?;
         let state = self.lock()?;
         let pin = |kind, id: &str| -> Result<Pinned, PlatformError> {
             let index = state
@@ -146,14 +161,19 @@ impl PolicyStore {
                 document: Arc::clone(row.document.as_ref().ok_or_else(denied)?),
             })
         };
-        let policies = policies
-            .iter()
-            .map(|id| pin(RecordKind::Policy, id))
-            .collect::<Result<Vec<_>, _>>()?;
+        let policies = if let [id] = policies {
+            Policies::One(pin(RecordKind::Policy, id)?)
+        } else {
+            Policies::Several(
+                policies
+                    .iter()
+                    .map(|id| pin(RecordKind::Policy, id))
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
+        };
         let binding = pin(RecordKind::ProviderBinding, binding)?;
         check_deadline(deadline)?;
         Ok(PolicySnapshot {
-            owner: Arc::clone(&self.owner),
             policies,
             binding,
             lease,
@@ -195,7 +215,7 @@ impl PolicyStore {
             return Err(capacity());
         }
         for decision in decisions {
-            if !Arc::ptr_eq(&self.owner, &decision.snapshot.owner) {
+            if !Arc::ptr_eq(&self.owner, &decision.snapshot.lease.owner) {
                 return Err(denied());
             }
         }
@@ -273,7 +293,7 @@ impl PolicyStore {
         if dependencies.len() > 11 {
             return Err(capacity());
         }
-        if !Arc::ptr_eq(&self.owner, &decision.snapshot.owner) {
+        if !Arc::ptr_eq(&self.owner, &decision.snapshot.lease.owner) {
             return Err(denied());
         }
         let fence = self.owner.fence.try_read().map_err(|_| unavailable())?;
@@ -303,10 +323,10 @@ impl PolicySnapshot {
     /// A bounded observation, not a currentness token or execution permission.
     #[must_use]
     pub fn diagnostic_state(&self) -> PolicySnapshotState {
-        let Ok(_fence) = self.owner.fence.try_read() else {
+        let Ok(_fence) = self.lease.owner.fence.try_read() else {
             return PolicySnapshotState::Unavailable;
         };
-        if self.owner.check().is_err() {
+        if self.lease.owner.check().is_err() {
             return PolicySnapshotState::Unavailable;
         }
         if self
@@ -336,7 +356,7 @@ impl PolicySnapshot {
         }
     }
     fn check(&self) -> Result<(), PlatformError> {
-        self.owner.check()?;
+        self.lease.owner.check()?;
         if self
             .policies
             .iter()
@@ -384,7 +404,7 @@ impl PolicySnapshot {
         }
         let mut ceiling: Option<CapabilityCeiling> = None;
         let mut require_audit = false;
-        for pinned in &self.policies {
+        for pinned in self.policies.iter() {
             let Compiled::Policy(policy) = pinned.document.as_ref() else {
                 return None;
             };
@@ -416,7 +436,7 @@ impl PolicySnapshot {
     /// A redacted read-only observation, explicitly not execution authority.
     #[must_use]
     pub fn explain(&self, input: &EvaluationInput<'_>) -> Explanation {
-        let Ok(_fence) = self.owner.fence.try_read() else {
+        let Ok(_fence) = self.lease.owner.fence.try_read() else {
             return Explanation::Indeterminate;
         };
         if self.check().is_err() {
@@ -433,7 +453,7 @@ impl PolicySnapshot {
         let value = self.explain(input);
         super::PolicyRead {
             value,
-            lease: self.lease,
+            lease: self.lease.shared(),
         }
     }
     pub fn authorize<'a>(
