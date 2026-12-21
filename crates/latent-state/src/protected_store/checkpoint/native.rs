@@ -391,10 +391,7 @@ impl CheckpointFile {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     fn check(&self) -> Result<(), StoreError> {
         self.root
-            .check_mutable_file(&self.lock_fence)
-            .map_err(|_| StoreError::Unavailable)?;
-        self.root
-            .check_mutable_file(&self.fence)
+            .check_mutable_files(&[&self.lock_fence, &self.fence])
             .map_err(|_| StoreError::Unavailable)
     }
 

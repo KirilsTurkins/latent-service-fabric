@@ -15,6 +15,21 @@ pub(in super::super) fn fixture() -> Plan {
 }
 
 #[test]
+fn installed_greeting_has_a_fixed_answer_and_cannot_use_the_echo_oracle() {
+    let mut plan = fixture();
+    plan.function = "greet".into();
+    plan.payload = json!(["World"]);
+    assert!(plan.prepare().is_err());
+    plan.contract = "examples:greeting/api@1.0.0".into();
+    assert_eq!(
+        plan.prepare().unwrap().expected,
+        br#"[{"ok":"Hello, World!"}]"#
+    );
+    plan.payload = json!(["Other"]);
+    assert!(plan.prepare().is_err());
+}
+
+#[test]
 fn plan_preflight_computes_exact_parity_and_removes_private_input_locations() {
     let plan = fixture();
     let prepared = plan.prepare().unwrap();

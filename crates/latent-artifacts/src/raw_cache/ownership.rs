@@ -170,11 +170,12 @@ impl RawArtifactRead {
     pub fn read_verified(mut self) -> Result<RawArtifactBytes> {
         let len = usize::try_from(self.pin.size).map_err(|_| capacity())?;
         let mut bytes = vec![0; len];
-        self.read(&mut bytes)?;
+        let sha256 = self.read(&mut bytes)?;
         let mut memory = self.memory.take().expect("read owns memory reservation");
         memory.retain();
         Ok(RawArtifactBytes {
             bytes,
+            sha256,
             _memory: memory,
         })
     }
@@ -182,10 +183,10 @@ impl RawArtifactRead {
     /// Reads into an exact-size caller-owned buffer without allocating another
     /// payload. The caller accounts that buffer. Discard it on any error.
     pub fn read_into(self, output: &mut [u8]) -> Result<()> {
-        self.read(output)
+        self.read(output).map(|_| ())
     }
 
-    fn read(&self, output: &mut [u8]) -> Result<()> {
+    fn read(&self, output: &mut [u8]) -> Result<[u8; 32]> {
         if output.len() as u64 != self.pin.size {
             return Err(super::invalid("raw-cache-read-size"));
         }
@@ -203,8 +204,9 @@ impl RawArtifactRead {
         if result.is_err() {
             self.pin.invalidate();
         }
-        result?;
-        self.pin.check()
+        let digest = result?;
+        self.pin.check()?;
+        Ok(digest)
     }
 }
 
@@ -212,9 +214,17 @@ impl RawArtifactRead {
 /// retain the root lock, index, file pin or any release/admission capability.
 pub struct RawArtifactBytes {
     bytes: Vec<u8>,
+    sha256: [u8; 32],
     _memory: MemoryPermit,
 }
 impl RawArtifactBytes {
+    /// SHA-256 computed over this immutable allocation during its verified
+    /// read. This identifies bytes only and conveys no trust or eligibility.
+    #[must_use]
+    pub const fn verified_sha256(&self) -> [u8; 32] {
+        self.sha256
+    }
+
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes

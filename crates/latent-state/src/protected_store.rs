@@ -63,7 +63,10 @@ pub use snapshot::{
 };
 pub use startup::{ProtectedStoreDrain, ProtectedStoreStartup};
 pub use startup_memory::ProtectedStoreStartupMemory;
-pub use view::{ProtectedStoreView, ProtectedViewJob, ProtectedViewOpenJob, ProtectedViewResult};
+pub use view::{
+    ProtectedStoreView, ProtectedViewInitialization, ProtectedViewJob, ProtectedViewOpenJob,
+    ProtectedViewResult,
+};
 
 use std::future::Future;
 use std::sync::Arc;

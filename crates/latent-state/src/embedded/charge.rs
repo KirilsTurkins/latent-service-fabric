@@ -114,18 +114,19 @@ impl Charge {
         limits: StoreLimits,
         table: &impl ReadableTable<&'static [u8], &'static [u8]>,
         mutations: &[RowMutation],
+        key: &mut Vec<u8>,
     ) -> Result<Self, StoreError> {
         for mutation in mutations {
-            let key = mutation.key.encoded(limits)?;
+            mutation.key.encode_into(limits, key)?;
             let old = table.get(key.as_slice()).map_err(|_| StoreError::Corrupt)?;
             let before = old
-                .map(|value| Self::row(limits, &key, value.value()))
+                .map(|value| Self::row(limits, key, value.value()))
                 .transpose()?
                 .unwrap_or_default();
             let after = mutation
                 .value
                 .as_deref()
-                .map(|value| Self::row(limits, &key, value))
+                .map(|value| Self::row(limits, key, value))
                 .transpose()?
                 .unwrap_or_default();
             self.replace(before, after)?;

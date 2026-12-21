@@ -5,6 +5,7 @@ mod completion;
 mod entity_replay;
 mod policy;
 pub(super) mod pre_host_conflict;
+mod publication;
 mod replay;
 mod retry;
 mod selection;
@@ -244,6 +245,7 @@ pub trait TransactionIngressFence: Send + Sync {
 pub struct NativeTransactionAdmission {
     owners: Arc<TransactionAdmissionOwners>,
     installation: Arc<TransactionInstallation>,
+    publication_turn: Mutex<Option<tokio::sync::OwnedMutexGuard<()>>>,
     state: Mutex<State>,
     completion: Mutex<Option<TransactionCompletionResult>>,
     response: Mutex<Option<Arc<super::TransactionResponseAuthority>>>,
@@ -266,6 +268,7 @@ impl NativeTransactionAdmission {
         Ok(Self {
             owners,
             installation,
+            publication_turn: Mutex::new(None),
             state: Mutex::new(State::Fresh(Some(selection))),
             completion: Mutex::new(None),
             response: Mutex::new(None),

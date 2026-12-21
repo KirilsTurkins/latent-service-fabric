@@ -418,17 +418,15 @@ impl PhysicalStore {
                     .check_exact_mutable_files(&[&self.lock_fence, &self.fence])
                     .map_err(|_| ProtectedStoreError::UnsafeRoot);
             }
-            self.root
-                .check_mutable_file(&self.lock_fence)
-                .map_err(|_| ProtectedStoreError::UnsafeRoot)?;
-            if let Some(mode) = &self.mode_fence {
-                self.root
-                    .check_mutable_file(mode)
-                    .map_err(|_| ProtectedStoreError::UnsafeRoot)?;
+            match &self.mode_fence {
+                Some(mode) => self
+                    .root
+                    .check_mutable_files(&[&self.lock_fence, mode, &self.fence]),
+                None => self
+                    .root
+                    .check_mutable_files(&[&self.lock_fence, &self.fence]),
             }
-            self.root
-                .check_mutable_file(&self.fence)
-                .map_err(|_| ProtectedStoreError::UnsafeRoot)
+            .map_err(|_| ProtectedStoreError::UnsafeRoot)
         }
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
         {

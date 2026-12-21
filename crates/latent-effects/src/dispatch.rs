@@ -518,7 +518,7 @@ impl EffectRecord {
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, AuthorityError> {
-        self.validate()?;
+        let authority = self.validate_authority()?;
         let body = if let Some(receipt_digest) = self.recovery_close {
             serde_json::to_vec(&ClosedRecordBody {
                 record: self,
@@ -528,7 +528,7 @@ impl EffectRecord {
             serde_json::to_vec(self)
         }
         .map_err(|_| AuthorityError::Invalid)?;
-        let initial = serde_json::to_vec(&Self::committed(&self.authority()?)?)
+        let initial = serde_json::to_vec(&Self::committed(&authority)?)
             .map_err(|_| AuthorityError::Invalid)?;
         if body.len() > 65_536 || body.len() > initial.len().saturating_add(4096) {
             return Err(AuthorityError::Capacity);
@@ -545,6 +545,12 @@ impl EffectRecord {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, AuthorityError> {
+        Self::decode_with_authority(bytes).map(|(record, _)| record)
+    }
+
+    pub(crate) fn decode_with_authority(
+        bytes: &[u8],
+    ) -> Result<(Self, DurableEffectAuthority), AuthorityError> {
         if bytes.len() > 65_541 {
             return Err(AuthorityError::Capacity);
         }
@@ -568,11 +574,15 @@ impl EffectRecord {
             }
             record
         };
-        record.validate()?;
-        Ok(record)
+        let authority = record.validate_authority()?;
+        Ok((record, authority))
     }
 
     fn validate(&self) -> Result<(), AuthorityError> {
+        self.validate_authority().map(drop)
+    }
+
+    fn validate_authority(&self) -> Result<DurableEffectAuthority, AuthorityError> {
         let authority = self.authority()?;
         if let Some(stamp) = &self.management {
             stamp.validate(self)?;
@@ -632,7 +642,7 @@ impl EffectRecord {
         if !valid {
             return Err(AuthorityError::Invalid);
         }
-        Ok(())
+        Ok(authority)
     }
 
     pub(crate) fn check_claim(&self, claim: &AttemptIdentity) -> Result<(), AuthorityError> {

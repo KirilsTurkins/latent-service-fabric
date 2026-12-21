@@ -66,8 +66,7 @@ impl ProtectedRoot {
         let file = File::from(
             fs::open("/", platform::directory_flags(), Mode::empty()).map_err(|_| failure())?,
         );
-        platform::validate_directory(&file, uid, gid).map_err(|()| failure())?;
-        let metadata = file.metadata().map_err(|_| failure())?;
+        let (metadata, _) = platform::checked_directory(&file, uid, gid).map_err(|()| failure())?;
         chain.push(Anchor {
             file,
             name: OsString::new(),
@@ -83,8 +82,8 @@ impl ProtectedRoot {
                 )
                 .map_err(|_| failure())?,
             );
-            platform::validate_directory(&file, uid, gid).map_err(|()| failure())?;
-            let metadata = file.metadata().map_err(|_| failure())?;
+            let (metadata, _) =
+                platform::checked_directory(&file, uid, gid).map_err(|()| failure())?;
             chain.push(Anchor {
                 file,
                 name,
@@ -176,10 +175,7 @@ impl ProtectedRoot {
         {
             return Err(state_failure());
         }
-        self.check().map_err(|_| state_failure())?;
-        for fence in expected {
-            self.check_mutable_file(fence)?;
-        }
+        self.check_mutable_files(expected)?;
         let directory = File::from(
             fs::openat(
                 &self.chain.last().expect("root anchor").file,
@@ -189,9 +185,8 @@ impl ProtectedRoot {
             )
             .map_err(|_| state_failure())?,
         );
-        platform::validate_directory(&directory, self.uid, self.gid)
+        let (before, _) = platform::checked_directory(&directory, self.uid, self.gid)
             .map_err(|()| state_failure())?;
-        let before = directory.metadata().map_err(|_| state_failure())?;
         if (before.dev(), before.ino()) != self.identity() {
             return Err(state_failure());
         }
@@ -235,10 +230,7 @@ impl ProtectedRoot {
         if contents(&before) != contents(&after) {
             return Err(state_failure());
         }
-        for fence in expected {
-            self.check_mutable_file(fence)?;
-        }
-        self.check().map_err(|_| state_failure())
+        self.check_mutable_files(expected)
     }
 
     /// Open an explicitly configured engine file without truncation, following
@@ -339,7 +331,28 @@ impl ProtectedRoot {
     /// inode/ancestor chain before accepting a storage operation. Engine locking
     /// and qualified filesystem/durability selection belong to the store owner.
     pub fn check_mutable_file(&self, fence: &ProtectedMutableFile) -> Result<(), PlatformError> {
+        self.check_mutable_files(&[fence])
+    }
+
+    /// Check the entire live ancestor chain on both sides of each file.
+    /// The closing check of one file is the opening check of its neighbour.
+    /// There is no intervening storage operation and no cached validation.
+    pub fn check_mutable_files(
+        &self,
+        files: &[&ProtectedMutableFile],
+    ) -> Result<(), PlatformError> {
+        if files.len() > 4 {
+            return Err(state_failure());
+        }
         self.check().map_err(|_| state_failure())?;
+        for file in files {
+            self.check_leaf(file)?;
+            self.check().map_err(|_| state_failure())?;
+        }
+        Ok(())
+    }
+
+    fn check_leaf(&self, fence: &ProtectedMutableFile) -> Result<(), PlatformError> {
         if fence.root_identity != self.identity() {
             return Err(state_failure());
         }
@@ -364,7 +377,7 @@ impl ProtectedRoot {
         if (named.st_dev, named.st_ino) != fence.file_identity {
             return Err(state_failure());
         }
-        self.check().map_err(|_| state_failure())
+        Ok(())
     }
 
     fn check(&self) -> Result<(), PlatformError> {
@@ -374,25 +387,33 @@ impl ProtectedRoot {
             return Err(failure());
         }
         for (index, anchor) in self.chain.iter().enumerate() {
-            let private = platform::validate_directory(&anchor.file, self.uid, self.gid)
-                .map_err(|()| failure())?;
-            let metadata = anchor.file.metadata().map_err(|_| failure())?;
-            if metadata.nlink() == 0
-                || (metadata.dev(), metadata.ino()) != anchor.identity
-                || (index + 1 == self.chain.len() && (!private || metadata.mode() & 0o022 != 0))
-            {
-                return Err(failure());
-            }
-            if index > 0 {
-                let actual = fs::statat(
+            // The retained descriptor pins the inode. Check its ACL every
+            // time, and take identity, type and permissions from a single
+            // no-follow observation of that same inode under its parent.
+            platform::require_mode_only_permissions(&anchor.file).map_err(|()| failure())?;
+            let actual = if index == 0 {
+                fs::fstat(&anchor.file)
+            } else {
+                fs::statat(
                     &self.chain[index - 1].file,
                     &anchor.name,
                     AtFlags::SYMLINK_NOFOLLOW,
                 )
-                .map_err(|_| failure())?;
-                if (actual.st_dev, actual.st_ino) != anchor.identity {
-                    return Err(failure());
-                }
+            }
+            .map_err(|_| failure())?;
+            if actual.st_nlink == 0 || (actual.st_dev, actual.st_ino) != anchor.identity {
+                return Err(failure());
+            }
+            let private = platform::directory_permissions(
+                actual.st_mode,
+                actual.st_uid,
+                actual.st_gid,
+                self.uid,
+                self.gid,
+            )
+            .map_err(|()| failure())?;
+            if index + 1 == self.chain.len() && (!private || actual.st_mode & 0o022 != 0) {
+                return Err(failure());
             }
         }
         Ok(())

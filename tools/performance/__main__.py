@@ -26,7 +26,11 @@ def execute(args):
     if args.mode == "full":
         require(args.calibration and args.pairs >= LOAD["minimum_pairs"], "need calibration and at least five pairs")
     inputs = build.prepare(args)
-    if args.mode == "profile":
+    if args.mode in ("state", "portable"):
+        from . import portable, state_campaign
+        source = state_campaign if args.mode == "state" else portable
+        source.trials(args, inputs)
+    elif args.mode == "profile":
         from .profile import profile
         inputs["diagnostic"] = profile(args)
         from .linux_profile import diagnostic
@@ -48,10 +52,14 @@ def execute(args):
     campaign.checkpoint(args.output, inputs)
     if args.mode == "calibrate":
         print(json.dumps(report.calibration(inputs)))
-    if args.mode == "full":
+    if args.mode in ("full", "state", "portable"):
+        if args.mode == "full":
+            source, metrics = report, ("warm_p99_us", "useful_per_second")
+        else:
+            metrics = source.METRICS
         data = {"schema": "lsf.performance.pairs.v1", "candidate": inputs["candidate"]["commit"],
-                "pairs": args.pairs, "rows": report.observations(inputs)}
-        summary = evaluate(data, family=["warm_p99_us", "useful_per_second"])
+                "pairs": args.pairs, "rows": source.observations(inputs)}
+        summary = evaluate(data, family=metrics)
         print(json.dumps(summary, indent=2))
         return int(summary["decision"] != "partial")
     return 0
@@ -59,10 +67,13 @@ def execute(args):
 
 def main():
     parser = argparse.ArgumentParser(description="Standalone performance comparisons")
-    parser.add_argument("mode", choices=("plan", "smoke", "calibrate", "repeat", "controls", "profile", "full", "score"))
+    parser.add_argument("mode", choices=("plan", "smoke", "calibrate", "repeat", "controls", "profile", "full", "state", "portable", "score"))
     parser.add_argument("--reference", type=Path, help="clean beta.1 checkout")
     parser.add_argument("--candidate", type=Path, default=ROOT)
     parser.add_argument("--profile", default="release", choices=("debug", "release"), help="smoke only")
+    for language in ("rust", "java"):
+        parser.add_argument("--" + language, type=Path, help="stopped signed test workspace for " + language)
+    parser.add_argument("--installation", type=Path, help="verified beta.1 developer installation runtime/current")
     parser.add_argument("--target", type=Path, default=ROOT / "target", help="existing smoke target root")
     parser.add_argument("--pairs", type=int, default=5)
     parser.add_argument("--cases", choices=WARM, nargs="+")
@@ -85,6 +96,10 @@ def main():
         return int(result["decision"] != "pass")
     if args.mode != "smoke" and (not args.output or not args.reference):
         parser.error("choose --reference and --output outside the repository")
+    if args.mode == "portable" and (not args.rust or not args.java or args.pairs < LOAD["minimum_pairs"]):
+        parser.error("portable needs stopped --rust and --java test workspaces and at least five pairs")
+    if args.mode == "state" and (not args.installation or args.pairs < LOAD["minimum_pairs"]):
+        parser.error("state needs a verified beta.1 --installation and at least five pairs")
     if args.mode in ("repeat", "full") and not args.calibration:
         parser.error("choose --calibration")
     if args.mode in ("calibrate", "repeat", "controls"):

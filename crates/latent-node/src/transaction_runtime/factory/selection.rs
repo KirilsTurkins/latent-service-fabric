@@ -10,6 +10,7 @@ use latent_manifest::{DeploymentManifest, TransactionBinding, TransactionOperati
 /// publication capability and the exact trusted deployment/companion links.
 /// Policy bindings remain constraints checked by the existing policy owner.
 pub struct TransactionInstallation {
+    pub(super) publication_window: super::publication::PublicationWindow,
     pub(super) metadata: VerifiedArtifactMetadata,
     pub(super) declaration: TransactionBinding,
     pub(super) publication: ReleaseUseEligibility,
@@ -143,6 +144,7 @@ impl TransactionInstallation {
             result_read_policy,
             result_policy,
             selection: None,
+            publication_window: super::publication::PublicationWindow::default(),
         })
     }
 

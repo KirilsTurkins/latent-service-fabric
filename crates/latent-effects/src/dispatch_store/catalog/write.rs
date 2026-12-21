@@ -27,8 +27,7 @@ impl Loaded {
     pub fn read(view: &ReadView, effect: &str) -> Result<Self, DispatchStoreError> {
         let key = effect_row_key(effect)?;
         let bytes = view.get(&key)?.ok_or(AuthorityError::Stale)?;
-        crate::dispatch_store::validate_row(&key, &bytes)?;
-        let record = EffectRecord::decode(&bytes).map_err(storage_error)?;
+        let (record, _) = crate::dispatch_store::checked_effect(&key, &bytes)?;
         Ok(Self { key, bytes, record })
     }
 }

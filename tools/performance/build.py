@@ -46,7 +46,7 @@ def build(root, role, *, reuse=False):
             subprocess.run(["bash", "-euc", "source tools/phase0_build_environment.sh\n"
                             "phase0_reject_inherited_build_overrides\nphase0_reject_hidden_cargo_configuration\n"
                             "phase0_release_cargo build --locked --release -p latent-optimization-bench "
-                            "--bin optimization-client"], cwd=root, check=True, timeout=3600)
+                            "--bin optimization-client --bin optimization-state"], cwd=root, check=True, timeout=3600)
         elif role == "diagnostic":
             subprocess.run(["bash", "-euc", "source tools/phase0_build_environment.sh\n"
                             "phase0_reject_inherited_build_overrides\nphase0_reject_hidden_cargo_configuration\n"
@@ -56,7 +56,7 @@ def build(root, role, *, reuse=False):
             subprocess.run(["bash", "tools/build_optimization_bench.sh", "full"], cwd=root, check=True, timeout=3600)
             if role == "reference":
                 subprocess.run(["bash", "-c", WEB], cwd=root, check=True, timeout=900)
-    names = (["release/optimization-client"] if role == "driver" else ["release/latentd", "release/latent"])
+    names = (["release/optimization-client", "release/optimization-state"] if role == "driver" else ["release/latentd", "release/latent"])
     if role == "reference":
         names.extend(["release/optimization-native", "capsules/optimization/optimization-capsule.wasm",
                       "capsules/web-contract/component.wasm"])
@@ -74,7 +74,7 @@ def build(root, role, *, reuse=False):
 
 def prepare(args):
     control, candidate = args.reference.resolve(), args.candidate.resolve()
-    require(args.mode != "full" or control != candidate, "full comparison needs distinct roots")
+    require(args.mode not in ("full", "state", "portable") or control != candidate, "full comparison needs distinct roots")
     reference = build(control, "reference", reuse=args.reuse)
     role = "diagnostic" if args.mode == "profile" else "candidate"
     require(role != "diagnostic" or candidate != control, "profile needs a separate candidate")
@@ -82,7 +82,7 @@ def prepare(args):
     driver = build(ROOT, "driver", reuse=args.reuse)
     args.driver = ROOT / "target/release/optimization-client"
     require(reference["compiler"] == selected["compiler"], "compiler changed between arms")
-    if args.mode == "full":
+    if args.mode in ("full", "state", "portable"):
         require(selected["commit"] != REFERENCE, "candidate is the control")
     return {"schema": "lsf.performance.campaign.v1", "plan": signature(), "reference": reference,
             "candidate": selected, "driver": driver, "mode": args.mode, "complete": False}

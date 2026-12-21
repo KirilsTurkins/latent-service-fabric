@@ -91,33 +91,9 @@ impl StateTransactionHost {
         };
         let physical_memory: Arc<dyn std::any::Any + Send + Sync> =
             Arc::new((keeper, query_operation.clone()));
-        let opening = match store.open_view_retaining(physical_memory) {
-            Ok(opening) => opening,
-            Err(error) => {
-                if let Some(operation) = operation.take() {
-                    operation.retire().await;
-                }
-                retire_unstarted(command.take());
-                return Err(protected_error(error));
-            }
-        };
-        let opened = opening
-            .await
-            .map_err(|_| StateFailure::Unavailable)?
-            .map_err(protected_error);
-        let mut view = match opened {
-            Ok(view) => view,
-            Err(error) => {
-                if let Some(operation) = operation.take() {
-                    operation.retire().await;
-                }
-                return Err(error);
-            }
-        };
-        let witness = view.retirement_witness().ok_or(StateFailure::Unavailable)?;
         let auth = Arc::clone(&authorization);
         let selected = scope.clone();
-        let job = store.with_view(view, retained_bytes, move |view| {
+        let job = store.initialize_view_retaining(physical_memory, retained_bytes, move |view| {
             super::initialization::initialize(
                 view,
                 selected,
@@ -131,9 +107,19 @@ impl StateTransactionHost {
                 memory,
             )
         });
-        let result = match job {
-            Ok(job) => job.await.map_err(|_| StateFailure::Unavailable),
-            Err(error) => Err(protected_error(error)),
+        let (opening, witness) = match job {
+            Ok(opening) => opening,
+            Err(error) => {
+                if let Some(operation) = operation.take() {
+                    operation.retire().await;
+                }
+                retire_unstarted(command.take());
+                return Err(protected_error(error));
+            }
+        };
+        let result = match opening.await {
+            Ok(result) => result.map_err(protected_error),
+            Err(_) => Err(StateFailure::Unavailable),
         };
         let owned = match result {
             Ok((view, Ok(Ok(payload)))) => OwnedSession { view, payload },

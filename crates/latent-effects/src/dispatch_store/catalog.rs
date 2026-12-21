@@ -40,8 +40,8 @@ pub struct ClaimedEffect {
 }
 
 #[derive(Debug, Default)]
-pub struct DuePage {
-    pub rows: Vec<DueRecord>,
+pub struct DuePage<T = DueRecord> {
+    pub rows: Vec<T>,
     pub resume: Option<Vec<u8>>,
     pub next_due_millis: Option<u64>,
 }
@@ -146,6 +146,26 @@ impl DispatchCatalog {
         maximum_rows: usize,
         maximum_bytes: usize,
     ) -> Result<DuePage, StoreError> {
+        Self::project_due(
+            view,
+            now_millis,
+            exclusive_after,
+            maximum_rows,
+            maximum_bytes,
+            |row, _, _| Ok(row),
+        )
+    }
+
+    /// The candidate is a scheduling hint from this snapshot. Claim, payload,
+    /// send and receipt each retain their own live fences and writer checks.
+    pub(crate) fn project_due<T>(
+        view: &ReadView,
+        now_millis: u64,
+        exclusive_after: Option<&[u8]>,
+        maximum_rows: usize,
+        maximum_bytes: usize,
+        mut project: impl FnMut(DueRecord, DurableEffectAuthority, u32) -> Result<T, StoreError>,
+    ) -> Result<DuePage<T>, StoreError> {
         latent_state::recovery::require_ready(view)?;
         let page = view.scan_after(
             Family::Maintenance,
@@ -162,11 +182,10 @@ impl DispatchCatalog {
                 next_due_millis = Some(row.due_millis);
                 break;
             }
-            let loaded = write::Loaded::read(view, &row.effect).map_err(|error| match error {
-                DispatchStoreError::Storage(error) => error,
-                _ => StoreError::Corrupt,
-            })?;
-            let authority = loaded.record.authority().map_err(storage_error)?;
+            let key = effect_row_key(&row.effect)?;
+            let (record, authority) = view
+                .decode_row(&key, |bytes| super::checked_effect(&key, bytes))?
+                .ok_or(StoreError::Corrupt)??;
             let scope = authority.scope();
             match latent_state::recovery::dispatch_readiness_expectations(
                 view,
@@ -174,7 +193,7 @@ impl DispatchCatalog {
                 &latent_core::StateNamespaceId(scope.namespace.clone()),
                 scope.incarnation,
             ) {
-                Ok(_) => rows.push(row),
+                Ok(_) => rows.push(project(row, authority, record.attempts())?),
                 Err(StoreError::Unavailable | StoreError::Conflict) => {}
                 Err(error) => return Err(error),
             }

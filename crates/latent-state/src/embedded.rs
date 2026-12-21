@@ -1,7 +1,7 @@
 //! Host-internal atomic record storage. This is neither a guest API nor a
 //! multi-backend abstraction. A caller supplies an already protected descriptor.
 use redb::{
-    Database, Durability, ReadTransaction, ReadableDatabase, ReadableTable, ReadableTableMetadata,
+    Database, Durability, ReadOnlyTable, ReadableDatabase, ReadableTable, ReadableTableMetadata,
     StorageError, TableDefinition,
 };
 use std::{
@@ -140,13 +140,20 @@ pub struct RowKey {
 }
 impl RowKey {
     fn encoded(&self, limits: StoreLimits) -> Result<Vec<u8>, StoreError> {
+        let mut out = Vec::new();
+        self.encode_into(limits, &mut out)?;
+        Ok(out)
+    }
+
+    fn encode_into(&self, limits: StoreLimits, out: &mut Vec<u8>) -> Result<(), StoreError> {
         if self.key.is_empty() || self.key.len() > limits.maximum_key_bytes {
             return Err(StoreError::Invalid);
         }
-        let mut out = Vec::with_capacity(self.key.len() + 1);
+        out.clear();
+        out.reserve_exact(self.key.len() + 1);
         out.push(self.family as u8);
         out.extend_from_slice(&self.key);
-        Ok(out)
+        Ok(())
     }
 }
 #[derive(Debug, Clone)]
@@ -351,10 +358,9 @@ impl EmbeddedStore {
         let tx = db.begin_read().map_err(|_| StoreError::Unavailable)?;
         let rows = tx.open_table(ROWS).map_err(|_| StoreError::Corrupt)?;
         Charge::scan(limits, &rows, check_live)?;
-        drop(rows);
         let identity = next_view_identity()?;
         validate(&ReadView {
-            tx: Some(tx),
+            rows: Some(rows),
             limits,
             views: Arc::new(AtomicUsize::new(1)),
             opened: Instant::now(),
@@ -383,10 +389,11 @@ impl EmbeddedStore {
         }
         let opened = self
             .database()
-            .and_then(|database| database.begin_read().map_err(|_| StoreError::Unavailable));
+            .and_then(|database| database.begin_read().map_err(|_| StoreError::Unavailable))
+            .and_then(|tx| tx.open_table(ROWS).map_err(|_| StoreError::Corrupt));
         match opened {
-            Ok(tx) => Ok(ReadView {
-                tx: Some(tx),
+            Ok(rows) => Ok(ReadView {
+                rows: Some(rows),
                 limits: self.limits,
                 views: Arc::clone(&self.views),
                 opened: Instant::now(),
@@ -498,17 +505,15 @@ impl EmbeddedStore {
         let next_charge;
         {
             let mut table = tx.open_table(ROWS).map_err(|_| StoreError::Corrupt)?;
+            let mut key = Vec::new();
             for check in batch.expectations {
-                let key = check.key.encoded(self.limits)?;
-                let actual = table
-                    .get(key.as_slice())
-                    .map_err(|_| StoreError::Corrupt)?
-                    .map(|v| v.value().to_vec());
-                if actual != check.value {
+                check.key.encode_into(self.limits, &mut key)?;
+                let actual = table.get(key.as_slice()).map_err(|_| StoreError::Corrupt)?;
+                if actual.as_ref().map(redb::AccessGuard::value) != check.value.as_deref() {
                     return Err(FencedStoreError::Store(StoreError::Conflict));
                 }
             }
-            next_charge = charge.after_changes(self.limits, &table, &batch.mutations)?;
+            next_charge = charge.after_changes(self.limits, &table, &batch.mutations, &mut key)?;
             next_charge.check_growth(*charge, self.limits, control)?;
             // redb stores the values uncompressed. Even with perfect page
             // reuse, these bytes must fit before any mutation can reach the
@@ -517,7 +522,7 @@ impl EmbeddedStore {
                 file.require_value_bytes(next_charge.value_bytes())?;
             }
             for mutation in batch.mutations {
-                let key = mutation.key.encoded(self.limits)?;
+                mutation.key.encode_into(self.limits, &mut key)?;
                 if let Some(value) = mutation.value {
                     table
                         .insert(key.as_slice(), value.as_slice())
@@ -584,15 +589,17 @@ impl EmbeddedStore {
         Ok(())
     }
 
-    fn validate_row(
+    fn validate_row<'key>(
         &self,
-        key: &RowKey,
+        key: &'key RowKey,
         value: Option<&[u8]>,
-        seen: &mut BTreeSet<Vec<u8>>,
+        seen: &mut BTreeSet<(Family, &'key [u8])>,
         bytes: &mut usize,
     ) -> Result<(), StoreError> {
-        let encoded = key.encoded(self.limits)?;
-        if !seen.insert(encoded) || value.is_some_and(|v| v.len() > self.limits.maximum_value_bytes)
+        if key.key.is_empty()
+            || key.key.len() > self.limits.maximum_key_bytes
+            || !seen.insert((key.family, &key.key))
+            || value.is_some_and(|v| v.len() > self.limits.maximum_value_bytes)
         {
             return Err(StoreError::Invalid);
         }
@@ -644,7 +651,9 @@ impl Drop for ReclamationGate<'_> {
     }
 }
 pub struct ReadView {
-    tx: Option<ReadTransaction>,
+    // redb's read handle owns its transaction guard. Resolve the records tree
+    // once inside this view and drop it before releasing the view permit.
+    rows: Option<ReadOnlyTable<&'static [u8], &'static [u8]>>,
     limits: StoreLimits,
     views: Arc<AtomicUsize>,
     opened: Instant,
@@ -680,11 +689,9 @@ impl ReadView {
         if self.opened.elapsed() > self.limits.maximum_view_age {
             return Err(StoreError::SnapshotExpired);
         }
-        self.tx
+        self.rows
             .as_ref()
             .expect("retained view")
-            .open_table(ROWS)
-            .map_err(|_| StoreError::Corrupt)?
             .is_empty()
             .map_err(|_| StoreError::Corrupt)
     }
@@ -732,6 +739,32 @@ impl ReadView {
         maximum_bytes: usize,
         age: Duration,
     ) -> Result<Option<Vec<u8>>, StoreError> {
+        self.decode_at_age(key, maximum_bytes, age, <[u8]>::to_vec)
+    }
+
+    /// Decode one bounded row in this snapshot without first copying its
+    /// serialized form. Only the owned projection can leave the callback.
+    /// No native table, transaction, guard or guest handle is transferred.
+    pub fn decode_row<T>(
+        &self,
+        key: &RowKey,
+        decode: impl FnOnce(&[u8]) -> T,
+    ) -> Result<Option<T>, StoreError> {
+        self.decode_at_age(
+            key,
+            self.limits.maximum_value_bytes,
+            self.opened.elapsed(),
+            decode,
+        )
+    }
+
+    fn decode_at_age<T>(
+        &self,
+        key: &RowKey,
+        maximum_bytes: usize,
+        age: Duration,
+        decode: impl FnOnce(&[u8]) -> T,
+    ) -> Result<Option<T>, StoreError> {
         if maximum_bytes == 0 || maximum_bytes > self.limits.maximum_value_bytes {
             return Err(StoreError::Invalid);
         }
@@ -739,12 +772,7 @@ impl ReadView {
             return Err(StoreError::SnapshotExpired);
         }
         let key = key.encoded(self.limits)?;
-        let table = self
-            .tx
-            .as_ref()
-            .expect("retained view")
-            .open_table(ROWS)
-            .map_err(|_| StoreError::Corrupt)?;
+        let table = self.rows.as_ref().expect("retained view");
         let value = table.get(key.as_slice()).map_err(|_| StoreError::Corrupt)?;
         if value
             .as_ref()
@@ -752,7 +780,7 @@ impl ReadView {
         {
             return Err(StoreError::Corrupt);
         }
-        Ok(value.map(|v| v.value().to_vec()))
+        Ok(value.map(|v| decode(v.value())))
     }
 
     /// Closed recovery readback comparison. The native row stays borrowed from
@@ -766,12 +794,7 @@ impl ReadView {
             return Err(StoreError::Capacity);
         }
         let key = key.encoded(self.limits)?;
-        let table = self
-            .tx
-            .as_ref()
-            .expect("retained view")
-            .open_table(ROWS)
-            .map_err(|_| StoreError::Corrupt)?;
+        let table = self.rows.as_ref().expect("retained view");
         let value = table.get(key.as_slice()).map_err(|_| StoreError::Corrupt)?;
         if value
             .as_ref()
@@ -794,12 +817,7 @@ impl ReadView {
         }
         let mut start = vec![family as u8];
         start.extend_from_slice(prefix);
-        let table = self
-            .tx
-            .as_ref()
-            .expect("retained view")
-            .open_table(ROWS)
-            .map_err(|_| StoreError::Corrupt)?;
+        let table = self.rows.as_ref().expect("retained view");
         let mut range = table
             .range(start.as_slice()..)
             .map_err(|_| StoreError::Corrupt)?;
@@ -851,12 +869,7 @@ impl ReadView {
         } else {
             std::ops::Bound::Included(start.as_slice())
         };
-        let table = self
-            .tx
-            .as_ref()
-            .expect("retained view")
-            .open_table(ROWS)
-            .map_err(|_| StoreError::Corrupt)?;
+        let table = self.rows.as_ref().expect("retained view");
         let mut out = Vec::new();
         let mut bytes = 0usize;
         let mut more = false;
@@ -905,7 +918,7 @@ impl ReadView {
 }
 impl Drop for ReadView {
     fn drop(&mut self) {
-        drop(self.tx.take());
+        drop(self.rows.take());
         self.views.fetch_sub(1, Ordering::AcqRel);
     }
 }

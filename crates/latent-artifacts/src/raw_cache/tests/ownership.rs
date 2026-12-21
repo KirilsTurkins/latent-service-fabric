@@ -71,6 +71,9 @@ fn file_pin_and_reserved_read_keep_root_owned_but_verified_bytes_do_not() {
     let bytes = read.read_verified().unwrap();
     let reopened = RawArtifactCache::open(root.path(), limits).unwrap();
     assert_eq!(bytes.as_bytes(), b"owned bytes");
+    use sha2::Digest;
+    let actual: [u8; 32] = sha2::Sha256::digest(bytes.as_bytes()).into();
+    assert_eq!(bytes.verified_sha256(), actual);
     assert!(reopened.try_pin(&blob(b"owned bytes")).unwrap().is_some());
 }
 
