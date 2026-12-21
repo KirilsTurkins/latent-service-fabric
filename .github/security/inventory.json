@@ -89,7 +89,7 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "7b3a00a3c83781488efbb88bc55f0ce9241d9ac569601d3d871edc071a75e371",
+        "lock_sha256": "cd4b7edacdadf62fe4881cff731968dc196c13b6dc2af0f2aeba5b8f63bb68a5",
         "source_sha256": "061c329731b6bd989a6e795ba7b58e94602a18507ac5fdeb23c053e95082f31f"
       },
       "kind": "npm",
@@ -117,7 +117,7 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "6b1e367a0c80bea31d1e2aa9f997110acba6cde3f47ceed61e2f155c44a7afec",
+        "lock_sha256": "37ffe55380e4a24d7f326890089f1328e02c386f90f04b2a5f052f81016f5342",
         "source_sha256": "061c329731b6bd989a6e795ba7b58e94602a18507ac5fdeb23c053e95082f31f"
       },
       "kind": "npm",

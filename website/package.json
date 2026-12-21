@@ -9,6 +9,7 @@
   },
   "packageManager": "npm@12.2.3",
   "overrides": {
+    "parse5": "8.1.1",
     "lodash-es": "4.18.1",
     "serialize-javascript": "7.1.5",
     "sockjs": {
