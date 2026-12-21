@@ -121,21 +121,26 @@ npm run test:versions
 npm run test:discovery
 ```
 
-The browser install and basic built-site test have separate three-minute
-deadlines. Theme, example and discovery checks each have five minutes; version
-checks have ten minutes. A timeout fails its check.
-Browser files stay in `website/.generated/browsers`; they are not fetched by a
-normal site build. The test starts temporary loopback-only static servers,
-checks all source-backed pages' local links and rendered anchors, verifies
-commit-pinned edit links and copied asset hashes, then exercises actual Chromium
-navigation, nested-page reloads, SVG/Mermaid loading and a narrow viewport at both base
-paths. Unexpected external browser requests and JavaScript errors fail. Unknown
-pages return 404 rather than silently falling back to the homepage. This is
-built-site evidence. The additional suites cover theme layouts, language tabs
-and copying, frozen versions, version-aware search, setup-script downloads,
-keyboard navigation and desktop/mobile accessibility.
-Stale source identities/document bytes, incorrect commit-bound source links and
-private build paths in public JavaScript also fail. Docusaurus serializes its
+Browser installation and `test:build` each have a three-minute deadline.
+Theme, example and discovery checks each have five minutes. Version checks
+have ten minutes. A timeout fails the check. Browser files stay in
+`website/.generated/browsers` and a normal site build leaves them alone.
+
+Run all five suites before publishing. Each checks the source revision,
+document and version inventory, public scripts and copied assets before
+serving either build on loopback. Private build paths in public JavaScript
+fail validation.
+
+| Suite | Coverage |
+| --- | --- |
+| `test:build` | All pages, local links, anchors, commit-pinned edit and source links, embedded examples and search indexes. Chromium checks nested reloads, SVGs, Mermaid, a narrow viewport and a 404 for an unknown page. |
+| `test:theme` | Layouts, diagrams and assets in light and dark modes. |
+| `test:examples` | Rendered examples, language selection and copying source. |
+| `test:versions` | The published version menu and a separate build with synthetic snapshots. |
+| `test:discovery` | Search indexes checked against the rendered HTML, keyboard navigation, setup downloads and desktop and mobile accessibility. |
+
+Unexpected external browser requests and JavaScript errors fail the check.
+Docusaurus serializes its
 configuration: the private input index is held in server-only closures, not
 serializable plugin options. A public input fingerprint invalidates compiler
 caches when revisions, document bytes/routes, approved assets or base paths change.
