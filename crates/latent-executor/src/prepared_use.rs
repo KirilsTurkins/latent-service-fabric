@@ -2,6 +2,7 @@
 
 use std::any::Any;
 use std::fmt;
+use std::sync::Arc;
 
 use crate::PreparedComponent;
 
@@ -10,7 +11,7 @@ use crate::PreparedComponent;
 /// its backend guard synchronously; it never performs asynchronous cache release.
 #[must_use = "dropping the prepared use immediately releases its runtime pin"]
 pub struct PreparedUse {
-    descriptor: Box<PreparedComponent>,
+    descriptor: Arc<PreparedComponent>,
     ownership: Box<dyn Any + Send + Sync>,
 }
 
@@ -18,8 +19,17 @@ impl PreparedUse {
     /// Backend extension point. `ownership` must retain only immutable prepared
     /// state and bounded reservations, and release them synchronously on drop.
     pub fn new<T: Any + Send + Sync>(descriptor: PreparedComponent, ownership: T) -> Self {
+        Self::new_shared(Arc::new(descriptor), ownership)
+    }
+
+    /// Retain the immutable descriptor of the backend's pinned preparation.
+    /// No permission or admission decision is attached to this shared data.
+    pub fn new_shared<T: Any + Send + Sync>(
+        descriptor: Arc<PreparedComponent>,
+        ownership: T,
+    ) -> Self {
         Self {
-            descriptor: Box::new(descriptor),
+            descriptor,
             ownership: Box::new(ownership),
         }
     }
@@ -32,12 +42,20 @@ impl PreparedUse {
     /// Recovers a backend's own guard. A type mismatch returns the intact owner;
     /// dropping that error still reclaims its original guard exactly once.
     pub fn into_parts<T: Any + Send + Sync>(self) -> Result<(PreparedComponent, T), Self> {
+        self.into_shared_parts()
+            .map(|(descriptor, owner)| (Arc::unwrap_or_clone(descriptor), owner))
+    }
+
+    /// Recover the same affine owner without copying immutable metadata.
+    pub fn into_shared_parts<T: Any + Send + Sync>(
+        self,
+    ) -> Result<(Arc<PreparedComponent>, T), Self> {
         let Self {
             descriptor,
             ownership,
         } = self;
         match ownership.downcast::<T>() {
-            Ok(ownership) => Ok((*descriptor, *ownership)),
+            Ok(ownership) => Ok((descriptor, *ownership)),
             Err(ownership) => Err(Self {
                 descriptor,
                 ownership,
@@ -86,6 +104,29 @@ mod tests {
             opaque_handle: "test".to_owned(),
             metadata: Metadata::new(),
         }
+    }
+
+    #[test]
+    fn immutable_descriptor_is_shared_across_readiness_and_handoff() {
+        let drops = Arc::new(AtomicUsize::new(0));
+        let original = Arc::new(descriptor());
+        let ready = crate::PreparedReadiness::new_shared(
+            Arc::clone(&original),
+            vec![],
+            Owner(Arc::clone(&drops)),
+        );
+        let ready = ready.into_shared_parts::<()>().expect_err("wrong backend");
+        let (descriptor, imports, owner) = ready.into_shared_parts::<Owner>().unwrap();
+        assert!(imports.is_empty());
+        assert!(Arc::ptr_eq(&descriptor, &original));
+        let prepared = PreparedUse::new_shared(descriptor, owner);
+        let (descriptor, owner) = prepared.into_shared_parts::<Owner>().unwrap();
+        assert!(Arc::ptr_eq(&descriptor, &original));
+        drop(descriptor);
+        assert_eq!(Arc::strong_count(&original), 1);
+        assert_eq!(drops.load(Ordering::Relaxed), 0);
+        drop(owner);
+        assert_eq!(drops.load(Ordering::Relaxed), 1);
     }
 
     #[test]

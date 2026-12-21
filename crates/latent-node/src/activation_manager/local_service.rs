@@ -2,8 +2,8 @@ use super::{
     control::{error, CatchPanic},
     failure_for_platform_error,
     probes::ActivationControl,
-    ActivationHandle, ActivationReceipt, ActivationTransportInterruption, BudgetConsumption, Inner,
-    Lifecycle, LocalActivationManager, TransportStop,
+    ActivationHandle, ActivationTransportInterruption, BudgetConsumption, Inner, Lifecycle,
+    LocalActivationManager, TransportStop,
 };
 use latent_activation::{ActivationRequest, TraceContext};
 use latent_capabilities::broker::{
@@ -188,9 +188,10 @@ impl Inner {
             grant.deadline.unix_millis().expect("finite child"),
         );
         let mut envelope = self.local_envelope(call, request, &target, grant)?;
-        let activation_id = envelope.activation_id.clone();
+        latent_core::measurement::Sample::for_activation(&call.activation_id().0)
+            .child(&envelope.activation_id.0);
         let (journal, cancellation) = self.journal.begin_broker_child(&envelope, call, || {
-            self.cancellations.register(activation_id.clone())
+            self.cancellations.register(envelope.activation_id.clone())
         })?;
         let transport_stop = Arc::new(TransportStop::default());
         let mut lifecycle = Lifecycle::new(
@@ -271,14 +272,7 @@ impl Inner {
                     BudgetConsumption::default(),
                 )
             });
-            let activation_id = lifecycle.activation_id().clone();
-            let resolved_revision = lifecycle.resolved.clone();
-            let outcome = lifecycle.complete(outcome);
-            ActivationReceipt {
-                activation_id,
-                resolved_revision,
-                outcome,
-            }
+            lifecycle.receipt(outcome)
         });
         ActivationHandle {
             activation_id,

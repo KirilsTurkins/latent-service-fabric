@@ -15,6 +15,41 @@ use crate::{
 
 use super::*;
 
+#[test]
+fn phase_logs_charge_the_public_record_and_decline_truncated_contexts() {
+    for value in [0, 9, 10, 123, u64::MAX] {
+        let mut source = context(5);
+        source.parent_activation_id = Some(ActivationId("p".into()));
+        source.route_generation = Some(RouteGeneration(value));
+        source.revision = Some(RevisionId("revision".into()));
+        source.release = Some(ReleaseDigest("release".into()));
+        let snapshot = Arc::new(source);
+        let phase = |bound| PhaseLog::new(&snapshot, bound, "admission", value, value, 55);
+        assert!(phase(3).is_none());
+        let compact = phase(128).unwrap();
+        let log = phase(128).unwrap().materialize();
+        assert_eq!(log.attributes["sequence"], value.to_string());
+        assert_eq!(log.attributes["elapsed_micros"], value.to_string());
+        assert_eq!(log.attributes["route_generation"], value.to_string());
+        let record = TelemetryRecord::Log(log);
+        let bytes = crate::pipeline::record::retained_bytes(&record, usize::MAX).unwrap();
+        assert_eq!(compact.bytes(), Some(bytes));
+        for maximum_record_bytes in [bytes - 1, bytes] {
+            for maximum_attributes in [12, 13] {
+                let config = TelemetryPipelineConfig {
+                    maximum_record_bytes,
+                    maximum_attributes,
+                    ..Default::default()
+                };
+                assert_eq!(
+                    compact.valid(&config),
+                    maximum_record_bytes >= bytes && maximum_attributes >= 13
+                );
+            }
+        }
+    }
+}
+
 fn context(sequence: u64) -> ActivationObservationContext {
     ActivationObservationContext {
         token: ActivationObservationToken {
@@ -80,6 +115,70 @@ fn setup(
     let (handle, runtime) = TelemetryRuntime::spawn(pipeline, Arc::new(sink.clone())).unwrap();
     let observer = SharedActivationObserver::new(handle.clone(), config).unwrap();
     (observer, sink, handle, runtime)
+}
+
+#[tokio::test]
+async fn compact_local_export_matches_async_export_order_cost_eviction_and_snapshots() {
+    async fn observe(
+        local: bool,
+        limits: LocalSinkConfig,
+    ) -> (
+        Vec<crate::TelemetryRecord>,
+        crate::LocalSinkSnapshot,
+        crate::TelemetryPipelineSnapshot,
+    ) {
+        let sink = Arc::new(StructuredLocalSink::new(limits).unwrap());
+        let config = TelemetryPipelineConfig::default();
+        let (handle, runtime) = if local {
+            TelemetryRuntime::spawn_local(config, Arc::clone(&sink)).unwrap()
+        } else {
+            TelemetryRuntime::spawn(config, sink.clone()).unwrap()
+        };
+        let observer = SharedActivationObserver::new(
+            handle.clone(),
+            SharedActivationObserverConfig::default(),
+        )
+        .unwrap();
+        for (index, class) in [
+            ActivationOutcomeClass::GuestSuccess,
+            ActivationOutcomeClass::PlatformFailure,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut context = context(index as u64 + 1);
+            observer.on_observation(&context, &event(ActivationObservationKind::Received));
+            context.revision = Some(RevisionId("revision-one".to_owned()));
+            observer.on_observation(
+                &context,
+                &event(ActivationObservationKind::Phase {
+                    phase: ActivationPhase::Resolved,
+                    sequence: 2,
+                }),
+            );
+            observer.on_observation(
+                &context,
+                &event(ActivationObservationKind::Phase {
+                    phase: ActivationPhase::Queued,
+                    sequence: 3,
+                }),
+            );
+            observer.on_observation(&context, &event(terminal(class)));
+            handle.flush().await.unwrap();
+            assert!(observer.correlation(&context.activation_id).is_none());
+        }
+        runtime.shutdown().await.unwrap();
+        (sink.records(), sink.snapshot(), handle.snapshot())
+    }
+    for limits in [
+        LocalSinkConfig::default(),
+        LocalSinkConfig {
+            maximum_entries: 4,
+            maximum_bytes: 20_000,
+        },
+    ] {
+        assert_eq!(observe(true, limits).await, observe(false, limits).await);
+    }
 }
 
 #[tokio::test]

@@ -20,7 +20,7 @@ pub(super) struct TelemetryOwner {
 impl TelemetryOwner {
     pub fn start(settings: &NodeSettings) -> Result<Box<Self>, PlatformError> {
         let sink = Arc::new(StructuredLocalSink::new(settings.local_sink)?);
-        let (handle, runtime) = TelemetryRuntime::spawn(settings.telemetry, sink.clone())?;
+        let (handle, runtime) = TelemetryRuntime::spawn_local(settings.telemetry, sink.clone())?;
         Ok(Box::new(Self {
             handle,
             sink,

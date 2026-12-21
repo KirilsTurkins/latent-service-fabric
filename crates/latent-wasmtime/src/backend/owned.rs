@@ -94,8 +94,8 @@ impl WasmtimeBackend {
         runtime: Arc<PreparedRuntime>,
         permit: ActiveInstancePermit,
     ) -> PreparedUse {
-        PreparedUse::new(
-            runtime.descriptor.clone(),
+        PreparedUse::new_shared(
+            Arc::clone(&runtime.descriptor),
             WasmtimePreparedUse {
                 runtime,
                 permit,
@@ -130,11 +130,11 @@ impl WasmtimeBackend {
         prepared: PreparedUse,
     ) -> Result<WasmtimePreparedUse, PlatformError> {
         let (descriptor, ownership) = prepared
-            .into_parts::<WasmtimePreparedUse>()
+            .into_shared_parts::<WasmtimePreparedUse>()
             .map_err(|_| invalid_owner())?;
         if !Arc::ptr_eq(&ownership.shared, &self.shared)
-            || descriptor != ownership.runtime.descriptor
-            || descriptor != request.prepared
+            || !Arc::ptr_eq(&descriptor, &ownership.runtime.descriptor)
+            || *descriptor != request.prepared
         {
             return Err(invalid_owner());
         }

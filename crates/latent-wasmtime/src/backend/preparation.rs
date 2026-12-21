@@ -213,10 +213,15 @@ pub(super) fn retained_metadata_bytes(
     eligibility: Option<&ReleaseUseEligibility>,
     publication: Option<&latent_core::PublicationId>,
 ) -> Result<usize, PlatformError> {
+    // Arc control words and allocation overhead for the descriptor. Its
+    // contents already belong to this immutable preparation's metadata.
     bytes
-        .checked_add(publication.map_or(0, |id| {
-            4 * (size_of::<latent_core::PublicationId>() + id.as_str().len())
-        }))
+        .checked_add(64)
+        .and_then(|bytes| {
+            bytes.checked_add(publication.map_or(0, |id| {
+                4 * (size_of::<latent_core::PublicationId>() + id.as_str().len())
+            }))
+        })
         .and_then(|bytes| {
             bytes.checked_add(identity.map_or(
                 size_of::<Option<ArtifactPreparationIdentity>>(),

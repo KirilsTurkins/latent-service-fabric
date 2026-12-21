@@ -17,7 +17,7 @@ struct ReadyOwner {
 }
 
 struct Materialization {
-    descriptor: PreparedComponent,
+    descriptor: Arc<PreparedComponent>,
     imports: Vec<ContractId>,
     owner: ReadyOwner,
 }
@@ -93,8 +93,8 @@ impl WasmtimeBackend {
         &self,
         pin: ReadyPin<PreparedRuntime>,
     ) -> PreparedReadiness {
-        PreparedReadiness::new(
-            pin.runtime.descriptor.clone(),
+        PreparedReadiness::new_shared(
+            Arc::clone(&pin.runtime.descriptor),
             pin.runtime.imports.clone(),
             ReadyOwner {
                 runtime: pin.runtime,
@@ -206,7 +206,7 @@ impl WasmtimeBackend {
             owner,
         } = pending;
         Ok((
-            PreparedReadiness::new(descriptor, imports, owner),
+            PreparedReadiness::new_shared(descriptor, imports, owner),
             latent_executor::CanonicalTransactionInput::new(bytes, output_memory),
         ))
     }
@@ -216,10 +216,10 @@ impl WasmtimeBackend {
         ready: PreparedReadiness,
     ) -> Result<Materialization, PlatformError> {
         let (descriptor, imports, owner) = ready
-            .into_parts::<ReadyOwner>()
+            .into_shared_parts::<ReadyOwner>()
             .map_err(|_| invalid_owner())?;
         if !Arc::ptr_eq(&owner.shared, &self.shared)
-            || descriptor != owner.runtime.descriptor
+            || !Arc::ptr_eq(&descriptor, &owner.runtime.descriptor)
             || imports != owner.runtime.imports
         {
             return Err(invalid_owner());
@@ -253,7 +253,7 @@ impl WasmtimeBackend {
         };
         drop(owner.permit);
         Ok(PreparedActivation {
-            prepared: PreparedUse::new(descriptor, use_owner),
+            prepared: PreparedUse::new_shared(descriptor, use_owner),
             imports,
         })
     }

@@ -10,11 +10,21 @@ use super::{
     capacity, error, ActivationJournalSnapshot, LocalActivationJournalConfig, MAXIMUM_EVENTS,
 };
 
+// Every event in a record belongs to the same activation. Materialize its
+// public ID only for inspection, keeping the original envelope charge.
+pub(super) struct Event {
+    pub phase: ActivationPhase,
+    pub terminal_state: Option<latent_core::ActivationTerminalState>,
+    pub occurred_at_unix_millis: u64,
+    pub sequence: u64,
+    pub attributes: Metadata,
+}
+
 pub(super) struct Record {
     pub tenant: TenantId,
     pub serial: u64,
     pub status: ActivationStatus,
-    pub events: Vec<ActivationEvent>,
+    pub events: Vec<Event>,
     pub bytes: usize,
     pub terminal_at: Option<Instant>,
     pub parent: Option<ActivationId>,
@@ -34,10 +44,23 @@ pub(super) struct Record {
 }
 
 impl Record {
+    pub fn public_events(&self) -> Vec<ActivationEvent> {
+        self.events
+            .iter()
+            .map(|event| ActivationEvent {
+                activation_id: self.status.activation_id.clone(),
+                phase: event.phase,
+                terminal_state: event.terminal_state,
+                occurred_at_unix_millis: event.occurred_at_unix_millis,
+                sequence: event.sequence,
+                attributes: event.attributes.clone(),
+            })
+            .collect()
+    }
+
     pub fn new(tenant: TenantId, id: &ActivationId, serial: u64, now: u64, bytes: usize) -> Self {
         let mut events = Vec::with_capacity(MAXIMUM_EVENTS);
-        events.push(ActivationEvent {
-            activation_id: id.clone(),
+        events.push(Event {
             phase: ActivationPhase::Received,
             terminal_state: None,
             occurred_at_unix_millis: now,

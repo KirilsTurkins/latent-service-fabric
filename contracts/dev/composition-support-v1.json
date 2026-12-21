@@ -96,8 +96,8 @@
     },
     "ready-inspection": {
       "path": "crates/latent-wasmtime/src/backend/readiness/ownership.rs",
-      "digest": "sha256:a8fec3b3b7f6a18e333b2b61caeb63cf2967b7734259aa374ea7eae9ed6d4714",
-      "commit": "4a765592e1b9bfcc2c898351d085836bec8da8c4"
+      "digest": "sha256:31f565d8bccec015bbf3edc3df7eaa53368ba5c056264178ece603212681839d",
+      "commit": "f6531a4961a6869b3651fbcdc20b116364979ab7"
     },
     "browser-response-ownership": {
       "path": "contracts/http/browser-response-ownership-v1.json",

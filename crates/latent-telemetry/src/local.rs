@@ -41,8 +41,15 @@ pub struct LocalSinkSnapshot {
     pub dropped_oversized: u64,
 }
 #[derive(Debug)]
+enum Record {
+    Owned(TelemetryRecord),
+    Lifecycle(crate::pipeline::ActivationMetric),
+    Phase(crate::observer::PhaseLog),
+}
+
+#[derive(Debug)]
 struct StoredRecord {
-    record: TelemetryRecord,
+    record: Record,
     bytes: usize,
 }
 #[derive(Debug, Default)]
@@ -84,7 +91,11 @@ impl StructuredLocalSink {
         self.lock_state()
             .records
             .iter()
-            .map(|stored| stored.record.clone())
+            .map(|stored| match &stored.record {
+                Record::Owned(record) => record.clone(),
+                Record::Phase(log) => TelemetryRecord::Log(log.clone().materialize()),
+                Record::Lifecycle(point) => TelemetryRecord::Metric(point.materialize()),
+            })
             .collect()
     }
     #[must_use]
@@ -104,8 +115,33 @@ impl StructuredLocalSink {
         state.records.clear();
         state.retained_bytes = 0;
     }
-    fn push(&self, record: TelemetryRecord) -> Result<(), PlatformError> {
+    pub(crate) fn push(&self, record: TelemetryRecord) -> Result<(), PlatformError> {
         let bytes = retained_bytes(&record, self.config.maximum_bytes);
+        self.retain(Record::Owned(record), bytes)
+    }
+
+    pub(crate) fn push_activation_metric(
+        &self,
+        point: crate::pipeline::ActivationMetric,
+    ) -> Result<(), PlatformError> {
+        let bytes = point.bytes();
+        self.retain(
+            Record::Lifecycle(point),
+            (bytes <= self.config.maximum_bytes).then_some(bytes),
+        )
+    }
+
+    pub(crate) fn push_phase_log(
+        &self,
+        log: crate::observer::PhaseLog,
+    ) -> Result<(), PlatformError> {
+        let bytes = log
+            .bytes()
+            .filter(|&bytes| bytes <= self.config.maximum_bytes);
+        self.retain(Record::Phase(log), bytes)
+    }
+
+    fn retain(&self, record: Record, bytes: Option<usize>) -> Result<(), PlatformError> {
         let mut state = self.lock_state();
         let Some(bytes) = bytes else {
             state.dropped_oversized = state.dropped_oversized.saturating_add(1);

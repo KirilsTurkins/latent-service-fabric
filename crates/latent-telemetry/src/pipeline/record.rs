@@ -4,6 +4,10 @@ use crate::local::TelemetryRecord;
 use latent_activation::TraceContext;
 use latent_core::Metadata;
 
+pub(crate) fn map_allowance(entries: usize) -> Option<usize> {
+    4096_usize.checked_add(entries.checked_mul(1024)?)
+}
+
 pub(crate) fn retained_bytes(record: &TelemetryRecord, maximum: usize) -> Option<usize> {
     let mut cost = Cost { remaining: maximum };
     cost.charge(size_of::<TelemetryRecord>())?;
@@ -48,7 +52,7 @@ impl Cost {
         // A fixed allowance covers an empty retained root. Per-entry space is
         // conservative for sparse B-tree nodes storing String/String pairs;
         // separately charge both owned string allocations, including spare capacity.
-        self.charge(4096_usize.checked_add(metadata.len().checked_mul(1024)?)?)?;
+        self.charge(map_allowance(metadata.len())?)?;
         for (name, value) in metadata {
             self.string(name)?;
             self.string(value)?;

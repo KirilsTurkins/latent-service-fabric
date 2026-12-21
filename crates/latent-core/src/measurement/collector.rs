@@ -123,13 +123,18 @@ fn measured(value: &str) -> Option<(u32, u32)> {
     (batch != 0 && index < 30_000).then_some((batch, index))
 }
 
-pub(super) fn id(value: &str) -> Option<Id> {
+pub(super) fn key(value: &str) -> Option<u64> {
     let run = RUN.get()?;
     if value.is_empty() || value.len() > 1024 {
         run.unattributed.fetch_add(1, Ordering::Relaxed);
         return None;
     }
-    let key = run.seed.hash_one(value);
+    Some(run.seed.hash_one(value))
+}
+
+pub(super) fn id(value: &str) -> Option<Id> {
+    let run = RUN.get()?;
+    let key = key(value)?;
     let (batch, attempt) = measured(value).unwrap_or_default();
     let ordinal = if batch == 0 { key } else { u64::from(attempt) };
     ordinal.is_multiple_of(u64::from(run.stride)).then_some(Id {

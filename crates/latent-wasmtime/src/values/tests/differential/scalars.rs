@@ -20,7 +20,18 @@ fn exact_numeric_framing_and_unicode_share_the_legacy_contract() {
             .unwrap();
         }
         for input in [
-            "[1.0]", "[1e0]", "[1E+0]", r#"["1"]"#, "[+1]", "[01]", "[null]", "[true]",
+            "[1.0]",
+            "[1e0]",
+            "[1E+0]",
+            r#"["1"]"#,
+            "[+1]",
+            "[01]",
+            "[null]",
+            "[true]",
+            "[18446744073709551616]",
+            "[-9223372036854775809]",
+            "[[1]]",
+            r#"[{"$serde_json::private::Number":"1"}]"#,
         ] {
             invalid(input, std::slice::from_ref(&ty), input.as_bytes());
         }

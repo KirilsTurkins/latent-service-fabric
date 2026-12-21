@@ -2,6 +2,7 @@
 
 use std::any::Any;
 use std::fmt;
+use std::sync::Arc;
 
 use latent_core::ContractId;
 
@@ -16,7 +17,7 @@ pub struct PreparedReadiness(Ownership);
 enum Ownership {
     Legacy(PreparedActivation),
     Backend {
-        descriptor: Box<PreparedComponent>,
+        descriptor: Arc<PreparedComponent>,
         imports: Vec<ContractId>,
         ownership: Box<dyn Any + Send + Sync>,
     },
@@ -29,8 +30,18 @@ impl PreparedReadiness {
         imports: Vec<ContractId>,
         ownership: T,
     ) -> Self {
+        Self::new_shared(Arc::new(descriptor), imports, ownership)
+    }
+
+    /// Retain the immutable descriptor of the backend's pinned preparation.
+    /// No permission or admission decision is attached to this shared data.
+    pub fn new_shared<T: Any + Send + Sync>(
+        descriptor: Arc<PreparedComponent>,
+        imports: Vec<ContractId>,
+        ownership: T,
+    ) -> Self {
         Self(Ownership::Backend {
-            descriptor: Box::new(descriptor),
+            descriptor,
             imports,
             ownership: Box::new(ownership),
         })
@@ -56,13 +67,21 @@ impl PreparedReadiness {
     pub fn into_parts<T: Any + Send + Sync>(
         self,
     ) -> Result<(PreparedComponent, Vec<ContractId>, T), Self> {
+        self.into_shared_parts()
+            .map(|(descriptor, imports, owner)| (Arc::unwrap_or_clone(descriptor), imports, owner))
+    }
+
+    /// Recover the same affine owner without copying immutable metadata.
+    pub fn into_shared_parts<T: Any + Send + Sync>(
+        self,
+    ) -> Result<(Arc<PreparedComponent>, Vec<ContractId>, T), Self> {
         match self.0 {
             Ownership::Backend {
                 descriptor,
                 imports,
                 ownership,
             } => match ownership.downcast::<T>() {
-                Ok(ownership) => Ok((*descriptor, imports, *ownership)),
+                Ok(ownership) => Ok((descriptor, imports, *ownership)),
                 Err(ownership) => Err(Self(Ownership::Backend {
                     descriptor,
                     imports,

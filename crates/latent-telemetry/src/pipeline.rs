@@ -1,5 +1,6 @@
 //! One bounded, node-owned exporter worker. Producers never await a sink.
 
+mod activation;
 mod config;
 mod dimensions;
 mod handle;
@@ -15,6 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot};
 
+pub(crate) use activation::{ActivationMetric, Labels};
 pub use config::TelemetryPipelineConfig;
 pub use handle::TelemetryHandle;
 pub use runtime::TelemetryRuntime;
@@ -73,6 +75,8 @@ struct PipelineCounters {
 
 pub(crate) enum PipelineCommand {
     Record(TelemetryRecord),
+    ActivationMetric(ActivationMetric),
+    PhaseLog(crate::observer::PhaseLog),
     CustomMetric(
         crate::custom::CustomMetricPoint,
         crate::custom::registry::QueueCharge,

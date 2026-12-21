@@ -103,7 +103,7 @@ where
             Box::pin(self.inner.clone().oneshot(request)),
             guard,
             control_guard,
-            Arc::clone(&self.layer.shared.cancel),
+            self.layer.shared.cancel.listen(),
         );
         if control {
             Box::pin(ControlTask::new(self.layer.control_runtime.spawn(future)))

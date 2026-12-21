@@ -29,10 +29,31 @@ impl std::fmt::Debug for TelemetryRuntime {
             .finish_non_exhaustive()
     }
 }
+enum Exporter {
+    Sink(Arc<dyn TelemetrySink>),
+    Local(Arc<crate::StructuredLocalSink>),
+}
+
 impl TelemetryRuntime {
     pub fn spawn(
         config: TelemetryPipelineConfig,
         sink: Arc<dyn TelemetrySink>,
+    ) -> Result<(TelemetryHandle, Self), PlatformError> {
+        Self::start(config, Exporter::Sink(sink))
+    }
+
+    /// Same queue, counters, flush barrier and shutdown as a general exporter.
+    /// The built-in sink completes synchronously and cannot call user code.
+    pub fn spawn_local(
+        config: TelemetryPipelineConfig,
+        sink: Arc<crate::StructuredLocalSink>,
+    ) -> Result<(TelemetryHandle, Self), PlatformError> {
+        Self::start(config, Exporter::Local(sink))
+    }
+
+    fn start(
+        config: TelemetryPipelineConfig,
+        sink: Exporter,
     ) -> Result<(TelemetryHandle, Self), PlatformError> {
         config.validate()?;
         let runtime = tokio::runtime::Handle::try_current().map_err(|_| {
@@ -111,7 +132,7 @@ fn closed() -> PlatformError {
 
 async fn worker(
     mut receiver: mpsc::Receiver<PipelineCommand>,
-    sink: Arc<dyn TelemetrySink>,
+    sink: Exporter,
     config: TelemetryPipelineConfig,
     counters: Arc<PipelineCounters>,
 ) {
@@ -122,6 +143,34 @@ async fn worker(
             PipelineCommand::Record(record) => {
                 export_record(record, None, &sink, &config, &counters).await;
             }
+            PipelineCommand::ActivationMetric(point) => match &sink {
+                Exporter::Local(local) => {
+                    export_local(|| local.push_activation_metric(point), &counters);
+                }
+                Exporter::Sink(_) => {
+                    export_record(
+                        TelemetryRecord::Metric(point.materialize()),
+                        None,
+                        &sink,
+                        &config,
+                        &counters,
+                    )
+                    .await;
+                }
+            },
+            PipelineCommand::PhaseLog(log) => match &sink {
+                Exporter::Local(local) => export_local(|| local.push_phase_log(log), &counters),
+                Exporter::Sink(_) => {
+                    export_record(
+                        TelemetryRecord::Log(log.materialize()),
+                        None,
+                        &sink,
+                        &config,
+                        &counters,
+                    )
+                    .await;
+                }
+            },
             PipelineCommand::CustomMetric(point, charge) => {
                 export_record(
                     TelemetryRecord::CustomMetric(point),
@@ -145,13 +194,31 @@ async fn worker(
         let _ = acknowledge.send(());
     }
 }
+fn export_local(push: impl FnOnce() -> Result<(), PlatformError>, counters: &PipelineCounters) {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(push)) {
+        Ok(Ok(())) => increment(&counters.exported),
+        Ok(Err(_)) => increment(&counters.sink_failures),
+        Err(_) => {
+            increment(&counters.worker_panics);
+            increment(&counters.sink_failures);
+        }
+    }
+}
+
 async fn export_record(
     record: TelemetryRecord,
     charge: Option<crate::custom::registry::QueueCharge>,
-    sink: &Arc<dyn TelemetrySink>,
+    sink: &Exporter,
     config: &TelemetryPipelineConfig,
     counters: &Arc<PipelineCounters>,
 ) {
+    let sink = match sink {
+        Exporter::Local(local) => {
+            export_local(|| local.push(record), counters);
+            return;
+        }
+        Exporter::Sink(sink) => sink,
+    };
     let export = async {
         match record {
             TelemetryRecord::Metric(point) => sink.emit_metric(point).await,

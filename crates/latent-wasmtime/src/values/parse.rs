@@ -23,6 +23,9 @@ pub(super) fn parse(bytes: &[u8], limits: ValueCodecLimits) -> Result<Value, Pla
 // private number map. Integer component values have always treated it as 0.
 // The lexical preflight has already excluded bare fractions and exponents.
 pub(super) fn normalize_negative_zero(bytes: &[u8]) -> Cow<'_, [u8]> {
+    if !bytes.contains(&b'-') {
+        return Cow::Borrowed(bytes);
+    }
     let mut normalized = None;
     let mut quoted = false;
     let mut escaped = false;

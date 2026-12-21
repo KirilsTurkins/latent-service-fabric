@@ -10,7 +10,12 @@ use crate::cache::PrepareAccess;
 impl<T: Send + Sync + 'static> CompilerPool<T> {
     pub(crate) fn acquire(&self, input: Admission) -> Result<Acquisition<T>, PlatformError> {
         let permit = self.core.ready.reserve()?;
+        use latent_core::measurement::{Sample, Stage};
+        let sample = Sample::current();
+        let lock_wait = sample.span(Stage::CompilerWait);
         let mut state = self.core.lock();
+        drop(lock_wait);
+        let hold = sample.span(Stage::CompilerHold);
         let limits = self.core.metrics.snapshot();
         if !state.accepting {
             return Err(capacity_error("compiler-stopping"));
@@ -46,6 +51,7 @@ impl<T: Send + Sync + 'static> CompilerPool<T> {
                 .update(|s| s.coalesced_waiters = s.coalesced_waiters.saturating_add(1));
             self.core.record(&state);
             drop(state);
+            drop(hold);
             self.core.metrics.notify();
             return Ok(Acquisition::Waiting {
                 future: PreparationWait::new(Arc::clone(&self.core), job_id, waiter),
@@ -60,6 +66,7 @@ impl<T: Send + Sync + 'static> CompilerPool<T> {
         )? {
             PrepareAccess::Hit(runtime) => {
                 drop(state);
+                drop(hold);
                 let (metadata, image) = (self.core.costs)(&runtime);
                 return Ok(Acquisition::Ready(ReadyPin {
                     runtime,
@@ -79,6 +86,7 @@ impl<T: Send + Sync + 'static> CompilerPool<T> {
                 .metrics
                 .update(|s| s.queue_rejected = s.queue_rejected.saturating_add(1));
             drop(state);
+            drop(hold);
             drop(reservation);
             return Err(capacity_error("compiler-job-capacity"));
         }
@@ -94,17 +102,20 @@ impl<T: Send + Sync + 'static> CompilerPool<T> {
                 >= limits.maximum_queued_jobs
         {
             drop(state);
+            drop(hold);
             drop(reservation);
             return Err(capacity_error("compiler-queue-capacity"));
         }
         let job_id = state.next_job;
         let Some(next_job) = state.next_job.checked_add(1) else {
             drop(state);
+            drop(hold);
             drop(reservation);
             return Err(capacity_error("compiler-job-generation-exhausted"));
         };
         let Some(next_waiter) = state.next_waiter.checked_add(1) else {
             drop(state);
+            drop(hold);
             drop(reservation);
             return Err(capacity_error("compiler-waiter-generation-exhausted"));
         };
@@ -129,6 +140,7 @@ impl<T: Send + Sync + 'static> CompilerPool<T> {
         });
         self.core.record(&state);
         drop(state);
+        drop(hold);
         self.core.metrics.notify();
         Ok(Acquisition::Waiting {
             future: PreparationWait::new(Arc::clone(&self.core), job_id, waiter),

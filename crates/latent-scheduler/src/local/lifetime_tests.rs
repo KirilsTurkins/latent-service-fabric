@@ -16,6 +16,7 @@ mod publication;
 
 #[derive(Default)]
 struct Witness {
+    waits: AtomicUsize,
     drops: AtomicUsize,
     unlocked: AtomicBool,
     disposed: AtomicBool,
@@ -41,6 +42,7 @@ impl SchedulingCancellation for ReentrantCancellation {
     }
 
     fn cancelled(&self) -> BoxFuture<'_, ()> {
+        self.witness.waits.fetch_add(1, Ordering::SeqCst);
         self.delegate.cancelled()
     }
 }
@@ -81,6 +83,7 @@ async fn final_cancellation_owner_can_reenter_after_cell_and_quota_disposition()
             })
             .await
             .unwrap();
+        assert_eq!(witness.waits.load(Ordering::SeqCst), 0);
         assert_eq!(witness.drops.load(Ordering::SeqCst), 0);
         match disposition {
             0 => assignment.release().await.unwrap(),

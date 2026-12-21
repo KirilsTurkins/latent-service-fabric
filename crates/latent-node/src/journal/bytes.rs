@@ -14,6 +14,8 @@ pub(super) fn base(id: &ActivationId, tenant: &TenantId) -> Result<usize, Platfo
     // must stay boxed so unused B-tree slots do not reserve inline outcomes.
     4096_usize
         .checked_add(size_of::<Record>())
+        // Reserve the complete public event layout, including repeated IDs,
+        // so inspection and the configured capacity have unchanged bounds.
         .and_then(|bytes| bytes.checked_add(MAXIMUM_EVENTS * size_of::<ActivationEvent>()))
         .and_then(|bytes| {
             id.0.len()

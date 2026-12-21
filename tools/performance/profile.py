@@ -12,7 +12,8 @@ from .windows import distribution, quantile
 
 MICROS = {"BackendSetup", "Guest", "HostImports", "PostReturn", "Reclamation",
           "Classification", "BackendTotal"}
-COUNTS = {"InputBytes", "ReplyBytes", "HostCalls"}
+COUNTS = {"InputBytes", "ReplyBytes", "HostCalls", "PrepareHit",
+          "CompileLeader", "CompileFollower", "ResolveRetry"}
 
 
 def parse(path, inventory, *, batch_id=2):
@@ -36,7 +37,11 @@ def parse(path, inventory, *, batch_id=2):
                 continue
             if (batch, attempt) not in inventory:
                 raise ValueError("unknown attempt")
-            if stage in COUNTS:
+            if stage == "AsyncChild":
+                # Numeric edge only. The child may be unsampled or overlap its
+                # siblings. Do not mix identifiers into times or total work.
+                counts[stage].append(1)
+            elif stage in COUNTS:
                 counts[stage].append(value)
             else:
                 ns = value * 1000 if stage in MICROS else value
