@@ -51,6 +51,27 @@ fn allocation_bounds_fit(config: &SharedActivationObserverConfig) -> bool {
         .is_some_and(|bytes| isize::try_from(bytes).is_ok())
 }
 
+// A caller can pass a short valid string backed by an oversized allocation.
+// Share only compact strings. The ordinary clone path trims spare capacity.
+pub(super) fn compact(context: &ActivationObservationContext) -> bool {
+    [
+        Some(&context.activation_id.0),
+        Some(&context.root_activation_id.0),
+        context.parent_activation_id.as_ref().map(|id| &id.0),
+        Some(&context.tenant.0),
+        Some(&context.service.0),
+        Some(&context.contract.0),
+        Some(&context.function.0),
+        Some(&context.trace_id.0),
+        Some(&context.span_id.0),
+        context.release.as_ref().map(|id| &id.0),
+        context.revision.as_ref().map(|id| &id.0),
+    ]
+    .into_iter()
+    .flatten()
+    .all(|text| text.len() == text.capacity())
+}
+
 pub(super) fn valid_context(
     context: &ActivationObservationContext,
     config: &SharedActivationObserverConfig,

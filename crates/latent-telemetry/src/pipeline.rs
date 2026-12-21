@@ -76,7 +76,7 @@ struct PipelineCounters {
 pub(crate) enum PipelineCommand {
     Record(TelemetryRecord),
     ActivationMetric(ActivationMetric),
-    LifecycleRecord(crate::observer::LifecycleRecord),
+    LifecycleRecord(crate::observer::LifecycleRecord, usize),
     CustomMetric(
         crate::custom::CustomMetricPoint,
         crate::custom::registry::QueueCharge,

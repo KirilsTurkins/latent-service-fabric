@@ -155,11 +155,11 @@ impl TelemetryHandle {
             increment(&self.counters.dropped_queue_closed);
             return self.drop_result(TelemetryDropReason::QueueClosed);
         }
-        if !log.valid(&self.config) {
+        let Some(bytes) = log.checked_bytes(&self.config) else {
             increment(&self.counters.dropped_invalid_record);
             return self.drop_result(TelemetryDropReason::InvalidRecord);
-        }
-        self.enqueue(PipelineCommand::LifecycleRecord(log))
+        };
+        self.enqueue(PipelineCommand::LifecycleRecord(log, bytes))
     }
 
     fn enqueue(&self, command: PipelineCommand) -> Result<bool, PlatformError> {
