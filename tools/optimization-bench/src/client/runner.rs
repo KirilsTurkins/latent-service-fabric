@@ -212,6 +212,25 @@ async fn phase(
                 }
                 nanos(anchor.instant.elapsed())
             }
+            Schedule::Paced {
+                interval_nanos,
+                burst,
+            } => {
+                let scheduled = u64::from(index / burst) * u64::from(burst) * interval_nanos;
+                // This outer future runs on the calling thread of block_on.
+                // RPCs and the channel driver run on independent runtime workers.
+                // Use the absolute offset, never the previous actual dispatch.
+                if let Some(wait) =
+                    Duration::from_nanos(scheduled).checked_sub(anchor.instant.elapsed())
+                {
+                    std::thread::sleep(wait);
+                }
+                while let Some(result) = pending.try_join_next() {
+                    let row = result.map_err(|_| "invocation-task-failed")?;
+                    records.accept(&row, output, first, client_started, &anchor)?;
+                }
+                scheduled
+            }
             Schedule::Scheduled { interval_nanos } => {
                 let scheduled = u64::from(index) * interval_nanos;
                 drain_until(

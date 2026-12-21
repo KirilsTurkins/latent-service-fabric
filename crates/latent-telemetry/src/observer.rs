@@ -192,6 +192,8 @@ impl SharedActivationObserver {
         };
         // All exporter submission and formatting happens after releasing the
         // short bookkeeping lock. Active entries are never evicted for space.
+        let _export = latent_core::measurement::Sample::for_activation(&context.activation_id.0)
+            .span(latent_core::measurement::Stage::ObserverExport);
         self.emit_lifecycle(&correlation, event);
     }
 
@@ -200,7 +202,12 @@ impl SharedActivationObserver {
         context: &ActivationObservationContext,
         event: &ActivationObservation,
     ) -> Option<Correlation> {
+        use latent_core::measurement::{Sample, Stage};
+        let sample = Sample::for_activation(&context.activation_id.0);
+        let waiting = sample.span(Stage::ObserverWait);
         let mut state = self.lock();
+        drop(waiting);
+        let _hold = sample.span(Stage::ObserverHold);
         if matches!(event.kind, ActivationObservationKind::Received) {
             if state.entries.contains_key(&context.token) {
                 self.dropped(&self.counters.invalid_records);

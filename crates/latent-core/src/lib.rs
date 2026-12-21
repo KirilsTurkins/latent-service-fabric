@@ -16,6 +16,7 @@ pub mod host_profile;
 pub mod identity;
 pub mod ids;
 pub mod lifecycle;
+pub mod measurement;
 pub mod native_capacity;
 pub mod node_metadata;
 pub mod publication;

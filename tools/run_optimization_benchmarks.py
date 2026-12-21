@@ -121,17 +121,22 @@ def seed(binary: Path, control: Path, config: Path, publications: list[dict], di
                           "lsf-seed", timeout(120), ROOT, overall_deadline_ns=overall_deadline())
     stopped = None
     try:
-        client_config = fixtures.cli_config(directory, endpoint(server.ready()), "seed-client.json")
+        address = endpoint(server.ready())
+        client_config = fixtures.cli_config(directory, address, "seed-client.json")
         ready_node(control, client_config, directory, "seed")
         for index, package in enumerate(publications):
-            published = cli(control, client_config, ["release", "publish", "--manifest", str(package["manifest"]),
+            selected_profile = client_config
+            if "credentials" in package:
+                selected_profile = fixtures.cli_config(directory, address, f"peer-{index}.json",
+                                                       **package["credentials"])
+            published = cli(control, selected_profile, ["release", "publish", "--manifest", str(package["manifest"]),
                 "--component", str(package["component"]), "--contracts", str(package["contracts"])],
                 directory / f"publish-{index}.log")
             deployment = json.loads(package["deployment"].read_bytes())
             deployment["spec"]["publication"] = published["data"]["release"]["publication"]["id"]
             selected = directory / f"deployment-{index}.json"
             fixtures.write(selected, deployment)
-            cli(control, client_config, ["deployment", "apply", str(selected)],
+            cli(control, selected_profile, ["deployment", "apply", str(selected)],
                 directory / f"deploy-{index}.log")
         stopped = server.stop()
     finally:
@@ -140,11 +145,11 @@ def seed(binary: Path, control: Path, config: Path, publications: list[dict], di
 
 
 def batch(case: dict, run_id: str, arm: str, address: str, server: OwnedProcess,
-          client_binary: Path, directory: Path, output: Path) -> tuple[dict, int | None]:
+          client_binary: Path, directory: Path, output: Path, *, credential=TOKEN) -> tuple[dict, int | None]:
     reserve(case["client_plan"]["maximum_output_bytes"] + 8 * 1024 * 1024)
     directory.mkdir()
     token = directory / "token.txt"
-    token.write_text(TOKEN, encoding="utf-8")
+    token.write_text(credential, encoding="utf-8")
     actual = {**case["client_plan"], "run_id": run_id, "arm": arm,
               "server_process_id": server.child.pid, "endpoint": address, "token_file": str(token)}
     plan_path = directory / "plan.json"
@@ -341,6 +346,13 @@ def main() -> int:
         parser.error("output must be a new empty directory")
     try:
         run(args.profile, output, target)
+        if args.profile == "smoke":
+            from tools.performance.controls import smoke
+            statement = smoke(ROOT, target, "debug")
+            print(statement, flush=True)
+            if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+                with Path(summary).open("a", encoding="utf-8") as file:
+                    file.write("### Standalone performance\n\n" + statement + "\n")
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyError) as error:
         fixtures.write(output / "failure.json", {"schema": "latent.optimization.runner-failure.v1",
                        "status": "failed", "reason": str(error), "completion": "incomplete"})

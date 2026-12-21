@@ -1,5 +1,6 @@
 # Benchmarks
 
+For paired release builds, see [standalone performance](performance/README.md).
 Choose a workload before measuring. Use [activation latency](activation-latency/README.md)
 for individual calls, [idle scaling](idle-scaling/README.md) for deployments,
 [memory reclamation](memory-reclamation/README.md) for retired owners and

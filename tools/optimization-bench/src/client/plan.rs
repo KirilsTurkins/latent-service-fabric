@@ -44,6 +44,9 @@ pub(super) enum Schedule {
     ClosedLoop,
     #[serde(rename = "scheduled")]
     Scheduled { interval_nanos: u64 },
+    /// v2 keeps the release driver independent of Tokio's millisecond timer wheel.
+    #[serde(rename = "paced")]
+    Paced { interval_nanos: u64, burst: u32 },
 }
 
 pub(super) struct Prepared {
@@ -79,7 +82,11 @@ impl Plan {
     }
 
     pub fn validate(&self) -> Result<()> {
-        if self.schema != "latent.optimization.client-plan.v1"
+        let schema = match self.schedule {
+            Schedule::Paced { .. } => "latent.optimization.client-plan.v2",
+            _ => "latent.optimization.client-plan.v1",
+        };
+        if self.schema != schema
             || !matches!(self.arm.as_str(), "lsf" | "native")
             || self.server_process_id == 0
             || self.run_id.is_empty()
@@ -136,14 +143,23 @@ impl Plan {
         {
             return Err("invalid-plan-work-bounds");
         }
-        if let Schedule::Scheduled { interval_nanos } = self.schedule {
-            if interval_nanos == 0
-                || interval_nanos
-                    .checked_mul(u64::from(self.measured_attempts))
-                    .is_none_or(|n| n > 60 * 60 * 1_000_000_000)
-            {
-                return Err("invalid-arrival-schedule");
-            }
+        let (interval_nanos, burst) = match self.schedule {
+            Schedule::ClosedLoop => return Ok(()),
+            Schedule::Scheduled { interval_nanos } => (interval_nanos, 1),
+            Schedule::Paced {
+                interval_nanos,
+                burst,
+            } => (interval_nanos, burst),
+        };
+        if burst == 0
+            || burst > self.concurrency
+            || interval_nanos == 0
+            || interval_nanos > 1_000_000_000 && matches!(self.schedule, Schedule::Paced { .. })
+            || interval_nanos
+                .checked_mul(u64::from(self.measured_attempts))
+                .is_none_or(|n| n > 60 * 60 * 1_000_000_000)
+        {
+            return Err("invalid-arrival-schedule");
         }
         Ok(())
     }
