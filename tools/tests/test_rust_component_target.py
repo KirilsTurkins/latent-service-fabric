@@ -207,6 +207,13 @@ class ComponentTargetTests(unittest.TestCase):
             self.assertEqual(compose.Runtime.build_type.fget(kit), socket_runtime.build_type(profile, version=version))
         verify(runtime.WASI_TCP, current, current)
         verify(runtime.WASI_TCP, original, current)
+        self.assertEqual(set(compose.V3_BEFORE_BINDGEN_UPDATE), runtime.WASI_SOCKETS)
+        for profile, recipe in compose.V3_BEFORE_BINDGEN_UPDATE.items():
+            selected = {**current, 'profile': profile}
+            self.assertEqual(compose.recipe_version(profile, recipe), 3)
+            self.assertEqual(compose.recipe_version(profile, 'current'), 4)
+            self.assertTrue(socket_runtime.build_type(profile).endswith('/v4'))
+            verify(profile, {**selected, 'recipeDigest': recipe}, selected)
         for profile, recipe in compose.V3_RECIPES.items():
             selected = {**current, 'profile': profile}
             verify(profile, {**selected, 'recipeDigest': recipe}, selected)

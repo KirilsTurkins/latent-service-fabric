@@ -12,25 +12,7 @@ async fn versioned_navigation_cost() {
         ("/site.css", "text/css", b"body { background: white }"),
         ("/icon.svg", "image/svg+xml", br#"<svg xmlns="http://www.w3.org/2000/svg"><circle r="8" /></svg>"#),
     ];
-    let mut layers = sources;
-    layers.sort_by_key(|(name, _, _)| *name);
-    let publication = h
-        .repository
-        .publish_web_package(
-            fixture::context("navigation", 0),
-            fixture::browser_upload(&layers),
-            &mut |_| Ok(()),
-        )
-        .unwrap()
-        .receipt
-        .publication;
-    let urls: Vec<_> = {
-        let version = h.repository.select_web_publication(&publication).unwrap();
-        sources
-            .iter()
-            .map(|(path, _, _)| version.asset_url(path).unwrap())
-            .collect()
-    };
+    let urls = publish_navigation(&h, &sources);
     let stores = h.node.node.backend.resource_snapshot().stores_created;
     let mut validators = Vec::<String>::new();
     for mode in ["first", "repeat", "conditional", "negotiated", "parallel"] {
@@ -107,4 +89,26 @@ async fn versioned_navigation_cost() {
         );
     }
     h.finish().await;
+}
+
+fn publish_navigation(h: &Harness, sources: &[(&str, &str, &[u8]); 4]) -> Vec<String> {
+    let mut layers = *sources;
+    layers.sort_by_key(|(name, _, _)| *name);
+    let publication = h
+        .repository
+        .publish_web_package(
+            fixture::context("navigation", 0),
+            fixture::browser_upload(&layers),
+            &mut |_| Ok(()),
+        )
+        .unwrap()
+        .receipt
+        .publication;
+    {
+        let version = h.repository.select_web_publication(&publication).unwrap();
+        sources
+            .iter()
+            .map(|(path, _, _)| version.asset_url(path).unwrap())
+            .collect()
+    }
 }

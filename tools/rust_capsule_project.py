@@ -148,7 +148,7 @@ def fresh(directory: Path) -> Path:
 # The owned-worker catalogue authenticates the complete compiler WIT sections.
 # Its generator and encoder must move with a new authenticated worker graph.
 WORKER_BINDGEN = "0.63.0"
-WORKER_ENGINE = {"0.64.1": WORKER_BINDGEN, "0.264.0": "0.262.0"}
+WORKER_GRAPH = {"0.64.1": WORKER_BINDGEN, "0.264.0": "0.262.0", "0.2.192": "0.2.191"}
 
 
 def binding_lock(*, worker=False) -> str:
@@ -159,11 +159,11 @@ def binding_lock(*, worker=False) -> str:
     digests = {(row["name"], row["version"], row.get("source")): row.get("checksum")
                for row in registry["package"]}
     for row in tomllib.loads(raw)["package"]:
-        version = WORKER_ENGINE.get(row["version"])
+        version = WORKER_GRAPH.get(row["version"])
         if version is not None:
             checksum = digests[(row["name"], version, row["source"])]
             raw = raw.replace(row["checksum"], checksum)
-    for version, replacement in WORKER_ENGINE.items():
+    for version, replacement in WORKER_GRAPH.items():
         raw = raw.replace(version + '"', replacement + '"')
     if f'name = "wit-bindgen"\nversion = "{WORKER_BINDGEN}"' not in raw:
         raise ValueError("unreviewed Rust worker binding graph")
@@ -180,7 +180,7 @@ def locked_dependencies(name: str, *, worker=False) -> bytes:
     if worker:
         registry = tomllib.loads((ROOT / "tools/rust_worker_registry.lock").read_text())
         packages.update({(p["name"], p["version"], p.get("source")): p for p in registry["package"]
-                         if p["version"] in WORKER_ENGINE.values()})
+                         if p["version"] in WORKER_GRAPH.values()})
     template = "latent-capsule-template"
     for package in reviewed["package"]:
         if package["name"] == template:

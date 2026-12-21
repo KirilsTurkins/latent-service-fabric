@@ -9,7 +9,7 @@ from tools.build_observation import file_identity
 from tools.dotnet_guest import internal_io
 from tools.rust_capsule_project import checked_path, read_json, write_json
 from tools.rust_wasi_socket import (ORIGINAL_NUMERIC_RECIPE, PROFILE, TARGET, WASI, WASI_WALL_ENTROPY,
-    WASI_TIMERS, WASI_WITH_TIMERS, WASI_WITH_WALL, build_type, observe)
+    WASI_TIMERS, WASI_WALL_ENTROPY_TIMERS, WASI_WITH_TIMERS, WASI_WITH_WALL, build_type, observe)
 
 # Historical installers are accepted only with the same authenticated component and composer.
 PREVIOUS_RECIPES = {
