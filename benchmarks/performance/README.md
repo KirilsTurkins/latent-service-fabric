@@ -171,6 +171,28 @@ No payloads or credentials go into the stage buffer. The node writes it only
 after owners stop. CPU, faults and RSS are process or cgroup totals. Live
 thread scheduling counters exclude threads that have already exited.
 
+### Probe a shared HTTP/2 channel
+
+Use the same baseline checkout and isolated CPU and memory groups as the
+scheduled run. Both trees need built node binaries. This control uses the
+reference capsules and the same release-mode client in both directions.
+
+```bash
+cargo build --locked --release -p latent-optimization-bench --bin optimization-transport
+python3 -m tools.performance.transport --reference "$ref" --candidate "$PWD" \
+  --client target/release/optimization-transport --engine latency --enforce \
+  --output "$runs/transport.json"
+```
+
+The client opens a 16 KiB stream window for a 96 KiB Echo. It checks 64 replies
+to another principal on that connection before reading the large body, then
+repeats and drops the unread stream. It also checks malformed, cross-tenant
+and expired requests, times new connections, and interrupts compute calls.
+Each interruption records the next tenant's successful reply separately from
+the observation of terminal resource use. This includes polling time. A
+completion racing cancellation stays in the inventory and contributes no
+cancellation sample. Inspect the final cell counts before using these timings.
+
 ## Installed developer loop
 
 Use the [packaged qualification workflow](../../.github/workflows/developer-packaged-qualification.yml)

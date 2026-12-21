@@ -26,6 +26,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tonic.workspace = true
+tonic-prost.workspace = true
 tokio = { workspace = true, features = ["net", "signal", "rt-multi-thread", "io-util", "process"] }
 wasmparser = "=0.264.0"
 
