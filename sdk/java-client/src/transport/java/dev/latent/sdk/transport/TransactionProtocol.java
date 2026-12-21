@@ -605,16 +605,17 @@ final class TransactionProtocol {
 
     private static void wire(CodedInputStream input, Descriptors.Descriptor descriptor, int[] nodes, int depth) throws java.io.IOException {
         Protocol.require(depth <= 32 && --nodes[0] >= 0);
-        Set<Integer> seen = new HashSet<>(); Set<Descriptors.OneofDescriptor> groups = new HashSet<>();
-        Map<Integer, Integer> counts = new HashMap<>(); Map<Integer, Set<Object>> keys = new HashMap<>();
+        var seen = new Protocol.SeenFields();
+        Map<Integer, Integer> counts = null;
+        Map<Integer, Set<Object>> keys = null;
         while (!input.isAtEnd()) {
             Protocol.require(--nodes[0] >= 0);
             int tag = input.readTag(), kind = tag & 7; Protocol.require(kind == 0 || kind == 1 || kind == 2 || kind == 5);
             var field = descriptor.findFieldByNumber(tag >>> 3);
             if (field == null) { Protocol.require(input.skipField(tag)); continue; }
-            Protocol.require(field.isRepeated() || seen.add(field.getNumber()));
-            if (field.getContainingOneof() != null) Protocol.require(groups.add(field.getContainingOneof()));
+            seen.accept(field);
             if (field.isRepeated()) {
+                if (counts == null) counts = new HashMap<>();
                 int maximum = field.isMapField() ? 32 : descriptor.getFullName().equals("latent.transaction.v1.LinkedRetention") && field.getName().equals("required_record_ids") ? 256 : 128;
                 Protocol.require(counts.merge(field.getNumber(), 1, Integer::sum) <= maximum);
             }
@@ -623,13 +624,19 @@ final class TransactionProtocol {
                     Protocol.require(kind == 2); int size = input.readRawVarint32(), previous = input.pushLimit(size);
                     if (field.isMapField()) {
                         byte[] entry = input.readRawBytes(size);
+                        if (keys == null) keys = new HashMap<>();
                         Protocol.require(keys.computeIfAbsent(field.getNumber(), ignored -> new HashSet<>()).add(mapKey(entry)));
                         wire(CodedInputStream.newInstance(entry), field.getMessageType(), nodes, depth + 1);
                     } else wire(input, field.getMessageType(), nodes, depth + 1);
                     input.popLimit(previous);
                 }
                 case STRING -> { Protocol.require(kind == 2); input.readStringRequireUtf8(); }
-                case BYTE_STRING -> { Protocol.require(kind == 2); input.readBytes(); }
+                case BYTE_STRING -> {
+                    Protocol.require(kind == 2);
+                    // The generated decoder owns the bytes. This bounded shape
+                    // pass only needs to consume the complete delimited field.
+                    input.skipRawBytes(input.readRawVarint32());
+                }
                 case BOOLEAN -> { Protocol.require(kind == 0); long value = varint(input); Protocol.require(value == 0 || value == 1); }
                 case LONG, INT, ENUM -> {
                     Protocol.require(kind == 0); long value = varint(input);

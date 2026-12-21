@@ -24,12 +24,15 @@ function walk(schema: DescMessage, bytes: Uint8Array, depth: number, work: Work)
   charge(work, 128 + schema.fields.length * 48);
   const reader = new BinaryReader(bytes);
   const counts = new Map<number, number>();
-  const groups = new Set<string>();
-  const maps = new Map<number, Set<string>>();
+  let groups: Set<string> | undefined;
+  let maps: Map<number, Set<string>> | undefined;
   while (reader.pos < reader.len) {
     const [number, wire] = reader.tag();
     if (--work.fields < 0 || wire === WireType.StartGroup || wire === WireType.EndGroup) throw new ShapeError();
-    const field = schema.fields.find((candidate) => candidate.number === number);
+    // Dense fields are common. Sparse and reordered tags still use their
+    // declared number, never an assumed position.
+    const direct = schema.fields[number - 1];
+    const field = direct?.number === number ? direct : schema.fields.find((candidate) => candidate.number === number);
     if (!field) {
       reader.skip(wire, number, 12);
       continue;
@@ -39,6 +42,7 @@ function walk(schema: DescMessage, bytes: Uint8Array, depth: number, work: Work)
     const maximum = field.fieldKind === "list" ? field.name === "required_record_ids" ? 256 : 128 : field.fieldKind === "map" ? 32 : 1;
     if (count > maximum) throw new ShapeError();
     if (field.oneof) {
+      groups ??= new Set<string>();
       if (groups.has(field.oneof.localName)) throw new ShapeError();
       groups.add(field.oneof.localName);
     }
@@ -46,6 +50,7 @@ function walk(schema: DescMessage, bytes: Uint8Array, depth: number, work: Work)
       charge(work, 256);
       if (wire !== WireType.LengthDelimited) throw new ShapeError();
       const key = mapEntry(field, reader.bytes(), work);
+      maps ??= new Map<number, Set<string>>();
       const keys = maps.get(number) ?? new Set<string>();
       if (keys.has(key)) throw new ShapeError();
       keys.add(key);

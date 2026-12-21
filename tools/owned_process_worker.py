@@ -7,6 +7,7 @@ adopted here, so waitpid(-1) cannot reap another runner's children.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import ctypes
 import json
 import os
@@ -72,6 +73,28 @@ def child_usage() -> dict[str, int]:
             "voluntarySwitches": value.ru_nvcsw, "involuntarySwitches": value.ru_nivcsw}
 
 
+@contextmanager
+def command_input(value):
+    """Deliver one small input frame by pipe, outside argv, environment and files."""
+    data = bytes.fromhex(value.get("stdinHex", ""))
+    if not data:
+        yield subprocess.DEVNULL
+        return
+    if len(data) > 4096:
+        raise ValueError("oversized-command-input")
+    reader, writer = os.pipe()
+    try:
+        try:
+            # One atomic write to an empty Linux pipe. Never wait for the child.
+            if len(data) > os.fpathconf(writer, "PC_PIPE_BUF") or os.write(writer, data) != len(data):
+                raise ValueError("incomplete-command-input")
+        finally:
+            os.close(writer)
+        yield reader
+    finally:
+        os.close(reader)
+
+
 def main() -> int:
     status_fd, nonce = int(sys.argv[1]), sys.argv[2]
     os.set_inheritable(status_fd, False)
@@ -125,8 +148,9 @@ def main() -> int:
         owner_ready = True
         if cancelled:
             raise RuntimeError("cancelled")
-        target = subprocess.Popen(value["command"], cwd=value["cwd"], env=value["env"],
-                                  stdin=subprocess.DEVNULL, close_fds=True)
+        with command_input(value) as stream:
+            target = subprocess.Popen(value["command"], cwd=value["cwd"], env=value["env"],
+                                      stdin=stream, close_fds=True)
         emit("started", pid=target.pid, startupMs=(time.monotonic() - started) * 1000)
         while True:
             code = target.poll()

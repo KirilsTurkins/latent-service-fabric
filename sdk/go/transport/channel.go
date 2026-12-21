@@ -54,16 +54,20 @@ type rpcChannel struct {
 
 func (channel *rpcChannel) Invoke(ctx context.Context, method string, input, output proto.Message) error {
 	state := ctx.Value(callKey{}).(*callState)
-	if proto.Size(input) > state.requestLimit {
+	size := proto.Size(input)
+	if size > state.requestLimit {
 		return state.fail(profile.FailureCategoryLimit, "encoded request exceeds client limit")
 	}
-	payload, failure := proto.Marshal(input)
+	// The message is the private wire snapshot. Encode directly behind its
+	// uncompressed gRPC header, leaving the packet with this call's body.
+	packet, failure := (proto.MarshalOptions{}).MarshalAppend(make([]byte, 5, size+5), input)
 	if failure != nil {
 		return state.fail(profile.FailureCategoryInvalidRequest, "request cannot be encoded")
 	}
-	packet := make([]byte, len(payload)+5)
-	binary.BigEndian.PutUint32(packet[1:5], uint32(len(payload)))
-	copy(packet[5:], payload)
+	if len(packet)-5 > state.requestLimit {
+		return state.fail(profile.FailureCategoryLimit, "encoded request exceeds client limit")
+	}
+	binary.BigEndian.PutUint32(packet[1:5], uint32(len(packet)-5))
 	target := *channel.client.endpoint
 	target.Path = method
 	query, failure := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), bytes.NewReader(packet))

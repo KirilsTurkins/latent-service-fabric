@@ -45,7 +45,7 @@ def reserve_port():
         return sock.getsockname()[1]
 
 
-def setup(work, release, package, helper):
+def setup(work, release, package, helper, *, with_echo=False):
     from tools import native_vm_guest as guest
     from tools.native_runtime import configuration
     from tools.native_runtime.layout import Layout
@@ -88,6 +88,12 @@ def setup(work, release, package, helper):
 
     with start():
         deployed = counter.publish()
+        if with_echo:
+            from . import client_fixture
+            echo = release / "examples/echo"
+            receipt = client_fixture.publish(echo, signed, counter)
+            installed.write(root / "echo.json", {"publication": receipt["publication"]["id"],
+                                                 "componentDigest": receipt["digest"]})
     # The admission clock protects restarts and stopped host inspection.
     # Preserve the floor. All provisioning precedes timing.
     time.sleep(6)
@@ -95,6 +101,8 @@ def setup(work, release, package, helper):
     time.sleep(6)
     with start():
         counter.deploy(deployed, hosts)
+        if with_echo:
+            client_fixture.deploy(echo, receipt, counter)
     counter.replace_node(counter.active(deployed))
     time.sleep(6)
     quota = {"stateKeys": "64", "stateBytes": "4194304", "resultRows": str(STATE["maximum_result_rows"]),
@@ -112,9 +120,10 @@ def setup(work, release, package, helper):
     return root
 
 
-def prepare(server):
+def prepare(server, deployed=None):
     fixture = server.fixture
-    deployed = fixture.deployed
+    if deployed is None:
+        deployed = fixture.deployed
     publication = deployed["publication"]
     live = installed.call(server.control, fixture, ["release", "lifecycle", "--publication", publication])["status"]
     if (live["eligibility"] != "RELEASE_LIVE_ELIGIBILITY_ELIGIBLE"
