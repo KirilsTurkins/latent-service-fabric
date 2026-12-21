@@ -21,7 +21,7 @@ impl LocalScheduler {
         let (sender, mut receiver) = oneshot::channel();
         // The publication batch predates the dispatch guard so unwinding
         // releases the fair turn before reclaiming any unaccepted assignment.
-        let mut publications = Vec::new();
+        let mut publications = super::state::Publications::default();
         let (sequence, dispatch) = self.register_owned_request(class, request, sender, true)?;
         let mut registration = WaitRegistration::new(Arc::clone(&self.inner), id, sequence);
         self.inner.pump_owned(

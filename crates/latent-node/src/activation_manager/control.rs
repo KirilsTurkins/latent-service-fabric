@@ -75,13 +75,57 @@ pub(super) async fn stage<T>(
     clock: &Arc<dyn ActivationClock>,
     transport: &TransportStop,
 ) -> Result<T, PlatformError> {
-    tokio::select! {
-        biased;
-        () = token.cancelled() => Err(cancelled(token)),
-        () = deadline(expiry, clock.as_ref()) => Err(deadline_error()),
-        () = transport.interrupted() => Err(transport.failure().expect("sticky transport stop")),
-        result = future => result,
+    tokio::pin!(future);
+    interruptible(future.as_mut(), token, expiry, clock.as_ref(), transport).await?
+}
+
+/// Ready cache hits and uncontended grants need no timer registration. All
+/// stop causes are sticky. Check them in priority order before the first poll,
+/// then subscribe and recheck in the same poll if work remains outstanding.
+async fn interruptible<F: Future>(
+    mut future: Pin<&mut F>,
+    token: &CancellationToken,
+    expiry: Option<Instant>,
+    clock: &dyn ActivationClock,
+    transport: &TransportStop,
+) -> Result<F::Output, PlatformError> {
+    if token.is_cancelled() {
+        return Err(cancelled(token));
     }
+    if expiry.is_some_and(|at| clock.monotonic_now() >= at) {
+        return Err(deadline_error());
+    }
+    if let Some(error) = transport.failure() {
+        return Err(error);
+    }
+    let stopped = async {
+        tokio::select! {
+            biased;
+            () = token.cancelled() => cancelled(token),
+            () = deadline(expiry, clock) => deadline_error(),
+            () = transport.interrupted() => transport.failure().expect("sticky transport stop"),
+        }
+    };
+    tokio::pin!(stopped);
+    let mut subscribed = false;
+    std::future::poll_fn(|cx| {
+        if subscribed {
+            if let Poll::Ready(error) = stopped.as_mut().poll(cx) {
+                return Poll::Ready(Err(error));
+            }
+        }
+        if let Poll::Ready(result) = future.as_mut().poll(cx) {
+            return Poll::Ready(Ok(result));
+        }
+        if !subscribed {
+            subscribed = true;
+            if let Poll::Ready(error) = stopped.as_mut().poll(cx) {
+                return Poll::Ready(Err(error));
+            }
+        }
+        Poll::Pending
+    })
+    .await
 }
 
 pub(super) async fn execution(
@@ -93,13 +137,11 @@ pub(super) async fn execution(
     transport: &TransportStop,
 ) -> ExecutionReport {
     tokio::pin!(future);
-    let interruption = tokio::select! {
-        biased;
-        () = token.cancelled() => cancelled(token),
-        () = deadline(expiry, clock.as_ref()) => deadline_error(),
-        () = transport.interrupted() => transport.failure().expect("sticky transport stop"),
-        report = &mut future => return report,
-    };
+    let interruption =
+        match interruptible(future.as_mut(), token, expiry, clock.as_ref(), transport).await {
+            Ok(report) => return report,
+            Err(error) => error,
+        };
     match tokio::time::timeout(grace, &mut future).await {
         Ok(report) => report,
         Err(_) => ExecutionReport::quarantine(

@@ -147,9 +147,12 @@ impl WasmtimeBackend {
                 )
             })
             .await?;
+        use latent_core::measurement::{Sample, Stage};
+        let sample = Sample::current();
         let acquired = pool.acquire(admission)?;
         let pin = match acquired {
             Acquisition::Ready(pin) => {
+                sample.record(Stage::PrepareHit, 1);
                 counters::add(
                     &context.preparation.authenticated_hits,
                     u64::from(identity.is_some()),
@@ -158,6 +161,7 @@ impl WasmtimeBackend {
             }
             Acquisition::Waiting { future, owner } => {
                 if owner {
+                    sample.record(Stage::CompileLeader, 1);
                     counters::add(
                         &context.preparation.authenticated_misses,
                         u64::from(identity.is_some()),
@@ -231,15 +235,22 @@ impl WasmtimeBackend {
                     let build =
                         move |reservation| -> crate::compiler::Task<super::PreparedRuntime> {
                             Box::new(move |queue| {
-                                context.compile_input(
-                                    input,
-                                    key,
-                                    handle,
-                                    authority,
-                                    reservation,
-                                    queue,
-                                    worker_wait,
-                                )
+                                let _worker = sample.span(Stage::Worker);
+                                sample.record(
+                                    Stage::JobDelay,
+                                    queue.finished_nanos.saturating_sub(queue.started_nanos),
+                                );
+                                sample.scoped(|| {
+                                    context.compile_input(
+                                        input,
+                                        key,
+                                        handle,
+                                        authority,
+                                        reservation,
+                                        queue,
+                                        worker_wait,
+                                    )
+                                })
                             })
                         };
                     if let Some(control) = native_control {
@@ -248,10 +259,12 @@ impl WasmtimeBackend {
                         future.start(build)?;
                     }
                 } else {
+                    sample.record(Stage::CompileFollower, 1);
                     // Only the distinct job owns the directory/root lock.
                     drop(source);
                 }
                 drop(repository);
+                let _delivery = sample.span(Stage::WaiterDelivery);
                 future.await?
             }
         };

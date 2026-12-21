@@ -2,6 +2,8 @@
 
 mod formatting;
 mod metrics;
+mod phase_log;
+pub(crate) use phase_log::PhaseLog;
 mod redaction;
 #[cfg(test)]
 mod tests;
@@ -81,7 +83,7 @@ struct Counters {
 
 #[derive(Debug, Clone)]
 struct Correlation {
-    context: ActivationObservationContext,
+    context: Arc<ActivationObservationContext>,
     received_at: u64,
     granted: Option<ResourceBudget>,
     phase: ActivationPhase,
@@ -167,7 +169,7 @@ impl SharedActivationObserver {
         }
         self.lock()
             .by_id(activation_id)
-            .map(|entry| entry.context.clone())
+            .map(|entry| entry.context.as_ref().clone())
     }
 
     fn observe(&self, context: &ActivationObservationContext, event: &ActivationObservation) {
@@ -225,7 +227,7 @@ impl SharedActivationObserver {
             state.entries.insert(
                 context.token,
                 Box::new(Correlation {
-                    context: context.clone(),
+                    context: Arc::new(context.clone()),
                     received_at: event.occurred_at_unix_millis,
                     granted: None,
                     phase: ActivationPhase::Received,
@@ -243,12 +245,10 @@ impl SharedActivationObserver {
             self.dropped(&self.counters.unknown_correlations);
             return None;
         };
-        #[allow(
-            clippy::assigning_clones,
-            reason = "Fresh strings prevent previous field capacities from exceeding the aggregate context bound."
-        )]
-        {
-            entry.context = context.clone();
+        // A revision pin may appear after receipt. Only publish a fresh, bounded
+        // copy when the contents change. In-flight exports retain their snapshot.
+        if entry.context.as_ref() != context {
+            entry.context = Arc::new(context.clone());
         }
         entry.previous_phase = None;
         if let ActivationObservationKind::Phase { phase, .. } = event.kind {
@@ -331,10 +331,7 @@ impl GuestLogObserver for SharedActivationObserver {
             crate::MetricKind::Counter,
             1.0,
             "1",
-            latent_core::Metadata::from([(
-                "severity".to_owned(),
-                formatting::severity(record.severity).to_owned(),
-            )]),
+            crate::pipeline::Labels::one("severity", formatting::severity(record.severity)),
             record.observed_at_unix_millis,
         );
         error.map_or(Ok(()), Err)

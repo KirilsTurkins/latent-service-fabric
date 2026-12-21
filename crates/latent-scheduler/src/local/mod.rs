@@ -221,6 +221,20 @@ impl LocalScheduler {
         tokio::pin!(timeout);
         loop {
             let dispatched = self.inner.pump(class);
+            // The grant is usually already published by our fair pass. Avoid
+            // allocating a cancellation future and registering a timer then.
+            // Retain biased cancellation and deadline precedence for a race,
+            // including an error publication. accept() checks both again.
+            if !receiver.is_empty()
+                && !cancellation.is_cancelled()
+                && deadline.is_none_or(|limit| permit_now(cancellation.as_ref()) < limit)
+            {
+                let outcome = receiver
+                    .try_recv()
+                    .map_err(|_| error(PlatformErrorCode::Unavailable, "handoff-closed"))?;
+                registration.disarm();
+                return outcome?.accept();
+            }
             tokio::select! {
                 biased;
                 () = cancellation.cancelled() => {

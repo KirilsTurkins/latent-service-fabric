@@ -16,22 +16,19 @@ pub(super) fn bounded(value: &str, maximum: usize) -> String {
     value[..end].to_owned()
 }
 
-pub(super) fn attributes(context: &ActivationObservationContext, maximum: usize) -> Metadata {
-    let mut result = Metadata::from([
+pub(super) fn fields(
+    context: &ActivationObservationContext,
+) -> impl Iterator<Item = (&'static str, &str)> {
+    [
+        ("activation_id", Some(context.activation_id.0.as_str())),
         (
-            "activation_id".to_owned(),
-            bounded(&context.activation_id.0, maximum),
+            "root_activation_id",
+            Some(context.root_activation_id.0.as_str()),
         ),
-        (
-            "root_activation_id".to_owned(),
-            bounded(&context.root_activation_id.0, maximum),
-        ),
-        ("tenant".to_owned(), bounded(&context.tenant.0, maximum)),
-        ("service".to_owned(), bounded(&context.service.0, maximum)),
-        ("contract".to_owned(), bounded(&context.contract.0, maximum)),
-        ("function".to_owned(), bounded(&context.function.0, maximum)),
-    ]);
-    for (key, value) in [
+        ("tenant", Some(context.tenant.0.as_str())),
+        ("service", Some(context.service.0.as_str())),
+        ("contract", Some(context.contract.0.as_str())),
+        ("function", Some(context.function.0.as_str())),
         (
             "parent_activation_id",
             context
@@ -44,10 +41,15 @@ pub(super) fn attributes(context: &ActivationObservationContext, maximum: usize)
             "revision",
             context.revision.as_ref().map(|id| id.0.as_str()),
         ),
-    ] {
-        if let Some(value) = value {
-            result.insert(key.to_owned(), bounded(value, maximum));
-        }
+    ]
+    .into_iter()
+    .filter_map(|(name, value)| value.map(|v| (name, v)))
+}
+
+pub(super) fn attributes(context: &ActivationObservationContext, maximum: usize) -> Metadata {
+    let mut result = Metadata::new();
+    for (name, value) in fields(context) {
+        result.insert(name.to_owned(), bounded(value, maximum));
     }
     if let Some(generation) = context.route_generation {
         result.insert("route_generation".to_owned(), generation.0.to_string());

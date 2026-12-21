@@ -197,15 +197,27 @@ impl Inner {
                 .check(|| catalog.resolve(&envelope.target, Some(&envelope.activation_id.0)))
                 .await?;
             drop(select);
+            // The common case transfers the selection directly into admission.
+            // A busy policy source may retry against only the original pin.
+            let mut selected = Some(resolved);
             Some(
                 wait.check(|| {
+                    let resolved = selected
+                        .take()
+                        .or_else(|| {
+                            sample.record(Stage::ResolveRetry, 1);
+                            lifecycle.resolved.clone()
+                        })
+                        .ok_or_else(|| {
+                            error(PlatformErrorCode::Internal, "missing admission pin")
+                        })?;
                     self.resolve_and_admit_input(
                         &mut envelope,
                         lifecycle,
                         &token,
                         None,
                         None,
-                        Some((resolved.clone(), catalog.clone())),
+                        Some((resolved, catalog.clone())),
                     )
                     .map(|admitted| admitted.0)
                 })
@@ -499,7 +511,6 @@ impl Inner {
             }
         } else {
             lifecycle.resolved = Some(resolved.clone());
-            envelope.resolved_revision = Some(resolved.clone());
             lifecycle.advance(
                 ActivationPhase::Resolved,
                 Metadata::from([
@@ -520,7 +531,7 @@ impl Inner {
         let request = AdmissionRequest {
             activation_id: envelope.activation_id.clone(),
             principal: envelope.principal.clone(),
-            revision: resolved.clone(),
+            revision: resolved,
             requested_budget: envelope.budget.clone(),
             deadline_unix_millis: envelope.deadline_unix_millis,
             payload_bytes: u64::try_from(maximum_inbound_bytes.unwrap_or(envelope.input.len()))
@@ -578,8 +589,12 @@ impl Inner {
         envelope.deadline_unix_millis = permit.deadline().unix_millis();
         envelope.priority = permit.obligations().priority;
         envelope.resolved_revision = Some(permit.revision().clone());
-        lifecycle.resolved.clone_from(&envelope.resolved_revision);
-        lifecycle.budget = Some(budget.clone());
+        // The permit retains this exact revision, stripping caller metadata.
+        // Match that sanitization without re-copying all identity fields.
+        if let Some(revision) = &mut lifecycle.resolved {
+            revision.attributes.clear();
+        }
+        lifecycle.budget = Some(budget);
         lifecycle.advance(ActivationPhase::Admitted, Metadata::new())?;
         Ok((permit, child_owner))
     }

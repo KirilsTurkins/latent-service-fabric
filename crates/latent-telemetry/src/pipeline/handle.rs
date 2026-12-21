@@ -129,7 +129,41 @@ impl TelemetryHandle {
             increment(&self.counters.dropped_invalid_record);
             return self.drop_result(TelemetryDropReason::InvalidRecord);
         }
-        match self.sender.try_send(PipelineCommand::Record(record)) {
+        self.enqueue(PipelineCommand::Record(record))
+    }
+
+    pub(crate) fn try_activation_metric(
+        &self,
+        point: super::ActivationMetric,
+    ) -> Result<bool, PlatformError> {
+        if self.is_closed() {
+            increment(&self.counters.dropped_queue_closed);
+            return self.drop_result(TelemetryDropReason::QueueClosed);
+        }
+        if !point.valid(&self.config) {
+            increment(&self.counters.dropped_invalid_record);
+            return self.drop_result(TelemetryDropReason::InvalidRecord);
+        }
+        self.enqueue(PipelineCommand::ActivationMetric(point))
+    }
+
+    pub(crate) fn try_phase_log(
+        &self,
+        log: crate::observer::PhaseLog,
+    ) -> Result<bool, PlatformError> {
+        if self.is_closed() {
+            increment(&self.counters.dropped_queue_closed);
+            return self.drop_result(TelemetryDropReason::QueueClosed);
+        }
+        if !log.valid(&self.config) {
+            increment(&self.counters.dropped_invalid_record);
+            return self.drop_result(TelemetryDropReason::InvalidRecord);
+        }
+        self.enqueue(PipelineCommand::PhaseLog(log))
+    }
+
+    fn enqueue(&self, command: PipelineCommand) -> Result<bool, PlatformError> {
+        match self.sender.try_send(command) {
             Ok(()) => {
                 increment(&self.counters.accepted);
                 Ok(true)

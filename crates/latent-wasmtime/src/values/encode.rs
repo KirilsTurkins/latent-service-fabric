@@ -186,7 +186,7 @@ impl Encoder {
         macro_rules! integer {
             ($value:expr) => {{
                 self.node()?;
-                write!(self.output, "{}", $value).map_err(|_| limit())
+                serde_json::to_writer(&mut self.output, $value).map_err(|_| limit())
             }};
         }
         match (ty, value) {
@@ -283,9 +283,10 @@ impl Encoder {
         values: &[Val],
     ) -> Result<(), PlatformError> {
         self.open(b'[', values.len())?;
+        let element = list.ty();
         for (index, value) in values.iter().enumerate() {
             self.comma(index)?;
-            self.value(&list.ty(), value)?;
+            self.value(&element, value)?;
         }
         self.close(b']')
     }

@@ -60,7 +60,7 @@ pub(super) fn authenticate(
         }
         _ => config.request_timeout,
     };
-    let timeout = timeouts
+    let requested = timeouts
         .next()
         .map(|value| {
             value
@@ -68,9 +68,8 @@ pub(super) fn authenticate(
                 .map_err(|_| invalid_timeout())
                 .and_then(parse_timeout)
         })
-        .transpose()?
-        .unwrap_or(maximum)
-        .min(maximum);
+        .transpose()?;
+    let timeout = requested.unwrap_or(maximum).min(maximum);
     if timeouts.next().is_some() {
         return Err(invalid_timeout());
     }
@@ -79,17 +78,21 @@ pub(super) fn authenticate(
             "standalone request deadline has expired",
         ));
     }
-    let mut bounded = tonic::Request::new(());
-    bounded.set_timeout(timeout);
-    let timeout_header = bounded
-        .metadata()
-        .get("grpc-timeout")
-        .expect("bounded timeout");
-    request.headers_mut().insert(
-        "grpc-timeout",
-        tonic::codegen::http::HeaderValue::from_bytes(timeout_header.as_encoded_bytes())
-            .map_err(|_| invalid_timeout())?,
-    );
+    // A validated, single caller timeout already within the cap is an exact
+    // gRPC duration. Preserve its bytes and the original ingress time.
+    if requested != Some(timeout) {
+        let mut bounded = tonic::Request::new(());
+        bounded.set_timeout(timeout);
+        let timeout_header = bounded
+            .metadata()
+            .get("grpc-timeout")
+            .expect("bounded timeout");
+        request.headers_mut().insert(
+            "grpc-timeout",
+            tonic::codegen::http::HeaderValue::from_bytes(timeout_header.as_encoded_bytes())
+                .map_err(|_| invalid_timeout())?,
+        );
+    }
     let expiry = sample
         .monotonic()
         .checked_add(timeout)

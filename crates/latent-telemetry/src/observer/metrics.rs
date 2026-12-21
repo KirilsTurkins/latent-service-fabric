@@ -2,10 +2,11 @@ use latent_core::{ActivationPhase, BudgetConsumption, Metadata, ResourceBudget};
 
 use crate::{
     ActivationObservation, ActivationObservationKind, ActivationOutcomeClass,
-    ActivationTerminalObservation, LogRecord, LogSeverity, MetricKind, MetricPoint, SpanRecord,
+    ActivationTerminalObservation, LogRecord, LogSeverity, MetricKind, SpanRecord,
 };
 
 use super::{formatting, Correlation, SharedActivationObserver};
+use crate::pipeline::{ActivationMetric, Labels};
 
 impl SharedActivationObserver {
     pub(super) fn emit_lifecycle(&self, correlation: &Correlation, event: &ActivationObservation) {
@@ -15,6 +16,20 @@ impl SharedActivationObserver {
             return;
         }
         let stage = formatting::stage(&event.kind);
+        if let ActivationObservationKind::Phase { sequence, .. } = event.kind {
+            if let Some(log) = super::PhaseLog::new(
+                &correlation.context,
+                self.config.maximum_field_value_bytes,
+                stage,
+                sequence,
+                micros(event.elapsed),
+                event.occurred_at_unix_millis,
+            ) {
+                self.lifecycle_count(stage, event.occurred_at_unix_millis);
+                self.submitted(&self.telemetry.try_phase_log(log));
+                return;
+            }
+        }
         let mut attributes =
             formatting::attributes(&correlation.context, self.config.maximum_field_value_bytes);
         attributes.insert("stage".to_owned(), stage.to_owned());
@@ -34,7 +49,7 @@ impl SharedActivationObserver {
                     MetricKind::Counter,
                     1.0,
                     "1",
-                    Metadata::from([("result".to_owned(), result.to_owned())]),
+                    Labels::one("result", result),
                     event.occurred_at_unix_millis,
                 );
             }
@@ -46,7 +61,7 @@ impl SharedActivationObserver {
                     MetricKind::Counter,
                     1.0,
                     "1",
-                    Metadata::from([("disposition".to_owned(), disposition.to_owned())]),
+                    Labels::one("disposition", disposition),
                     event.occurred_at_unix_millis,
                 );
             }
@@ -66,13 +81,13 @@ impl SharedActivationObserver {
         self.lifecycle_log(correlation, event, stage, attributes);
     }
 
-    fn lifecycle_count(&self, stage: &str, timestamp: u64) {
+    fn lifecycle_count(&self, stage: &'static str, timestamp: u64) {
         self.emit_metric(
             "latent.activation.lifecycle.events",
             MetricKind::Counter,
             1.0,
             "1",
-            Metadata::from([("stage".to_owned(), stage.to_owned())]),
+            Labels::one("stage", stage),
             timestamp,
         );
     }
@@ -87,7 +102,7 @@ impl SharedActivationObserver {
             MetricKind::Histogram,
             number(micros(duration)),
             "us",
-            Metadata::from([("stage".to_owned(), formatting::stage(&kind).to_owned())]),
+            Labels::one("stage", formatting::stage(&kind)),
             event.occurred_at_unix_millis,
         );
         if phase == ActivationPhase::Queued {
@@ -96,7 +111,7 @@ impl SharedActivationObserver {
                 MetricKind::Histogram,
                 number(micros(duration)),
                 "us",
-                Metadata::new(),
+                Labels::default(),
                 event.occurred_at_unix_millis,
             );
         }
@@ -119,16 +134,20 @@ impl SharedActivationObserver {
             _ => (LogSeverity::Info, "ok"),
         };
         let trace = formatting::trace(&correlation.context, self.config.maximum_field_value_bytes);
-        self.submitted(&self.telemetry.try_emit_log(LogRecord {
-            severity,
-            body: format!("activation {stage}"),
-            trace: Some(trace.clone()),
-            attributes: attributes.clone(),
-            observed_at_unix_millis: event.occurred_at_unix_millis,
-        }));
+        let log = |trace, attributes| {
+            self.submitted(&self.telemetry.try_emit_log(LogRecord {
+                severity,
+                body: format!("activation {stage}"),
+                trace: Some(trace),
+                attributes,
+                observed_at_unix_millis: event.occurred_at_unix_millis,
+            }));
+        };
         if stage != "completion" || !matches!(event.kind, ActivationObservationKind::Terminal(_)) {
+            log(trace, attributes);
             return;
         }
+        log(trace.clone(), attributes.clone());
         // Translate the monotonic duration against one captured wall origin;
         // a wall-clock rollback never creates a backwards span or fake latency.
         let started = correlation.received_at.saturating_mul(1_000_000);
@@ -155,7 +174,7 @@ impl SharedActivationObserver {
                 "latent.activation.budget.granted",
                 resource,
                 value,
-                Metadata::new(),
+                None,
                 timestamp,
             );
         }
@@ -164,7 +183,7 @@ impl SharedActivationObserver {
                 "latent.activation.budget.granted",
                 "wall_time_micros",
                 millis.saturating_mul(1000),
-                Metadata::new(),
+                None,
                 timestamp,
             );
         }
@@ -176,17 +195,18 @@ impl SharedActivationObserver {
         terminal: &ActivationTerminalObservation,
         event: &ActivationObservation,
     ) {
-        let mut labels =
-            Metadata::from([("outcome".to_owned(), terminal.class.as_str().to_owned())]);
-        if let Some(code) = terminal.platform_code {
-            labels.insert("error_code".to_owned(), code.wire_code().to_owned());
-        }
+        let labels = Labels::one("outcome", terminal.class.as_str()).with_optional(
+            "error_code",
+            terminal
+                .platform_code
+                .map(latent_core::PlatformErrorCode::wire_code),
+        );
         self.emit_metric(
             "latent.activation.outcomes",
             MetricKind::Counter,
             1.0,
             "1",
-            labels.clone(),
+            labels,
             event.occurred_at_unix_millis,
         );
         self.emit_metric(
@@ -202,7 +222,7 @@ impl SharedActivationObserver {
                 "latent.activation.budget.consumed",
                 resource,
                 value,
-                Metadata::from([("outcome".to_owned(), terminal.class.as_str().to_owned())]),
+                Some(terminal.class.as_str()),
                 event.occurred_at_unix_millis,
             );
         }
@@ -222,7 +242,7 @@ impl SharedActivationObserver {
                         MetricKind::Counter,
                         1.0,
                         "1",
-                        Metadata::from([("resource".to_owned(), resource.to_owned())]),
+                        Labels::one("resource", resource),
                         event.occurred_at_unix_millis,
                     );
                 }
@@ -232,13 +252,13 @@ impl SharedActivationObserver {
 
     fn resource_metric(
         &self,
-        name: &str,
-        resource: &str,
+        name: &'static str,
+        resource: &'static str,
         value: u64,
-        mut labels: Metadata,
+        outcome: Option<&'static str>,
         timestamp: u64,
     ) {
-        labels.insert("resource".to_owned(), resource.to_owned());
+        let labels = Labels::one("resource", resource).with_optional("outcome", outcome);
         self.emit_metric(
             name,
             MetricKind::Histogram,
@@ -251,18 +271,18 @@ impl SharedActivationObserver {
 
     pub(super) fn emit_metric(
         &self,
-        name: &str,
+        name: &'static str,
         kind: MetricKind,
         value: f64,
-        unit: &str,
-        attributes: Metadata,
+        unit: &'static str,
+        attributes: Labels,
         timestamp: u64,
     ) {
-        self.submitted(&self.telemetry.try_emit_metric(MetricPoint {
-            name: name.to_owned(),
+        self.submitted(&self.telemetry.try_activation_metric(ActivationMetric {
+            name,
             kind,
             value,
-            unit: unit.to_owned(),
+            unit,
             attributes,
             observed_at_unix_millis: timestamp,
         }));

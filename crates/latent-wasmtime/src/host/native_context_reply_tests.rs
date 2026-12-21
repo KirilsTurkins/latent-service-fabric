@@ -132,6 +132,7 @@ fn state(original: &ActivationBudget, empty: bool) -> HostState {
         clock.clone(),
         clock.monotonic_now(),
         BoundedLogSink::new(0, 0),
+        None,
     )
 }
 pub(super) fn engine() -> Engine {

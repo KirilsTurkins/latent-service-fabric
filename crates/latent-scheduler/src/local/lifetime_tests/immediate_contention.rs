@@ -164,7 +164,7 @@ async fn an_immediate_registration_retains_its_own_fair_turn_before_publication(
     assert_eq!(pending.active_leases, 0);
     assert_eq!(pending.available, 4);
     assert_eq!(fixture.quotas.usage().unwrap().queued_activations, 1);
-    let mut publications = Vec::new();
+    let mut publications = crate::local::state::Publications::default();
     assert!(fixture.scheduler.inner.pump_owned(
         CellClass::Standard,
         turn.unwrap(),

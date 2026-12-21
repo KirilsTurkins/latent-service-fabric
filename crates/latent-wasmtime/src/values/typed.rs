@@ -90,11 +90,21 @@ impl<'de> DeserializeSeed<'de> for Seed<'_> {
 
     fn deserialize<D: de::Deserializer<'de>>(self, deserializer: D) -> Result<Val, D::Error> {
         self.state.node(self.depth, self.prepaid)?;
-        deserializer.deserialize_any(ValueVisitor {
+        let visitor = ValueVisitor {
             state: self.state,
             ty: self.ty,
             depth: self.depth,
-        })
+        };
+        // With arbitrary_precision, deserialize_any constructs a decimal String
+        // per integer. These WIT types fit in i64 and use bare JSON integers.
+        // Keep the normal range checks in visit_i64 / visit_u64. WIT 64-bit
+        // integers and floating-point values still require quoted spellings.
+        match self.ty {
+            Type::U8 | Type::U16 | Type::U32 | Type::S8 | Type::S16 | Type::S32 => {
+                deserializer.deserialize_i64(visitor)
+            }
+            _ => deserializer.deserialize_any(visitor),
+        }
     }
 }
 

@@ -71,7 +71,7 @@ pub(crate) struct PreparedRuntime {
     pre: InstancePre<HostState>,
     declared_budget: ResourceBudget,
     surface: surface::Surface,
-    descriptor: PreparedComponent,
+    descriptor: Arc<PreparedComponent>,
     imports: Vec<ContractId>,
     authentication: Option<ArtifactPreparationIdentity>,
     eligibility: Option<ReleaseUseEligibility>,
@@ -346,7 +346,7 @@ impl WasmtimeBackend {
         key: &PreparationKey,
     ) -> Result<PreparedComponent, PlatformError> {
         self.prepare_runtime(artifact, key)
-            .map(|runtime| runtime.descriptor.clone())
+            .map(|runtime| runtime.descriptor().clone())
     }
 
     /// Compile immutable application-test bytes through the ordinary validation,
@@ -367,7 +367,7 @@ impl WasmtimeBackend {
             &job,
         )?;
         job.complete();
-        Ok(runtime.descriptor.clone())
+        Ok(runtime.descriptor().clone())
     }
 
     fn prepare_runtime(
@@ -893,11 +893,7 @@ impl WasmtimeBackend {
             Arc::clone(&self.shared.clock),
             self.shared.clock_origin,
             self.shared.log_sink.clone(),
-        );
-
-        host_state.capabilities = crate::host::capabilities::HostCapabilities::new(
             capabilities,
-            host_state.accounting.budget(),
         );
         if let Some(transaction) = transaction.take_host() {
             host_state.transaction = crate::host::transaction::Access::attach(transaction);
@@ -933,7 +929,7 @@ impl WasmtimeBackend {
                 runtime
                     .threading
                     .uses_combined_http_stacks()
-                    .then_some((&runtime.threading, &runtime.descriptor)),
+                    .then_some((&runtime.threading, runtime.descriptor())),
             )?;
             // Native admission was charged before the first engine counter is
             // installed. Its original fuel is never copied into a fresh allowance.

@@ -156,13 +156,19 @@ class ArrivalTests(unittest.TestCase):
             output = Path(directory) / "stages"
             rows = ["lsf.stages.v1 1 4 2 3", "12 2 1 WireOwner 300000000 51000",
                     "12 2 1 Admit 300010000 10000", "12 2 1 HostImports 300020000 15",
-                    "12 2 1 Reclamation 300040000 0", "12 2 1 HostCalls 300041000 2"]
+                    "12 2 1 Reclamation 300040000 0", "12 2 1 HostCalls 300041000 2",
+                    "12 2 1 AsyncChild 300043000 1554234566697", "12 2 1 CompileLeader 300050000 1",
+                    "12 2 1 JobDelay 300060000 2000", "147 0 0 Worker 300060100 4300"]
             output.write_text(chr(10).join(rows), encoding="ascii")
             report = parse(output, {(2, 1): row})
             self.assertEqual(report["transport_residual_us"]["p50"], 19)
             self.assertEqual(report["contention"], 4)
             self.assertEqual(report["truncated"], 2)
             self.assertEqual(report["counts"]["HostCalls"]["sum"], 2)
+            self.assertEqual(report["counts"]["AsyncChild"]["sum"], 1)
+            self.assertEqual(report["counts"]["CompileLeader"]["sum"], 1)
+            self.assertEqual(report["per_request_us"]["JobDelay"]["p50"], 2)
+            self.assertNotIn("Worker", report["events_us"])
             self.assertEqual(report["per_request_us"]["HostImports"]["p50"], 15)
             self.assertEqual(report["per_request_us"]["Reclamation"]["p50"], 0)
             self.assertNotIn("Guest", report["per_request_us"])

@@ -71,6 +71,8 @@ impl PreparationContext {
                 key.publication.as_ref(),
             )
         })?;
+        use latent_core::measurement::{Sample, Stage};
+        let sample = Sample::current();
         let job = self.observer.begin(&key.release);
         job.record_queue_wait(queue.started_nanos, queue.finished_nanos);
         let mut native = input.read_native(&authority, &job, worker_wait.as_ref())?;
@@ -87,6 +89,7 @@ impl PreparationContext {
                 ComponentIntegrity::VerifiedBySource,
             ),
             ArtifactInput::Source { source, limits } => {
+                let _reading = sample.span(Stage::RepositoryRead);
                 let fetch = job.stage(PreparationStage::RepositoryFetchVerified);
                 let artifact = match (worker_wait.as_ref(), eligibility.as_ref()) {
                     (Some(wait), Some(original)) => source.fetch_blocking_selected_with_wait(
@@ -115,6 +118,7 @@ impl PreparationContext {
                 ComponentIntegrity::Verify,
             ),
         };
+        let integrity_span = sample.span(Stage::Integrity);
         let validation = job.stage(PreparationStage::MetadataValidation);
         self.validate_repository_manifest(&artifact)?;
         self.validate_key(&artifact, &key)?;
@@ -153,6 +157,7 @@ impl PreparationContext {
             )?
         };
         validation.complete();
+        drop(integrity_span);
         if authentication.is_none() {
             match reservation.rekey(handle.clone())? {
                 PrepareAccess::Hit(runtime) => {

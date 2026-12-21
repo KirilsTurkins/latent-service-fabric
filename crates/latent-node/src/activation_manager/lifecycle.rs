@@ -200,6 +200,18 @@ impl Lifecycle {
         self.publish(outcome)
     }
 
+    pub(super) fn receipt(mut self, outcome: ActivationOutcome) -> super::ActivationReceipt {
+        let activation_id = self.activation_id().clone();
+        self.reclaim();
+        let outcome = self.publish(outcome);
+        // Terminal observation needs the pin. The receipt is its final owner.
+        super::ActivationReceipt {
+            activation_id,
+            resolved_revision: self.resolved.take(),
+            outcome,
+        }
+    }
+
     pub(super) async fn complete_transaction(
         &mut self,
         mut outcome: ActivationOutcome,

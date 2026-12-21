@@ -66,7 +66,7 @@ impl PreparationContext {
         request: &ExecutionRequest,
     ) -> Result<ExecutionEligibility, PlatformError> {
         self.check_runtime(runtime)?;
-        if runtime.descriptor != request.prepared {
+        if runtime.descriptor() != &request.prepared {
             return Err(denied("prepared-admission-descriptor-mismatch"));
         }
         if request

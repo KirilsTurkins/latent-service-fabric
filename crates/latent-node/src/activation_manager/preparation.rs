@@ -23,8 +23,8 @@ impl Inner {
         budget: &ActivationBudget,
         transport: &TransportStop,
     ) -> Result<(PreparationKey, PreparedReadiness), PlatformError> {
-        let _ready = latent_core::measurement::Sample::for_activation(&envelope.activation_id.0)
-            .span(latent_core::measurement::Stage::Readiness);
+        let sample = latent_core::measurement::Sample::for_activation(&envelope.activation_id.0);
+        let _ready = sample.span(latent_core::measurement::Stage::Readiness);
         let release = &envelope
             .resolved_revision
             .as_ref()
@@ -45,13 +45,15 @@ impl Inner {
         }
         let read_wait = wait::Timer;
         let ready = stage(
-            self.dependencies
-                .backend
-                .prepare_ready_from_repository_with_wait(
-                    Arc::clone(&self.dependencies.artifacts),
-                    key.clone(),
-                    &read_wait,
-                ),
+            sample.instrument(
+                self.dependencies
+                    .backend
+                    .prepare_ready_from_repository_with_wait(
+                        Arc::clone(&self.dependencies.artifacts),
+                        key.clone(),
+                        &read_wait,
+                    ),
+            ),
             token,
             budget.deadline().monotonic(),
             &self.clock,

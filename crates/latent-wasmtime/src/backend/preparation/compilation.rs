@@ -147,7 +147,11 @@ impl super::super::PreparationContext {
             verification_bytes,
         )?;
         let compilation = job.stage(PreparationStage::ComponentNew);
-        let component = Component::new(&self.engine, &artifact.component_bytes);
+        let component = {
+            use latent_core::measurement::{Sample, Stage};
+            let _generating = Sample::current().span(Stage::TranslationAndCodegen);
+            Component::new(&self.engine, &artifact.component_bytes)
+        };
         if component.is_ok() {
             compilation.complete();
         } else {
@@ -242,6 +246,8 @@ impl super::super::PreparationContext {
                 key.publication.as_ref(),
             )
         })?;
+        use latent_core::measurement::{Sample, Stage};
+        let plan = Sample::current().span(Stage::LinkAndPlan);
         let linking = job.stage(PreparationStage::SurfaceLink);
         let surface = surface::validate_with_providers(
             component,
@@ -321,7 +327,7 @@ impl super::super::PreparationContext {
             pre,
             declared_budget,
             surface,
-            descriptor,
+            descriptor: Arc::new(descriptor),
             authentication: input.authentication,
             eligibility: input.eligibility,
             threading,
@@ -332,6 +338,7 @@ impl super::super::PreparationContext {
             _native_image: native_image,
         });
         linking.complete();
+        drop(plan);
         WorkerWindow::check(wait, || self.check_runtime(&runtime))?;
         Ok(runtime)
     }

@@ -1,4 +1,5 @@
-use latent_activation::{ActivationEvent, ActivationOutcome};
+use super::state::Event;
+use latent_activation::ActivationOutcome;
 use latent_core::{
     ActivationId, ActivationPhase, ActivationTerminalState, BudgetConsumption, Metadata,
     PlatformError, PlatformErrorCode,
@@ -93,11 +94,12 @@ impl JournalOwner {
         let now = sample
             .unix_millis()
             .max(record.status.last_updated_unix_millis);
-        record.status.metadata.extend(attributes.clone());
+        if !attributes.is_empty() {
+            record.status.metadata.extend(attributes.clone());
+        }
         record.status.phase = phase;
         record.status.last_updated_unix_millis = now;
-        record.events.push(ActivationEvent {
-            activation_id: self.id.clone(),
+        record.events.push(Event {
             phase,
             terminal_state: None,
             occurred_at_unix_millis: now,
@@ -215,8 +217,7 @@ impl JournalOwner {
         record.status.final_consumption = Some(consumption(&outcome).clone());
         record.status.last_updated_unix_millis = now;
         record.status.terminal_at_unix_millis = Some(now);
-        record.events.push(ActivationEvent {
-            activation_id: self.id.clone(),
+        record.events.push(Event {
             phase: record.status.phase,
             terminal_state: Some(terminal_state),
             occurred_at_unix_millis: now,

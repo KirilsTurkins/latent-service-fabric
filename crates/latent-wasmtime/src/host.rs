@@ -311,6 +311,7 @@ impl HostState {
         clock: Arc<dyn ActivationClock>,
         clock_origin: Instant,
         sink: BoundedLogSink,
+        session: Option<latent_capabilities::broker::CapabilitySession>,
     ) -> Self {
         let logs = InvocationLogBuffer::new(
             config.invocation_log_maximum_entries,
@@ -325,7 +326,7 @@ impl HostState {
                 accounting.budget().bind_runtime_profile(limits);
             }
         }
-        let capabilities = capabilities::HostCapabilities::new(None, accounting.budget());
+        let capabilities = capabilities::HostCapabilities::new(session, accounting.budget());
         #[cfg(feature = "development-test-host")]
         let development_borrow_admission =
             crate::development_borrow_admission::Observer::for_activation(

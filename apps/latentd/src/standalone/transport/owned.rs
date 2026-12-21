@@ -1,7 +1,6 @@
 use std::convert::Infallible;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use http_body::{Body as HttpBody, Frame, SizeHint};
@@ -9,7 +8,7 @@ use tonic::body::Body;
 use tonic::codegen::{http::Response, Bytes};
 use tonic::Status;
 
-use super::signal::{Signal, SignalWaiter};
+use super::signal::SignalWaiter;
 use super::state::Guard;
 
 pub(super) type ResponseFuture =
@@ -19,8 +18,7 @@ pub(super) struct OwnedRpc {
     inner: Option<ResponseFuture>,
     rpc_guard: Option<Guard>,
     control_guard: Option<Guard>,
-    cancel: Arc<Signal>,
-    stopped: SignalWaiter,
+    stopped: Option<SignalWaiter>,
 }
 
 impl OwnedRpc {
@@ -28,14 +26,13 @@ impl OwnedRpc {
         inner: ResponseFuture,
         rpc_guard: Guard,
         control_guard: Option<Guard>,
-        cancel: Arc<Signal>,
+        stopped: SignalWaiter,
     ) -> Self {
         Self {
             inner: Some(inner),
             rpc_guard: Some(rpc_guard),
             control_guard,
-            stopped: cancel.listen(),
-            cancel,
+            stopped: Some(stopped),
         }
     }
     fn finish_inner(&mut self) {
@@ -47,7 +44,10 @@ impl OwnedRpc {
 impl Future for OwnedRpc {
     type Output = Result<Response<Body>, Infallible>;
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        if Pin::new(&mut self.stopped).poll(cx).is_ready() {
+        if Pin::new(self.stopped.as_mut().expect("live stop waiter"))
+            .poll(cx)
+            .is_ready()
+        {
             self.finish_inner();
             drop(self.rpc_guard.take());
             return Poll::Ready(Ok(
@@ -65,10 +65,12 @@ impl Future for OwnedRpc {
             Poll::Ready(Ok(response)) => {
                 self.finish_inner();
                 let guard = self.rpc_guard.take().expect("owned RPC guard");
-                let stopped = self.cancel.listen();
+                // The response body continues the same cancellation subscription.
+                // Its next poll replaces the waker if delivery moves tasks.
+                let stopped = self.stopped.take().expect("live stop waiter");
                 Poll::Ready(Ok(response.map(|body| {
                     Body::new(OwnedBody {
-                        inner: Some(Box::pin(body)),
+                        inner: Some(body),
                         guard: Some(guard),
                         stopped,
                     })
@@ -87,7 +89,7 @@ impl Drop for OwnedRpc {
 }
 
 struct OwnedBody {
-    inner: Option<Pin<Box<Body>>>,
+    inner: Option<Body>,
     guard: Option<Guard>,
     stopped: SignalWaiter,
 }
@@ -122,7 +124,7 @@ impl HttpBody for OwnedBody {
         let Some(inner) = self.inner.as_mut() else {
             return Poll::Ready(None);
         };
-        let result = inner.as_mut().poll_frame(cx);
+        let result = Pin::new(inner).poll_frame(cx);
         if matches!(result, Poll::Ready(None | Some(Err(_)))) {
             self.finish();
         }

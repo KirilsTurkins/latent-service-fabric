@@ -264,7 +264,7 @@ impl LocalActivationJournal {
             .records
             .get(activation_id)
             .filter(|record| &record.tenant == tenant)
-            .map_or_else(Vec::new, |record| record.events.clone()))
+            .map_or_else(Vec::new, |record| record.public_events()))
     }
 
     /// Scope remains locked through the existing registry's cancellation
@@ -355,7 +355,7 @@ impl ActivationJournal for LocalActivationJournal {
             Ok(state
                 .records
                 .get(activation_id)
-                .map_or_else(Vec::new, |record| record.events.clone()))
+                .map_or_else(Vec::new, |record| record.public_events()))
         })
     }
 }

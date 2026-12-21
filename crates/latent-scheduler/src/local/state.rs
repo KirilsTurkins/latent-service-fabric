@@ -19,6 +19,35 @@ type AssignmentPublication = (
     Result<PendingAssignment, PlatformError>,
 );
 
+/// Usually a single handoff. Keep that one inline, spilling only the
+/// additional grants of a multi-waiter pass. Always send after unlocking.
+#[derive(Default)]
+pub(super) struct Publications {
+    first: Option<AssignmentPublication>,
+    rest: Vec<AssignmentPublication>,
+}
+
+impl Publications {
+    fn push(&mut self, publication: AssignmentPublication) {
+        if self.first.is_none() {
+            self.first = Some(publication);
+        } else {
+            self.rest.push(publication);
+        }
+    }
+
+    fn send(&mut self) {
+        for (sender, outcome) in self.first.take().into_iter().chain(self.rest.drain(..)) {
+            let _ = sender.send(outcome);
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_empty(&self) -> bool {
+        self.first.is_none() && self.rest.is_empty()
+    }
+}
+
 pub(super) struct Inner {
     pub config: LocalSchedulerConfig,
     pub quotas: LocalQuotaProvider,
@@ -341,7 +370,7 @@ impl Inner {
     pub fn pump(self: &Arc<Self>, class: CellClass) -> bool {
         // Construct the bounded batch before the guard, so unwinding drops the
         // dispatcher before disposing any retained unaccepted assignment.
-        let mut publications = Vec::new();
+        let mut publications = Publications::default();
         let dispatch = {
             let mut state = self.lock();
             let queue = state.classes.get_mut(&class).expect("configured class");
@@ -363,23 +392,17 @@ impl Inner {
         self: &Arc<Self>,
         class: CellClass,
         dispatch: DispatchTurn,
-        publications: &mut Vec<AssignmentPublication>,
+        publications: &mut Publications,
     ) -> bool {
         let dispatched = self.pump_guarded(class, publications);
         drop(dispatch);
         // Waking a caller may synchronously attempt a descendant's nonqueueing
         // dispatch. Publish only after the original fair pass has unlocked.
-        for (sender, outcome) in publications.drain(..) {
-            let _ = sender.send(outcome);
-        }
+        publications.send();
         dispatched
     }
 
-    fn pump_guarded(
-        self: &Arc<Self>,
-        class: CellClass,
-        publications: &mut Vec<AssignmentPublication>,
-    ) -> bool {
+    fn pump_guarded(self: &Arc<Self>, class: CellClass, publications: &mut Publications) -> bool {
         let Some(pool) = self.pools.get(&class) else {
             return true;
         };
@@ -472,7 +495,7 @@ impl Inner {
         class: CellClass,
         entry: Entry,
         lease: crate::CellLease,
-        publications: &mut Vec<AssignmentPublication>,
+        publications: &mut Publications,
     ) {
         let id = entry.request.permit.activation_id().clone();
         if lease.activation_id != id
@@ -532,12 +555,7 @@ impl Inner {
         publications.push((entry.sender, Ok(pending)));
     }
 
-    fn finish_error(
-        &self,
-        entry: Entry,
-        error: PlatformError,
-        publications: &mut Vec<AssignmentPublication>,
-    ) {
+    fn finish_error(&self, entry: Entry, error: PlatformError, publications: &mut Publications) {
         let retired = {
             let mut state = self.lock();
             let id = entry.request.permit.activation_id();
@@ -607,15 +625,13 @@ impl Inner {
             (entries, retired)
         };
         for entry in entries {
-            let mut publications = Vec::new();
+            let mut publications = Publications::default();
             self.finish_error(
                 entry,
                 error(PlatformErrorCode::Unavailable, "shutdown"),
                 &mut publications,
             );
-            for (sender, outcome) in publications {
-                let _ = sender.send(outcome);
-            }
+            publications.send();
         }
         drop(retired);
     }

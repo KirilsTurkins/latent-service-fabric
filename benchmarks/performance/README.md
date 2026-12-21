@@ -133,6 +133,15 @@ of those stages. Backend setup, guest, post-return and reclamation come from
 the Wasmtime invocation timers. Host imports are inside guest time. Concurrent
 children and deferred cleanup may outlive their parent. Do not add these
 overlapping intervals. Missing measurements are unknown. Zero is observed.
+An `AsyncChild` record links a parent to an opaque child key. The summary
+counts edges even if the child was sampled out. `PrepareHit`, `CompileLeader`
+and `CompileFollower` identify the outcome of each compiler acquisition.
+`WaiterDelivery` can include `JobDelay` and worker time. The worker spans
+repository reads, integrity checks, Wasmtime component construction
+(`TranslationAndCodegen`) and linking. Worker completion can follow the
+last waiter's cancellation. `ResolveRetry` counts admission retries against
+the original pinned selection.
+
 The transport residual includes both network directions and client processing.
 Inspect contention, overflow and unattributed counts before interpreting tails.
 No payloads or credentials go into the stage buffer. The node writes it only

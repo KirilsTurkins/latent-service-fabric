@@ -124,7 +124,7 @@ async fn dropping_a_pending_wait_refunds_its_only_live_guard() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn ready_work_drops_its_wait_and_preexisting_cancellation_keeps_precedence() {
+async fn ready_work_never_arms_a_wait_and_preexisting_cancellation_keeps_precedence() {
     let source = Arc::new(Clock::new(true));
     let clock: Arc<dyn ActivationClock> = source.clone();
     let registry = ActivationCancellationRegistry::default();
@@ -141,7 +141,7 @@ async fn ready_work_drops_its_wait_and_preexisting_cancellation_keeps_precedence
         7
     );
     let observed = source.observer.snapshot();
-    assert_eq!((observed.armed, observed.dropped, observed.live), (1, 1, 0));
+    assert_eq!((observed.armed, observed.dropped, observed.live), (0, 0, 0));
     assert!(registration.handle().cancel("cancelled before poll"));
     let failure = stage(
         async { Ok(8) },
@@ -154,6 +154,34 @@ async fn ready_work_drops_its_wait_and_preexisting_cancellation_keeps_precedence
     .unwrap_err();
     assert_eq!(failure.code, PlatformErrorCode::Cancelled);
     assert_eq!(source.observer.snapshot(), observed);
+}
+
+#[tokio::test(start_paused = true)]
+async fn cancellation_during_first_pending_poll_is_never_lost_or_polled_again() {
+    let source = Arc::new(Clock::new(true));
+    let clock: Arc<dyn ActivationClock> = source.clone();
+    let registry = ActivationCancellationRegistry::default();
+    let registration = registry
+        .register(ActivationId("poll-race".to_owned()))
+        .unwrap();
+    let token = registration.token();
+    let transport = TransportStop::default();
+    let future = std::future::poll_fn(|_| {
+        assert!(registration.handle().cancel("while running"));
+        Poll::Pending::<Result<(), PlatformError>>
+    });
+    let mut staged = Box::pin(stage(
+        future,
+        &token,
+        Some(source.monotonic_now() + Duration::from_secs(1)),
+        &clock,
+        &transport,
+    ));
+    let Poll::Ready(Err(error)) = poll(staged.as_mut()) else {
+        panic!("lost a cancellation during subscription");
+    };
+    assert_eq!(error.code, PlatformErrorCode::Cancelled);
+    assert_eq!(source.observer.snapshot().armed, 0);
 }
 
 struct PendingReport(Arc<AtomicBool>);
@@ -197,9 +225,15 @@ async fn panicking_stage_drops_the_sleep_before_catch_returns() {
         .unwrap();
     let token = registration.token();
     let transport = TransportStop::default();
-    let failing = std::future::poll_fn(|_| -> Poll<Result<(), PlatformError>> {
-        panic!("injected stage panic");
-    });
+    let failing = async {
+        // Fail after suspension so there is an actual sleep to unwind.
+        tokio::task::yield_now().await;
+        assert_eq!(source.observer.snapshot().live, 1);
+        std::future::poll_fn(|_| -> Poll<Result<(), PlatformError>> {
+            panic!("injected stage panic");
+        })
+        .await
+    };
     let outcome = CatchPanic::new(stage(
         failing,
         &token,

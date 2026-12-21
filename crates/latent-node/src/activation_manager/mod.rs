@@ -192,14 +192,7 @@ fn handle(
                 BudgetConsumption::default(),
             ),
         };
-        let resolved_revision = lifecycle.resolved.clone();
-        let activation_id = lifecycle.activation_id().clone();
-        let outcome = lifecycle.complete(outcome);
-        ActivationReceipt {
-            activation_id,
-            resolved_revision,
-            outcome,
-        }
+        lifecycle.receipt(outcome)
     });
     ActivationHandle {
         activation_id,
