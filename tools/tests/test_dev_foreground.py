@@ -67,6 +67,43 @@ class ForegroundCalls(unittest.TestCase):
             active.call.assert_called_once()
             process.assert_not_called()
 
+    def test_build_retires_verification_but_an_unchanged_run_keeps_one_helper(self):
+        from contextlib import ExitStack
+        from types import SimpleNamespace
+        from tools.dev_workflow import compact_session as session
+
+        for unchanged in (False, True):
+            with self.subTest(unchanged=unchanged), ExitStack() as steps:
+                owner = object.__new__(session.Session)
+                owner.command, owner.view = steps, SimpleNamespace(identity='current')
+                owner.root, owner.installation = None, {}
+                previous = dict(workspace='old', host='parent', selection='kit', deployment=True,
+                                build=dict(buildKey='prior', attempt='last'))
+                item = dict(workspace='current', host='parent', installed=True, selection='kit')
+                if unchanged:
+                    item.update(identity='current', build={'attempt': 'done'}, configured=True)
+                owner.data = dict(active=previous, pending=item)
+                service = SimpleNamespace(channel=None)
+                connection = SimpleNamespace(backend=service)
+                retired = []
+
+                def verify(*_, command):
+                    service.channel = object()
+                    command.callback(setattr, service, 'channel', None)
+                    command.callback(retired.append, 'closed')
+                    return None, connection
+
+                owner.needs_fresh = lambda _: False
+                owner.step = lambda _: ExitStack()
+                with patch.object(session.compact_revisions, 'unallocated', return_value=False), \
+                        patch.object(session, 'verify_workspace', side_effect=verify):
+                    owner.prepare()
+                self.assertEqual(retired, [] if unchanged else ['closed'])
+                self.assertIs(owner.resume_helper, None if unchanged else service)
+                self.assertEqual(connection.prior_tools, dict(workspace='old', buildKey='prior', attempt='last'))
+                self.assertEqual(service.channel is not None, unchanged)
+            self.assertEqual(retired, ['closed'])
+
     def test_verified_helper_cannot_change_mid_command(self):
         import zipfile
         with tempfile.TemporaryDirectory() as work:

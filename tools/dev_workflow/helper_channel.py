@@ -147,6 +147,8 @@ def connect(backend):
                 raise DevError("helper-identity-or-startup-failed") from None
             require(banner in (READY, LEGACY), "helper-handshake")
             if banner == READY:
+                # A fresh pipe always starts with its own protocol handshake.
+                backend.negotiated = False
                 backend.channel = channel
             yield
         finally:

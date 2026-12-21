@@ -165,6 +165,7 @@ class Session:
         self.unchanged = None
         self.node_started = False
         self.command = None
+        self.resume_helper = None
 
     def check_inputs(self):
         require(store.project_home(self.root, self.directory) == self.home and
@@ -251,15 +252,21 @@ class Session:
                         and compact_revisions.unallocated(self.root, item, refused=True)):
                     self.save(pending=None)
                 raise
-        with self.step('verify'):
-            self.ws, self.connection = verify_workspace(self.root, item, self.installation, command=self.command)
-        # A pending revision can read verified compiler inputs from the last
-        # deployed revision. Never offer a failed, partial or different kit.
-        if (item.get('host') and active and item is not active and active.get('host') == item['host']
-                and active.get('selection') == item['selection'] and active.get('deployment')
-                and getattr(self.connection.backend, 'channel', None) is not None):
-            self.connection.prior_tools = {k: active['build'][k] for k in ('buildKey', 'attempt')}
-            self.connection.prior_tools['workspace'] = active['workspace']
+        with self.step('verify'), ExitStack() as verification:
+            # Compilers run in their own process. Retire the verified status
+            # helper first so its working set does not overlap the build.
+            separate = self.command is not None and not self.built(item)
+            self.ws, self.connection = verify_workspace(
+                self.root, item, self.installation, command=verification if separate else self.command)
+            backend = getattr(self.connection, 'backend', self.connection)
+            live = getattr(backend, 'channel', None) is not None
+            self.resume_helper = backend if separate and live else None
+            # Only offer inputs from the matching deployed revision. The
+            # separate build still rechecks the owner and every reused byte.
+            if (live and item.get('host') and active and item is not active and active.get('host') == item['host']
+                    and active.get('selection') == item['selection'] and active.get('deployment')):
+                self.connection.prior_tools = {k: active['build'][k] for k in ('buildKey', 'attempt')}
+                self.connection.prior_tools['workspace'] = active['workspace']
         self.item = item
 
     def install(self, item):
@@ -335,10 +342,13 @@ class Session:
         self.check()
         return invoke(request['identity'])
 
+    def built(self, item):
+        return item.get('identity') == self.view.identity and item.get('build') and item.get('configured')
+
     def compile(self):
         view = self.view
         self.check()
-        if self.item.get('identity') == view.identity and self.item.get('build') and self.item.get('configured'):
+        if self.built(self.item):
             return self.item['build']
         with self.step('build'), view.private(self.root) as source, state.lock(self.ws):
             self.check()
@@ -499,8 +509,12 @@ class Session:
                 self.prepare()
                 result = {'service': self.view.spec.service, 'workspace': self.item['workspace'],
                           'backend': self.installation['backend'], 'timingsMillis': self.timings}
-                with foreground.lease(self.connection) as alive:
+                with foreground.lease(self.connection) as alive, ExitStack() as runtime:
                     result['build'] = self.compile()
+                    if self.resume_helper is not None:
+                        from . import helper_channel
+                        alive()
+                        runtime.enter_context(helper_channel.connect(self.resume_helper))
                     if command == 'portable':
                         from . import compact_portable
                         with self.step('portable'), state.lock(self.ws):
