@@ -130,6 +130,12 @@ pub async fn install(
     secrets.reload(0, specs).unwrap().await.unwrap();
     let credentials = ["a", "b"]
         .into_iter()
+        .filter(|name| {
+            config
+                .bindings
+                .iter()
+                .any(|b| b.tenant == format!("tenant-{name}"))
+        })
         .map(|name| NatsCredential {
             username: Some(format!("trigger-{name}")),
             secret: secrets

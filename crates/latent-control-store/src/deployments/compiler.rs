@@ -394,9 +394,12 @@ async fn compile_catalog_inner(
             ));
         }
         if versions.len() != deployments.len()
-            || versions.iter().any(|(id, stamp)| {
-                *stamp == 0 || *stamp > generation.0 || !deployments.contains_key(id)
-            })
+            || versions
+                .iter()
+                .zip(deployments.keys())
+                .any(|((id, stamp), expected)| {
+                    *stamp == 0 || *stamp > generation.0 || id != expected
+                })
         {
             return Err(error(
                 PlatformErrorCode::CorruptArtifact,

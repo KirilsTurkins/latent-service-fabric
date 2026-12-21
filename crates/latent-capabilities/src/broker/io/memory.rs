@@ -169,6 +169,20 @@ impl IoMemory {
             .as_ref()
             .is_some_and(|guard| guard.is_from_budget(budget))
     }
+    /// Called only on a fresh output allowance paired with the same operation.
+    /// Transfer the already confirmed backing without confirming a second one.
+    pub(super) fn exchange_backing(
+        &mut self,
+        resident: &mut Option<latent_core::budget::HostMemoryReservation>,
+    ) -> bool {
+        if self.host.as_ref().map(|guard| guard.bytes())
+            != resident.as_ref().map(|guard| guard.bytes())
+        {
+            return false;
+        }
+        std::mem::swap(&mut self.host, resident);
+        true
+    }
     pub(super) fn confirm_host_capacity(
         &mut self,
         capacity_bytes: usize,

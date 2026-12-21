@@ -44,7 +44,7 @@ pub struct LocalSinkSnapshot {
 enum Record {
     Owned(TelemetryRecord),
     Lifecycle(crate::pipeline::ActivationMetric),
-    Phase(crate::observer::PhaseLog),
+    Event(crate::observer::LifecycleRecord),
 }
 
 #[derive(Debug)]
@@ -93,7 +93,7 @@ impl StructuredLocalSink {
             .iter()
             .map(|stored| match &stored.record {
                 Record::Owned(record) => record.clone(),
-                Record::Phase(log) => TelemetryRecord::Log(log.clone().materialize()),
+                Record::Event(log) => log.clone().materialize(usize::MAX),
                 Record::Lifecycle(point) => TelemetryRecord::Metric(point.materialize()),
             })
             .collect()
@@ -131,14 +131,14 @@ impl StructuredLocalSink {
         )
     }
 
-    pub(crate) fn push_phase_log(
+    pub(crate) fn push_lifecycle_record(
         &self,
-        log: crate::observer::PhaseLog,
+        log: crate::observer::LifecycleRecord,
     ) -> Result<(), PlatformError> {
         let bytes = log
             .bytes()
             .filter(|&bytes| bytes <= self.config.maximum_bytes);
-        self.retain(Record::Phase(log), bytes)
+        self.retain(Record::Event(log), bytes)
     }
 
     fn retain(&self, record: Record, bytes: Option<usize>) -> Result<(), PlatformError> {

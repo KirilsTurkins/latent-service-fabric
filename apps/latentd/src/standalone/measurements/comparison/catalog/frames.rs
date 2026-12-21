@@ -132,7 +132,7 @@ pub(super) fn run(
     let expected = node.deployments.resolve(&input.target, Some(&input.key));
     let finished = clock.elapsed();
     counts.returned(Operation::Resolve, expected.is_ok());
-    let preflight = resolve::outcome(&expected)?;
+    let preflight = resolve::outcome(node, &expected)?;
     let mut row = preflight.clone();
     row["kind"] = json!("allocation-preflight");
     row["case"] = json!(case);

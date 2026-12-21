@@ -50,21 +50,43 @@ pub(super) async fn read(
     limits: HttpLimits,
     head: bool,
 ) -> Result<HttpResponse, HttpError> {
-    let mut encoded = call
-        .io()
-        .buffer(limits.maximum_encoded_response_bytes, 1024)?;
-    if !head && response.status().as_u16() != 204 && response.status().as_u16() != 304 {
-        if let Some(length) = response.headers().get("content-length") {
-            let length = length
-                .to_str()
-                .map_err(|_| HttpError::ConnectionFailed)?
-                .parse::<u64>()
-                .map_err(|_| HttpError::ConnectionFailed)?;
-            if length > limits.maximum_encoded_response_bytes as u64 {
-                return Err(HttpError::ResponseTooLarge);
-            }
-        }
+    let suppressed = head || matches!(response.status().as_u16(), 204 | 304);
+    let known = if suppressed {
+        Some(0)
+    } else {
+        response
+            .headers()
+            .get("content-length")
+            .map(|length| {
+                let count = length
+                    .to_str()
+                    .map_err(|_| HttpError::ConnectionFailed)?
+                    .parse::<u64>()
+                    .map_err(|_| HttpError::ConnectionFailed)?;
+                usize::try_from(count)
+                    .ok()
+                    .filter(|n| *n <= limits.maximum_encoded_response_bytes)
+                    .ok_or(HttpError::ResponseTooLarge)
+            })
+            .transpose()?
+    };
+    let identity = response
+        .headers()
+        .get("content-encoding")
+        .is_none_or(|v| v.as_bytes().eq_ignore_ascii_case(b"identity"));
+    // An identity frame is already in its final representation. Charge and
+    // fill its single fixed buffer under both ceilings. Unknown lengths
+    // retain the configured maximum and all frames still pass the live limit.
+    let mut capacity = known.unwrap_or(limits.maximum_encoded_response_bytes);
+    if identity {
+        capacity = capacity.min(limits.maximum_response_body_bytes);
     }
+    let mut encoded = call.io().buffer(capacity.max(1), 1024)?;
+    let header_bytes = response
+        .headers()
+        .iter()
+        .map(|(n, v)| n.as_str().len() + v.as_bytes().len() + 4)
+        .sum::<usize>();
     let trailer_limits = HttpLimits {
         maximum_headers: limits
             .maximum_headers
@@ -72,13 +94,7 @@ pub(super) async fn read(
             .ok_or(HttpError::ResponseTooLarge)?,
         maximum_header_bytes: limits
             .maximum_header_bytes
-            .checked_sub(
-                response
-                    .headers()
-                    .iter()
-                    .map(|(n, v)| n.as_str().len() + v.as_bytes().len() + 4)
-                    .sum(),
-            )
+            .checked_sub(header_bytes)
             .ok_or(HttpError::ResponseTooLarge)?,
         ..limits
     };
@@ -127,19 +143,16 @@ pub(super) async fn read(
         .map_or(Ok("identity"), |v| {
             v.to_str().map_err(|_| HttpError::ConnectionFailed)
         })?;
-    let mut decoded = call.io().buffer(limits.maximum_response_body_bytes, 1024)?;
-    if head || matches!(response.status().as_u16(), 204 | 304) {
-        if !encoded.bytes().is_empty() {
+    if !suppressed && known.is_some_and(|n| encoded.bytes().len() != n) {
+        return Err(HttpError::ConnectionFailed);
+    }
+    let decoded = if suppressed || identity {
+        if suppressed && !encoded.bytes().is_empty() {
             return Err(HttpError::ConnectionFailed);
         }
-    } else if encoding.eq_ignore_ascii_case("identity") {
-        if encoded.bytes().len() > decoded.capacity() {
-            return Err(HttpError::ResponseTooLarge);
-        }
-        let count = encoded.bytes().len();
-        decoded.spare_mut()?[..count].copy_from_slice(encoded.bytes());
-        decoded.advance_written(count)?;
+        encoded
     } else {
+        let mut decoded = call.io().buffer(limits.maximum_response_body_bytes, 1024)?;
         // Both encoded and decoded storage are prepaid. The decoder only reads
         // that finite slice; no network read or unbounded read_to_end is hidden.
         let _window = call.io().reserve_scratch(64 * 1024, 512)?;
@@ -166,8 +179,11 @@ pub(super) async fn read(
             }
             _ => return Err(HttpError::ConnectionFailed),
         }
-    }
-    let mut output = call.io().buffer(limits.maximum_header_bytes, 1024)?;
+        decoded
+    };
+    // Two separator bytes per retained field fit inside the four wire
+    // delimiters charged above, even before stripping hop-by-hop fields.
+    let mut output = call.io().buffer(header_bytes.max(1), 1024)?;
     for (name, value) in response.headers() {
         if headers::hop(name.as_str())
             || name == "content-length"

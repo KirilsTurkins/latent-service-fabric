@@ -14,7 +14,7 @@ import uuid
 
 from provider_test_images import image as provider_image
 from run_oci_registry_tests import command, certificates
-from nats_test_support import Client, PASSWORD
+from nats_test_support import Client, event_configuration
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = provider_image("NATS")
@@ -71,16 +71,7 @@ def run(args, directory):
             port=int(command(["docker","exec",args.cargo_container,"python3","-c",
                 "import socket; s=socket.socket(); s.bind(('127.0.0.1',0)); print(s.getsockname()[1])"]))
             network=["--network","container:"+args.cargo_container]
-        config={"server_name":"lsf-conformance","port":port,"max_connections":32,"max_subscriptions":32,
-            "max_payload":65536,"write_deadline":"1s",
-            "jetstream":{"store_dir":"/data","max_memory_store":16777216,"max_file_store":16777216},
-            "tls":{"cert_file":"/fixtures/server.pem","key_file":"/fixtures/server.key","handshake_first":True},
-            "authorization":{"users":[
-                {"user":"operator","password":PASSWORD,"permissions":{"publish":["$JS.API.>","lsf.trigger.a","lsf.trigger.b"],"subscribe":["_INBOX.ADMIN.>"]}},
-                {"user":"trigger-a","password":PASSWORD,"permissions":{"publish":["$JS.API.CONSUMER.INFO.TRIGGERA.*","$JS.API.CONSUMER.MSG.NEXT.TRIGGERA.*","$JS.ACK.TRIGGERA.>"],"subscribe":["_INBOX.LSF.>"]}},
-                {"user":"trigger-b","password":PASSWORD,"permissions":{"publish":["$JS.API.CONSUMER.INFO.TRIGGERB.*","$JS.API.CONSUMER.MSG.NEXT.TRIGGERB.*","$JS.ACK.TRIGGERB.>"],"subscribe":["_INBOX.LSF.>"]}},
-                {"user":"publisher","password":PASSWORD,"permissions":{"publish":["lsf.tests.allowed","lsf.tests.unrouted"],"subscribe":["_INBOX.LSF.>"]}},
-                {"user":"other","password":PASSWORD,"permissions":{"publish":["lsf.other.allowed"],"subscribe":["_INBOX.LSF.>"]}}]}}
+        config = event_configuration(port, Path("/fixtures"), "/data")
         (directory/"nats.conf").write_text(json.dumps(config),encoding="ascii")
         (directory/"nats.conf").chmod(0o644)
         identity=command(["docker","run","--detach","--name",name,"--label",f"{LABEL}={token}",*network,

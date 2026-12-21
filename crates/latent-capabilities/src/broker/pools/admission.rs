@@ -792,6 +792,29 @@ mod native_tests {
         assert_eq!(control.budget.host_memory_bytes(), baseline);
         assert_eq!(control.budget.outstanding_reservations(), guards);
 
+        let call = setup.call(&session).await;
+        let mut data = call.io().buffer(8, 512).unwrap();
+        let prepared = call.io().reserve_copy(8, 512).unwrap();
+        data.spare_mut().unwrap().copy_from_slice(b"transfer");
+        data.advance_written(8).unwrap();
+        let mut chunk = BlobChunk::new(data, prepared, call).unwrap();
+        let original = chunk.bytes().as_ptr() as usize;
+        let before = control.budget.host_memory_bytes();
+        let lowered = chunk.take_for_lowering().unwrap();
+        assert_eq!(lowered.as_ptr() as usize, original);
+        assert!(chunk.bytes().is_empty());
+        assert_eq!(control.budget.host_memory_bytes(), before);
+        assert!(matches!(
+            chunk.take_for_lowering(),
+            Err(BlobError::InvalidState)
+        ));
+        drop(chunk);
+        assert_eq!(setup.pools.snapshot().unwrap().running_requests, 1);
+        assert_eq!(lowered.as_ref(), b"transfer");
+        drop(lowered);
+        assert_eq!(control.budget.host_memory_bytes(), baseline);
+        assert_eq!(setup.pools.inner.io.snapshot(), Default::default());
+
         // The reverse lifetime also keeps Request/Operation: dropping the copy
         // requests cleaning, but cannot return the still-retained source quota.
         let call = setup.call(&session).await;

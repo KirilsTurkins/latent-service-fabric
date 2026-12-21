@@ -15,6 +15,49 @@ use std::sync::Arc;
 use tokio::sync::OwnedSemaphorePermit;
 
 impl HttpOciRegistry {
+    /// Keep transfer and ordering decisions next to the cache ownership rules.
+    /// The entire graph has already been leased and checked against the config.
+    pub(crate) async fn download_layers(
+        &self,
+        descriptors: &[latent_artifacts::package::ArtifactDescriptor],
+        operation: Arc<Operation>,
+        graph: &mut OwnedSemaphorePermit,
+    ) -> Result<Vec<Box<[u8]>>> {
+        let mut layers = Vec::with_capacity(descriptors.len());
+        let mut pending = descriptors.iter().peekable();
+        while let Some(descriptor) = pending.next() {
+            let first = super::blob_descriptor(descriptor);
+            if self.cache.is_none()
+                && pending
+                    .peek()
+                    .is_some_and(|next| next.digest != descriptor.digest)
+            {
+                if let Some(_slot) = self.transport.spare_download_slot() {
+                    let second =
+                        super::blob_descriptor(pending.next().expect("checked descriptor"));
+                    // No task outlives this call. Both GETs and all body reads
+                    // use the parent deadline. Keep the extra slot through
+                    // retirement of both futures, including a failed peer.
+                    let (left, right) = tokio::try_join!(
+                        self.fetch_blob(&first, operation.deadline),
+                        self.fetch_blob(&second, operation.deadline),
+                    )?;
+                    layers.push(left.into_boxed_slice());
+                    layers.push(right.into_boxed_slice());
+                    continue;
+                }
+            }
+            let bytes = self
+                .fetch_package_blob(&first, operation.clone(), graph)
+                .await?;
+            layers.push(bytes.into_boxed_slice());
+        }
+        Ok(layers)
+    }
+
+    /// Return the exact digest and length checked bytes. A cache pin alone
+    /// is insufficient. Every hit requires current remote authorization and
+    /// a complete validated read into the operation's own buffer.
     pub(super) async fn fetch_package_blob(
         &self,
         descriptor: &OciDescriptor,

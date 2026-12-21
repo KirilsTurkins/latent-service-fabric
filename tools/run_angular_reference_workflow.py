@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -51,6 +52,21 @@ def browser_wait(client, process, phase):
     require(event == {"event": "waiting", "phase": phase}, "reference-browser-phase")
 
 
+def renderer_sample(node):
+    """Sample the unreaped node only. High water is cumulative since process start."""
+    from tools.phase3_resource_os import proc_stat
+
+    require(not node.owner.finished and not node.owner.exited(), "reference-live-node")
+    root = Path("/proc") / str(node.owner.process.pid)
+    stat = proc_stat((root / "stat").read_text(encoding="ascii"))
+    status = (root / "status").read_text(encoding="ascii").splitlines()
+    memory = {line.split(":")[0]: int(line.split()[1]) * 1024
+              for line in status if line.startswith(("VmHWM:", "VmRSS:")) and line.endswith(" kB")}
+    return {"nodeCpuTicks": int(stat["userTicks"]) + int(stat["systemTicks"]),
+            "ticksPerSecond": os.sysconf("SC_CLK_TCK"), "rssBytes": memory["VmRSS"],
+            "highWaterRssBytes": memory["VmHWM"]}
+
+
 def browser_result(client, process):
     result = process.complete(min(client.deadline, time.monotonic() + 75))
     if result.returncode != 0:
@@ -59,6 +75,8 @@ def browser_result(client, process):
     record = json.loads(result.stdout)
     require(record["schemaVersion"] == "latent.angular.reference.browser.v1" and record["passed"] is True
             and record["transport"] == "real-http" and process.owner.finished, "reference-browser-receipt")
+    expected = ["/", "/data", "/"] if record["mode"] == "public" else []
+    require([entry["route"] for entry in record["timings"]] == expected, "reference-timing-routes")
     return record
 
 
@@ -124,6 +142,7 @@ def run(args, report):
             require(report["assetsBeforePreparation"]["after"]["cache"]["entries"] == "0", "reference-assets-prepared-renderer")
             report["provider"] = configure_grant(client, node, publications)
             stage(report, "isolated-native-preparation")
+            samples = report["rendererResources"] = {"beforePreparation": renderer_sample(node)}
             report["preparation"] = {}
             for name in ("green", "blue"):
                 started = time.monotonic()
@@ -131,12 +150,18 @@ def run(args, report):
                 report["preparation"][name] = {"millis": int((time.monotonic() - started) * 1000),
                                                "misses": native_cache_audit(client, records[name], "cache-miss")}
             deploy(client, records["green"], publications["green"])
+            samples["beforeCold"] = renderer_sample(node)
             report["cold"] = invoke(client, records, publications, "reference-cold")
+            samples["beforeWarm"] = renderer_sample(node)
             report["warm"] = invoke(client, records, publications, "reference-warm")
+            samples["afterWarm"] = renderer_sample(node)
             trigger(client, records, publications, "green", 1)
             stage(report, "real-public-browser")
+            samples["beforeBrowser"] = renderer_sample(node)
             frontend = browser(client, args, records, publications, "public")
             browser_wait(client, frontend, "promoted")
+            samples["afterBrowser"] = renderer_sample(node)
+            report["afterBrowser"] = wait_idle(client)
             stage(report, "provider-cancellation-and-recovery")
             report["cancellations"] = cancellations(client, node, peer, records, publications)
             stage(report, "pinned-inflight-render-and-canary")
@@ -202,6 +227,8 @@ def run(args, report):
             require(stopped["event"] == "stopped" and stopped["requests"] == stopped["authorized"]
                     and stopped["deniedConnections"] == 0 and stopped["held"] == stopped["closedHeld"] + stopped["releasedHeld"]
                     and stopped["closedHeld"] == 3 and stopped["releasedHeld"] == 1, "reference-peer-cleanup-or-authority")
+            # Two independent /data navigations and the recovery request after a disconnect.
+            require(stopped["requests"] - stopped["held"] == 3, "reference-provider-fetch-count")
             report["upstream"] = stopped
             report["peerReaped"] = peer.owner.finished and peer.closed
             peer = None

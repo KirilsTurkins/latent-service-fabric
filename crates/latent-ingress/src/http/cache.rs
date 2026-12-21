@@ -251,10 +251,18 @@ impl ResponseCache {
             scope.revision,
             scope.renderer_profile,
             scope.trigger,
-            &scope.route_generation.to_string(),
-            &scope.state_version.to_string(),
-            &policy.generation.to_string(),
-            &principal.subject,
+        ] {
+            append(&mut key, value)?;
+        }
+        for number in [
+            scope.route_generation,
+            scope.state_version,
+            policy.generation,
+        ] {
+            append_number(&mut key, number)?;
+        }
+        for value in [
+            principal.subject.as_str(),
             match request.data.scheme {
                 Scheme::Http => "http",
                 Scheme::Https => "https",
@@ -337,7 +345,8 @@ impl CacheRequest {
         if state.closed || state.generation != self.generation || Instant::now() >= expires {
             return None;
         }
-        state.entries.retain(|entry| Instant::now() < entry.expires);
+        let now = Instant::now();
+        state.entries.retain(|entry| now < entry.expires);
         while accounting.entries.load(Ordering::Acquire) >= MAX_ENTRIES
             || accounting.bytes.load(Ordering::Acquire) > MAX_CACHE_BYTES - MAX_ENTRY_BYTES
         {
@@ -372,16 +381,23 @@ impl CacheRequest {
         })
     }
 }
-fn append(key: &mut String, value: &str) -> Option<()> {
+fn append_length(key: &mut String, n: usize) -> Option<()> {
     use std::fmt::Write;
-    let length = value.len().to_string();
-    if key
-        .len()
-        .checked_add(length.len() + 1)?
-        .checked_add(value.len())?
-        > MAX_KEY_BYTES
-    {
+    let digits = n.checked_ilog10().unwrap_or(0) as usize + 1;
+    if key.len().checked_add(digits + 1)?.checked_add(n)? > MAX_KEY_BYTES {
         return None;
     }
-    write!(key, "{length}:{value}").ok()
+    write!(key, "{n}:").ok()
+}
+
+fn append(key: &mut String, value: &str) -> Option<()> {
+    append_length(key, value.len())?;
+    key.push_str(value);
+    Some(())
+}
+
+fn append_number(key: &mut String, value: u64) -> Option<()> {
+    use std::fmt::Write;
+    append_length(key, value.checked_ilog10().unwrap_or(0) as usize + 1)?;
+    write!(key, "{value}").ok()
 }

@@ -93,6 +93,11 @@ impl CompiledCatalog {
                 "route-has-no-positive-weight",
             ));
         }
+        // With exactly one positive destination every bucket resolves to it.
+        // Keep the target, routing key and zero-weight checks above this path.
+        if let [only] = candidates {
+            return Ok(self.record(only.record));
+        }
         let bucket = selection_hash(target, key) % endpoint.total_weight;
         let index = candidates.partition_point(|candidate| candidate.cumulative_weight <= bucket);
         Ok(self.record(candidates[index].record))

@@ -10,6 +10,8 @@ use super::Result;
 pub(super) struct Plan {
     pub schema: String,
     pub profile: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub aliases: bool,
     pub repetition: u32,
     pub variant: String,
     pub shape: String,
@@ -29,6 +31,7 @@ impl Plan {
     pub fn validate(&self) -> Result<()> {
         if self.schema != "latent.optimization.catalog-plan.v1"
             || !matches!(self.profile.as_str(), "smoke" | "full")
+            || (self.aliases && self.mode == "allocation")
             || !matches!(self.variant.as_str(), "control" | "candidate")
             || !matches!(self.shape.as_str(), "distinct" | "shared")
             || !matches!(self.mode.as_str(), "initial" | "reopen" | "allocation")
@@ -66,6 +69,16 @@ impl Plan {
         }
     }
 
+    // Independent deployment IDs and named routes may select the same immutable
+    // publication. Keep the lifecycle ledger at its shipping hard limit.
+    pub fn publications(&self) -> u32 {
+        match (self.aliases, self.full()) {
+            (true, true) => 10_000,
+            (true, false) => 4,
+            _ => self.count(),
+        }
+    }
+
     pub fn samples(&self, case: &str) -> u32 {
         match (self.full(), case) {
             (true, "default-success" | "named-success") => 5_000,
@@ -87,9 +100,9 @@ impl Plan {
         match self.mode.as_str() {
             "initial" => {
                 if self.full() {
-                    148_013
+                    48_013 + u64::from(self.publications())
                 } else {
-                    604
+                    588 + u64::from(self.publications())
                 }
             }
             "reopen" => 7,
@@ -110,7 +123,7 @@ impl Plan {
     pub fn population(&self) -> Value {
         let (publications, applies, resolves, pins, policies) = match self.mode.as_str() {
             "initial" => (
-                self.count(),
+                self.publications(),
                 u32::try_from(self.scales().len()).expect("at most four scales") + 1,
                 if self.full() { 48_003 } else { 579 },
                 2,
@@ -132,7 +145,8 @@ impl Plan {
             "cells":[{"class":"standard","capacity":2,"queueCapacity":3,"maximumMemoryBytes":67_108_864}],
             "execution":{"maximumCpuFuel":10_000_000_000_u64,"maximumWallTimeMillis":5000,"maximumLogBytes":16384},
             "catalogs":{"releaseEntries":maximum,"releaseIndexBytes":1_073_741_824_u64,
-                "deployments":maximum,"deploymentStateBytes":1_073_741_824_u64},
+                "deployments":maximum,"deploymentStateBytes":1_073_741_824_u64,
+                "publicationStorageBytes":8_589_934_592_u64,"contentIndexBytes":1_073_741_824_u64},
             "cache":{"entries":4,"sourceBytes":67_108_864,"metadataBytes":16_777_216,"compiledImageBytes":268_435_456,"preparations":1},
             "retention":{"terminalEntries":64,"terminalTtlMillis":60_000,"bytes":20_971_520},
             "telemetry":{"queueEntries":256,"retainedEntries":128,"retainedBytes":1_048_576},"shutdownGraceMillis":500,
@@ -148,6 +162,7 @@ mod tests {
     fn closed_catalog_populations_match_every_counted_api_boundary() {
         let mut plan = Plan {
             schema: "latent.optimization.catalog-plan.v1".into(),
+            aliases: false,
             profile: "full".into(),
             repetition: 1,
             variant: "control".into(),
@@ -156,11 +171,21 @@ mod tests {
             sequence_ordinal: 1,
             case: None,
         };
-        for profile in ["smoke", "full"] {
+        for (profile, aliases) in [
+            ("smoke", false),
+            ("smoke", true),
+            ("full", true),
+            ("full", false),
+        ] {
+            plan.aliases = aliases;
             plan.profile = profile.into();
             for mode in ["initial", "reopen", "allocation"] {
                 plan.mode = mode.into();
                 plan.case = (mode == "allocation").then(|| CASES[0].to_owned());
+                if aliases && mode == "allocation" {
+                    assert!(plan.validate().is_err());
+                    continue;
+                }
                 plan.validate().unwrap();
                 let values = plan.population();
                 let sum: u64 = ["publications", "applies", "resolves", "pins", "policies"]

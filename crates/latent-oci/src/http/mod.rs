@@ -5,6 +5,7 @@ mod cache;
 mod config;
 mod network;
 mod pull;
+pub(crate) use pull::blob_descriptor;
 mod push;
 mod reference;
 mod referrers;

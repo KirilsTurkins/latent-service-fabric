@@ -72,7 +72,7 @@ impl Proof<'_> {
             "resolve",
             started,
             finished,
-            resolve::outcome(&result)?,
+            resolve::outcome(self.node, &result)?,
         )?;
         oracle.validate(
             &self.node.fixture,

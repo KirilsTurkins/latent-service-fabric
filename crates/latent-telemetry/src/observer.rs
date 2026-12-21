@@ -1,9 +1,9 @@
 //! Bounded correlation bookkeeping and nonblocking submission to the exporter.
 
 mod formatting;
+mod lifecycle;
 mod metrics;
-mod phase_log;
-pub(crate) use phase_log::PhaseLog;
+pub(crate) use lifecycle::LifecycleRecord;
 mod redaction;
 #[cfg(test)]
 mod tests;

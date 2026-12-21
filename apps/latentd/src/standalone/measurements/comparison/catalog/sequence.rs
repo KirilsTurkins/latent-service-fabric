@@ -36,7 +36,16 @@ pub(super) async fn run(
     };
     for &count in scales {
         deadline(plan, clock)?;
-        publish(node, writer, counts, plan, previous, count, clock).await?;
+        publish(
+            node,
+            writer,
+            counts,
+            plan,
+            previous,
+            count.min(plan.publications()),
+            clock,
+        )
+        .await?;
         // No desired-state request or oracle table exists at this checkpoint.
         observation::checkpoint(node, writer, clock, "artifact-only", count, false)?;
         let deployments = (previous..count)

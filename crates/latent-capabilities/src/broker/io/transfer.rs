@@ -139,7 +139,7 @@ pub struct IoOutputChunk {
 /// The bytes physically retire before their original reservation and transfer
 /// owners. There is no cloning, mutable buffer, or unowned Vec extraction API.
 pub struct IoOutputCopy {
-    bytes: Vec<u8>,
+    bytes: zeroize::Zeroizing<Vec<u8>>,
     _memory: IoMemory,
     _retention: CopyRetention,
 }
@@ -201,15 +201,12 @@ impl PreparedIoCopy {
     }
     pub(in crate::broker) fn finish_blob(
         mut self,
-        data: &IoBuffer,
+        data: &mut IoBuffer,
         owner: crate::broker::pools::PoolCall,
+        consume: bool,
     ) -> Result<IoOutputCopy, PlatformError> {
         self.check_blob(data, &owner)?;
-        let bytes = data.bytes().to_vec();
-        if bytes.capacity() > self.maximum {
-            return Err(capacity());
-        }
-        self.memory.confirm_host_capacity(bytes.capacity())?;
+        let bytes = data.lower_bytes(&mut self.memory, consume)?;
         Ok(IoOutputCopy {
             bytes,
             _memory: self.memory,
@@ -236,15 +233,19 @@ impl IoOutputChunk {
     /// Materialize the one prepaid copy. Its own affine owner retains the
     /// original charge even if the source resource closes before lowering.
     pub fn copy_bytes(&mut self) -> Result<IoOutputCopy, PlatformError> {
+        self.materialize(false)
+    }
+    /// A guest chunk permits one delivery. Move its payload when possible.
+    /// The source remains a live, charged resource until explicit retirement.
+    pub fn take_for_lowering(&mut self) -> Result<IoOutputCopy, PlatformError> {
+        self.materialize(true)
+    }
+    fn materialize(&mut self, consume: bool) -> Result<IoOutputCopy, PlatformError> {
         let copy = self.copy.as_mut().ok_or_else(invalid)?;
         self.bytes
             .operation
             .with_session(super::CapabilitySession::check_liveness)?;
-        let bytes = self.bytes.bytes().to_vec();
-        if bytes.capacity() > self.bytes.capacity() {
-            return Err(capacity());
-        }
-        copy.confirm_host_capacity(bytes.capacity())?;
+        let bytes = self.bytes.lower_bytes(copy, consume)?;
         Ok(IoOutputCopy {
             bytes,
             _memory: self.copy.take().expect("one checked copy allowance"),
@@ -872,6 +873,52 @@ mod native_tests {
         assert_eq!(control.budget.host_memory_bytes(), before + bytes);
         drop(buffer);
         assert_eq!(control.budget.host_memory_bytes(), baseline);
+    }
+
+    #[tokio::test]
+    async fn guest_lowering_moves_a_short_frame_and_preserves_both_owner_lifetimes() {
+        let fixture = Fixture::new(CapabilityBrokerLimits::default());
+        let (request, control) = native_request(&fixture, "native-output-move");
+        let session = fixture.session(&request, &control);
+        let io = IoRuntime::new(IoLimits::default()).unwrap();
+        let call = start(&io, &session).await;
+        let transfer = call
+            .transfer(IoTransferOptions {
+                maximum_chunk_bytes: 16,
+                maximum_outstanding_chunks: 1,
+            })
+            .unwrap();
+        let baseline = control.budget.host_memory_bytes();
+        for resource_first in [true, false] {
+            let mut buffer = transfer.output_buffer(16).unwrap();
+            buffer.spare_mut().unwrap()[..3].copy_from_slice(b"abc");
+            buffer.advance_written(3).unwrap();
+            let mut chunk = buffer.finish().unwrap();
+            let address = chunk.bytes().as_ptr() as usize;
+            let reserved = control.budget.host_memory_bytes();
+            let copy = chunk.take_for_lowering().unwrap();
+            assert_eq!(copy.as_ptr() as usize, address);
+            assert_eq!(copy.as_ref(), b"abc");
+            assert!(chunk.bytes().is_empty());
+            assert!(chunk.take_for_lowering().is_err());
+            assert!(chunk.copy_bytes().is_err());
+            assert_eq!(control.budget.host_memory_bytes(), reserved);
+            if resource_first {
+                drop(chunk);
+                assert!(transfer.output_buffer(1).is_err());
+                assert_eq!(copy.as_ref(), b"abc");
+                drop(copy);
+            } else {
+                drop(copy);
+                assert!(transfer.output_buffer(1).is_err());
+                drop(chunk);
+            }
+            assert_eq!(transfer.outstanding_chunks(), 0);
+            assert_eq!(control.budget.host_memory_bytes(), baseline);
+        }
+        assert_eq!(transfer.accepted_output_bytes(), 6);
+        drop((transfer, call));
+        assert_eq!(io.snapshot(), super::super::IoSnapshot::default());
     }
 
     #[tokio::test]

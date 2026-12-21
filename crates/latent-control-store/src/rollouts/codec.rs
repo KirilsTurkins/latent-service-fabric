@@ -120,9 +120,18 @@ impl Write for Limited {
             .checked_add(b.len())
             .filter(|n| *n <= self.maximum)
             .ok_or_else(|| std::io::Error::other("rollout byte limit"))?;
-        self.bytes
-            .try_reserve_exact(size - self.bytes.len())
-            .map_err(std::io::Error::other)?;
+        if size > self.bytes.capacity() {
+            let capacity = self
+                .bytes
+                .capacity()
+                .saturating_mul(2)
+                .max(128)
+                .max(size)
+                .min(self.maximum);
+            self.bytes
+                .try_reserve_exact(capacity - self.bytes.len())
+                .map_err(std::io::Error::other)?;
+        }
         self.bytes.extend_from_slice(b);
         Ok(b.len())
     }

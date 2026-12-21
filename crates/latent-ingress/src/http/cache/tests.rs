@@ -10,6 +10,26 @@ use latent_core::{
 };
 use serde_json::json;
 
+#[test]
+fn lengths_and_generations_match_the_original_byte_counted_keys() {
+    let mut key = String::new();
+    let mut expected = String::new();
+    for n in [0, 1, 9, 10, 99, 100, u64::MAX] {
+        append_number(&mut key, n).unwrap();
+        expected.push_str(&format!("{}:{n}", n.to_string().len()));
+    }
+    for value in ["", "a:b", "é", "0123456789"] {
+        append(&mut key, value).unwrap();
+        expected.push_str(&format!("{}:{value}", value.len()));
+    }
+    assert_eq!(key, expected);
+    let mut key = "x".repeat(MAX_KEY_BYTES - 2);
+    assert_eq!(append_number(&mut key, 0), None);
+    assert_eq!(key.len(), MAX_KEY_BYTES - 2);
+    append(&mut key, "").unwrap();
+    assert_eq!(key.len(), MAX_KEY_BYTES);
+}
+
 fn policy(tenant: &str) -> PublicCachePolicy {
     PublicCachePolicy {
         dependency_profile: DependencyProfile::ImmutablePublicV1,

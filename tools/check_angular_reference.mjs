@@ -21,6 +21,7 @@ const requests = [];
 const scripts = [];
 const scriptChecks = [];
 const results = [];
+const timings = [];
 const responseStatuses = [];
 const consoleObservations = [];
 const networkFailures = [];
@@ -72,6 +73,59 @@ async function context(token) {
     });
   });
   return selected;
+}
+
+// Keep timing independent of the intercepted script used by the DOM reuse assertion.
+async function measure(selected, route) {
+  const page = await selected.newPage();
+  try {
+    await page.addInitScript(() => {
+      const timing = globalThis.referenceTiming = {};
+      const watch = new MutationObserver(() => {
+        if (document.documentElement?.dataset.referenceHydrated === 'true') timing.hydratedMs ??= performance.now();
+        if (document.getElementById('count')?.textContent === 'Count 1') {
+          timing.actionMs = performance.now();
+          watch.disconnect();
+        }
+      });
+      watch.observe(document, {subtree: true, childList: true, attributes: true, characterData: true});
+      document.addEventListener('click', () => { timing.clickMs = performance.now(); }, {capture: true, once: true});
+    });
+    const response = await page.goto(configuration.origin + route, {waitUntil: 'commit', timeout: 15000});
+    assert.equal(response.status(), 200);
+    await page.waitForFunction(() => Number.isFinite(globalThis.referenceTiming.hydratedMs), null, {timeout: 15000});
+    await page.locator('#greeting').waitFor({state: 'visible', timeout: 15000});
+    await page.locator('#count').click();
+    await page.waitForFunction(() => Number.isFinite(globalThis.referenceTiming.actionMs) &&
+      performance.getEntriesByName('first-contentful-paint').length > 0, null, {timeout: 15000});
+    const body = await response.body();
+    assert.ok(body.length <= 131072 && body.includes(Buffer.from('ngh=')));
+    assert.ok(forbidden.every(value => !body.includes(Buffer.from(value))));
+    assert.ok(body.includes(Buffer.from('/_lsf/assets/' + configuration.releases.green.publication + '/client/')));
+    if (route === '/data') {
+      assert.equal(await page.locator('#outcome').textContent(), 'allowed');
+      assert.equal(await page.locator('#message').textContent(), 'Hello from the scoped provider');
+    }
+    const metrics = await page.evaluate(() => {
+      const nav = performance.getEntriesByType('navigation')[0];
+      const scripts = performance.getEntriesByType('resource').filter(entry => new URL(entry.name).pathname.endsWith('/main.js'));
+      if (scripts.length !== 1) throw new Error('reference-script-count');
+      const [script] = scripts;
+      return {ttfbMs: nav.responseStart, htmlMs: nav.responseEnd, htmlBytes: nav.decodedBodySize,
+        firstPaintMs: performance.getEntriesByName('first-contentful-paint')[0].startTime,
+        scriptEndMs: script.responseEnd, scriptBytes: script.decodedBodySize,
+        scriptTransferBytes: script.transferSize, ...globalThis.referenceTiming};
+    });
+    assert.ok(Object.values(metrics).every(value => Number.isFinite(value) && value >= 0));
+    assert.equal(metrics.htmlBytes, body.length);
+    assert.ok(metrics.scriptBytes > 0 && metrics.scriptBytes <= 1024 * 1024);
+    assert.ok(metrics.ttfbMs <= metrics.htmlMs && metrics.hydratedMs <= metrics.clickMs && metrics.clickMs <= metrics.actionMs);
+    await Promise.all(scriptChecks);
+    expectClean();
+    return {route, ...metrics};
+  } finally {
+    await page.close();
+  }
 }
 
 async function hydrate(selected, releaseName, route = '/', status = 200, subject = 'visitor', outcome) {
@@ -138,6 +192,7 @@ function advance(phase) {
 try {
   if (configuration.mode === 'public') {
     const selected = await context();
+    for (const route of ['/', '/data', '/']) timings.push(await measure(selected, route));
     const original = await hydrate(selected, 'green');
     await navigate(original);
     for (const [route, status, outcome] of [['/about', 200], ['/account', 403, 'denied'],
@@ -190,7 +245,7 @@ try {
   expectClean();
   emit({event: 'complete', schemaVersion: 'latent.angular.reference.browser.v1', passed: true,
     transport: 'real-http', mode: configuration.mode, node: process.version, browser: browser.version(),
-    results, scripts, requests, errors, directNodeCatalogAccess: false, privateClientMaterialAbsent: true});
+    results, timings, scripts, requests, errors, directNodeCatalogAccess: false, privateClientMaterialAbsent: true});
 } catch (error) {
   const diagnosis = {event: 'failed', schemaVersion: 'latent.angular.reference.browser.v1', passed: false, mode: configuration.mode, errors, consoleObservations, networkFailures, responses: responseStatuses, results, scripts};
   const serialized = JSON.stringify(diagnosis);
