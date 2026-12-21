@@ -37,5 +37,11 @@ and memory, root fuel, elapsed activation time, child counts and cache
 inventory after each window. Edge payload bytes count the useful string at
 each crossing. They exclude JSON framing and internal copies. Subtract the
 inline latency from the equivalent isolated call to estimate total hop cost.
+For the capacity control, repeat either invocation with `--short-pool` and
+a fresh output directory. This retains one fewer cell than the call tree
+requires. The CLI must observe the guest's mapped capacity refusal twice,
+then a correct independent reply. Compare `wall_us` with `command_ns` to
+separate the service from process startup. A refusal is never useful work.
+
 The result directory also contains private operator material and server data.
 Only export the numeric summary.

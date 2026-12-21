@@ -15,7 +15,12 @@ async fn public_call(fixture: &Fixture, path: &str, extra: &str) -> (u16, String
     socket.write_all(request.as_bytes()).await.unwrap();
     response(&mut socket).await
 }
+mod performance;
+
 async fn enabled_fixture() -> Fixture {
+    approved(60).await
+}
+async fn approved(age: u64) -> Fixture {
     let root = TempDir::new().unwrap();
     let mut value = config(&root);
     value["httpIngress"]["authentication"] = json!({
@@ -44,7 +49,7 @@ async fn enabled_fixture() -> Fixture {
         "tenant": "tests", "publication": revision.publication.as_ref().unwrap().as_str(),
         "release": revision.release.0.as_str(), "rendererProfile": http::PROFILE,
         "authority": AUTHORITY, "path": "/cache", "generation": 1,
-        "maximumAgeSeconds": 60, "vary": []
+        "maximumAgeSeconds": age, "vary": []
     }]);
     drop(selected);
     let root = fixture.shutdown().await;

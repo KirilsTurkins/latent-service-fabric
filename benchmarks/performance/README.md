@@ -276,7 +276,9 @@ python3 -m tools.performance state --reference "$beta1" --candidate "$candidate"
 ```
 
 The runner builds [the counter](counter/component.rs) with the maintained
-Rust SDK, signs it with disposable test trust and provisions an empty namespace.
+Rust SDK. Before each pair it signs those same bytes under fresh one-hour
+test trust and provisions an empty namespace shared by the two arms as a
+read-only starting point.
 Use enough disk for the toolchain, two store copies and the audit journal.
 Each arm starts from a fresh private copy. Provisioning, preparation,
 retirement, restart and durable lookup are reported separately from the
@@ -360,7 +362,7 @@ competition on one host. It cannot attribute a scheduling delay in one
 node to the other's internal queue.
 
 ```sh
-python3 -m tools.performance.mixed --source "$counter_workspace" --node "$candidate" \
+python3 -m tools.performance.mixed --source "$counter_workspace" --node "$runtime/bin" --engine latency \
   --driver "$PWD/target/release" --capsules "$beta1/target/capsules" \
   --peers 24 --schedule held-out --output "$results/mixed.json"
 ```
@@ -373,3 +375,40 @@ burst and recover. The counter competes at 24 requests/s and reopens for
 an audit of all original results. `--smoke` runs two shorter cycles.
 Resource deltas from overlapping callers include competing work. Do not
 sum them or treat the process RSS high water as live guest memory.
+
+### Dynamic HTTP, static reads and response caching
+
+```sh
+cargo build --locked --release --manifest-path tools/native-fixture/Cargo.toml
+cargo build --locked --release -p latent-packaging --example capsule_contracts
+python3 -m tools.performance.http_controls --node "$ref/target/release" \
+    --capsules "$ref/target/capsules" --output "$runs/http-reference.json"
+python3 -m tools.performance.http_controls --node "$runtime/bin" --engine latency \
+    --capsules "$ref/target/capsules" --output "$runs/http-installed.json"
+export LSF_WEB_COMPONENT="$ref/target/capsules/web-contract/component.wasm"
+cargo test --locked --release -p latentd --lib -- \
+    http::assets::integration::performance:: http::tests::cache::performance:: \
+    --include-ignored --test-threads=1 --nocapture
+```
+
+The control signs the web fixture under a disposable test-only policy and
+requires package admission in both arms. The separate paced comparison keeps
+the original development publication from the frozen calibration. The HTTP
+control uses OpenSSL to create a disposable certificate with the
+test origin as its subject alternative name. The client verifies this name
+and certificate on the TLS listener. Each row starts new connections. The
+first request on each connection includes setup. The timer stops after the
+last HTTP response byte. Request and response counts refer to HTTP bytes
+before TLS framing. Each reply needs a fresh activation, the expected
+principal, both header values in order and the full body. A separate pair of
+readers pauses for 15 ms after the first byte of a 256 KiB reply. The final
+GET checks recovery. The control never contributes to the paced HTTP score.
+
+The Rust cases report socket times, transferred bytes, guest starts and
+cache occupancy. The static publication contains HTML, JavaScript, CSS and
+an image. Conditional requests must return 304 with no payload. Parallel
+reads use the same two exchange slots. The public route has a one-second
+approval and a longer origin lifetime. Only the two hits may avoid a new
+store. The personal cookie and expired request must execute again. Use the
+maintained static site browser workflow for navigation across replacement,
+rollback and revocation.

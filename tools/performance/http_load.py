@@ -104,10 +104,16 @@ class Pool:
                         self.open()
                 index += 1
                 continue
-            wait_ns = min((entry[3] for entry in self.pending.values()), default=now - origin + NS)
+            expiry = min((entry[3] for entry in self.pending.values()), default=now - origin + NS)
+            wait_ns = expiry
             if rate and index < count:
-                wait_ns = min(wait_ns, offset)
+                # The sender shares a thread with the HTTP receiver. Poll
+                # readable connections during the same final 100 us used by
+                # the RPC pacer, without sleeping past a scheduled arrival.
+                wait_ns = min(wait_ns, offset - 100_000)
             ready, _, _ = select.select(list(self.pending), [], [], max(0, origin + wait_ns - monotonic_ns()) / NS)
+            if not ready and expiry > monotonic_ns() - origin:
+                continue
             ready = set(ready)
             for sock, (seq, planned, start, deadline, data) in tuple(self.pending.items()):
                 if sock in ready:
