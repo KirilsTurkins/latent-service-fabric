@@ -22,7 +22,7 @@ MAX_BYTES = 4 * 1024 * 1024 * 1024
 def identity(record: dict, descriptor: dict, recipe: str, host: str, packager: str, *, executable_approval=None) -> str:
     from .executable_approval import selection
     selection(descriptor, executable_approval)
-    value = {"observationProfile": "compiler-and-controller-v1", "source": record["identity"], "recipe": recipe, "tools": descriptor["build"]["tools"],
+    value = {"observationProfile": "compiler-and-controller-sbom-v2", "source": record["identity"], "recipe": recipe, "tools": descriptor["build"]["tools"],
         "hostAbi": descriptor["hostAbi"], "controllerHostAbi": HOST_ABI,
         "host": host, "target": descriptor["build"]["target"], "packager": packager}
     if executable_approval is not None:

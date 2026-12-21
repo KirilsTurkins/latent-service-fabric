@@ -3,7 +3,7 @@
   "id": "lsf-host-abi-phase3-v9",
   "world": "latent:platform/capsule@0.9.0",
   "digest": "sha256:04027f7f3bed70d17e9e6af7946b27b790905cac66c612893298bf0e19143512",
-  "wasmtimeVersion": "48.0.11",
+  "wasmtimeVersion": "48.0.12",
   "guestGenerator": "wit-bindgen@0.62.0",
   "interfaces": [
     {

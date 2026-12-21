@@ -54,10 +54,18 @@ def lock(root: Path, name: str = "controller.lock", *, timeout: float = 0, creat
             paths.write_new(path, b"0")
         except FileExistsError:
             pass
-    paths.read(root, name, 1)
-    flags = os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(path, flags)
+    with paths.directory(root) as anchor:
+        if os.name == 'nt':
+            from .windows import open_file
+            descriptor = open_file(path, lock=True)
+        else:
+            descriptor = os.open(name, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=anchor)
     try:
+        info = os.fstat(descriptor)
+        paths.regular(info)
+        # The native lifecycle creates an empty flock file. Windows byte
+        # locks and controller files may have a single marker byte.
+        require(info.st_size <= 1, 'invalid-coordination-file')
         require(0 <= timeout <= 1, "controller-lock-wait-limit")
         deadline = time.monotonic() + timeout
         while True:
@@ -102,6 +110,10 @@ def helper_purged(root: Path) -> bool:
     return paths.read(root, path.name, len(expected)) == expected
 
 
+WORKSPACE_LIMIT = "workspace-count-limit"
+WSL_LIMIT = "wsl-workspace-count-limit"
+CAPACITY_HELP = ("In an unused disposable project, run lsf status, lsf stop and lsf clean. "
+                 "Then retry here. Stopping alone keeps the workspace.")
 CANDIDATE_PENDING = "candidate-setup-pending-inspect-status-and-resume"
 CANDIDATE_SETUP = "candidate-setup.json"
 CANDIDATE_CONFLICT = "new-backend-workspace-required-inspect-existing-status"
@@ -122,8 +134,16 @@ def setup_pending(workspace: Path) -> bool:
 
 def unallocated(workspace: Path) -> bool:
     """Only a definite rejection with no backend or other contents releases a slot."""
-    return setup_stage(workspace) == "conflict" and all(
-        item.name in {"owner.json", "controller.lock", CANDIDATE_SETUP} for item in workspace.iterdir())
+    if setup_stage(workspace) != "conflict":
+        return False
+    allowed = {"owner.json", "controller.lock", CANDIDATE_SETUP}
+    if workspace.parent.name == "revisions" and (workspace / "revision.json").exists():
+        revision = load(workspace, "revision.json")
+        if (revision.get("workspace") != workspace.name
+                or revision.get("claim") != load(workspace, CANDIDATE_SETUP)["claim"]):
+            return False
+        allowed.add("revision.json")
+    return all(item.name in allowed and not item.is_symlink() and item.is_file() for item in workspace.iterdir())
 
 
 def _occupies_slot(root: Path) -> bool:
@@ -141,9 +161,21 @@ def _occupies_slot(root: Path) -> bool:
         return True
 
 
+def occupied(root: Path) -> int:
+    count = 0
+    for item in root.iterdir():
+        require(not item.is_symlink() and not item.is_junction(), "unexpected-workspace-registry-link")
+        if _occupies_slot(item):
+            count += 1
+    return count
+
+
+def require_capacity(root: Path) -> None:
+    require(occupied(root) < MAX_WORKSPACES, WORKSPACE_LIMIT)
+
+
 def _create_workspace(root: Path, name: str, **selection) -> None:
-    require(sum(1 for item in root.iterdir() if _occupies_slot(item)) < MAX_WORKSPACES,
-            "workspace-count-limit")
+    require_capacity(root)
     path = root / name
     paths.new_directory(path)
     atomic(path, "owner.json", {"schemaVersion": "latent.dev.owner.v1", "id": name,

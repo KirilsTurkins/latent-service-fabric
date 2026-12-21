@@ -4,9 +4,9 @@
   "migration": "none",
   "upgradeFrom": [
     {
-      "version": "0.1.0-alpha.5",
-      "sourceCommit": "f6d8f32177208b60a68f14070f549f927052dd48",
-      "archiveSha256": "873e597e5b3f4694e2204bf58b05d1be41a624927f02ef25be5ab5899f071725"
+      "version": "0.1.0-beta.0",
+      "sourceCommit": "dbf87d65216ff4a3718fef11d8f2034b8cfec86c",
+      "archiveSha256": "d3c2a4efeab5d3195bc88f02d7781c7e34c3f3d6d1a3795bb3565d6e4694b691"
     }
   ]
 }

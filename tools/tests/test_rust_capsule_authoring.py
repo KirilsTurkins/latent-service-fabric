@@ -282,7 +282,7 @@ class RustProjectTests(unittest.TestCase):
             project.locked_dependencies("my-project")
 
         read_text = Path.read_text
-        checksum = "3059629769d95e301589c3211149aa64f76e5792556e0b6dad5d45c9c62cb1d8"
+        checksum = "b3899b4efc95957811d57dd6ea9ed6d8aec57d34d62bccefa2fd2bc9c80f4d3b"
         self.assertEqual(original.count(checksum), 1)
         changed = original.replace(checksum, "0" * 64)
         with patch.object(Path, "read_text", lambda selected, *args, **kwargs:
@@ -291,7 +291,7 @@ class RustProjectTests(unittest.TestCase):
             project.locked_dependencies("my-project")
         authoritative = project.ROOT / "Cargo.lock"
         raw = authoritative.read_text()
-        local = 'name = "wasmtime"\nversion = "48.0.11"\n'
+        local = 'name = "wasmtime"\nversion = "48.0.12"\n'
         self.assertEqual(raw.count(local), 1)
         replaced = raw.replace(local, 'name = "wasmtime"\nversion = "48.0.6"\n')
         with patch.object(Path, "read_text", lambda selected, *args, **kwargs:

@@ -1,6 +1,6 @@
 # latent-wire
 
-Concrete bounded standalone RPC adapters plus general channel/frame interfaces. The invocation service bridges authenticated requests into the local lifecycle; management services use existing catalogs/inventory; Phase 4 services use the installed transaction/dispatcher/recovery owners.
+Concrete bounded standalone RPC adapters plus general channel/frame interfaces. The invocation service bridges authenticated requests into the local lifecycle; management services use existing catalogs/inventory; transaction services use the installed transaction/dispatcher/recovery owners.
 
 The root's general FrameKind, DuplexChannel and multiplexer vocabulary is broader than the implemented Tonic path. Those type definitions do not establish a second network protocol or remote cluster invocation.
 

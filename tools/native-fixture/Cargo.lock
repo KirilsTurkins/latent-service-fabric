@@ -359,7 +359,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "latent-artifacts"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "latent-audit",
  "latent-contracts",
@@ -372,7 +372,7 @@ dependencies = [
 
 [[package]]
 name = "latent-audit"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "latent-core",
  "libc",
@@ -384,7 +384,7 @@ dependencies = [
 
 [[package]]
 name = "latent-component-threading"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "sha2",
  "wasm-encoder",
@@ -393,7 +393,7 @@ dependencies = [
 
 [[package]]
 name = "latent-contracts"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "latent-core",
  "semver",
@@ -402,14 +402,14 @@ dependencies = [
 
 [[package]]
 name = "latent-core"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "bytes",
 ]
 
 [[package]]
 name = "latent-manifest"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "latent-core",
  "serde",
@@ -432,7 +432,7 @@ dependencies = [
 
 [[package]]
 name = "latent-packaging"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
@@ -451,7 +451,7 @@ dependencies = [
 
 [[package]]
 name = "latent-policy"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "blake3",
  "latent-artifacts",
@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "latent-signing"
-version = "0.1.0-beta.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "base64",
  "curve25519-dalek",
@@ -761,9 +761,9 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "wasm-encoder"
-version = "0.263.0"
+version = "0.264.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b883a26aea02eaabe2d2c3fba7eb039ef5cdcb5d5201ae5551e73d5e251a81f"
+checksum = "574848c680febb315739f766586b322da8ef271572c495ff5504c780d5de40ad"
 dependencies = [
  "leb128fmt",
  "wasmparser",
@@ -771,9 +771,9 @@ dependencies = [
 
 [[package]]
 name = "wasmparser"
-version = "0.263.0"
+version = "0.264.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f5fa0a054ae153606df820eb0a84213e28cda41bbe04ba2628e71b6ba100fcb"
+checksum = "fef67d509e777f18cd3854c71b8ed194dec928860e306f620077d9b7c9b32224"
 dependencies = [
  "bitflags",
  "hashbrown",
@@ -824,9 +824,9 @@ dependencies = [
 
 [[package]]
 name = "wit-parser"
-version = "0.263.0"
+version = "0.264.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "874d6ce9db4261cb66980ab14f3da066b24292497b6f46f988c0d1b9b27913f3"
+checksum = "c62a5e118a3aa2d08948efed16b3ee18dfe5290bffdd8a6239f004e655c9e334"
 dependencies = [
  "anyhow",
  "hashbrown",
@@ -834,6 +834,9 @@ dependencies = [
  "indexmap",
  "log",
  "semver",
+ "serde",
+ "serde_derive",
+ "serde_json",
  "unicode-ident",
  "wasmparser",
 ]

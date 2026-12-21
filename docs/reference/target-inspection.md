@@ -136,4 +136,4 @@ reuses unchanged, hash-verified signed guests and native executables; it does no
 claim a rebuild from the qualifier commit. Both manifests retain the exact bytes,
 sizes and digests of 67 evidence/build files. The original failed aggregate stays
 failed. This evidence qualifies the synthetic stateless composition; actual
-durable Java transactions have their separate Phase 4 qualification gate.
+durable Java transactions require [installed transaction checks](../testing/installed-transaction-recovery.md).

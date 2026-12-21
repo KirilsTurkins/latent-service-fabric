@@ -9,7 +9,7 @@ not select a sealed web publication or grant core context authority.
 
 The [installation table](../../contracts/guest-context/installation-v1.json)
 records the supported publication, import and provider combinations. In
-`0.1.0-beta.0`, only a verified native `CheckedWebLayout` renderer projection
+`0.1.0-beta.1`, only a verified native `CheckedWebLayout` renderer projection
 receives implicit broker context. Use the generated example below to inspect
 transfer limits and trace the child call. Keep the adapter's import list and
 the domain capsule's own grants separate.

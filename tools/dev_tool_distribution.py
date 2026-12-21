@@ -131,7 +131,8 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
              "tools/dev_guest_recipe.py", "tools/dev_guest_tools.py",
              "tools/dev_workflow/tool_inventory.py", "tools/dev_workflow/tool_manifest.py",
              "tools/dev_workflow/__init__.py", "tools/dev_workflow/common.py", "tools/dev_workflow/paths.py",
-             "tools/dev_workflow/transaction_binding.py",
+             "tools/dev_workflow/transaction_binding.py", "tools/dev_workflow/transaction_profile.py",
+             "tools/dev_workflow/order_draft.py",
              "examples/echo-contract/capsule.json", "examples/echo-contract/deployment.json"}
     if language in {"c", "java", "dotnet", "typescript"}:
         names.update(("tools/guest_authoring_install.py", "tools/guest_editor.py", f"tools/{language}_guest/editor.py"))
@@ -176,6 +177,7 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
     if language == "c":
         from tools.c_guest.threading import RECIPE as C_THREADING_RECIPE
         from tools.c_guest.threading_compatibility import RECIPE as C_THREADING_COMPATIBILITY_RECIPE
+        names.add("tools/dev_workflow/diagnostics.py")
         names.update(C_THREADING_RECIPE)
         names.update(C_THREADING_COMPATIBILITY_RECIPE)
         names.update(c_capsule_project.authoring_inputs(ROOT))
@@ -248,6 +250,26 @@ def command_scenarios(directory: Path, name: str, query: dict) -> list:
                                               "absent": True} for key in keys],
                         "expectedEffectCount": effects}})
     return cases
+
+
+def pool_sdk_sources(directory: Path, record: dict) -> None:
+    """Store each SDK and platform WIT file once in this authenticated product.
+
+    The per-template snapshot remains authoritative for membership and logical
+    paths. Only generated files in the unpublished staging tree are moved.
+    """
+    for row in record["files"]:
+        if not project.shared_source(row["path"]):
+            continue
+        target = project.shared_object(directory, row)
+        target.parent.mkdir(exist_ok=True, mode=0o700)
+        source = paths.filesystem_path(directory / row["path"])
+        if target.exists():
+            require(paths.digest_file(target.parent, target.name, paths.MAX_FILE)
+                    == (row["sha256"], row["size"]), "sdk-object-collision")
+            source.unlink()
+        else:
+            source.rename(target)
 
 
 def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST_ABI) -> dict:
@@ -355,6 +377,7 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
         project.validate(descriptor)
         manifest = {"schemaVersion": "latent.dev.template.v1", "project": descriptor, "snapshot": record}
         (directory / "template.json").write_bytes(encode(manifest))
+        pool_sdk_sources(directory, record)
         result[name] = {"path": directory.relative_to(payload).as_posix(), "identity": digest(encode(manifest))}
     (payload / "templates.json").write_bytes(encode({"schemaVersion": "latent.dev.templates.v1", "templates": result}))
     return result

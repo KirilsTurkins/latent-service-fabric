@@ -2,7 +2,7 @@
 
 Typed capsule, deployment, binding and trigger documents, bounded JSON codecs and semantic validation. The schemas define document syntax; the validator adds cross-field constraints, explicit execution profiles and runtime compatibility checks. Packaging, catalog publication and operator tools share this representation.
 
-`Phase1ManifestValidator` is a retained API name, not a statement that every implemented document is limited to Phase 1. Conversely, an enum variant or `fusion_eligible` declaration does not install an execution backend or enable fusion.
+`Phase1ManifestValidator` also validates extended manifests. Conversely, an enum variant or `fusion_eligible` declaration does not install an execution backend or enable fusion.
 
 ## Responsibilities and architecture
 

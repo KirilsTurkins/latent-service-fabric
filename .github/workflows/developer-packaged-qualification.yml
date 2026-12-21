@@ -23,7 +23,7 @@ on:
       platform:
         description: Fresh platform schedule to execute with the approved candidates
         type: choice
-        options: [all, windows, windows-recovery, linux, java-composition]
+        options: [all, windows, windows-recovery, linux, java-composition, applications, applications-linux, applications-windows]
         default: all
         required: true
       java_diagnostics:
@@ -36,6 +36,15 @@ on:
     paths:
       - .github/workflows/developer-packaged-qualification.yml
       - tools/check_dev_candidates.py
+      - tools/experience/**
+      - tools/compact_budget.py
+      - tools/tests/test_experience.py
+      - tools/tests/test_compact_*.py
+      - tools/tests/test_editor_inputs.py
+      - tools/tests/test_lsf_*.py
+      - tools/lsf*.py
+      - tools/dev_workflow/**
+      - tools/dev_tool_distribution.py
       - tools/dev_packaged_*.py
       - tools/dev_workflow/candidate_runs.py
       - tools/prepare_dev_packaged_probe.py
@@ -62,7 +71,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,6 +81,8 @@ jobs:
           python-version: 3.13.17
       - name: Check archive rejection and bounded conductor processes
         run: python -m unittest tools.tests.test_dev_packaged_probe
+      - name: Check compact projections, upgrades and installed command contracts
+        run: python -m unittest tools.tests.test_compact_access tools.tests.test_compact_api tools.tests.test_compact_client tools.tests.test_compact_delivery tools.tests.test_compact_editor tools.tests.test_compact_library tools.tests.test_compact_migration tools.tests.test_compact_projects tools.tests.test_compact_state tools.tests.test_compact_upgrade tools.tests.test_compact_watch tools.tests.test_compact_web tools.tests.test_compact_workspace tools.tests.test_editor_inputs tools.tests.test_lsf_cache tools.tests.test_lsf_installer tools.tests.test_experience
 
   support:
     name: Prepare independently selected qualification inputs
@@ -91,9 +102,14 @@ jobs:
           LSF_APPROVED_POLICIES: ${{ inputs.policies }}
           LSF_DEVELOPER_RUN: ${{ inputs.developer_run }}
           LSF_RUNTIME_RUN: ${{ inputs.runtime_run }}
-          LSF_PLATFORM: ${{ inputs.platform }}
+          LSF_PLATFORM: ${{ startsWith(inputs.platform, 'applications') && 'all' || inputs.platform }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -B tools/prepare_dev_packaged_probe.py
+      - name: Assemble the matching launcher and independent checkout measurements
+        if: startsWith(inputs.platform, 'applications')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B -m tools.experience.package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packaged-qualification-support
@@ -261,5 +277,49 @@ jobs:
             ${{ runner.temp }}/packaged-java-composition/*-profile/preflight-*/
             ${{ runner.temp }}/packaged-java-composition/*-profile/client/controls/
             ${{ runner.temp }}/packaged-java-composition/provider-peer/
+          if-no-files-found: error
+          retention-days: 7
+
+  applications:
+    name: Installed application on ${{ matrix.os }} with ${{ matrix.language }}
+    needs: support
+    if: startsWith(inputs.platform, 'applications')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform == 'applications-windows' && '["windows-2025"]' || inputs.platform == 'applications-linux' && '["ubuntu-24.04"]' || '["ubuntu-24.04","windows-2025"]') }}
+        language: [c, java, rust, go, typescript, dotnet]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 220
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packaged-qualification-support
+          path: ${{ runner.temp }}/packaged-support
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.17
+      - name: Use the maintained Ubuntu image sources
+        if: runner.os == 'Linux'
+        run: python3 -I -B "$RUNNER_TEMP/packaged-support/ci_docker_mirror.py"
+      - name: Install and exercise the selected products outside the checkout
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GUEST_LANGUAGE: ${{ matrix.language }}
+        run: |
+          $Support = Join-Path $env:RUNNER_TEMP 'packaged-support'
+          if ($IsWindows) {
+            python -I -B "$Support/experience.pyz" --language $env:GUEST_LANGUAGE --work "$env:RUNNER_TEMP/clean-user" --output "$env:RUNNER_TEMP/experience-results"
+          } else {
+            python3 -I -B "$Support/experience_linux.py" $env:GUEST_LANGUAGE
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain numeric measurements and stage outcomes only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: application-${{ matrix.os }}-${{ matrix.language }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/experience-results/application.json
           if-no-files-found: error
           retention-days: 7

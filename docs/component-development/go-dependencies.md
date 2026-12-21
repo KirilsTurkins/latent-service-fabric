@@ -31,11 +31,27 @@ control characters before any native resolver command runs.
 
 The required Go CI qualifier selects two independent application libraries: the application directly calls `go-runewidth`'s ordinary `StringWidth` API and the outside-checkout developer module's `Prefix` API. The Unicode library also captures its `uniseg` transitive dependency; transitive presence alone cannot count as an independent application selection. The qualifier checks direct requirements against the native selected graph and exact captured artifacts, exercises build tags and embedded UTF-8 input, and deletes the original external source. The emitted component goes through existing signing/admission/node checks. Exact-head successful receipts are required before claiming that qualification; native module metadata and host controls are not guest execution evidence.
 
-`go-component-async-v1` remains the default maintained profile. Module ingestion does not grant timers, native networking, threads or a new scheduler. Runtime #742 and ordinary client #692 own their separate ports and real component evidence. The existing signed dependency qualifier now uses normal add/lock/capture/review and checks that update/remove reject the stale capture while preserving its exact accepted bytes. Its current-head hosted result is required before claiming execution of that changed programme. Full private-feed/watch and denial/recovery qualification remain separate acceptance work. The boundary targets a trusted single-user compiler host and `hermetic` remains false.
+The default compiler profile is `go-component-async-v1`. Importing a
+module does not grant timers, sockets, threads or a different scheduler.
+Review a changed capture after an update or removal. Until then, the
+previously accepted bytes remain available to their original consumers.
+Use a trusted single-user compiler host. The build reports `hermetic` as
+`false`.
 
 The captured-library qualification also requests panic, retained allocation and CPU spin through that same outside module. The default profile and original invocation budgets remain selected. It checks a known terminal result, bounded guest memory and physical idle ownership, then invokes a fresh signed component instance after each fault. A separate cancellation case first observes that exact running activation, sends one cancellation request and refuses to retry an uncertain mutation. Every successful greeting verifies ordinary library `defer` and caught `panic`/`recover`, embedded UTF-8 and binary bytes, and zero prior activation-local state. Terminal host interruption does not assert that guest defers execute after the Store has stopped. These additional cases require current-head native CI; they do not borrow execution claims from optional timer/GC profiles.
 
-The additive delivered-tool watch qualifier uses two outside Go modules, including a real local transitive requirement and embedded data. It runs normal add/lock/resolve/review, removes the original module directories before compilation, updates both root replacement selections and then removes both modules. Every changed capture must pass exact review and explicit recipe trust. A previously signed test workspace refuses a changed build; the operator creates a new explicitly consented signed-fixture workspace for each reviewed build. Exactly three watch deployments must return 42/resource, 43/resource and removed results, with original SDK lock identity and confirmed normal shutdown. Each reviewed component is invoked twice on its running node; both required cases must observe distinct activation IDs, the same revision and expected payload, and zero prior activation-local state. The cases explicitly request the maintained Go monotonic-clock, wall-clock and random capabilities after signed-fixture consent; provider installation and dependency capture grant no implicit invocation authority. Node calls retain the maintained 120-second ceiling within the programme deadline. Missing, skipped, denied, duplicate or uncertain invocation results cannot qualify a stage. The qualifier uses the shipped pinned Go tool through verified managed-input expansion, a dedicated unprivileged account, empty ambient PATH and the maintained compiler namespace. Native registry fetching is an explicit authoring stage; local candidates do not claim publisher authentication. Current-head hosted results are required before counting this watch programme as qualified.
+The installed watch test uses two outside Go modules with a local
+transitive requirement and embedded data. It removes the original source
+directories before compilation. It then changes both root replacements
+and removes both modules. After each change, review the capture and trust
+the exact recipe. A signature for the old build must fail on the new one.
+
+Use a separately approved signed workspace for each version. The expected
+results are `42/resource`, `43/resource` and removal. Invoke twice per
+workspace. Check that the activation IDs differ, the revision and SDK
+lock stay fixed, no prior activation state appears and shutdown finishes.
+Registry fetching belongs to authoring. Compilation runs in the isolated
+compiler namespace under an unprivileged user.
 
 Delivered builds select the captured application's exact module downloads when either dependency manifest or lock is declared at its verified project owner. The ordinary SDK module cache remains selected for base projects without those declarations. A partial or invalid capture still fails normal verification; it cannot fall back to the SDK cache. The compiler continues rejecting any extra cache combined with a captured application closure. Source controls stop at the first mocked tool boundary and do not qualify the emitted component. Failed watch evidence exposes only bounded owned-build taxonomy and digests; raw compiler text, arguments and private workspace paths remain on the ephemeral runner.
 

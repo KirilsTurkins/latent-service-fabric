@@ -1,14 +1,16 @@
 # TypeScript compiler and runtime profile
 
+Use `lsf new hello --lang typescript` for [a small application](../start/application-development.md).
+Edit the TypeScript handler and its `@lsf` imports. For a second example,
+[implement a typed quotation service](../learn/application-recipes.mdx).
+The commands below explain [expanded projects](creating-a-capsule.md)
+and the compiler profile behind the packaged tools.
+
 Declare the LOG import for [standard console logging](typescript-standard-console.md),
 including logs from module initialization. Configure the provider grant and
 byte budget before invoking the component.
 
 Ordinary application npm graphs use the [captured dependency workflow](typescript-dependencies.md), separately from the pinned SDK compiler lock.
-
-For application development, use [Creating a capsule](creating-a-capsule.md).
-That shared tutorial has all six language choices and uses `dev init`, `build`,
-`deploy` and `test`. You do not need the source-build commands below for it.
 
 For WIT declarations and strict editor types, use the
 [installed editor command](../development/editor-task-integration.md#typescript) after `dev init`.
@@ -86,7 +88,7 @@ and replace `greeting` in the creation command with either template name.
 installed provider and an explicit deployment grant. Creating a project grants
 no network access.
 
-Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers affine view/page owners, full-width `bigint` values, the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
+Select `transactional-aggregate` for the transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers affine view/page owners, full-width `bigint` values, the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
 
 ## 2. Build and package the project
 
@@ -322,9 +324,11 @@ requires checking the deployment grant, provider binding and allowed destination
 
 This section describes the default synchronous selection used above. The explicit
 [`spidermonkey-activation-promises-clocks-imports-v1` candidate](typescript-import-runtime-candidate.md)
-has a different Promise/timer/import bridge and current finite signed execution
-coverage. Selecting it requires its exact captured engine and source-built
-compiler inputs; adding an npm package does not change the default profile.
+uses a separate Promise, timer and import bridge. The beta.1 TypeScript
+toolkit includes its matching engine and compiler splicer for expanded
+projects that explicitly select this profile. The clock and activation
+grants still require separate review. Installing an npm package leaves
+the default profile unchanged.
 
 The guest runs in an activation-owned SpiderMonkey heap in WebAssembly. It is
 not Node, a browser, or an application-owned JavaScript event loop. There is no

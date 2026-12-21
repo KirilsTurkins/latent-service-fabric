@@ -379,6 +379,28 @@ class Transports(unittest.TestCase):
 
 
 class SupervisorCompilerInventory(unittest.TestCase):
+    def test_busy_port_reuses_only_the_live_supervisor_without_contacting_the_listener(self):
+        import select
+        import socket
+        from tools.dev_workflow import service
+
+        with tempfile.TemporaryDirectory() as temporary, socket.socket() as listener:
+            root = Path(temporary)
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+            config = common.encode({"bind": "127.0.0.1:" + str(listener.getsockname()[1])})
+            ready = {"state": "ready"}
+            with (patch.object(service, "require_start"), patch.object(service.checks, "preflight"),
+                  patch.object(service, "request", side_effect=[ready, FileNotFoundError()]),
+                  patch.object(service, "disconnected"), patch.object(service.paths, "read", return_value=config),
+                  patch.object(service.state, "atomic") as write, patch.object(service.subprocess, "Popen") as spawn):
+                self.assertEqual(service.start(root, root / "helper.pyz"), ready)
+                with self.assertRaisesRegex(common.DevError, "loopback-port-in-use"):
+                    service.start(root, root / "helper.pyz")
+            write.assert_not_called()
+            spawn.assert_not_called()
+            self.assertFalse(select.select([listener], [], [], 0)[0])
+
     def test_actual_supervisor_start_disables_bytecode_in_an_isolated_child(self):
         import subprocess
         import zipfile
@@ -394,9 +416,9 @@ class SupervisorCompilerInventory(unittest.TestCase):
             with patch.object(service.checks, "preflight"), \
                     patch.object(service, "request", side_effect=[FileNotFoundError(), ready]), \
                     patch.object(service, "disconnected"), \
-                    patch.object(service, "wait_for_restart_lease"), \
+                    patch.object(service, "wait_for_restart_lease"), patch.object(service, "check_port"), \
                     patch.object(service, "guest_instance", return_value={"bootId": "control"}), \
-                    patch.object(service.paths, "read", return_value=b'{"securityProfile":"local-experimental-v1"}'), \
+                    patch.object(service.paths, "read", return_value=b'{"securityProfile":"local-experimental-v1","bind":"127.0.0.1:50051"}'), \
                     patch.object(service.state, "atomic"), \
                     patch.object(service.subprocess, "Popen") as spawn:
                 spawn.return_value.poll.return_value = None
@@ -437,9 +459,9 @@ class SupervisorCompilerInventory(unittest.TestCase):
                   patch.object(service.lifecycle, "require_local_start") as validate,
                   patch.object(service.checks, "preflight") as preflight,
                   patch.object(service, "request", side_effect=[FileNotFoundError(), ready]),
-                  patch.object(service, "disconnected"), patch.object(service, "wait_for_restart_lease"),
+                  patch.object(service, "disconnected"), patch.object(service, "wait_for_restart_lease"), patch.object(service, "check_port"),
                   patch.object(service, "guest_instance", return_value={"bootId": "control"}),
-                  patch.object(service.paths, "read", return_value=b'{"securityProfile":"local-experimental-v1"}'),
+                  patch.object(service.paths, "read", return_value=b'{"securityProfile":"local-experimental-v1","bind":"127.0.0.1:50051"}'),
                   patch.object(service.state, "atomic"), patch.object(service.subprocess, "Popen") as spawn):
                 validate.side_effect = InstallError("no-refused-rootless-upgrade")
                 with self.assertRaisesRegex(common.DevError, "workspace-start-installation-state-refused"):
@@ -698,14 +720,15 @@ class EditorDiagnostics(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="lsf spaces-") as temporary:
             root = Path(temporary)
             working = root / "src"
-            inputs = {"src/GrÃƒÆ’Ã‚Â¼ÃƒÆ’Ã…Â¸e.rs", "src/business.cs"}
+            filename = "Grüße.rs"
+            inputs = {f"src/{filename}", "src/business.cs"}
             rust = {"reason": "compiler-message", "message": {"level": "error", "message": "wrong type\nsecond line",
-                "code": {"code": "E0308"}, "spans": [{"file_name": "GrÃƒÆ’Ã‚Â¼ÃƒÆ’Ã…Â¸e.rs", "line_start": 12, "column_start": 3, "is_primary": True}]}}
+                "code": {"code": "E0308"}, "spans": [{"file_name": filename, "line_start": 12, "column_start": 3, "is_primary": True}]}}
             output = ("\x1b[31mbusiness.cs(7,2): error CS1002: expected semicolon\x1b[0m\r\n"
                       "../../secret.rs:1:1: error: unrelated\r\n" + json.dumps(rust, ensure_ascii=False) + "\r\n").encode()
             records = diagnostics.collect(b"", output, root, working, inputs)
             self.assertEqual([(record["path"], record["line"], record["column"]) for record in records],
-                             [("src/business.cs", 7, 2), ("src/GrÃƒÆ’Ã‚Â¼ÃƒÆ’Ã…Â¸e.rs", 12, 3)])
+                             [("src/business.cs", 7, 2), (f"src/{filename}", 12, 3)])
             for record, line in zip(records, diagnostics.editor_lines(diagnostics.for_host(records, root))):
                 match = re.fullmatch(editor.PATTERN, line)
                 self.assertIsNotNone(match)

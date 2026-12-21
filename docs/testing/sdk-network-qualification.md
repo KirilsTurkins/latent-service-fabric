@@ -10,16 +10,12 @@ cover nine signed builds across all six languages on the head of
 Each programme links to its original job. The observations describe the
 selected implementations and grants at that revision.
 
-The two Rust cleartext clients now exercise an activation timer before
-opening the SMTP connection. The [signed trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49045155232)
-used one wait per invocation. Both clients rejected missing timer authority
-before contacting either peer. The collector reads the profile from the
-digest-checked socket composition and retains the wait ceiling alongside
-the refusal. Earlier numeric clients omit the timer observations. The
-catalogue's STARTTLS clients used the separate wall clock and entropy profile.
-A [second trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49056748923)
-combined those grants with timers. It checked each missing grant before
-contact for both package coordinates.
+The two Rust cleartext SMTP clients exercise an activation timer before
+opening the connection. Require one wait per invocation. Both clients
+must reject missing timer authority before contacting either peer. The
+collector reads the profile from the verified socket composition and
+checks the wait ceiling. For STARTTLS, check timer, wall clock and entropy
+authority individually before contact for both package coordinates.
 
 When the signed TypeScript job supplies a packaged operator, the collector
 includes `operatorRecovery` on that client. It matches the frontend build to
@@ -32,15 +28,12 @@ capacity refusals, one peak slot and zero remaining owners. Its
 `retirement-unconfirmed` outcome leaves kernel retirement unproved. Earlier
 archives without a packaged frontend omit this observation.
 
-The credential handoff installation also exercises the tenant limit. It has
-two execution cells, two provider slots and a one-slot tenant cap. While the
-first read is pending, a second call by the same tenant must return false
-without another dial. One provider slot must remain available. The drain
-must report one tenant refusal and zero provider-wide refusals. The native
-[two-tenant trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48985928847)
-used separate grants in the same broker and verified that the other tenant
-could use the spare slot. Standalone bindings remain scoped to the installed
-provider's tenant.
+The credential handoff test uses two execution cells, two provider slots
+and a one-slot tenant cap. While a read is pending, a second call by the
+same tenant must return false without another dial. Require one tenant
+refusal and zero provider-wide refusals on drain. A second tenant with
+its own grant must be able to use the spare slot. Standalone bindings stay
+scoped to the installed provider's tenant.
 
 On a shared test node with a single cell, the foreign tenant now samples
 broker counters immediately before and after each invocation. Each call
@@ -55,13 +48,12 @@ Both idle samples must balance. A zero delta means that no guarded stack was
 mapped for a session on this broker during that interval. Older reports without
 the counters omit the field. Process residency is measured separately.
 
-The [signed C and Rust run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49051066277)
-includes eight foreign resource calls across the two libcurl installations.
-The collector stores them in `libcurlRecovery` under the C workflow with
-the libcurl component digest. Each lettre variant reports three recovery
-calls for cleartext SMTP and four for STARTTLS, including a fresh resource
-read after certificate refusal. The collector checks the second publication,
-its own component digest and its exact grants for each programme.
+Check eight foreign resource calls across both libcurl installations.
+The C collector records these under `libcurlRecovery` with the component
+digest. Each lettre variant requires three recovery calls for cleartext
+SMTP and four for STARTTLS, including a fresh resource read after
+certificate refusal. Verify the second publication, its component digest
+and its exact grants for each program.
 
 The Java TLS job reuses the resource component built for the mail client.
 After the signed JSSE client rejects the peer name, a separately authorized
@@ -261,12 +253,11 @@ Each profile must return its session and report a reusable Store.
 
 ## libcurl recovery on the same cell
 
-The [signed C run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49077449113)
-used separate installations for STARTTLS and HTTPS. On each, another tenant
-ran a C resource worker after five protocol outcomes and stream revocation.
-STARTTLS covered a missing offer, a refused upgrade, a different root, a
-wrong key pin and a lost final reply. HTTPS covered an HTTP error, truncated
-body, incomplete TLS shutdown, a callback refusal and a denied redirect.
-All 12 calls completed without contacting a peer. The worker had activation
-and native thread grants only. Its result cannot resolve the earlier
-delivery's uncertain outcome.
+Use separate STARTTLS and HTTPS installations for C. After five protocol
+outcomes and stream revocation on each installation, run a resource worker
+as another tenant. For STARTTLS check a missing offer, a refused upgrade,
+a different root, a wrong key pin and a lost final reply. For HTTPS check
+an HTTP error, truncated body, incomplete TLS shutdown, a callback refusal
+and a denied redirect. Require all twelve resource calls to finish with
+no peer contact and only activation and native thread grants. Keep the
+earlier delivery outcome uncertain.

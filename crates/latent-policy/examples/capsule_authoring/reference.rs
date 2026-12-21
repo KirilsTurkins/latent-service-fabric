@@ -1,4 +1,4 @@
-//! Admit the observed Angular frontend under the same isolated demo trust as its guests.
+//! Admit one observed browser package under the same isolated demo trust as its guests.
 use super::{directory, write, Result, TENANT};
 use latent_artifacts::{package::PackageLimits, AdmissionEvidence, ReleaseEvidenceUpload};
 use latent_core::TenantId;
@@ -24,6 +24,14 @@ pub(super) struct WebBuild {
 
 impl WebBuild {
     pub fn load(root: &Path) -> Result<Self> {
+        Self::checked(root, false)
+    }
+
+    pub fn load_static(root: &Path) -> Result<Self> {
+        Self::checked(root, true)
+    }
+
+    fn checked(root: &Path, componentless: bool) -> Result<Self> {
         let raw_observation =
             read_package_file(root, "observation.json", 65536).map_err(|error| error.message)?;
         let observation =
@@ -33,7 +41,14 @@ impl WebBuild {
             read_package_directory(&root.join("package"), limits).map_err(|error| error.message)?;
         let layout =
             inspect_web_bundle(&bundle, limits.semantics).map_err(|error| error.message)?;
-        if observation.build_type != ANGULAR_BUILD_TYPE
+        if componentless {
+            if observation.build_type != latent_signing::WEB_ASSEMBLY_BUILD_TYPE
+                || layout.manifest().renderer.is_some()
+                || !layout.name().ends_with("-site")
+            {
+                return Err("componentless local web assembly required".into());
+            }
+        } else if observation.build_type != ANGULAR_BUILD_TYPE
             || layout.name() != "stateful-reference"
             || !layout.manifest().renderer.as_ref().is_some_and(|renderer| {
                 renderer.profile == latent_manifest::RendererProfile::AngularSsrComponentV1
@@ -49,7 +64,7 @@ impl WebBuild {
             || outputs.count() != observation.outputs_count
             || outputs.bytes() != observation.outputs_bytes
         {
-            return Err("Angular build output differs from observation".into());
+            return Err("web build output differs from observation".into());
         }
         Ok(Self {
             bundle,

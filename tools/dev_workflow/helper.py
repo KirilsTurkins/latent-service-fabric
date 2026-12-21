@@ -40,7 +40,9 @@ def client(root: Path, *, deadline: float | None = None, runtime_root: Path | No
     config = decode(paths.read(layout.node.parent, layout.node.name))
     budget_profile = config.get("budgetProfile", {})
     phase4 = budget_profile.get("mode") == "phase4"
-    return Client(current / "bin/latent", layout.client, root, deadline=deadline, phase4=phase4), Journal(root, config["nodeId"], "examples",
+    operators = [record["tenant"] for record in config.get("credentials", []) if record.get("role") == "operator"]
+    require(len(operators) == 1, "single-workspace-operator-required")
+    return Client(current / "bin/latent", layout.client, root, deadline=deadline, phase4=phase4), Journal(root, config["nodeId"], operators[0],
         settle=lambda operation, result: effects.settle(root, operation, result))
 
 
@@ -66,7 +68,7 @@ def install(root: Path, arguments: dict) -> dict:
 
 
 def sync(root: Path, arguments: dict) -> dict:
-    members(arguments, {"snapshot", "content", "project", "trustedRecipe"}, {'captureAsset'})
+    members(arguments, {"snapshot", "content", "project", "trustedRecipe"}, {'captureAsset', 'sdk'})
     descriptor = project.validate(arguments["project"])
     require(arguments["trustedRecipe"] == project.trust_identity(descriptor), "workspace-recipe-trust-required")
     record = arguments["snapshot"]
@@ -81,6 +83,9 @@ def sync(root: Path, arguments: dict) -> dict:
             content[name] = base64.b64decode(raw, validate=True)
         except ValueError:
             raise DevError("snapshot-base64-invalid") from None
+    if 'sdk' in arguments:
+        from . import shared_sources
+        reused = shared_sources.restore(root, arguments['sdk'], descriptor, record, content)
     snapshots = root / "snapshots"
     if not snapshots.exists():
         paths.new_directory(snapshots)
@@ -109,6 +114,8 @@ def sync(root: Path, arguments: dict) -> dict:
     dependencies.verify(destination, descriptor)
     resource_inputs.verify(destination, descriptor)
     synchronized = {"snapshot": record["identity"], "sourceBytes": record["bytes"], "files": len(record["files"])}
+    if 'sdk' in arguments:
+        synchronized['sharedBytes'] = reused
     if (root / "test-signing-receipt.json").exists():
         synchronized["signedTestSource"] = sha(state.load(root, "test-signing-receipt.json").get("source"))
     state.atomic(root, "project.json", {"descriptor": descriptor, "trust": arguments["trustedRecipe"],
@@ -150,13 +157,14 @@ def deploy(root: Path, *, test_grants: list | None = None, deadline: float | Non
             from .transaction_profile import review_deployment
             reviewed = review_deployment(descriptor, source)
     signing = None
-    signer = signing_root or root
+    from .node_test_signing import location
+    signer = signing_root or location(root, node)
     if (signer / "test-signing-receipt.json").exists():
         from .node_test_signing import selected, dependency_selected
-        signing = dependency_selected(signer, receipt) if signing_root is not None else selected(root, receipt)
+        signing = dependency_selected(signer, receipt) if signing_root is not None else selected(signer, receipt)
         require(node["supplyChain"] == {"mode": "enforced", "policyFile": str(signer / "test-signing/policy.json")},
                 "signed-test-profile-changed")
-    require(descriptor["tenant"] == "examples", "project-tenant-does-not-match-workspace-credential")
+    require(descriptor["tenant"] == journal.tenant, "project-tenant-does-not-match-workspace-credential")
     if journal.read()["pending"] is not None:
         raise DevError("recover-original-operation-before-new-mutation", uncertain=True)
     if runtime_root is None and (root / "local-service-build.json").exists():
@@ -224,6 +232,61 @@ def deploy(root: Path, *, test_grants: list | None = None, deadline: float | Non
     return state.load(root, "last-deployment.json")
 
 
+def recover(root: Path, arguments: dict) -> dict:
+    """A compact caller pins the intent observed before acquiring the live node."""
+    members(arguments, set(), {"expectedOperation"})
+    scoped = "expectedOperation" in arguments
+    cli, journal = client(root)
+    pending = journal.read()["pending"]
+    dependency = False
+    if pending is None:
+        from . import local_service_fixture
+        child = root / local_service_fixture.CHILD
+        if (root / "local-service-build.json").exists() and (child / "operations.json").exists():
+            local_service_fixture.signing_input(root)
+            child_cli, child_journal = client(child, runtime_root=root)
+            pending = child_journal.read()["pending"]
+            if pending is not None:
+                cli, journal, dependency = child_cli, child_journal, True
+    if scoped:
+        require(arguments["expectedOperation"] == (pending["id"] if pending else None),
+                "operation-changed-during-recovery")
+    if pending is None:
+        if not scoped:
+            from .workflow_status import observe
+            return {"state": "no-pending-operation", "workflow": observe(root)}
+        # The previous reply may have been lost after the helper had already settled.
+        # Report the last receipt as history, never as proof of a new dispatch.
+        history = journal.read()["history"]
+        last = {key: history[-1][key] for key in ("id", "kind", "category")} if history else {}
+        return {"state": "no-pending-operation", **last}
+    if scoped:
+        from . import service
+        node = service.request(root, "status")
+        require(node.get("state") == "ready" and node.get("readiness", {}).get("authenticated") is True,
+                "original-node-not-ready-for-recovery")
+    if dependency:
+        result = {"dependency": "localService", "result": journal.recover(cli.lookup)}
+    elif pending["kind"] == "aggregate-create":
+        from . import aggregate_namespace
+        result = aggregate_namespace.recover(cli, journal, pending)
+    elif pending["kind"] == "transaction-command":
+        from . import node_transaction_command
+        if "caller" in pending["intent"]:
+            from .transaction_profile import application_client
+            cli, _ = application_client(root, cli, original=pending["intent"]["caller"])
+        result = node_transaction_command.recover(cli, journal, pending)
+    else:
+        result = journal.recover(cli.lookup)
+    if not scoped:
+        return result
+    after = journal.read()
+    require(not after["pending"] and after["history"] and after["history"][-1]["id"] == pending["id"],
+            "original-operation-not-confirmed")
+    return {"state": "recovered", "id": pending["id"], "kind": pending["kind"],
+            "category": after["history"][-1]["category"], **({"dependency": "localService"} if dependency else {})}
+
+
 def dispatch(request: dict) -> dict:
     operation, arguments = request["operation"], request["arguments"]
     if operation == "hello":
@@ -233,6 +296,9 @@ def dispatch(request: dict) -> dict:
             require(arguments["requireNewWorkspace"] is True, "new-workspace-check-required")
             check_available(request["workspace"])
         return protocol.hello()
+    if "developmentRevision" in arguments:
+        from .helper_revision import route
+        return route(request, root_directory(create=False))
     if operation == "install" and "reserveWorkspace" in arguments:
         from .candidate_workspace import reserve
         return reserve(request["workspace"], arguments)
@@ -248,6 +314,11 @@ def dispatch(request: dict) -> dict:
     existing_root = prepare_state_roots or transaction_status or operation in {"preflight", "executable-approval-request", "doctor"}
     controller = root_directory(create=False) if existing_root else root_directory()
     root = state.workspace(controller, request["workspace"], create=create)
+    return operate(request, root, prepare_state_roots, transaction_status)
+
+
+def operate(request, root, prepare_state_roots, transaction_status):
+    operation, arguments = request["operation"], request["arguments"]
     if operation == "preflight":
         from .preflight_operation import packaged
         members(arguments, {"composition"})
@@ -313,6 +384,18 @@ def dispatch(request: dict) -> dict:
         require(operation == "purge" or not state.helper_purged(root), "workspace-purged-create-new-workspace")
         require(operation == "purge" or not state.purge_pending(root),
                 "workspace-purge-pending-confirm-original-workspace")
+        if operation == 'editor':
+            from . import helper_editor
+            return helper_editor.serve(root, arguments)
+        if operation == 'handoff':
+            from . import helper_handoff
+            return helper_handoff.serve(root, arguments)
+        if operation == 'web':
+            from . import web_host
+            return web_host.serve(root, arguments)
+        if operation == "library":
+            from .helper_library import serve
+            return serve(root, arguments)
         if operation.startswith('capture-'):
             from .assets import receive
             from .captured_inputs import DOMAIN
@@ -366,6 +449,10 @@ def dispatch(request: dict) -> dict:
             members(arguments, set(), {"publishOnly"})
             return deploy(root, publish_only=arguments.get("publishOnly", False))
         if operation == "prepare-test":
+            if "counter" in arguments:
+                from .counter_operator import perform
+                members(arguments, {"counter"})
+                return perform(root, arguments["counter"])
             if "aggregate" in arguments:
                 from .aggregate_operator import perform
                 members(arguments, {"aggregate"})
@@ -381,29 +468,7 @@ def dispatch(request: dict) -> dict:
             return prepare(root, descriptor, consent=arguments["consent"], admission=arguments["admission"],
                            tool_root=Path(tool_root) if tool_root else None, fixtures=arguments.get("fixtures"))
         if operation == "recover":
-            members(arguments, set())
-            cli, journal = client(root)
-            pending = journal.read()["pending"]
-            if pending is None:
-                from . import local_service_fixture
-                dependency = root / local_service_fixture.CHILD
-                if (root / "local-service-build.json").exists() and (dependency / "operations.json").exists():
-                    local_service_fixture.signing_input(root)
-                    child_cli, child_journal = client(dependency, runtime_root=root)
-                    if child_journal.read()["pending"] is not None:
-                        return {"dependency": "localService", "result": child_journal.recover(child_cli.lookup)}
-                from .workflow_status import observe
-                return {"state": "no-pending-operation", "workflow": observe(root)}
-            if pending["kind"] == "aggregate-create":
-                from . import aggregate_namespace
-                return aggregate_namespace.recover(cli, journal, pending)
-            if pending["kind"] == "transaction-command":
-                from . import node_transaction_command
-                if "caller" in pending["intent"]:
-                    from .transaction_profile import application_client
-                    cli, _ = application_client(root, cli, original=pending["intent"]["caller"])
-                return node_transaction_command.recover(cli, journal, pending)
-            return journal.recover(cli.lookup)
+            return recover(root, arguments)
         if operation == "purge":
             from .cleanup import purge
             members(arguments, {"confirmWorkspace"})
@@ -411,7 +476,7 @@ def dispatch(request: dict) -> dict:
         if operation == "test":
             return test(root, arguments)
         if operation == "invoke":
-            members(arguments, {"service", "contract", "function", "input", "mediaType"})
+            members(arguments, {"service", "contract", "function", "input", "mediaType"}, {"applicationBuild"})
             require(isinstance(arguments["input"], str) and len(arguments["input"]) <= 1398104, "invoke-input-limit")
             raw = base64.b64decode(arguments["input"], validate=True)
             input_path = root / "invoke-input.json"
@@ -424,10 +489,28 @@ def dispatch(request: dict) -> dict:
             # and send the same opaque bytes named in the original intent.
             target = {name: str(arguments[name]) for name in ("service", "contract", "function", "mediaType")}
             cli, journal = client(root)
-            return journal.execute("invoke", {"inputSha256": digest(raw), **target},
+            flags, intent, timeout = [], {"inputSha256": digest(raw), **target}, 30
+            if 'applicationBuild' in arguments:
+                from . import node_scenarios
+                saved = state.load(root, 'project.json')
+                source, receipt = build.accepted(root, saved)
+                descriptor = saved['descriptor']
+                require(sha(arguments['applicationBuild']) == receipt['buildKey'] and target['service'] == descriptor['service']
+                        and descriptor.get('transactionProfile') is None, 'different-application-build')
+                metadata = paths.read(source, descriptor['artifacts']['capsule'])
+                require(digest(metadata) == receipt['artifacts']['capsule'], 'application-manifest-changed')
+                limits = node_scenarios._selected_budget(decode(metadata)['execution']['limits'], 120000, None)
+                profile = state.load(root, 'runtime/config/node.json').get('budgetProfile', {}).get('mode', 'phase1')
+                require(profile in ('phase1', 'phase3'), 'stateless-application-budget-required')
+                requested = encode(limits).removesuffix(b'\n')
+                flags = ['--budget-json', requested.decode('ascii'), '--budget-profile', profile,
+                         '--rpc-timeout-ms', str(limits['wallTimeLimitMillis'] + 1000)]
+                intent.update(budgetSha256=digest(requested), budgetProfile=profile)
+                timeout = limits['wallTimeLimitMillis'] / 1000 + 5
+            return journal.execute("invoke", intent,
                 lambda activation: cli.call("invoke", "--service", target["service"], "--contract", target["contract"],
                     "--function", target["function"], "--media-type", target["mediaType"],
-                    "--input", "-", "--activation-id", activation, stdin=raw))
+                    "--input", "-", "--activation-id", activation, *flags, stdin=raw, timeout=timeout))
         require(False, "operation-not-yet-qualified")
 
 
@@ -440,6 +523,29 @@ def test(root: Path, arguments: dict) -> dict:
             # The broker starts before node_scenarios.run checks the build.
             build.accepted(root, saved)
         arguments = {key: value for key, value in arguments.items() if key != "expectedProject"}
+        if "imports" in arguments:
+            members(arguments, {"imports"})
+            require(arguments["imports"] is True, "explicit-import-inspection-required")
+            source, receipt = build.accepted(root, saved)
+            raw = paths.read(source, saved["descriptor"]["artifacts"]["capsule"])
+            require(digest(raw) == receipt["artifacts"]["capsule"], "different-capsule-manifest")
+            return {"imports": sorted(row["contract"] for row in decode(raw)["imports"]),
+                    "component": receipt["artifacts"]["component"]}
+        if "prepareInvocation" in arguments:
+            from .node_scenarios import prepare_invocation
+            members(arguments, {"prepareInvocation"})
+            require(arguments["prepareInvocation"] is True, "explicit-invocation-preparation-required")
+            return prepare_invocation(root, saved)
+        if "counter" in arguments:
+            from .counter_transactions import perform
+            members(arguments, {"counter"})
+            return perform(root, saved, arguments["counter"])
+        if arguments.get("environment") == "native":
+            from . import compact_native
+            return compact_native.run(root, saved, arguments)
+        if 'compareValues' in arguments:
+            from . import compact_tests
+            return compact_tests.observed(root, saved, arguments, run)
     if "aggregatePeer" in arguments:
         from .aggregate_operator import exercise
         return exercise(root, arguments, run)

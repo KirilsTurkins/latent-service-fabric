@@ -48,8 +48,9 @@ maximum disconnection, local currentness and activation deadlines. Expired
 authorization denies new starts while bounded route/history inspection may
 continue. Availability during a partition is deliberately finite.
 
-This is the Phase 3 design delivery, not implemented clustering or new standalone
-configuration. Phase 5 owns versioned protocols, controller transactions,
+The standalone node has no distributed configuration. The
+[clustering milestone](https://github.com/KirilsTurkins/latent-service-fabric/milestone/12)
+covers versioned protocols, controller transactions,
 trusted clock/platform support, durable anti-replay state, reconnect, bounded
 shared owners and the executable
 [scenario matrix](../docs/architecture/cluster-freshness-handoff.md).

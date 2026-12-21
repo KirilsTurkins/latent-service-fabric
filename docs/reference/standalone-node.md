@@ -14,7 +14,7 @@ limits](../runtime/descendant-budgets.md) with `mode: "phase3"`. Selecting
 `phase4` additionally requires explicit state-read, state-write and effect-count
 ceilings together with the configured state/transaction authority owners. The
 default `mode: "phase1"` supplies basic execution accounting. Optional provider
-counter ceilings default to zero; Phase 4's three transaction ceilings must be
+counter ceilings default to zero. The three transaction ceilings must be
 present even when zero. All numeric ceilings remain separate from grants.
 
 `latentd serve` runs the standalone node on Linux, with stateless execution by
@@ -43,7 +43,7 @@ also use the [management](management-services.md) and
 
 The beta node accepts the version-2 `state` member defined by
 [the node-state schema](../../schemas/node-state.schema.json). Omission disables
-state; `null` is invalid. It requires Phase 4 accounting, enforced supply-chain,
+state; `null` is invalid. It requires `phase4` accounting, enforced supply-chain,
 audit and capability-policy owners together. Store/native/dispatcher ceilings,
 signed operation installations, namespace incarnations and current result/effect
 permissions must be selected explicitly. Configuration grants no namespace or
@@ -402,7 +402,7 @@ resources. Pooling also changes memory reservation and guard policy, so its
 performance comparison includes those layout choices. Compiler and resolved
 layout/reset settings participate in preparation compatibility identity.
 
-Use the [measured engine profiles](../../benchmarks/optimization/engine-profiles/2026-09-09-container-linux-fbb6e26/README.md)
+Use the [measured engine profiles](https://github.com/KirilsTurkins/latent-service-fabric/blob/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/engine-profiles/2026-09-09-container-linux-fbb6e26/README.md)
 to assess a configuration change. In the retained four-workload comparison,
 pooling/speed reduced warm setup by 16–29 us, with higher compilation cost,
 sampled RSS and compiled-image charges. Its lower virtual-memory high-water

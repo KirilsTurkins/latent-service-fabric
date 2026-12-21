@@ -6,7 +6,7 @@
 
 ## Context
 
-ADR-0017 permits a fixed node-defined set of trust-class execution hosts for stronger containment, but does not define when such a host is required. Phase 3 adds externally supplied capsules, capability providers and application renderers while the delivered runtime still uses fresh Wasmtime stores in fixed in-process cells. Phase 2 also delivered an optional Linux x86_64 isolated AOT compiler and authenticated same-node native reuse. Those boundaries solve different problems and must not be represented as interchangeable security guarantees.
+ADR-0017 permits a fixed set of trust-class execution hosts. This decision defines when a workload needs that boundary. Externally supplied capsules, providers and renderers can run in fresh Wasmtime Stores in fixed in-process cells. Linux x86_64 also supports isolated AOT compilation and authenticated same-node native reuse. Compiler isolation and execution isolation protect different operations.
 
 ## Decision
 
@@ -19,7 +19,7 @@ The baseline matrix is defined by RFC-0001:
 - `local-experimental-v1` is the delivered T0 profile for operator-trusted/local workloads. Fresh Wasmtime stores provide the documented guest execution barrier under the node/engine/OS trusted computing base, but trusted-local admission and in-process compilation do not establish the end-to-end T1 external-capsule profile.
 - `isolated-aot-compiler-v1` is the delivered bounded Linux x86_64 compiler-child boundary. It isolates compiler work only.
 - `authenticated-native-aot-v1` is the delivered same-node authenticated native reuse/loading path. The native loader and node remain trusted; arbitrary external native artifacts are unsupported.
-- `external-capsule-v1` requires enforced package admission, exact ABI/profile compatibility, protected trust configuration, the reviewed runtime baseline and supported isolated compilation before it can be selected. Phase 3 #280 implements these requirements as documented in the [execution-profile reference](../docs/runtime/execution-security-profiles.md).
+- `external-capsule-v1` requires enforced package admission, exact ABI/profile compatibility, protected trust configuration, the reviewed runtime baseline and supported isolated compilation before it can be selected. See the [execution-profile reference](../docs/runtime/execution-security-profiles.md).
 - in-process providers and the closed Angular Component Model renderer are implemented under their documented trusted computing base. Their capability or renderer identity does not add process-compromise containment.
 - work that requires containment after compromise of the process executing the guest/provider/renderer/native compatibility layer requires `fixed-execution-host-v1`, a separate node-owned fixed/bounded host pool. That profile is unsupported until implemented and tested.
 - host/kernel compromise and strong same-machine side-channel isolation remain outside the current standalone security boundary.
@@ -78,5 +78,5 @@ Dormant deployments do not own processes, threads, listeners, sockets, provider 
 - Security-profile names become compatibility requirements, not informal descriptions.
 - Stronger claims require profile-specific evidence before they are documented as supported.
 - Supported current contracts retain their documented guarantees. Obsolete alpha compatibility is removed under [ADR-0044](0044-remove-obsolete-alpha-compatibility.md).
-- Phase 3 can proceed under the documented in-process trust model without pretending that compiler isolation provides guest-process isolation.
+- Isolated compilation leaves the documented in-process execution trust model unchanged.
 - Hostile-multitenant/native-compatibility workloads that require process-compromise resistance remain unsupported until a fixed execution-host backend exists and passes its evidence matrix.

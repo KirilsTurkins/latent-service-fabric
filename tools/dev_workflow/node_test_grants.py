@@ -13,7 +13,8 @@ def selection(root, descriptor, publication, execution, installed, client, journ
     require(len(operators) == 1, "test-requires-exact-scoped-operator")
     from tools.guest_runtime_profiles import RUNTIME
     from . import blob_fixture, event_fixture, http_fixture, local_service_fixture, metric_fixture, random_fixture, secret_fixture
-    profiles = {**RUNTIME, "http": http_fixture.PROVIDER, "blob": blob_fixture.PROVIDER,
+    from .compact_requirements import LOG
+    profiles = {**RUNTIME, "log": LOG, "http": http_fixture.PROVIDER, "blob": blob_fixture.PROVIDER,
                 "secrets": secret_fixture.PROVIDER, "metrics": metric_fixture.PROVIDER,
                 "localService": local_service_fixture.PROVIDER, "events": event_fixture.PROVIDER}
     if "activationRuntime" in installed:
@@ -48,9 +49,20 @@ def selection(root, descriptor, publication, execution, installed, client, journ
                         "outputBytes": 32768, "wallTimeMillis": 5000}}]}
         if name == "random" and selected_random is not None:
             policy["rules"][0]["ceiling"] = random_fixture.ceiling(selected_random)
+        if kind == "log":
+            from .compact_requirements import levels
+            selected = levels(state.load(root, "test-profile.json")["fixtures"]["log"])
+            policy["rules"][0].update(resources={"kind": "log", "levels": selected},
+                ceiling={"operations": 64, "inputBytes": 16384, "outputBytes": 0, "wallTimeMillis": 5000})
         if kind == "http":
             fixture = state.load(root, "test-profile.json")["fixtures"]["http"]
             http_fixture.credential(root, fixture)
+            if 'httpIngress' in node:
+                from .web_assembly import ingress
+                web = state.load(root, 'test-profile.json')['signing']['web']
+                require(web['api'] and web['routes']['fixture'] and node['httpIngress'] == ingress(web['port']),
+                        'web-fixture-principal-not-approved')
+                policy['rules'][0]['principals'].append({'kind': 'trigger', 'subject': 'site-browser'})
             policy["rules"][0].update(resources=http_fixture.resources(fixture),
                 ceiling={"operations": 8, "inputBytes": 32768, "outputBytes": 65536, "wallTimeMillis": 5000})
         if kind == "blob":
@@ -76,7 +88,8 @@ def selection(root, descriptor, publication, execution, installed, client, journ
             dependency = local_service_fixture.observe(root, client)
             policy["rules"][0].update(resources={"kind": "service", "services": [dependency["fixture"]["service"]],
                 "publications": [dependency["deployment"]["publication"]]},
-                ceiling={"operations": 8, "inputBytes": 65536, "outputBytes": 65536, "wallTimeMillis": 5000})
+                ceiling={"operations": 8, "inputBytes": 65536, "outputBytes": 65536,
+                         "wallTimeMillis": dependency["fixture"].get("timeoutMillis", 5000)})
         identity = "dev-runtime-" + digest(encode(policy))[7:39]
         policy_operations.apply(root, client, journal, identity, "policy", policy)
         grants.append({"capability": capability, "policy": identity})

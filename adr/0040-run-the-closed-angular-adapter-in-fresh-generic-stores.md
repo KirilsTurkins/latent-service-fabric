@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted; Phase 3 #233. Extends ADR-0006, ADR-0037 and ADR-0038. Supersedes
+Accepted. Extends ADR-0006, ADR-0037 and ADR-0038. Supersedes
 ADR-0037's pending async-adapter gate for the implemented operator-controlled
 T0 profile. The subsequent #234/#226 integration qualifies the explicit
 protected T1 selected-publication path through the

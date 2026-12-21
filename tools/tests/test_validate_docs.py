@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import hashlib
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -62,6 +63,63 @@ class DocumentationValidationTests(unittest.TestCase):
         report = validator.application_guide_contracts(documents)
         self.assertGreaterEqual(report["commands"], 25)
         self.assertEqual(report["errors"], [])
+
+    def test_first_downloads_match_the_selected_kit(self):
+        from tools.dev_workflow import candidate_inputs
+
+        selection = json.loads((validator.ROOT / "packaging/dev/release-selection.json").read_bytes())
+        guide = (validator.ROOT / "docs/how-to/install-lsf.md").read_text(encoding="utf-8")
+        sizes = {role: sum(item["size"] for item in bundle["files"])
+                 for role, bundle in selection["bundles"].items()}
+        for language in candidate_inputs.LANGUAGES:
+            row = [f"`{language}`"]
+            for platform, host in (("linux", "linux"), ("win32", "wsl2")):
+                products = candidate_inputs.selection(platform, host, language, False, profile="standard")
+                total = sizes["native"] + sum(sizes[item.directory] for item in products)
+                row.append(f"{total / (1024 ** 2):.0f} MiB")
+            self.assertIn("| " + " | ".join(row) + " |", guide.splitlines())
+
+    def test_public_commands_have_a_current_guide(self):
+        from tools.build_lsf_commands import group, public_parser
+
+        def commands(parser, prefix="lsf"):
+            children = group(parser)
+            if children:
+                for name, child in children.choices.items():
+                    yield from commands(child, f"{prefix} {name}")
+                return
+            # The editor, cache, client and server use a positional action.
+            actions = next((arg.choices for arg in parser._actions
+                            if arg.dest == "action" and not arg.option_strings), None)
+            if actions:
+                for name in actions:
+                    yield f"{prefix} {name}"
+            else:
+                yield prefix
+
+        examples = set()
+        for name in validator.tracked_files(validator.ROOT):
+            if name.startswith("docs/") and name.endswith((".md", ".mdx")):
+                text = (validator.ROOT / name).read_text(encoding="utf-8")
+                examples.update(re.findall(r"(?m)(?:^ *|`)(lsf [a-z0-9-]+(?: [a-z0-9-]+)*)", text))
+        missing = [command for command in commands(public_parser())
+                   if not any(line == command or line.startswith(command + " ") for line in examples)]
+        self.assertEqual(missing, [], "Add a command example to a current guide in docs/")
+
+    def test_installed_examples_use_only_public_options_and_current_commands(self):
+        def sample(*commands):
+            return "```bash\n" + "\n".join(commands) + "\n```\n"
+        report = validator.launcher_examples({
+            "docs/how-to/demo.md": sample("lsf new demo --lang java --plan", "lsf client new orders --lang go",
+                                         "lsf library add example --paths libraries/foo", "lsf run --guess",
+                                         "lsf client inspect --inputs private", "lsf new demo --lang basic"),
+            "website/versioned_docs/old/doc.md": sample("lsf historical"),
+            "examples/compact-ci/build.sh": 'lsf ci build --policy "$P" --out "$OUT" --offline',
+        })
+        self.assertEqual(report["commands"], 7)
+        self.assertEqual(len(report["errors"]), 4, report)
+        for option in ("--paths", "--guess", "--inputs", "basic"):
+            self.assertIn(option, " ".join(report["errors"]))
 
     def test_application_command_drift_is_rejected_without_executing_examples(self) -> None:
         source = "docs/start/development-workspace.md"

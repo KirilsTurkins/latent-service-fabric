@@ -126,6 +126,10 @@ def preflight(args) -> Plan:
 def templates(cached: Path, language: str, selected: dict,
               profile: candidate_inputs.GuestProfile = candidate_inputs.TRANSACTION) -> dict:
     entries = {item["path"]: item["sha256"] for item in selected["files"]}
+    if profile == candidate_inputs.SITE:
+        from . import site_tools
+        site_tools.read(cached, selected)
+        return {"site": entries["guest-tools.json"]}
     raw = paths.read(cached, "templates.json")
     require(digest(raw) == entries["templates.json"], "template-index-changed")
     index = decode(raw)["templates"]
@@ -148,6 +152,8 @@ def setup_result(args, plan: Plan, config: dict, compiler: dict, identities: dic
     result = {"workspace": args.workspace, "backend": config["kind"], "bundle": compiler["bundle"],
               "sourceCommit": plan.receipt["sourceCommit"],
               "releaseManifestSha256": plan.receipt["releaseManifestSha256"]}
+    if plan.profile == candidate_inputs.SITE:
+        return dict(result, siteTools=compiler["directory"], siteInventory=identities["site"])
     if plan.profile == candidate_inputs.STANDARD:
         return dict(result, standardTools=compiler["directory"], greetingTemplate=identities["greeting"],
                     wordCountTemplate=identities["word-count"], shippingTemplate=identities["shipping"],
@@ -222,7 +228,17 @@ def install(root: Path, args, plan: Plan) -> dict:
                 require(not args.resume, "resume-existing-wsl-workspace-only")
                 candidate_workspace.begin(workspace, candidate_workspace.intent(workspace, selected, args))
 
-            config = wsl.workspace(root, args.workspace, receipt["helperSha256"], on_create=record_user)
+            try:
+                config = wsl.workspace(root, args.workspace, receipt["helperSha256"], on_create=record_user)
+            except DevError as error:
+                # The WSL account limit is checked under its registry lock, before
+                # recording a user. Never retire an unanswered creation request.
+                if (not args.resume and not error.uncertain and error.code == state.WSL_LIMIT
+                        and not os.path.lexists(workspace / state.CANDIDATE_SETUP)
+                        and args.workspace not in wsl._record(root)["workspaces"]):
+                    claim = digest(encode({"owner": state.load(workspace, "owner.json"), "refused": state.WSL_LIMIT}))
+                    state.atomic(workspace, state.CANDIDATE_SETUP, {"claim": claim, "stage": "conflict"})
+                raise
         connection = backend.Backend(config, args.workspace, workspace)
         if plan.config is None and not args.resume:
             protocol.negotiate(connection.call("hello", check))
@@ -233,6 +249,9 @@ def install(root: Path, args, plan: Plan) -> dict:
         runtime = assets.install_inputs(connection, dict(common, schemaVersion="latent.dev.install-inputs.v1",
             releaseDirectory=str(directory / "native"), publisherPolicy=str(directory / "native-policy.json"),
             profile="local-experimental-v1", port=args.port, resume=reservation["resumeNative"]))
+        if getattr(args, "revision_host", False):
+            asset_id = sha("sha256:" + runtime["releaseDirectory"].rsplit("/", 2)[-2])
+            state.atomic(workspace, "revision-assets.json", {"identity": asset_id})
         installed = connection.call("install", runtime, timeout=180)
         require(installed["releaseManifestSha256"] == receipt["releaseManifestSha256"], "installed-runtime-changed")
         compiler = tool_install.inputs(workspace, connection, dict(common, schemaVersion="latent.dev.tool-inputs.v1",

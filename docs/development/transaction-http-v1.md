@@ -125,7 +125,7 @@ cannot certify a command fingerprint.
 The same readiness owner proceeds to materialization after scheduling; no
 second repository lookup, compilation, Store or guest is introduced. A backend
 without the authoritative codec refuses transaction admission. Codec scratch
-and retained canonical bytes are prepaid from the original Phase 4 memory
+and retained canonical bytes are prepaid from the original transaction memory
 ledger. The retained charge survives until actual input retirement, including
 terminal observation. Canonicalization preserves the original node input limit
 and every existing codec ceiling.

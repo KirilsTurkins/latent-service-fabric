@@ -53,12 +53,8 @@ does not claim full OCI client fallback conformance.
 Registry outages do not become an invocation dependency for already eligible
 local catalog content. Registry transfer alone cannot publish or authorize a
 release, and it cannot extend guest networking capabilities. Publisher trust,
-evidence verification, durable cache/admission and rollout remain separate
-Phase 2 tickets.
-
-Those separate deliveries have since completed in Phase 2. The
-[completion map](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase-2-completion.md) records their composition; this
-transfer decision's authority and ownership limits remain unchanged.
+evidence verification, durable admission and rollout use separate policies.
+See [package delivery](../docs/package-delivery.md).
 
 Registries requiring token exchanges or authorized redirects use the separately
 configured Bearer profile in ADR-0029. Mutable referrers-tag fallback remains
@@ -74,7 +70,7 @@ registry volume or load-benchmark evidence is needed. The
 [registry reference](../docs/reference/oci-registry.md) documents configuration,
 limits, ownership and supported interoperability.
 
-## Phase 3 transport profiles
+## Transport profiles
 
 [ADR-0029](0029-separate-registry-authority-from-transport-profile.md) and
 [RFC-0003](../rfcs/0003-versioned-oci-transport-profiles.md) preserve this ADR's

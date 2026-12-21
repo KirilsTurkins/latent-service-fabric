@@ -171,10 +171,60 @@ def replace(path: Path, data: bytes, mode: int = 0o600, identity: tuple[int, int
         os.fsync(parent)
 
 
+def persistent_fingerprint(descriptor: int) -> str | None:
+    """Bind the same open directory to its filesystem and generation.
+
+    WSL2 and removable Linux storage can get different major/minor numbers
+    on a later boot. Linux export handles include a filesystem-specific
+    inode generation. Never infer continuity from an inode alone.
+    """
+    import ctypes
+    fsid = getattr(os.fstatvfs(descriptor), 'f_fsid', 0)
+    if not fsid:
+        return None
+    get_handle = getattr(ctypes.CDLL(None), 'name_to_handle_at', None)
+    if get_handle is None:
+        return None
+
+    class Handle(ctypes.Structure):
+        _fields_ = [('size', ctypes.c_uint), ('kind', ctypes.c_int), ('value', ctypes.c_ubyte * 128)]
+
+    mount_id = ctypes.c_int()
+    handle = Handle(size=128)
+    get_handle.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.POINTER(Handle),
+                           ctypes.POINTER(ctypes.c_int), ctypes.c_int]
+    get_handle.restype = ctypes.c_int
+    # AT_EMPTY_PATH asks the kernel about the descriptor already checked
+    # by directory(). No path lookup, mount traversal or open_by_handle.
+    if get_handle(descriptor, b'', ctypes.byref(handle), ctypes.byref(mount_id), 0x1000):
+        return None
+    if not 0 < handle.size <= 128:
+        return None
+    prefix = f'lsf-directory-v1:{fsid}:{handle.kind}:'.encode('ascii')
+    return hashlib.sha256(prefix + bytes(handle.value[:handle.size])).hexdigest()
+
+
 def identity(path: Path, owners: set[int] | None = None) -> dict:
     with directory(path, owners or {0, os.geteuid()}) as descriptor:
         metadata = os.fstat(descriptor)
-    return {"device": metadata.st_dev, "inode": metadata.st_ino, "uid": metadata.st_uid}
+        fingerprint = persistent_fingerprint(descriptor)
+    result = {"device": metadata.st_dev, "inode": metadata.st_ino, "uid": metadata.st_uid}
+    if fingerprint:
+        result["filesystemHandle"] = fingerprint
+    return result
+
+
+def same_root(path: Path, owners: set[int], expected: dict) -> bool:
+    current = identity(path, owners)
+    if not isinstance(expected, dict):
+        return False
+    if 'filesystemHandle' not in expected:
+        # Legacy receipts and non-exportable filesystems still require
+        # exact device identity. A failed handle lookup cannot downgrade it.
+        current.pop('filesystemHandle', None)
+        return current == expected
+    return ('filesystemHandle' in current and isinstance(expected.get('device'), int)
+            and {**current, 'device': expected['device']} == expected)
 
 
 @contextmanager

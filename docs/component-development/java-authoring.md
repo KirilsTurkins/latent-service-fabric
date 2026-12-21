@@ -1,5 +1,11 @@
 # Java compiler and runtime profile
 
+Use `lsf new hello --lang java` for [a small application](../start/application-development.md).
+Edit the application class in `src/app/Handler.java`. For a second example,
+[implement a typed quotation service](../learn/application-recipes.mdx).
+The commands below explain [expanded projects](creating-a-capsule.md)
+and the compiler profile behind the packaged tools.
+
 For application Maven/local JARs and their separately reviewed offline closure,
 follow [Java application JARs](java-dependencies.md). The source-only workflow
 below remains supported.
@@ -8,10 +14,6 @@ For ordinary `HttpServer` registration with a compiler-generated web entrypoint,
 see the [Java server profile](java-httpserver.md). Check its supported members
 and ingress lifecycle separately from typed RPCs. To exercise a Java guest
 through the installed toolkit, follow the [stateful walkthrough](../learn/create-a-stateful-capsule.mdx).
-
-For application development, use [Creating a capsule](creating-a-capsule.md).
-That shared tutorial has all six language choices and uses `dev init`, `build`,
-`deploy` and `test`. You do not need the source-build commands below for it.
 
 For IDE roots and the offline javac check, use the
 [installed editor command](../development/editor-task-integration.md#java) after `dev init`.
@@ -122,9 +124,9 @@ show the supported contract. Dynamically calculated responses still require
 execution and current host validation; a declared safe header list does not
 qualify an application or change the shipped `same-origin` referrer policy.
 
-Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers canonical imported owners, `Unsigned64`, try-with-resources and the captured profile, schema and binding companion. The host owns commitment. Use the [signed Java transaction guide](../testing/java-transaction-qualification.md) to prepare compiler outputs, run the installed node, recover original results and verify that a rejected command discards its staged work. The tutorial below retains its existing stateless profile.
+Select `transactional-aggregate` for the transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers canonical imported owners, `Unsigned64`, try-with-resources and the captured profile, schema and binding companion. The host owns commitment. Use the [signed Java transaction guide](../testing/java-transaction-qualification.md) to prepare compiler outputs, run the installed node, recover original results and verify that a rejected command discards its staged work. The tutorial below retains its existing stateless profile.
 
-The compiler selects the Phase 4 compatibility catalogue only after checking the
+The compiler selects the transaction compatibility catalogue only after checking the
 captured profile, binding links, schema and exact State and intents WIT. This
 recognizes their declared ABI in the report; provider installation, current
 grants and signed execution remain separate checks. Ordinary projects retain
@@ -567,12 +569,12 @@ the peer. Angus Mail exercises this path through its own scheduled write timeout
 ## Use the default TCP socket factory
 
 Libraries can call `javax.net.SocketFactory.getDefault()` under the Java TCP
-socket profile. All five `createSocket` overloads use the projectâ€™s outbound
+socket profile. All five `createSocket` overloads use the project's outbound
 stream capability. With the no-argument overload, call `connect` when the
 remote endpoint is known. When an overload takes a local endpoint, use port
 zero and a null or wildcard address so that the provider can select it.
 
-A host string uses the selected profileâ€™s endpoint rules. An `InetAddress`
+A host string uses the selected profile's endpoint rules. An `InetAddress`
 created from caller-supplied bytes uses the numeric grant for those bytes.
 An optional label survives `InetSocketAddress.getHostString()`. To use a
 hostname grant, pass the actual hostname to the hostname-enabled profile.

@@ -42,7 +42,7 @@ Policy, admission and remaining deadlines still narrow requested budgets. Echo
 proves transport only; it performs no cleanup. Each read-only transport attempt
 has its own activation identity. Bounded activation receipts do not provide
 durable business deduplication. An unknown mutating outcome requires recovery
-by its original durable command identity once the needed Phase 4 support is qualified.
+by its original durable command identity. See [transaction recovery](transaction-recovery.md).
 
 One external scheduler entry may launch this finite job. Explicitly choose
 bounded concurrency, overlap and cadence; a missed run may coalesce into one

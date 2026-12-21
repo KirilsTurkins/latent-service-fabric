@@ -102,8 +102,9 @@ actor or authorize another tenant. Get returns an absent record for a missing
 or foreign ID; Delete cannot remove another tenant's record. Trigger IDs are
 unique within a tenant. One canonical authority can be reserved by only one
 tenant across HTTP/HTTPS and methods; duplicate method/path/match-kind routes
-within that authority conflict. This is catalog ownership, not proof of DNS
-ownership. Public exposure still requires the ingress host/TLS policy in #229.
+within that authority conflict. A catalog reservation does not establish
+DNS ownership. Before exposing a route, configure the ingress host policy
+and TLS for that authority.
 
 Apply/Delete require `operation.operation_id`, a present
 `operation.expected_state_version`, and a present `expected_generation`.

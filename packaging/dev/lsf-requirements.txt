@@ -1,0 +1,4 @@
+--no-index
+--only-binary=:all:
+--require-hashes
+https://github.com/KirilsTurkins/latent-service-fabric/releases/download/0.1.0-beta.1/latent_service_fabric-0.1.0b1-py3-none-any.whl --hash=sha256:314bbf8c7ee48c8a120430ff1985866b547a2f5d0a4b73c91f2cce25e8b029bf

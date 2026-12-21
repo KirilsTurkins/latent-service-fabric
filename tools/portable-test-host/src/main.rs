@@ -1,5 +1,6 @@
 //! Reuses the production backend and value codec; never instantiates a node.
 
+mod contracts;
 mod http_fixture;
 mod providers;
 mod request;
@@ -34,6 +35,9 @@ async fn execute() -> Result<serde_json::Value, &'static str> {
         .map_err(|_| "request-read")?;
     if input.len() > 32 * 1024 * 1024 {
         return Err("request-byte-limit");
+    }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--inspect-wit")) {
+        return contracts::inspect(&input);
     }
     let selected: request::Request =
         serde_json::from_slice(&input).map_err(|_| "invalid-request")?;

@@ -325,7 +325,7 @@ def dispatch(args) -> dict:
         if os.name == "nt":
             return wsl.doctor()
         return {"host": sys.platform, "architecture": platform.machine(), "nodeReadiness": "not-checked"}
-    if args.command in {"setup-transaction", "setup-standard"}:
+    if args.command in {"setup-transaction", "setup-standard", "setup-site"}:
         from . import candidate_setup
         plan = candidate_setup.preflight(args)
         if args.reopen:
@@ -562,6 +562,10 @@ def emit(result: dict) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    values = sys.argv[1:] if argv is None else argv
+    if values[:1] == ["app"]:
+        from .compact_cli import main as app_main
+        return app_main(values[1:])
     args = parser().parse_args(argv)
     try:
         if args.group == "stream-operator":

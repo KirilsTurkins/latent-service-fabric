@@ -3,7 +3,7 @@
 Start with [Invoke, cancel and recover with a client SDK](../docs/learn/use-a-client.mdx)
 for the shared six-language learning path, native setup and source-backed examples.
 
-The Rust, TypeScript, Java and .NET packages use `0.1.0-beta.0`. The C and Go
+The Rust, TypeScript, Java and .NET packages use `0.1.0-beta.1`. The C and Go
 source SDKs follow the same repository tag. Check the distribution instructions
 before using a package registry. For guest authoring, install the authenticated
 [developer toolkit](../docs/start/developer-setup.md), keeping its selected

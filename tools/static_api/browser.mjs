@@ -4,11 +4,18 @@ import path from 'node:path';
 
 const [tools, chrome, origin] = process.argv.slice(2);
 const {chromium} = createRequire(path.resolve(tools, 'package.json'))('playwright-core');
-const browser = await chromium.launch({executablePath: chrome, headless: true});
+const address = new URL(origin);
+assert.equal(address.origin, origin);
+assert.ok(['localhost', '127.0.0.1'].includes(address.hostname));
+// The test browser has a fresh profile and talks to this loopback origin only.
+// Never send local fixture requests through a machine-wide web proxy.
+const browser = await chromium.launch({executablePath: chrome, headless: true, args: ['--no-proxy-server']});
 const watchdog = setTimeout(() => {process.exitCode = 1; browser.close();}, 45000);
 const errors = [], requests = [];
 try {
   const context = await browser.newContext();
+  await context.route('**/*', route => new URL(route.request().url()).origin === origin
+    ? route.continue() : route.abort());
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.name));
   page.on('request', request => requests.push(new URL(request.url()).pathname));

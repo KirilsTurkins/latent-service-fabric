@@ -3,9 +3,16 @@ import CodeBlock from '@theme-original/CodeBlock';
 import type {Props} from '@theme/CodeBlock';
 import {commandTarget} from '../../../plugins/examples/commands.mjs';
 import LanguageCommand from './LanguageCommand';
+import {Install, QuickStart} from './Onboarding';
 
 export default function DownloadableCodeBlock(props: Props) {
   const target = commandTarget(props.metastring);
+  if (props.metastring === 'lsf-install' && typeof props.children === 'string') {
+    return <Install source={props.children} />;
+  }
+  if (target === 'guest' && typeof props.children === 'string' && props.children.startsWith('lsf new hello --lang rust\n')) {
+    return <QuickStart source={props.children} />;
+  }
   if (target && typeof props.children === 'string') {
     return <LanguageCommand {...props} target={target} source={props.children} />;
   }

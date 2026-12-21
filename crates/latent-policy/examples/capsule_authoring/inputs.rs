@@ -110,7 +110,7 @@ fn shared_server_metadata(
     Ok(())
 }
 
-fn load_tenant(root: &Path, tenant: Option<&str>) -> Result<Build> {
+pub(super) fn load_tenant(root: &Path, tenant: Option<&str>) -> Result<Build> {
     let marker: Value = serde_json::from_slice(&read(root, "BUILD-COMPLETE.json", 65536)?)?;
     let raw = read(root, "build-observation.json", 32768)?;
     let observation = decode_build_observation(&raw, ProvenanceLimits::default())?;
@@ -308,7 +308,7 @@ fn load_observed(
 
 pub(super) fn require_fixture_tenant(manifest: &Value, tenant: Option<&str>) -> Result<()> {
     if manifest["metadata"]["tenant"] != json!(tenant) {
-        return Err("demo signer is confined to the examples tenant".into());
+        return Err("demo signer requires the exact selected tenant".into());
     }
     Ok(())
 }

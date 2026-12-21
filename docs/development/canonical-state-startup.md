@@ -21,7 +21,7 @@ string, symlink or renamed directory cannot establish separate custody. The
 initialization witness, covered clock, owner epochs and physical file retirement.
 A matching store label cannot recreate a lost fresh-initialization witness.
 
-The Phase 4 budget profile and `state` settings must appear together. Enforced
+The `phase4` budget profile and `state` settings must appear together. Enforced
 supply-chain admission, durable audit and capability-policy ownership are also
 required. Optional provider ceilings fund separately installed stateless services;
 they do not authorize immediate HTTP, blob or child calls inside strict commands.

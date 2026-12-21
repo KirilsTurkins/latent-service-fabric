@@ -126,7 +126,7 @@ receipt is rewritten to make this documentation edit appear to be a new test run
 A typed operation can exclude credentials, hostnames, arbitrary commands and
 multi-recipient partial submissions from its input. It can say that a peer
 accepted a command, but never promises recipient delivery, universal exactly-once
-processing or LSF/remote database atomicity. Phase 4 still owns LSF transactions
+processing or LSF/remote database atomicity. The host owns LSF transactions
 and durable effects; a database socket or immediate gateway request is not a new
 state backend or automatically staged outbox entry.
 

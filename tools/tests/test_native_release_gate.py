@@ -42,6 +42,15 @@ class ReleaseGateTests(unittest.TestCase):
                       "/how-to/add-application-libraries/", "/operations/cross-origin-static-assets/",
                       "/operations/publication-deletion/", "#check-a-native-counter-after-installation"):
             self.assertIn(value, named)
+        project = "0.1.0-beta.1"
+        self.assertEqual(release_title(project), f"LSF {project} - Simple setup and small capsule projects")
+        named = release_notes(dict(metadata, version=project, archive={"name": "native.tar.gz"}), ci,
+                              dict(toolkit, assets=72, qualificationRun=789)).decode()
+        for value in (f"# LSF {project}", f"{beta}...{project}", "native.tar.gz", "actions/runs/789",
+                      "lsf-requirements.txt", "lsf new hello --lang c", "lsf.lock", "72 original files",
+                      "application-workspaces/", "/how-to/install-lsf/", "Wasmtime 48.0.12", "redb 5.0.1"):
+            self.assertIn(value, named)
+        self.assertNotIn("alpha.5", named)
         for i, row in enumerate(metadata["files"]):
             self.assertIn(f"https://github.com/{REPOSITORY}/blob/{metadata['sourceCommit']}/{row['path']}", notes)
             for missing in (True, False):
@@ -296,19 +305,80 @@ class ReleaseGateTests(unittest.TestCase):
             with self.assertRaisesRegex(InstallError, "actual-counter-upgrade-pair"):
                 counter_upgrades(dict(report, predecessorCounterSha256=digest), manifest)
 
-    def test_first_state_edge_is_only_for_the_reviewed_stateless_build(self):
+    def test_patch_upgrade_keeps_the_exact_published_store_and_uses_a_separate_vm_archive(self):
         import json
+        from tools.native_runtime import transition
+        from tools.native_upgrade_candidate import Upgrade
+        from tools.select_native_vm_artifact import predecessor_policy
+
+        root = Path(__file__).resolve().parents[2]
+        approved = json.loads((root / "packaging/linux/compatibility.json").read_bytes())
+        self.assertEqual(approved["upgradeFrom"], [transition.PROJECT_PREDECESSOR])
+        identity = transition.PROJECT_PREDECESSOR
+        old, _ = fixture(identity["version"], transactional=True)
+        old["sourceCommit"] = identity["sourceCommit"]
+        old["archive"]["sha256"] = identity["archiveSha256"]
+        old["engine"].update(hostAbiProfile="lsf-host-abi-phase3-v5", wasmtimeVersion="48.0.11")
+        profile = old["engine"]["transactionState"]
+        profile["store"]["engineVersion"] = "5.0.1"
+        profile.update(hostAbiDigest="sha256:3b85f790f85ab23d36e492d7bd4a04a1b8aab87fc6f67dd7d7498bcf28129d35",
+                       abiFileSha256="b28ba6f60195b591bd2d40d2180d051fdcba54e580c5a5df9c79a50ecbedda93")
+        target = copy.deepcopy(old)
+        target.update(version=transition.PROJECT_VERSION, sourceCommit="c" * 40)
+        target["engine"]["wasmtimeVersion"] = "48.0.12"
+        current = target["engine"]["transactionState"]
+        current["abiFileSha256"] = hashlib.sha256((root / "wit/host-abi-phase4-v1.json").read_bytes()).hexdigest()
+        transition.check_engine(old, target)
+        for key, value in (("sourceCommit", "d" * 40), ("version", "0.1.0-beta.2"),
+                           ("developmentTest", {}), ("archive", {"sha256": "e" * 64})):
+            with self.subTest(old=key), self.assertRaises(InstallError):
+                transition.check_engine(old | {key: value}, target)
+        for key, value in (("version", "0.1.0-beta.2"), ("developmentTest", {})):
+            with self.subTest(target=key), self.assertRaises(InstallError):
+                transition.check_engine(old, target | {key: value})
+        for change in ({"dynamicDependencies": ["libm.so.6"]}, {"wasmtimeVersion": "48.0.13"},
+                       {"hostAbiProfile": "lsf-host-abi-phase3-v6"},
+                       {"transactionState": current | {"store": current["store"] | {"engineVersion": "5.0.2"}}},
+                       {"transactionState": current | {"abiFileSha256": "f" * 64}},
+                       {"transactionState": current | {"hostAbiDigest": "sha256:" + "f" * 64}}):
+            with self.subTest(change=change), self.assertRaises(InstallError):
+                transition.check_engine(old, target | {"engine": target["engine"] | change})
+        with self.assertRaises(InstallError):
+            transition.check_engine(target, old)
+
+        rehearsal = transition.PROJECT_REHEARSAL
+        candidate = old | {"archive": {"sha256": rehearsal["archiveSha256"]}}
+        pair = Upgrade("12", rehearsal["sourceCommit"], rehearsal["version"], rehearsal["archiveSha256"])
+        plan = target | {"version": pair.package_version(target["version"], target["sourceCommit"])}
+        transition.check_engine(candidate, plan)
+        with self.assertRaises(InstallError):
+            transition.check_engine(candidate, target)
+        with self.assertRaises(InstallError):
+            transition.check_engine(old, plan)
+        run = {"head_sha": pair.commit, "head_branch": "release", "id": 12,
+               "head_repository": {"full_name": REPOSITORY}, "path": ".github/workflows/native-runtime.yml",
+               "event": "push", "status": "completed", "conclusion": "success"}
+        with patch("tools.select_native_vm_artifact.github", return_value=run):
+            self.assertEqual(predecessor_policy(pair)["purpose"], "candidate")
+            with self.assertRaises(InstallError):
+                predecessor_policy(Upgrade("12", pair.commit, pair.version, identity["archiveSha256"]))
+        with patch("tools.select_native_vm_artifact.github", return_value=run | {"head_branch": "development"}), \
+                self.assertRaises(InstallError):
+            predecessor_policy(pair)
+
+    def test_first_state_edge_is_only_for_the_reviewed_stateless_build(self):
         from tools.native_runtime import transition
         from tools.native_upgrade_candidate import Upgrade, REHEARSAL
         from tools.select_native_vm_artifact import predecessor_policy
 
-        approved = json.loads((Path(__file__).resolve().parents[2] / "packaging/linux/compatibility.json").read_bytes())
-        identity, = approved["upgradeFrom"]
+        identity = {"version": transition.STATELESS_VERSION, "sourceCommit": transition.STATELESS_COMMIT,
+                    "archiveSha256": transition.STATELESS_ARCHIVE}
         old, _ = fixture(identity["version"])
         old["sourceCommit"] = identity["sourceCommit"]
         old["archive"]["sha256"] = identity["archiveSha256"]
         old["engine"].update(hostAbiProfile="lsf-host-abi-phase3-v4", wasmtimeVersion="47.0.4")
         new, _ = fixture(transition.FIRST_STATE_VERSION, transactional=True)
+        new["engine"]["wasmtimeVersion"] = "48.0.11"  # Published beta.0, independent of the current selection.
         new["engine"]["transactionState"]["store"]["engineVersion"] = "5.0.1"
         transition.check_engine(old, new)
         for key in ("sourceCommit", "version", "archiveSha256"):

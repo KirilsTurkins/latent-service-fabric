@@ -56,7 +56,7 @@ compiler input.
 
 ## Dependencies and verification
 
-[Cargo.toml](Cargo.toml) pins wasmparser and wasm-encoder to 0.263.0 and
+[Cargo.toml](Cargo.toml) pins wasmparser and wasm-encoder to 0.264.0 and
 SHA-2 to 0.11.3. The independently locked Rust transform facade consumes this
 same implementation. The package follows the workspace MSRV and forbids unsafe
 code; it does not link a runtime engine.

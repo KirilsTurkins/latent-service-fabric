@@ -6,8 +6,7 @@ use crate::{
     ReleaseOperationLookup, ReleaseOperationPrecondition,
 };
 use latent_audit::{
-    AuditFilter, AuditLimits, AuditQueryRequest, AuditRecordData, AuditScope,
-    DirectoryPhase2AuditJournal, Phase2AuditEventKind,
+    AuditLimits, AuditRecordData, DirectoryPhase2AuditJournal, Phase2AuditEventKind,
 };
 use std::time::{Duration, Instant};
 
@@ -63,20 +62,7 @@ fn independent_verification_is_visible_but_unreturnable_publication_has_no_criti
             .1,
         ReleaseOperationLookup::Unknown
     ));
-    let page = audit
-        .query(
-            AuditQueryRequest {
-                scope: AuditScope::Tenant(tenant()),
-                filter: AuditFilter::default(),
-                cursor: None,
-                limit: 8,
-                maximum_bytes: 64 * 1024,
-            },
-            Instant::now() + Duration::from_secs(5),
-        )
-        .unwrap()
-        .blocking_wait()
-        .unwrap();
+    let page = super::super::tenant_audit_page(&audit, tenant(), 8);
     assert_eq!(page.records().len(), 1);
     let AuditRecordData::Observation(observation) = &page.records()[0].data else {
         panic!("verification only");

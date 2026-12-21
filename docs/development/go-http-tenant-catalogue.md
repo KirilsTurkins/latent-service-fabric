@@ -1,179 +1,73 @@
 # Catalogue-free Go HTTP and tenant reuse
 
-This finite [#692](https://github.com/KirilsTurkins/latent-service-fabric/issues/692)
-programme passed its finite signed gates on the exact source recorded below. It
-does not change the compiler, HTTP backend, production provider selection or
-authority. Existing [published-client results](go-default-http-libraries.md)
-retain their historical source and native-product identities.
+Use the [ordinary client guide](go-default-http-libraries.md) to choose a
+client. Use these tests to check that the normal Go builder works without
+the compatibility catalogue and that an invocation cannot reuse another
+tenant's network authority.
 
-One fresh application uses unchanged Sling `v1.4.0`, Requests `v0.24.3`, and an
-outside-checkout private module with ordinary goroutine, WaitGroup, timer and
-embedded-resource work. Normal Go resolution, lock, review and capture remain
-mandatory. The original outside path is made unavailable after capture. The
-original client function is preserved byte for byte except one guarded dispatch
-to separate owned extension/lifecycle controls.
+## Build and isolate the application
 
-The ordinary build recipe and its static Python import closure are copied to a
-fresh directory containing no compatibility catalogue, catalogue reader, docs
-or optional reference data. Six required non-Python build inputs remain: the
-echo capsule/deployment templates, transaction requirements, and the three
-versioned host ABI manifests. The normal Go builder then consumes the captured
-application SDK and dependency closure. Exact inventory, recipe and immutable
-source checks run before and after construction; no eligibility replacement or
-new developer frontend is introduced. Staged Python imports cannot create
-bytecode files inside that immutable source directory.
+The [tenant workflow](../../.github/workflows/go-http-tenant-catalogue.yml)
+runs [the Go HTTP fixture](../../tools/qualify_go_http_tenants.py) on Linux.
+Keep the pinned compiler, Bubblewrap, the selected native products and their
+source checks together. The [native product reader](../../tools/go_http_tenant_native_products.py)
+owns the accepted producer identities and build receipts. If a selected
+product is unavailable or differs from its declared inputs, stop the test.
 
-The fixed native producer is `6f5f180136d140ac670561695260f71514781015`, owning
-[run 39443901256/job 118700610031](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39443901256/job/118700610031).
-All five binaries and their original receipts are authenticated. The consumer's
-native reference is `0c31349294b74da6620f67994f1e21fba58c3454`; its only native
-tree differences are two reviewed SMTP integration-test files absent from the
-producer's build commands. Production native source and WIT/schema/echo inputs
-must remain exact. This comparison does not claim that the current consumer
-native tree was compiled.
+The fixture captures Sling `v1.4.0`, Requests `v0.24.3` and a private
+module with a goroutine, a WaitGroup, a timer and embedded content. It
+removes access to the private origin after normal dependency review and
+capture. The [staged builder](../../tools/go_catalogue_free_build.py)
+includes the recipe, its Python imports, required templates and ABI inputs.
+It excludes optional client references and catalogue readers. Verify the
+source identities before and after the build.
 
-The existing checked neutral packaging command creates fresh ephemeral test
-trust for both tenants. Its literal command and receipt label remain
-`demo-sign-neutral-resources` and `isolated-neutral-resource-two-tenant-test-only`:
-the operation preserves the original component, WIT, compiler recipe, source
-snapshot and original build observation while changing package tenant scope.
-This is packaging-only ancestry, not resource or compiler qualification.
+The test signer scopes the same component to two tenants with
+`demo-sign-neutral-resources`. The signed packages must preserve the WIT,
+source snapshot, recipe and build observation. This operation changes
+packaging scope only. One manager and execution cell serve two independent
+HTTP installations with separate origins and credentials.
 
-One ordinary manager and one execution cell host two independent streaming HTTP
-installations with different private credential stores and origin sets. Each
-tenant has its own operator credential, publication, deployment, provider
-binding and grants. Shared scalar/activation implementations use explicit tenant
-aliases. The existing descriptor/binding ceilings and original cell/queue
-capacity remain unchanged. The v4 runtime retains 8 tasks, 2 executors, 8 queued
-work, 16 waits, 8 timers, 8 results and 8 native owners.
+Check the full ordinary [node schedule](../../tools/go_http_tenant_node.py).
 
-The strict sequence requires four grant denials before guest entry and 19
-ordinary cases: both default clients, binary POST, real delegated RoundTripper
-network contact, foreign-origin refusal through both default and delegated paths,
-root return/trap with an unreleased
-partial body, and fresh same/other-tenant calls. Every accepted case must use the
-selected revision, stay within the original invocation budget, reap its CLI, and
-retire physical activation/provider owners before reuse. Each peer requires its
-exact own contact sequence and credential acceptance, without cookie or proxy
-credential leakage. The custom extension is separate from default-client credit.
-
-The 1,200-second programme bounds capture, construction and node execution to
-300 seconds each, clipped to the original remaining deadline. Failed stages,
-compiler stdout/stderr and raw node/control outcomes are retained. There is no
-new native build or full SDK baseline replay.
-
-## Observed signed result
-
-[Run 39461611124/job 118762220036](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39461611124/job/118762220036)
-passed on `1ad058275522672ccd566d78ab718c5c6485a176` with one freshly compiled
-component. Independent review authenticated all 325 archive members, 26 Git
-source materials, 91 staged builder files and 60 captured Go SDK source files.
-The outer normal builder ran without catalogue/reference data, not merely its
-isolated compiler child. The component is `sha256:366daa0b443cf0f71ccf9d0014764dff3b346e3520c7cca9544c79c236846e75`
-(10,526,491 bytes).
-
-All 19 signed outcomes and four pre-entry grant denials passed. Both tenants
-used the same component, manager and single execution cell. The peers retained
-15 exact contacts in total; each of the 19 accepted cases reaped its CLI and
-reached physical activation/provider zero before reuse. The node stopped
-cleanly. The custom RoundTripper delegated through the real default transport
-and separately refused foreign authority. The outside private origin remained
-unavailable after normal capture. See the [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-http-tenant-catalogue-signed-2026-10-20.json).
-
-Two earlier attempts remain failed: an official Go download timed out before
-its checksum, then the normal compiler refused missing Bubblewrap. The latter
-was corrected by restoring the original namespace-install prerequisite; no
-isolation guard was weakened. The successful result keeps the original v4
-owner limits and frozen native source. It establishes no managed-v5 HTTP,
-HTTPS, concurrent-tenant, late-remote or kernel accounting qualification.
-
-## Maintained future replay tuple
-
-The final development composition retains the tested 6f5 acquisition code in
-`tools/go_http_tenant_native_products.py` and keeps the shared 8f TypeScript
-helper intact. Its executed observation above remains exactly 1ad/6f5. The
-maintained workflow uses the separately authenticated f919 wait-observer native
-products through the canonical fixed-tuple reader for future builds. It requires
-exact current native source and auxiliary ABI/schema identities; the old 0c313
-historical guard is not broadened. At the original source composition, no 19-case execution or new compilation
-was attributed to f919; the separate later observation below records its actual run. Guest sources, compiler implementation,
-node/controller oracles and all limits remain unchanged. Of the 91 actual normal
-recipe inputs, 90 are byte-exact in final composition. The one reviewed
-`guest_compatibility_build.py` delta adds an explicit phase-timing 0.4/v7 branch,
-absent from this Go world; all old selector instructions remain unchanged.
-
-A later automatic [run 39466872357/job 118780445700](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39466872357/job/118780445700)
-passed the same 19 signed outcomes, four denials and 15 contacts on
-`f672a33f09c67d6a4913d0fa0d5fd14197fb9ba7` with the separately authenticated
-f919 native tuple. Independent review checked all 325 archive members, 28 Git
-materials, 91 staged files, 60 captured SDK files and all 19 provider/physical
-retirement observations. This [later v4 observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-http-tenant-f919-signed-2026-10-20.json)
-keeps the original 1ad/6f5 record intact and gives no managed-v5 credit.
+- Require all 19 signed cases and four denials before guest entry. Check
+  the exact 15 peer contacts, including the credential checks. No request
+  may leak a cookie or proxy credential.
+- Exercise both default clients and the separately delegated
+  `RoundTripper`. Refuse foreign origins in each path. Verify that a
+  return or trap with a partially read body retires the original owners.
+- Check the selected revision, invocation budget, CLI exit and physical
+  activation and provider retirement before reuse. Finish with fresh calls
+  in both tenants and a clean node stop.
 
 ## Separate managed worker selection
 
-`qualify_go_http_tenants.py --managed-runtime` is an explicitly selected,
-actually qualified managed programme. Its fresh project selects
-`go-component-activation-v5`; both the captured module selection and actual build
-observation must name that profile before node execution. A v4 component cannot
-be relabelled as managed. The default command, client sources, private worker,
-SDK, WIT and application budgets remain unchanged.
+The [managed workflow](../../.github/workflows/go-http-managed-accounting.yml)
+selects `--managed-runtime`. Require `go-component-activation-v5` in
+both the module selection and the actual build observation. For
+`--reuse-reviewed-component` the [component reader](../../tools/go_http_managed_component.py)
+authenticates the original construction, recipe, captured SDK and WIT.
+Report a replay separately from a fresh compilation.
 
-The maintained v5 overlay reserves eight maintenance TASK slots before package
-initialization and keeps even unused slots charged until real dispatcher idle.
-The separate profile configures 16 total tasks: those eight reservations plus
-the original eight application slots. Queue, wait, executor, timer, result and
-native-owner ceilings remain exact. This uses the existing activation ledger,
-not a refund, hidden allowance or automatic increase for the default profile.
-The separate owning workflow uses one normal compiled v5 component and runs only three
-signed calls: unchanged Sling and Requests deadline paths against held headers,
-then a fresh Sling/domain/private-worker call. It does not repeat the already
-qualified v4 19-case matrix. The owned fixture derives its context deadline from
-20 to 1,000 milliseconds solely to permit bounded live observation; the original
-5-second grants, 120-second root budget and every provider limit are unchanged.
-
-Before either deadline result, the original f919 fixed-ID native observer must
-show the private worker's actual wait-for Poll::Pending, followed by a
-successfully admitted context timer and then an actual timer-next with nine to sixteen charged tasks, at least one wait and
-one remaining timer. Eight tasks are the v5 maintenance reservation; the rest
-are accepted application work. The invocation must still be unfinished, with
-one original Store/cell and live HTTP pool connection/running-request/broker
-owners. Read-only observation is bounded to sixteen attempts/two seconds; audit
-completion, elapsed time and post-retirement zero cannot replace this barrier.
-Only the two original public node-stop IDs select the native observer. Its
-process-global fifteen-event/eight-per-mode bound is retained, with missing,
-unknown, private, overflow or out-of-profile records failing closed.
-
-The real peers must retain exactly three authorized contacts, with one held
-header request per tenant, no response bytes and no gate release. Both ordinary
-client results must report context cancellation, followed by provider and physical
-zero before fresh reuse and a clean node stop. Source controls and the earlier
-v4 result cannot satisfy that managed execution gate. The first actual run
-compiled, validated and signed the component, but
-failed its reader because it incorrectly demanded two timer-start records. The
-actual v5 worker uses wait-for, then context timer-start/next; that failure remains
-retained. The corrected default replay authenticates the fixed 182-member build
-artifact, all original successful construction metadata, 91 unchanged compiler
-recipe files, 60 captured SDK inputs and five original WIT assets before signing.
-It keeps the failed original programme record and reports zero new component
-compilations. A fresh build remains available through explicit manual selection.
-No native producer, engine build, HTTP policy or guest accounting code
-changes, and no raw socket/kernel/HTTPS qualification, are part of this slice.
+This schedule exercises three signed calls. Each client times out with
+the response headers held, then a fresh Sling request uses the private
+worker. The fixture's one-second context deadline permits a live
+observation within the ordinary five-second grants and 120-second root
+budget.
 
 ### Check cancellation while both clients are active
 
-In the [managed HTTP check](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39476760545/job/118814611561),
-both clients returned context cancellation after the host observed pending
-work. Before releasing the peer, check the original Store and cell, one
-active HTTP connection and running request, two broker calls and an
-unfinished CLI process.
+Before releasing either held response, observe a private worker waiting
+on `Poll::Pending`, the admitted context timer and its pending wait. Check
+the original Store and cell, one live HTTP connection and running request,
+two broker calls and an unfinished CLI. The observer has sixteen attempts
+within two seconds. Its allowed nine to sixteen live tasks include eight
+runtime reservations. At least one wait and one timer must remain.
 
-Here the private worker waited with ten tasks live. The context timer then
-entered its own wait with nine tasks, one wait and one timer. The 16-task
-limit includes eight runtime reservations. After each root closes, check
-physical retirement and zero active provider owners before reusing the cell.
-Require the four denials before guest entry, three peer contacts, fresh
-parsed response and clean node stop.
+Require both context cancellations, four denials before entry, three
+authorized peer contacts, a fresh parsed response and a clean shutdown.
+Check physical retirement and zero active provider owners after each root.
+An elapsed timeout alone cannot prove the live accounting state.
 
 This fixture exercises typed HTTP over a controlled plaintext connection.
 For socket grants and TLS, follow the [network selection guide](../how-to/choose-network-access.md).

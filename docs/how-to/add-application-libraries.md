@@ -1,5 +1,9 @@
 # Add application libraries
 
+If the project has `lsf.toml`, follow [Add a library and keep a clone small](application-libraries.md).
+It covers native manifests, `lsf library review`, private packages and
+offline transfers. This guide describes the expanded project workflow.
+
 Open an existing capsule project with the [beta tools](../start/developer-setup.md).
 The workflow captures your application's dependencies separately from the SDK and
 compiler. If a recipe calls for a source build, use the matching

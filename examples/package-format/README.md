@@ -1,6 +1,6 @@
 # Package format golden fixtures
 
-These small fixtures exercise the [Phase 2 package format](../../docs/protocol/package-format.md)
+These small fixtures exercise the [package format](../../docs/protocol/package-format.md)
 and its [schemas](../../schemas/README.md). They cover capsule, browser asset,
 SSR and detached signature/provenance/SBOM envelope shapes. They are format
 examples, not published or trusted releases.
@@ -11,7 +11,7 @@ WIT lock pins an exact source file and contracts payload, but this does not
 prove agreement with a compiled component. The JavaScript renderer is an opaque
 format example without an SSR runtime integration claim. Evidence payloads are
 unsigned placeholders; their MIME types and subject associations confer no
-authenticity. The completed Phase 2 [packaging](../../docs/component-development/packaging.md),
+authenticity. The [packaging](../../docs/component-development/packaging.md),
 [compatibility](../../docs/reference/release-compatibility.md) and
 [admission](../../docs/reference/package-admission.md) implementations use their
 own executable and signed fixtures; these golden format bytes do not become

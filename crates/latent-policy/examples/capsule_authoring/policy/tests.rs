@@ -277,7 +277,8 @@ fn separated_builders_verify_only_their_exact_source_under_permuted_policy() {
             &second.source,
         ),
     ];
-    let (_, document) = create_for_builders(NOW, publisher.public_key(), &assignments).unwrap();
+    let (_, document) =
+        create_for_builders(TENANT, NOW, publisher.public_key(), &assignments, 1).unwrap();
     let mut policy: Value = serde_json::from_slice(&document).unwrap();
     let original = BuilderPolicy::from_json(
         &serde_json::to_vec(&policy["builder"]).unwrap(),

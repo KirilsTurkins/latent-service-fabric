@@ -4,10 +4,10 @@ WIT is the authoritative guest-facing contract layer for LSF capsules, platform 
 
 Each directory is a separately versioned WIT package. The `latent:platform/capsule` world aggregates the platform contract surface across phases; declaring or granting an import does not make a provider available.
 
-The completed Phase 1/2 runtime supports `latent:context/context`, `latent:log/log`,
-`latent:clock/monotonic`, and `latent:clock/wall`. Phase 3 adds explicitly configured
+The base runtime supports `latent:context/context`, `latent:log/log`,
+`latent:clock/monotonic`, and `latent:clock/wall`. The capability profile adds explicitly configured
 service invocation, HTTP, blob, secret, event, random and telemetry providers.
-Provider imports are rejected during preparation when unavailable. Phase 2 package
+Provider imports are rejected during preparation when unavailable. Signed package
 and trust support does not install those providers or expand the supported ABI.
 See the
 [capability reference](../docs/runtime/capabilities.md) and
@@ -31,7 +31,7 @@ standard-library adapter. The [activation runtime](../docs/runtime/activation-ru
 and [stream profile](../docs/runtime/outbound-stream-profile.md) retain their
 explicit installation and qualification boundaries.
 
-The optional Phase 3 aggregates add one interface at a time.
+The optional capability aggregates add one interface at a time.
 [V6](platform/runtime-phase3-native/world.wit) adds native threads,
 [V7](platform/runtime-phase3-http-phases/world.wit) HTTP phase timing,
 [V8](platform/runtime-phase3-nonblocking/world.wit) nonblocking streams and

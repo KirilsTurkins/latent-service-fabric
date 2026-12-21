@@ -57,10 +57,12 @@ async function waitForDevelopmentSearch(page, observation, errors) {
 }
 
 const output = generatedDirectory('.generated/discovery-review');
-const results = [];
+let results;
 const browser = await chromium.launch({headless: true, timeout: 15000});
 try {
-  for (const variant of ['project', 'root']) {
+  // The two builds have separate servers, browser contexts and evidence paths.
+  // Wait for cleanup in both contexts even if the other one fails.
+  const checks = await Promise.allSettled(['project', 'root'].map(async variant => {
     const directory = path.join(websiteRoot, 'build', variant);
     const built = validateBuiltSite(directory);
     const server = await serveBuiltSite(directory, built.manifest.baseUrl);
@@ -154,12 +156,13 @@ try {
       assert.match(await page.locator('[data-guide="later-phase-boundary"] h2').innerText(), /single-node transactions/);
       await page.getByLabel('SDK language', {exact: true}).selectOption('Go');
       assert.deepEqual((await page.locator('[data-guide]').evaluateAll(nodes => nodes.map(node => node.dataset.guide))).sort(),
-        ['application-libraries', 'author-capsule', 'client-go', 'libraries-go', 'order-draft', 'packaged-resources', 'transaction-client',
-          'transaction-recovery', 'transactional-guest']);
+        ['adopt-project', 'application-delivery', 'application-libraries', 'author-capsule', 'client-go',
+          'counter', 'create-application', 'libraries-go', 'order-draft', 'packaged-resources', 'quote-orders',
+          'restore-offline', 'transaction-client', 'transaction-recovery', 'transactional-guest']);
       await page.getByLabel('Topic', {exact: true}).selectOption('angular-browser');
       await page.getByRole('status').getByText(/No tasks match/).waitFor();
       await page.getByRole('link', {name: 'Clear filters', exact: true}).click();
-      await page.getByRole('status').getByText(/58 tasks/).waitFor();
+      await page.getByRole('status').getByText(/66 tasks/).waitFor();
       await page.getByLabel('Topic', {exact: true}).selectOption('static-web-delivery');
       await page.locator('[data-guide="deliver-website"]').getByRole('link', {name: 'Deliver a website', exact: true}).click();
       await page.waitForURL(`${prefix}docs/how-to/deliver-a-website/`);
@@ -204,8 +207,19 @@ try {
       await page.goto(`${prefix}docs/start/`, {waitUntil: 'networkidle'});
       await page.locator('main').getByRole('link', {name: 'Application development', exact: true}).click();
       await page.waitForURL(`${prefix}docs/start/application-development/`);
+      const start = page.locator('main');
+      await start.getByRole('tab', {name: 'Windows', exact: true}).click();
+      await start.locator('pre:visible').filter({hasText: 'lsf-requirements.txt'}).first().waitFor();
+      await start.getByRole('tab', {name: 'Ubuntu', exact: true}).click();
+      await start.getByRole('tab', {name: 'C#/.NET', exact: true}).click();
+      await start.locator('pre:visible').filter({hasText: 'lsf new hello --lang dotnet'}).waitFor();
+      await start.locator('a[href*="/docs/learn/application-recipes/"]').first().click();
+      await page.locator('main pre:visible').filter({hasText: 'lsf new quotes --lang dotnet'}).waitFor();
+      await page.locator('main pre:visible').filter({hasText: 'public static Result<uint, string> Quote'}).waitFor();
+      await page.goto(`${prefix}docs/start/application-development/`, {waitUntil: 'networkidle'});
       await audit('application-choices');
       const applicationPages = [
+        ['learn/application-recipes', 'Build a quotation service'],
         ['start/development-workspace', 'Set up your development workspace'],
         ['component-development/creating-a-capsule', 'Creating a capsule'],
         ['learn/deliver-and-recover-a-capsule', 'Edit, deploy and recover a capsule'],
@@ -262,18 +276,22 @@ try {
       await page.locator('.pagination-nav__link--prev').click();
       await page.waitForURL(url => url.pathname === original);
       assert.deepEqual(errors, []);
-      results.push({variant, sourceRevision: built.manifest.revision, search: built.search,
+      return {variant, sourceRevision: built.manifest.revision, search: built.search,
         firstGuide: true, selectedVersionSearch: true, queryUrl: true, noResults: true, missingVersion: true,
         filteredCatalogue: true, previousNext: true, directReload: true, keyboardSearch: true,
         applicationGuides: applicationPages.map(([slug]) => slug),
         setupDownloads,
-        mobileWidth: 390, reflowWidth: 640, reducedMotion: true, externalRequests: 0, browserErrors: 0, accessibility});
+        mobileWidth: 390, reflowWidth: 640, reducedMotion: true, externalRequests: 0, browserErrors: 0, accessibility};
     } finally {
       await context.unrouteAll({behavior: 'wait'});
       await context.close();
       await server.close();
     }
-  }
+  }));
+  results = checks.map(check => {
+    if (check.status === 'rejected') throw check.reason;
+    return check.value;
+  });
 } finally { await browser.close(); }
 fs.writeFileSync(path.join(output, 'evidence.json'), JSON.stringify({schema: 1, browser: browser.version(), results}, null, 2) + '\n');
 console.log(JSON.stringify(results));

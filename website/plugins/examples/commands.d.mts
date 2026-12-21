@@ -2,6 +2,7 @@ import type {ExampleLanguage} from './resolve.mjs';
 
 export type CommandTarget = 'guest' | 'client';
 export const languageLabels: Readonly<Record<ExampleLanguage, string>>;
+export function installerCommand(source: string): string;
 export function commandTarget(metadata?: string): CommandTarget | undefined;
 export function languageCommand(target: CommandTarget, source: string, language: string): string;
 type SetupHost = {value: string; label: string; backend: string};

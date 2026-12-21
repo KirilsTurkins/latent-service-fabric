@@ -279,7 +279,7 @@ durable recovery explicit and uses a new live call for lookup.
 C preserves unsigned generations and times in `uint64_t`. Its charged call arena
 contains the original request snapshot and decoded response, with an 8 MiB
 configured maximum. An exact descriptor walk checks wire fields before nanopb
-allocation. Configured wire ceilings can be lower than the 2 MiB Phase 4 maximum;
+allocation. Configured wire ceilings can be lower than the 2 MiB transaction maximum;
 the existing stateless method limits remain in force. Cancellation or stop closes
 the shared physical connection before callbacks, and dispatched unfinished calls
 remain unknown. Recovery stays explicit on a live owner.

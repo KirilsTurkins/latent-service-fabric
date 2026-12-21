@@ -118,8 +118,10 @@ class Backend:
             from .wsl import verify_workspace
             verify_workspace(self.cwd.parent, self.workspace, self.config)
         if operation != "hello" and not self.negotiated:
-            protocol.negotiate(self.call("hello", {}))
+            self.features = protocol.negotiate(self.call("hello", {}))["features"]
             self.negotiated = True
+        if operation in protocol.OPTIONAL:
+            require(operation in getattr(self, "features", ()), "update-backend-to-use-this-operation")
         request = protocol.request(operation, self.workspace, arguments)
         try:
             with ExitStack() as held:

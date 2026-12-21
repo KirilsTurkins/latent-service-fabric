@@ -233,8 +233,8 @@ different endpoint, so refresh the client profile from the new startup record.
 The published release remains durable; this script deliberately deletes its
 deployment. Activation history and the resident prepared cache do not persist
 across restart. Optional authenticated native caching is a separate node setting.
-The finite run demonstrates this workflow and its reported cleanup; it is not
-the scale, soak, or completion evidence required by issue #16.
+This short run checks the workflow and its cleanup. Use separate load
+and soak tests to measure sustained behavior.
 
 ## Bounded operator workflow
 

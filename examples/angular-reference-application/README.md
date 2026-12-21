@@ -57,12 +57,8 @@ API, not an Angular Router dependency. Modified link clicks retain normal
 browser behavior. The server renders each route before JavaScript runs, and
 hydration is required to reuse that DOM rather than replace it with CSR.
 
-## Qualification status
+## Check a deployment
 
-The observed Linux build succeeds with the scoped backend component and all
-six client/prerender outputs. Both adapter feature builds and all 13 focused
-Python build/profile tests pass on Linux without skips. These results do not
-yet establish signing, T1 admission, live provider authorization, browser
-hydration, canary/rollback, cold/warm costs or zero-idle reclamation. Those
-acceptance receipts must come from the actual reference delivery and the
-Phase 3 resource and final-gate campaigns, not this source README.
+[Run the reference workflow](../../docs/testing/angular-reference-workflow.md)
+to check admission, provider access, browser hydration, rollback and resource
+cleanup. A frontend build alone cannot exercise requests against the node.

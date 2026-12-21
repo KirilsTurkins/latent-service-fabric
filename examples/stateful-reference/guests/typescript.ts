@@ -61,7 +61,7 @@ export const api: typeof Contract = {
       host(new Intent('draft-http', 'http', payload).stage(command));
       if (request.reject) throw 'rejected' satisfies Contract.BusinessError;
       return {draftId: request.draftId, revision, units: request.units,
-        namespaceView: host(command.info()).view.version, keyVersion: original?.version};
+        namespaceView: host(command.info()).view.version, ...(original ? {keyVersion: original.version} : {})};
     } finally { command.close(); }
   },
   query(id) {
@@ -72,7 +72,7 @@ export const api: typeof Contract = {
         throw 'invalid-draft' satisfies Contract.BusinessError;
       const primary = host(query.get(primaryKey));
       const value = decode(primary, host(query.get(summaryKey)));
-      return {draftId: id, ...value, namespaceView: host(query.info()).version, keyVersion: primary?.version};
+      return {draftId: id, ...value, namespaceView: host(query.info()).version, ...(primary ? {keyVersion: primary.version} : {})};
     } finally { query.close(); }
   },
 };

@@ -3,7 +3,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import sys
+import time
+
+def timing(stage, started, *, payload=0, reused=0):
+    """Opt-in stage counters. Never include a path, command line, credential or application value."""
+    if os.environ.get('LSF_TIMINGS') == '1':
+        print('lsf.timing', stage, round((time.monotonic() - started) * 1000), payload, reused,
+              file=sys.stderr, flush=True)
+
 
 MAX_DOCUMENT = 262144
 MAX_FILES = 2048

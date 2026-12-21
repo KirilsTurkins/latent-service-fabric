@@ -10,7 +10,7 @@ RECEIPT = "aggregate-creation.json"
 
 
 def selector(intent):
-    return ("--namespace", NAMESPACE, "--incarnation", "1",
+    return ("--namespace", intent.get("namespace", NAMESPACE), "--incarnation", "1",
             "--authorization-publication", intent["publication"])
 
 
@@ -21,6 +21,11 @@ def create(root, client, journal, directory, publication, document):
     state.atomic(directory, "namespace.json", document)
     intent = {"publication": publication, "stateSchema": sha(document["stateSchema"]),
               "configurationSha256": digest(encode(document)), "expectedGeneration": "0"}
+    if directory == root / 'counter':
+        owner = state.load(directory, 'owner.json')
+        require(owner['schema'] == intent['stateSchema'] and owner['namespace'].startswith('counter-'),
+                'counter-namespace-owner-changed')
+        intent['namespace'] = owner['namespace']
     result = journal.execute("aggregate-create", intent, lambda operation: client.call(
         "state", "create", *selector(intent), "--operation-id", operation, "--expected-generation", "0",
         "--configuration", directory / "namespace.json"))
@@ -32,7 +37,7 @@ def settle(root, operation, result):
     intent, data = operation["intent"], result["data"]
     receipt = data.get("receipt")
     require(isinstance(receipt, dict) and receipt.get("operationId") == operation["id"]
-            and receipt.get("namespace") == {"tenant": operation["tenant"], "namespace": NAMESPACE, "incarnation": "1"}
+            and receipt.get("namespace") == {"tenant": operation["tenant"], "namespace": intent.get("namespace", NAMESPACE), "incarnation": "1"}
             and receipt.get("mutation") == "NAMESPACE_MUTATION_KIND_CREATE"
             and receipt.get("status") == "NAMESPACE_STATUS_ACTIVE"
             and receipt.get("beforeGeneration") in (None, "0") and receipt.get("afterGeneration") == "1"

@@ -498,6 +498,34 @@
         }
       },
       {
+        "id": "attest-site",
+        "if": "github.event_name != 'pull_request' && matrix.language == 'typescript'",
+        "name": "Attest the separate static site bundle",
+        "uses": "actions/attest-build-provenance",
+        "with": {
+          "subject-path": "target/dev-tools/site/candidate/SHA256SUMS"
+        }
+      },
+      {
+        "env": {
+          "BUNDLE_PATH": "${{ steps.attest-site.outputs.bundle-path }}"
+        },
+        "if": "github.event_name != 'pull_request' && matrix.language == 'typescript'",
+        "name": "Retain the static site attestation",
+        "run": "install -m 0644 \"$BUNDLE_PATH\" target/dev-tools/site/candidate/attestation.json"
+      },
+      {
+        "if": "github.event_name != 'pull_request' && matrix.language == 'typescript'",
+        "name": "Retain the static site candidate",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "error",
+          "name": "developer-typescript-site-tools-candidate-${{ github.sha }}",
+          "path": "target/dev-tools/site/candidate/",
+          "retention-days": 7
+        }
+      },
+      {
         "name": "Retain transaction template compile and sign observations",
         "uses": "actions/upload-artifact",
         "with": {
@@ -536,7 +564,7 @@
   },
   "jobId": "guest-tools",
   "kind": "job",
-  "reviewReason": "Run clangd against the generated C database and original guest handlers before the component build.",
+  "reviewReason": "Reuse the verified routing engine and signer in a separately attested and retained archive for static-only sites.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-tools.yml"
 }

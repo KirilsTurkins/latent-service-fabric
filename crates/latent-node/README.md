@@ -89,6 +89,6 @@ Integration targets: [tests/activation_lifecycle.rs](tests/activation_lifecycle.
 - [Budgets and cancellation trees](../../docs/runtime/descendant-budgets.md)
 - [Transaction host and original activation ownership](../../docs/development/phase4-runtime.md)
 - [Bounded command delivery notifications](../../docs/development/command-delivery-notifications.md)
-- [Phase 0 activation containment](../../docs/development/activation-containment.md)
+- [Activation containment](../../docs/development/activation-containment.md)
 - [Workspace package index](../README.md)
 - [Architecture index](../../ARCHITECTURE.md)

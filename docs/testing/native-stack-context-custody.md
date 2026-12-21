@@ -77,9 +77,6 @@ unsafe-code denial for changed, ungated, or copied allocator implementations.
 
 ## Scope and qualification limits
 
-This is context-backing custody evidence, not a byte-accurate measurement of the
-whole metadata escrow. It does not qualify Mapping boxes, worker escrow, all
-native owners, signed guests, or the remaining requirements of #736/#745.
-Neither the default production feature set nor any guest qualification workflow
-is enabled or relaxed by this test. PR #2161's separate merge hold concerning
-the Java scheduled compiler-model qualification remains in effect.
+This test measures ownership and release of the context backing allocation.
+Mapping boxes, worker reservations and the full cost of native metadata need
+their own measurements. Run the signed guest checks separately.

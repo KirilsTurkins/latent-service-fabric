@@ -14,7 +14,7 @@ Component bytes can legitimately appear in different immutable packages and
 tenant admissions. The current component-keyed catalog prevents a corrected
 embedded SBOM from coexisting with its original package and couples one
 component to one tenant/package association. That compatibility restriction
-must not become the authority model used by Phase 3 providers, deployments and
+must not become the authority model used by providers, deployments and
 public clients.
 
 ## Decision
@@ -69,5 +69,5 @@ revocation, exact operation recovery and resource ownership remain required.
 
 Dormant publications remain bounded
 metadata/artifacts rather than dedicated repositories, processes, file handles,
-workers, providers, stores or execution cells. Phase 4 transactions and Phase 5
+workers, providers, stores or execution cells. Application transactions and Phase 5
 clustering remain separate work.

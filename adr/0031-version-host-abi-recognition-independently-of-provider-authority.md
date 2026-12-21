@@ -12,7 +12,7 @@ exact HTTP and blob resource extensions are in ADR-0032/0033; ADR-0035 adds the
 closed async application export. The [current host ABI](../docs/runtime/host-abi-profile.md)
 remains an allowlist, not general WASI or arbitrary resource support.
 
-Phase 3 requires exact agreement between inspected WIT, compiled host imports,
+The linker requires exact agreement between inspected WIT, compiled host imports,
 generated bindings and cached native compatibility. It must also distinguish
 recognizing a contract from installing and authorizing its implementation.
 

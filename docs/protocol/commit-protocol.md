@@ -1,6 +1,6 @@
 # Activation commit protocol
 
-The standalone node implements this protocol through the explicit Phase 4 runtime.
+The standalone node implements this protocol through the explicit transaction runtime.
 The [stateless lifecycle](../activation-lifecycle.md) keeps its existing behavior:
 a normal stateless invocation creates no durable business command. The selected
 [transaction profile](transactions.md), signed companion, protected store and

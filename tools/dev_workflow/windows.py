@@ -28,11 +28,13 @@ class AttributeTag(ctypes.Structure):
     _fields_ = [("attributes", wintypes.DWORD), ("tag", wintypes.DWORD)]
 
 
-def _handle(path: Path, *, folder: bool):
+def _handle(path: Path, *, folder: bool, lock=False):
     # No FILE_SHARE_DELETE: a path component cannot be replaced while held.
-    # Files also omit FILE_SHARE_WRITE for a stable byte read.
-    handle = kernel.CreateFileW(str(filesystem_path(path)), 0x80 if folder else 0x80000000,
-                                3 if folder else 1, None, 3, 0x02200000, None)
+    # Only coordination handles allow competing writers. The byte range
+    # lock arbitrates those writers. All application byte reads stay stable.
+    access = 0x80 if folder else 0xC0000000 if lock else 0x80000000
+    handle = kernel.CreateFileW(str(filesystem_path(path)), access,
+                                3 if folder or lock else 1, None, 3, 0x02200000, None)
     require(handle not in (None, ctypes.c_void_p(-1).value), "windows-protected-open-failed")
     metadata = AttributeTag()
     if (not kernel.GetFileInformationByHandleEx(handle, 9, ctypes.byref(metadata), ctypes.sizeof(metadata))
@@ -57,10 +59,10 @@ def anchored_directory(path: Path):
             kernel.CloseHandle(handle)
 
 
-def open_file(path: Path) -> int:
-    handle = _handle(path, folder=False)
+def open_file(path: Path, *, lock=False) -> int:
+    handle = _handle(path, folder=False, lock=lock)
     try:
-        return msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+        return msvcrt.open_osfhandle(handle, (os.O_RDWR if lock else os.O_RDONLY) | os.O_BINARY)
     except BaseException:
         kernel.CloseHandle(handle)
         raise

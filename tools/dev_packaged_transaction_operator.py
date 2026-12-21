@@ -26,30 +26,23 @@ DELIVER = 'aggregate-deliver'
 DISPATCH = 'aggregate-dispatch'
 
 
-# Only the mandatory imports on the delivered transactional-aggregate.
-# The built descriptor and the published package are checked again at review.
-SUPPORT = {'c': (), 'typescript': (), 'rust': (), 'dotnet': ('clockMonotonic',),
-           'java': ('clockMonotonic', 'clockWall'), 'go': ('clockMonotonic', 'clockWall', 'random')}
+SUPPORT = transaction_profile.SUPPORT
+runtime_policies = transaction_profile.runtime_policies
 
 
-def runtime_policies(language):
-    require(language in SUPPORT, 'unsupported-transaction-guest')
-    return {key: 'aggregate-' + key.lower() for key in SUPPORT[language]}
-
-
-def configure_runtime(node, language):
+def configure_runtime(node, language, *, service=SERVICE):
     runtime = runtime_policies(language)
     node.setdefault('engine', {})['javaGuest'] = language == 'java'
     node['cells'] = [{'class': 'standard', 'capacity': 1, 'queueCapacity': 2,
                       'maximumMemoryBytes': 134217728 if language in {'dotnet', 'typescript'} else 67108864}]
     for key, name in runtime.items():
         node['providers'][key] = {'identity': {'id': name, 'tenant': TENANT, 'service': 'runtime-host', 'epoch': 1}}
-        node['providers']['bindings'].append({'name': name, 'tenant': TENANT, 'consumerService': SERVICE,
+        node['providers']['bindings'].append({'name': name, 'tenant': TENANT, 'consumerService': service,
             'providerService': 'runtime-host', 'contract': RUNTIME[key][0], 'providerBinding': name})
     return runtime
 
 
-def runtime_documents(language, providers, publication):
+def runtime_documents(language, providers, publication, *, service=SERVICE):
     expected = runtime_policies(language)
     require(len(providers) == len(expected), 'unexpected-aggregate-runtime-providers')
     result = []
@@ -68,7 +61,7 @@ def runtime_documents(language, providers, publication):
             'configurationEpoch': 1, 'restriction': {'operations': [operation]}}))
         result.append(('policy', name, {'formatVersion': 1, 'tenant': TENANT, 'rules': [{
             'id': name, 'effect': 'allow', 'principals': [{'kind': 'user', 'subject': USER}],
-            'services': [SERVICE], 'publications': [publication], 'capability': capability,
+            'services': [service], 'publications': [publication], 'capability': capability,
             'operations': [operation], 'resources': {'kind': kind},
             'ceiling': {'operations': 4096, 'inputBytes': 8 if kind == 'random' else 0,
                         'outputBytes': 32768, 'wallTimeMillis': 12000}}]}))
@@ -97,13 +90,17 @@ def configure(root, layout, current, directory, language):
     return initialize(root, layout, current, directory, payload / signer['path'], language)
 
 
-def initialize(root, layout, current, directory, signer, language):
+def initialize(root, layout, current, directory, signer, language, *, counter=None):
     node = state.load(layout.node.parent, layout.node.name)
     require(not (root / 'lifecycle.json').exists() and 'state' not in node and 'providers' not in node
             and node['supplyChain']['mode'] == 'trusted-local', 'pristine-local-disposable-runtime-required')
-    events = peer.initialize(directory, signer)
-    node['providers'] = {'formatVersion': 1, 'bindings': [], 'events': events}
-    runtime = configure_runtime(node, language)
+    node['providers'] = {'formatVersion': 1, 'bindings': []}
+    if not counter:
+        events = peer.initialize(directory, signer)
+        node['providers']['events'] = events
+    runtime = configure_runtime(node, language, service=counter or SERVICE)
+    if counter and not runtime:
+        del node['providers']
     node['capabilityPolicies'] = {'formatVersion': 1, 'maximumControlJobs': 2}
     node['execution'].update(maximumCpuFuel=2000000000, maximumWallTimeMillis=120000)
     node['budgetProfile'] = {'mode': 'phase4', 'maximumEffectCount': 2, 'maximumOutboundRequests': 1,
@@ -116,6 +113,9 @@ def initialize(root, layout, current, directory, signer, language):
     require(not (root / 'transaction-caller.json').exists(), 'new-aggregate-user-required')
     state.atomic(root, 'transaction-caller.json', client)
     state.atomic(layout.node.parent, layout.node.name, node)
+    if counter:
+        from tools.dev_workflow.compact_counter import profile
+        return profile(language)
     profile = event_profile(current, events)
     profile['policies'].update(runtime)
     return profile
@@ -151,17 +151,25 @@ def operations(root, node, current, path):
     transaction_profile.deployment_grants(descriptor, source)
     app = source / 'app'
     companion = paths.read(app, 'transaction-binding.json')
-    event = paths.read(app, 'deferred-event-requirements.json')
+    counter = descriptor['transactionProfile']['schemaVersion'] == transaction_profile.COUNTER_PROFILE
+    name = descriptor['name'] if counter else NAME
+    service = TENANT + '/' + name
+    extra = {} if counter else {'staging': STAGE}
     selected = state.load(root, 'last-publication.json')
     require(selected['componentDigest'] == receipt['artifacts']['component']
-            and selected['attempt'] == receipt['attempt'] and descriptor['service'] == SERVICE
+            and selected['attempt'] == receipt['attempt'] and descriptor['service'] == service
             and descriptor['transactionProfile']['policies'] == {
-                'state': DATA, 'staging': STAGE, **runtime_policies(descriptor['language'])},
+                'state': DATA, **extra, **runtime_policies(descriptor['language'])},
             'single-reviewed-publication-required')
     rows = [dict(tenant=TENANT, componentDigest=selected['componentDigest'], publication=selected['publication'],
-        contract=CONTRACT, function=function, deployment=NAME, route=NAME, binding=NAME,
+        contract=CONTRACT, function=function, deployment=name, route=name, binding=name,
         companionDigest=digest(companion), incarnation=1, resultPolicy=DATA, statePolicies=[DATA])
         for function in ('update', 'query', 'scan')]
+    if counter:
+        require('events' not in node.get('providers', {}) and 'http' not in node.get('providers', {}),
+                'no-counter-dispatch-provider')
+        return rows, decode(companion)['stateSchema']
+    event = paths.read(app, 'deferred-event-requirements.json')
     events = node['providers']['events']
     rows[0]['deferredEvent'] = {'providerId': events['identity']['id'],
         'providerIncarnation': incarnation(current, path, events, descriptor['transactionProfile']['idempotencyProfile']),
@@ -180,7 +188,7 @@ def select(root, layout, current, directory, *, activate):
     rows, schema = operations(root, node, current, layout.node)
     if activate:
         deployed = state.load(root, 'last-deployment.json')
-        require(deployed['publication'] == rows[0]['publication'] and deployed['deployment'] == NAME
+        require(deployed['publication'] == rows[0]['publication'] and deployed['deployment'] == rows[0]['deployment']
                 and state.load(directory, 'scope.json') == {'operations': rows, 'stateSchema': schema},
                 'unchanged-reviewed-operation-bindings-required')
         node['state']['operations'] = rows
@@ -200,13 +208,17 @@ def select(root, layout, current, directory, *, activate):
     return {'activated': activate, 'publication': rows[0]['publication'], 'operationCount': len(rows)}
 
 
-def policies(hosts, provider, publication):
-    tx, = hosts['deferredEvent']
+def policies(hosts, provider, publication, *, counter=None):
     state_api, intent_api = transaction_profile.STATE, transaction_profile.INTENT
-    events = provider['capability']
-    require(events == 'latent:events/publisher@0.2.0' and provider['id'] == 'aggregate-events'
-            and tx['publication'] == publication and tx['dispatchBinding'] == DELIVER
-            and tx['stagingBinding'] == STAGE and tx['service'] == SERVICE, 'approved-event-scope')
+    if counter:
+        require(provider is None and not hosts.get('deferredEvent') and not hosts.get('deferredHttp'),
+                'no-counter-effects')
+    else:
+        tx, = hosts['deferredEvent']
+        events = provider['capability']
+        require(events == 'latent:events/publisher@0.2.0' and provider['id'] == 'aggregate-events'
+                and tx['publication'] == publication and tx['dispatchBinding'] == DELIVER
+                and tx['stagingBinding'] == STAGE and tx['service'] == SERVICE, 'approved-event-scope')
 
     def binding(capability, profile, configuration, epoch, actions):
         return {'formatVersion': 1, 'tenant': TENANT, 'capability': capability, 'providerProfile': profile,
@@ -214,7 +226,7 @@ def policies(hosts, provider, publication):
                 'restriction': {'operations': actions}}
 
     def rule(label, principal, capability, actions, resources, maximum):
-        return {'id': label, 'effect': 'allow', 'principals': [principal], 'services': [SERVICE],
+        return {'id': label, 'effect': 'allow', 'principals': [principal], 'services': [TENANT + '/' + counter if counter else SERVICE],
                 'publications': [publication], 'capability': capability, 'operations': actions,
                 'resources': resources, 'ceiling': {'operations': 256, 'inputBytes': maximum,
                 'outputBytes': maximum, 'wallTimeMillis': 120000}}
@@ -223,7 +235,7 @@ def policies(hosts, provider, publication):
         actor, = (a for a in hosts['configuredTransportCallers'] if a['subject'] == user)
         require(actor['tenant'] == TENANT and actor['recoveryKind'] == 'original-caller'
                 and actor['ownerKind'] == ('user' if user == USER else 'administrator'), 'reviewed-actor-required')
-        scope = {'namespace': NAMESPACE, 'incarnation': 1, 'entity': None, 'resultPolicy': DATA,
+        scope = {'namespace': 'counter-' + counter if counter else NAMESPACE, 'incarnation': 1, 'entity': None, 'resultPolicy': DATA,
                  'recoveryKind': actor['recoveryKind'], 'recoveryScope': actor['recoveryScope']}
         return rule(user, {'kind': actor['ownerKind'], 'subject': user}, capability, actions,
                     {'kind': 'state', 'scopes': [scope]}, maximum)
@@ -232,6 +244,11 @@ def policies(hosts, provider, publication):
         return {'formatVersion': 1, 'tenant': TENANT, 'rules': rules}
 
     data = list(transaction_profile.OPERATIONS['state'])
+    if counter:
+        return [('provider-binding', counter, binding(state_api, hosts['stateProviderProfile'],
+                 hosts['stateConfigurationDigest'], hosts['stateConfigurationEpoch'], [])),
+                ('policy', DATA, policy([access(USER, state_api, data, 4194304),
+                 access('installation-operator', state_api, ['namespace-create', 'namespace-inspect'], 16777216)]))]
     principal = {'kind': 'service', 'subject': tx['dispatchSubject']}
     return [('provider-binding', NAME, binding(state_api, hosts['stateProviderProfile'],
              hosts['stateConfigurationDigest'], hosts['stateConfigurationEpoch'], [])),
@@ -249,9 +266,13 @@ def policies(hosts, provider, publication):
 def grant_documents(root, directory):
     hosts = state.load(directory, 'hosts.json')
     providers = service.request(root, 'status')['providers']
-    provider, = [item for item in providers if item['id'] == 'aggregate-events']
-    language = state.load(root, 'project.json')['descriptor']['language']
+    descriptor = state.load(root, 'project.json')['descriptor']
+    language = descriptor['language']
     publication = state.load(root, 'last-publication.json')['publication']
+    if descriptor.get('transactionProfile', {}).get('schemaVersion') == transaction_profile.COUNTER_PROFILE:
+        return policies(hosts, None, publication, counter=descriptor['name']) + runtime_documents(
+            language, providers, publication, service=descriptor['service'])
+    provider, = [item for item in providers if item['id'] == 'aggregate-events']
     return policies(hosts, provider, publication) + runtime_documents(
         language, [item for item in providers if item is not provider], publication)
 

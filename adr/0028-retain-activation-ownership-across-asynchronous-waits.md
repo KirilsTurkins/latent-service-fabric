@@ -7,8 +7,8 @@
 ## Context
 
 ADR-0006 makes execution cells fixed node-owned resources that are leased to active
-work and reset before reuse. Phase 1 implemented fresh Wasmtime stores, affine
-cell leases, bounded scheduling and affirmative cleanup. Phase 3 introduces
+work and reset before reuse. The standalone node uses fresh Wasmtime stores, affine
+cell leases, bounded scheduling and affirmative cleanup. Provider calls introduce
 asynchronous providers and isolated-local descendant calls. Both can yield the
 shared runtime thread while the activation still owns guest and host resources.
 

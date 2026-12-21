@@ -65,4 +65,4 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 wasm-encoder.workspace = true
 wasmparser.workspace = true
-wit-parser = { version = "=0.263.0", default-features = false, features = ["std"] }
+wit-parser = { version = "=0.264.0", default-features = false, features = ["std"] }

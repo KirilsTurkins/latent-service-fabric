@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Authors:** Latent Service Fabric maintainers
 - **Created:** 2026-09-13
-- **Target milestone:** Phase 3
+- **Scope** Registry transport and authority
 - **Accepted by:** [ADR-0029](../adr/0029-separate-registry-authority-from-transport-profile.md)
 
 ## Summary
@@ -35,7 +35,7 @@ may use separate authorization or object-storage endpoints.
 
 Those interoperability choices should not become permanent architectural
 invariants. The invariants are instead the authority, identity, bounded ownership,
-uncertain-write and admission boundaries that made the Phase 2 client safe.
+uncertain-write and admission boundaries that made the original client safe.
 
 The protocol references for this RFC are:
 
@@ -50,7 +50,7 @@ The protocol references for this RFC are:
   <https://goharbor.io/docs/2.14.0/install-config/customize-token-service/>
 
 The Harbor documentation version is evidence for the protocol shape, not an LSF
-compatibility claim for Harbor 2.14. The selected Phase 3 conformance target is
+compatibility claim for Harbor 2.14. The selected conformance target is
 Harbor 2.15.2 and must be exercised directly by #269/#270 before LSF reports that
 profile as supported.
 
@@ -118,7 +118,7 @@ The existing pinned Zot minimal 2.1.18 fixture is the conformance baseline for
 this profile. It is the only named real-registry profile whose complete LSF
 push/pull/native-referrer path is currently demonstrated by repository tests.
 
-### `lsf-oci-bearer-v1` - selected Phase 3 profile
+### `lsf-oci-bearer-v1`
 
 This profile requires the explicit #269/#270 implementation and validation. It
 extends, rather than weakens, the permanent invariants. The network constructor
@@ -178,7 +178,7 @@ to the existing reserved cleanup owner with its independent, finite
 `cleanup_timeout`. This is cleanup-only DELETE ownership, not a renewed upload
 budget or a replay of an uncertain mutation; capacity stays charged until it ends.
 
-The Phase 3 implementation must place finite ceilings on at least:
+The implementation must place finite ceilings on at least:
 
 - live registry operations and sockets;
 - pending resolver jobs, answers and cache entries;
@@ -300,20 +300,19 @@ request physically ended. Its owner remains charged until retirement.
 
 ### Make DNS/token/redirect support universal
 
-Rejected. It would make the narrow Phase 2 authority contract disappear and make
-compatibility/security behavior depend on server responses rather than selected
-operator policy.
+Rejected. The selected operator policy must govern transport authority.
+A registry response cannot broaden that authority.
 
 ### Keep the static profile forever
 
 Rejected. Standard Bearer challenge authentication is a common Registry v2
 interoperability requirement, and keeping it permanently out of scope would turn
-a Phase 2 delivery simplification into an accidental product invariant.
+a transport simplification into an accidental product invariant.
 
 ### Enable legacy referrers fallback immediately
 
 Rejected. The OCI 1.1 fallback uses mutable tags and concurrent-update behavior
-that needs an explicit consistency contract. Phase 3 can expand transport
+that needs an explicit consistency contract. LSF can expand transport
 interoperability without weakening evidence association.
 
 ## Validation plan

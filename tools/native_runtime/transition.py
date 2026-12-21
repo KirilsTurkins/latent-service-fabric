@@ -33,6 +33,40 @@ STATELESS_VERSION = "0.1.0-alpha.5"
 STATELESS_COMMIT = "f6d8f32177208b60a68f14070f549f927052dd48"
 STATELESS_ARCHIVE = "873e597e5b3f4694e2204bf58b05d1be41a624927f02ef25be5ab5899f071725"
 FIRST_STATE_VERSION = "0.1.0-beta.0"
+PROJECT_VERSION = "0.1.0-beta.1"
+PROJECT_PREDECESSOR = {
+    "version": FIRST_STATE_VERSION,
+    "sourceCommit": "dbf87d65216ff4a3718fef11d8f2034b8cfec86c",
+    "archiveSha256": "d3c2a4efeab5d3195bc88f02d7781c7e34c3f3d6d1a3795bb3565d6e4694b691",
+}
+# The push candidate for this release commit has a different signature and
+# archive. Only its exact VM pair may use it, never the ordinary release.
+PROJECT_REHEARSAL = PROJECT_PREDECESSOR | {
+    "archiveSha256": "7f13fb51dffd29958c191642d7a0b19d684865204b1a4257cf7214b7bf75cbb1",
+}
+
+
+def project_upgrade(previous: dict, target: dict) -> bool:
+    if previous == PROJECT_PREDECESSOR:
+        return target["version"] == PROJECT_VERSION
+    if previous != PROJECT_REHEARSAL:
+        return False
+    expected = f"{PROJECT_VERSION}.vm-pair.{target['sourceCommit'][:16]}.{previous['archiveSha256'][:16]}"
+    return target["version"] == expected
+
+
+def check_project_engine(old: dict, new: dict) -> None:
+    # Only the Wasmtime patch in the descriptor changes. The host contract,
+    # storage format and durability settings must be byte-for-byte compatible.
+    before, after = transaction_engine(old), transaction_engine(new)
+    require(before is not None and after is not None
+            and old["hostAbiProfile"] == new["hostAbiProfile"] == "lsf-host-abi-phase3-v5"
+            and old["wasmtimeVersion"] == "48.0.11" and new["wasmtimeVersion"] == "48.0.12"
+            and before["store"]["engineVersion"] == "5.0.1"
+            and before["hostAbiDigest"] == "sha256:3b85f790f85ab23d36e492d7bd4a04a1b8aab87fc6f67dd7d7498bcf28129d35"
+            and before["abiFileSha256"] == "b28ba6f60195b591bd2d40d2180d051fdcba54e580c5a5df9c79a50ecbedda93"
+            and after == before | {"abiFileSha256": "bffa989e0a96917c1044450cc75cc8c4d9fc1eebd04a410054afc705832cf018"},
+            "unsupported-project-runtime-transition")
 
 
 def first_state(previous: dict, target: dict) -> bool:
@@ -48,6 +82,11 @@ def first_state(previous: dict, target: dict) -> bool:
 def check_engine(previous: dict, target: dict) -> None:
     old, new = previous["engine"], target["engine"]
     same_dependencies = old["dynamicDependencies"] == new["dynamicDependencies"]
+    if project_upgrade(identity(previous), target):
+        require(same_dependencies and "developmentTest" not in previous and "developmentTest" not in target,
+                "unsupported-project-runtime-transition")
+        check_project_engine(old, new)
+        return
     if first_state(identity(previous), target):
         profile = transaction_engine(new)
         require(same_dependencies and transaction_engine(old) is None and profile is not None

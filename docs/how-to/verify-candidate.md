@@ -59,7 +59,7 @@ keep the same `ReleaseCommit` and set `Policies` to the absolute path of
 ### Verify the starter manually
 
 Obtain the release tag `Version`, its exact commit `ReleaseCommit`, the
-qualified developer commit `Source` and the matching [approved policies](developer-commands.md#candidate-selection)
+qualified developer commit `Source` and the matching [approved policies](#candidate-selection)
 independently. The release commit authenticates the selection. The developer
 commit authenticates the original candidate tools. They can differ.
 
@@ -131,8 +131,53 @@ directory before closing the terminal.
 | `developerSelectionSha256` | Compare the full publisher selection with the release notes |
 | `selectionSha256` | Set `SelectionSha256` for offline checks and installation of your selected products |
 | `workspaceScriptSha256` | For Linux, WSL2 or SSH guest setup, set `WorkspaceScriptSha256` and [verify the script](../start/developer-setup.md#verify-the-workspace-script) |
-| `helperSha256` | For a remote workspace, pin the [SSH helper](developer-commands.md#configure-an-ssh-backend) |
+| `helperSha256` | For a remote workspace, pin the [SSH helper](install-lsf.md#configure-an-ssh-backend) |
 
 The test node is for disposable development. Continue with the
 [stateful workspace](../learn/create-a-stateful-capsule.mdx#2-prepare-a-workspace-outside-the-repository)
 or [install a client](../learn/install-a-transaction-client.mdx#get-the-client-bundle).
+
+## Candidate selection
+
+The [Development downloader](../start/developer-setup.md#download-development-candidates)
+requires the maintainer's approved selection. This example shows the file
+shape. Replace both placeholders in each object with the approved values.
+
+```json
+{
+  "developer": {
+    "schemaVersion": "latent.native-publisher-policy.v1",
+    "repository": "KirilsTurkins/latent-service-fabric",
+    "workflow": ".github/workflows/developer-tools.yml",
+    "sourceRef": "refs/heads/development",
+    "sourceCommit": "APPROVED_COMMIT",
+    "version": "APPROVED_VERSION",
+    "purpose": "candidate"
+  },
+  "runtime": {
+    "schemaVersion": "latent.native-publisher-policy.v1",
+    "repository": "KirilsTurkins/latent-service-fabric",
+    "workflow": ".github/workflows/native-runtime.yml",
+    "sourceRef": "refs/heads/development",
+    "sourceCommit": "APPROVED_COMMIT",
+    "version": "APPROVED_VERSION",
+    "purpose": "candidate"
+  }
+}
+```
+
+Download `--profile standard` for `dev setup-standard` or `--profile transaction`
+for `dev setup-transaction`. Use a fresh `test-` name. Recheck copied
+inputs and [verify the setup script](../start/developer-setup.md#verify-the-workspace-script).
+It passes `--inputs`, `--selection-sha256`, `--language`, `--port` and
+`--consent-install`. Windows also needs `--windows-verifier` and
+`--windows-verifier-sha256`. Use `--consent-provision` for a new WSL2 image
+or `--ssh-backend` for an approved remote host.
+
+Setup verifies the selection and returns tool, template and runtime IDs.
+Trust the project and start the node separately. Check `dev status --workspace NAME`
+after interruption. For `setup-pending`, [resume](../development/windows-developer-workflow.md#resume-candidate-setup)
+with `--resume` and omit `--consent-provision`. For `setup-conflict`, choose
+a fresh name. For a completed setup with a lost reply,
+[reopen the workspace](../development/windows-developer-workflow.md#reopen-a-completed-candidate)
+using `--reopen` without consent flags. Use `dev recover` for unresolved application commands.

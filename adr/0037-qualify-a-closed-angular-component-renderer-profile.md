@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted; Phase 3 #224. Extends ADR-0002, ADR-0004, ADR-0006, ADR-0007,
+Accepted. Extends ADR-0002, ADR-0004, ADR-0006, ADR-0007,
 ADR-0017, ADR-0026 and ADR-0035. This records the original renderer qualification.
 The runtime adapter and observed builder subsequently delivered by #233/#234 are
 described in [ADR-0040](0040-run-the-closed-angular-adapter-in-fresh-generic-stores.md).

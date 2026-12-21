@@ -2,23 +2,18 @@
 
 ## Status
 
-Accepted after parent architecture and implementation review under
-[#346](https://github.com/KirilsTurkins/latent-service-fabric/issues/346).
-The review checks the direct source plugins, exact-commit link resolution,
-bounded path and asset handling, finite coverage validation and both supported
-base-path builds. The user approved Docusaurus and these ownership boundaries.
-Acceptance does not approve a deployment, a completed guide, or a runtime
-support claim; the named delivery gates remain independently required.
+Accepted under [#346](https://github.com/KirilsTurkins/latent-service-fabric/issues/346).
+The decision covers Docusaurus, source ownership, exact links, bounded asset
+handling and supported base paths. Check the [publication workflow](../.github/workflows/docs-pages.yml)
+and [release procedure](../docs/operations/native-release-promotion.md)
+for the current permissions and deployment sequence.
 
-## Context and finite scope
+## Scope
 
-[The finite migration gate #345](https://github.com/KirilsTurkins/latent-service-fabric/issues/345)
-blocks Phase 3 #201/#240, not the continuing Documentation & Learning milestone.
-That milestone remains open without a due date. Its later additions do not
-expand the initial gate without explicit review. [#237](https://github.com/KirilsTurkins/latent-service-fabric/issues/237)
-owns integrated operator/runbook correctness and delegates shared onboarding to
-#357, executable clients to #358, capabilities/security to #359 and Angular to
-#361. Neither #237 nor this site requires #345/#240 to close first.
+The [documentation site](../website/README.md) shares its sources with the
+repository. Maintainers review setup, application and operator paths alongside
+the corresponding implementation. Published versions retain their own commands,
+examples and diagrams.
 
 ## Authoritative locations
 
@@ -35,11 +30,8 @@ owns integrated operator/runbook correctness and delegates shared onboarding to
 
 Markdown paths remain valid in the checkout. No current or historical document,
 benchmark payload or evidence byte is moved or rewritten for compilation.
-`docs/wiki` is inventoried separately, not bulk-published. #356 owns useful
-unique Wiki content and retirement of the separate writer. The September 22,
-2026 maintainer decision supersedes the original legacy-URL/notice requirement:
-after Phase 3 completion and verified site deployment, remove the public Wiki.
-Neither a redirect layer nor an archived public Wiki is required.
+The repository and its published site share one authoring path. The retired
+Wiki has no separate writer, public archive or redirect requirement.
 
 The compiler uses Docusaurus's experimental `markdown.format: 'detect'`: `.md`
 is CommonMark/GFM-compatible prose, `.mdx` is executable MDX. The pinned compiler
@@ -69,10 +61,11 @@ separate tested build configurations, not deployment claims.
 
 ## Versions and one publishing authority
 
-The only configured Pages writer is a protected, reviewed workflow on
-`development`, owned by #355. It builds one site containing an actual released
-alpha snapshot plus clearly labelled development material. `release` and tag
-workflows may propose snapshot updates but never race as independent writers.
+The [Pages workflow](../.github/workflows/docs-pages.yml) runs from
+`release`. Its normal input is a complete site from successful push CI
+on an exact reviewed `development` commit. The same workflow controls
+recovery to a previously published artifact. A tag or pull request cannot
+publish a second site independently.
 Each [retained snapshot](../docs/development/website-versions.md) binds
 the verified runtime, documentation and example source identities.
 Deployment requires protected environment approval, exact reviewed source/run
@@ -80,8 +73,8 @@ identity and only the publisher job's necessary Pages/OIDC permissions. PR
 builds have no publishing credentials, no privileged PR execution and no writes
 to a trusted publication cache.
 
-The #353 snapshot tooling creates `versioned_docs`, `versioned_sidebars` and `versioned_examples`
-together. Each immutable manifest names documentation source commit, exact
+The snapshot command creates the content, sidebar, asset, example and
+manifest trees together. Each immutable manifest names the documentation source commit, exact
 runtime/profile compatibility, example source commits/hashes, illustration
 hashes, source/edit URL commit and correction provenance. Released snapshots
 come from the existing release, never relabelled development. A released page
@@ -91,26 +84,16 @@ are the deliberately separate shared exception. Corrections retain the original
 runtime/example identity and record a reviewed correction commit; changed
 example semantics require renewed qualification, not just a prose patch.
 
-The local site includes labelled development and retained release channels. Its
-`site-manifest` interface records source SHA, dirty state, page and asset hashes
-and routes; a dirty build is not publication evidence. Snapshot creation,
-released-channel UI and the protected publishing workflow are implemented by
-their owning features. Their existence does not establish that live deployment
-or human guide review has completed.
-Reviewed development guides may be published before a release tag exists.
-Create the release snapshot only after the actual runtime source is known.
+Keep development guides clearly labelled. Freeze a release snapshot only
+after the runtime tag and its exact source are known. Check the version
+switch and the deployed source identity after publication.
 
 ## Finite coverage and authoring review
 
-[`website/content/coverage.json`](../website/content/coverage.json) maps the
-finite #345 outcomes to actual current pages and owning source/test references,
-implementation prerequisites, delegated guide issue, audience, owner and honest
-evidence/review state. Its local schema and tests reject absent/duplicate IDs,
-unknown sources/pages, invalid paths and inconsistent completion assertions.
-New initial required rows require explicit gate review. Existing references
-are mapped even when practical teaching work remains pending.
-Implementation prerequisites never point back to the guide/runbook owners or
-the consuming phase gates; those are review relationships, not dependency cycles.
+[The coverage index](../website/content/coverage.json) relates supported tasks
+to the relevant guides, source files, tests and reviewers. Its schema and tests
+reject duplicate entries, missing paths and inconsistent completion claims.
+A page reference alone cannot establish that a reader completed a task.
 
 Each practical guide must contain: reader outcome, supported version/profile,
 prerequisite tools and authority, complete example source, copyable commands,
@@ -136,35 +119,27 @@ MDX are reviewed executable build inputs, not a sandbox for hostile authors.
 The repository input index stays in server-only plugin closures: Docusaurus
 serializes site configuration into browser code, so private paths and complete
 source inventories must never be plugin-option data in that configuration.
-The snippet extractor (#351) receives an exact version/source manifest,
-allowlisted source path and bounded named region, with size/line limits; it
-returns display text plus hashes/verification metadata, never execution output
-invented by the site. #352 supplies accessible switching/copy controls over that
-registry. #349 supplies theme tokens; #350 supplies maintained illustrations while
-preserving historical bytes; #354 consumes page/version metadata for search and
-built-site accessibility. Human review and execution remain separate from these
-implemented presentation mechanisms.
+The snippet extractor accepts an exact source manifest, a permitted path
+and a bounded named region. It returns display text with verification
+metadata. Accessible controls select languages and copy the matching example.
+Search and navigation use page and version metadata.
 
-#355 supplies scoped website CI and generated-path exclusions, preserves
-`CI result`/documentation profiles and runtime/frozen-evidence checks, and includes
-the website lock in security inventory. Changes to CI classification must keep
-those checks and the single publishing owner; a documentation change is not a
-global exemption from source or security validation.
+Scoped website CI checks generated paths, source fixtures, security inventory
+and the built site. A documentation change must still pass the applicable
+repository and security checks.
 
-@KirilsTurkins owns the site/dependency upgrade and finite gate review. Future
-framework/plugin/tool updates are exact-pin PRs with registry/upstream identity
-review, audit, corpus builds, path/MDX fixtures and base-path tests. Content owners
-maintain guide walkthroughs; #354's owner maintains search/accessibility; #353
-and #355's owners maintain snapshot/publishing and rollback receipts. Ongoing
-maintenance continues after the finite gate closes.
+Framework and plugin updates require exact pins, upstream identity review,
+dependency audit, corpus builds and path, MDX and base-path tests. Guide owners
+maintain walkthroughs. The site checks cover search, accessibility, version
+snapshots, publication and rollback.
 
 ## Rejected alternatives
 
 - A root npm workspace would couple website dependencies/commands to SDK and
   Angular qualification; `apps/website` would blur runtime application ownership.
 - An independently edited `website/docs` would create competing product prose.
-- A wholesale Wiki-branch merge would import stale duplicates and publishing
-  machinery rather than perform #356's reviewed migration.
+- A wholesale Wiki branch merge would import duplicate instructions and a
+  second publishing path.
 - Copying repository roots would publish private fixtures/signing material and
   unbounded benchmark archives. Links are not authority to copy them.
 - A manually maintained six-language paste library would drift from owning

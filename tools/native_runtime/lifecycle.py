@@ -88,7 +88,7 @@ def read_state(layout: Layout) -> dict | None:
 
 def validate_roots(layout: Layout, state: dict, identity: tuple[int, int]) -> None:
     for name, path in layout.roots().items():
-        require(files.identity(path, {0, os.geteuid(), identity[0]}) == state["roots"][name],
+        require(files.same_root(path, {0, os.geteuid(), identity[0]}, state["roots"][name]),
                 "installation-root-substitution")
 
 
@@ -472,7 +472,7 @@ def remove(layout: Layout, *, purge: str | None = None, expected_installation: s
                         "purge-journal-mismatch")
             for name, path in layout.roots().items():
                 if os.path.lexists(path):
-                    require(files.identity(path, {0, os.geteuid(), identity[0]}) == state["roots"][name],
+                    require(files.same_root(path, {0, os.geteuid(), identity[0]}, state["roots"][name]),
                             "installation-root-substitution")
                     files.remove_tree(path)
             state["status"] = "purged"
