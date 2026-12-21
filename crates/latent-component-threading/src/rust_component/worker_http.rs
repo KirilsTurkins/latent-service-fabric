@@ -5,8 +5,8 @@ use super::RustComponentRoutingReceipt;
 #[cfg(rust_worker_u64_catalogue)]
 mod current {
     use super::super::{
+        MAX_COMPONENT_BYTES, MAX_ORIGINAL_BYTES, RustComponentRoutingReceipt,
         compare_combined_encoded_main, header, require_combined_wit, section,
-        RustComponentRoutingReceipt, MAX_COMPONENT_BYTES, MAX_ORIGINAL_BYTES,
     };
     use crate::rust_original_delta;
     use sha2::{Digest, Sha256};
