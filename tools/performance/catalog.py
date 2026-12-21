@@ -102,6 +102,9 @@ def collect(args):
         write(receipt, data.post_exit(root, marker, process, raw))
         child(args, selections[1], root, echo, identity, receipt)
         write(args.output / "retained.json", data.close_tree(root))
+        if args.runtime is not None:
+            from .catalog_service import exercise
+            write(args.output / "served.json", exercise(args, root, echo))
     finally:
         data.remove_owned(root, args.output.parent, owner)
 
@@ -115,7 +118,13 @@ def main():
     parser.add_argument("--shape", choices=model.SHAPES, required=True)
     parser.add_argument("--profile", choices=("smoke", "full"), default="smoke")
     parser.add_argument("--output", required=True, type=Path)
-    collect(parser.parse_args())
+    parser.add_argument("--runtime", type=Path, help="directory with corresponding latentd and latent executables")
+    parser.add_argument("--client", type=Path, help="same optimization-client on both arms")
+    parser.add_argument("--enforce", action="store_true")
+    args = parser.parse_args()
+    if (args.runtime is None) != (args.client is None) or (args.enforce and not args.runtime):
+        parser.error("service measurement requires both --runtime and --client")
+    collect(args)
 
 
 if __name__ == "__main__":

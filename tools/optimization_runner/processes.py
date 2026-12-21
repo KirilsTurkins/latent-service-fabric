@@ -153,8 +153,10 @@ class OwnedProcess:
         self.last_sample_ns = time.monotonic_ns()
         return current
 
-    def ready(self) -> dict:
-        deadline = min(self.deadline_ns, time.monotonic_ns() + 30_000_000_000)
+    def ready(self, *, timeout=30) -> dict:
+        if type(timeout) is not int or not 1 <= timeout <= 120:
+            raise ValueError("invalid server readiness limit")
+        deadline = min(self.deadline_ns, time.monotonic_ns() + timeout * 1_000_000_000)
         while time.monotonic_ns() < deadline:
             self.poll()
             for event in self.events:

@@ -70,6 +70,11 @@ impl Plan {
                 return Err("invalid-greeting");
             }
             br#"[{"ok":"Hello, World!"}]"#.to_vec()
+        } else if self.function == "echo" && self.contract == "examples:echo/api@0.1.0" {
+            if self.arm != "lsf" || payload != br#"["route-control"]"# {
+                return Err("invalid-catalog-echo");
+            }
+            br#"[{"ok":"route-control"}]"#.to_vec()
         } else if self.function == "run" {
             self.local_result()?
         } else {
