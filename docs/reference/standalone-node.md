@@ -647,10 +647,19 @@ unbounded management queue. RPC ownership spans request-body decoding through
 response-body completion or drop. Dropping a network waiter does not release a
 started operation's guard before its actual future is destroyed.
 
+A deployment apply or delete can spend seconds compiling and persisting a
+large catalog. While polling that RPC, the standalone node can hand the
+control scheduler to a thread from its bounded blocking pool. This lets the
+pressure sampler and clock renewal run even with a single control worker.
+The same RPC owns the write and its control permit until completion or drop.
+The normal admission freshness and lease checks still apply.
+
 HTTP/2 headers are bounded to 16 KiB and concurrent streams to 32 per connection,
-with fixed frame/flow-control bounds. Each runtime allows at most one additional
-blocking thread. Invocation deadlines are anchored at transport arrival, so time
-spent waiting for the request body does not restart the deadline at manager entry.
+with fixed frame and flow-control bounds. The invocation runtime allows one
+additional blocking thread. The control runtime allows one, or two if rollouts
+are configured together with providers or capability policies. Invocation
+deadlines start at transport arrival and include the time spent waiting for
+the request body.
 
 One control-runtime sampler reads `/proc/pressure/cpu` and
 `/proc/pressure/memory` every 250 ms. It uses `some.avg10`: the kernel's ten-second

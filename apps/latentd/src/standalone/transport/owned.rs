@@ -35,6 +35,22 @@ impl OwnedRpc {
             stopped: Some(stopped),
         }
     }
+    pub(super) fn control(
+        mut self,
+        runtime: &tokio::runtime::Handle,
+        publish: bool,
+    ) -> ControlTask {
+        if !publish || runtime.runtime_flavor() != tokio::runtime::RuntimeFlavor::MultiThread {
+            return ControlTask::new(runtime.spawn(self));
+        }
+        // Hand off only the scheduler core, using the existing bounded
+        // blocking pool. The original task still owns and polls the request.
+        // There is no detached write, second deadline or cancellation race.
+        ControlTask::new(runtime.spawn(std::future::poll_fn(move |cx| {
+            tokio::task::block_in_place(|| Pin::new(&mut self).poll(cx))
+        })))
+    }
+
     fn finish_inner(&mut self) {
         drop(self.inner.take());
         drop(self.control_guard.take());
