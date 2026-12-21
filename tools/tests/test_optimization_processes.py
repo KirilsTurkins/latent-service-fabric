@@ -147,12 +147,12 @@ class ProcessSamplingTests(unittest.TestCase):
         failure = PermissionError("live proc")
         with patch.object(owner, "exited", return_value=False), \
              patch("optimization_runner.processes.snapshot", side_effect=failure), \
-             patch("optimization_runner.processes.time.monotonic_ns", side_effect=[0, 0, 100_000_000]), \
+             patch("optimization_runner.processes.time.monotonic_ns", side_effect=[0, 999_500_000, 1_000_000_000]), \
              patch("optimization_runner.processes.time.sleep") as sleep:
             with self.assertRaises(PermissionError) as raised:
                 owner.sample(allow_exited=True)
             self.assertIs(raised.exception, failure)
-            sleep.assert_called_once_with(0.001)
+            sleep.assert_called_once_with(0.0005)
 
     def test_confirmation_respects_the_existing_process_deadline(self):
         owner = self.owner()
