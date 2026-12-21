@@ -190,8 +190,8 @@ def deploy(root: Path, *, test_grants: list | None = None, deadline: float | Non
     if (signer / "test-signing-receipt.json").exists():
         from .node_test_signing import selected, dependency_selected
         signing = dependency_selected(signer, receipt) if signing_root is not None else selected(signer, receipt)
-        require(node["supplyChain"] == {"mode": "enforced", "policyFile": str(signer / "test-signing/policy.json")},
-                "signed-test-profile-changed")
+        from .node_test_profile import signed_target
+        require(signed_target(runtime_root or root, signer, node), "signed-test-profile-changed")
     require(descriptor["tenant"] == journal.tenant, "project-tenant-does-not-match-workspace-credential")
     if journal.read()["pending"] is not None:
         raise DevError("recover-original-operation-before-new-mutation", uncertain=True)

@@ -176,6 +176,29 @@ class LocalDeployment(unittest.TestCase):
                            dict(reapedAt={"wall": 2**63, "monotonic": 1})):
                 self.assertEqual(service.restart_delay(dict(stamp, **change)), 5)
 
+    def test_foreground_signing_requires_its_original_plan_and_exact_node(self):
+        from tools.dev_workflow import node_test_profile as profile, state
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            policy = {"mode": "enforced", "policyFile": str(root / "test-signing/policy.json")}
+            node = {"engine": {}, "supplyChain": dict(policy)}
+            self.assertTrue(profile.signed_target(root, root, node))
+            profile.foreground_engine(node)
+            self.assertFalse(profile.signed_target(root, root, node))
+            checksum = common.digest(common.encode(node))
+            plan = {"admission": "signed-fixture", "foreground": True, "after": checksum}
+            state.atomic(root, "test-profile-plan.json", plan)
+            state.atomic(root, "test-profile.json", {"configurationSha256": checksum})
+            self.assertTrue(profile.signed_target(root, root, node))
+            self.assertFalse(profile.signed_target(root, root / "other", node))
+            for extra in ({}, {"clockLeaseSeconds": 1}, {"clockLeaseSeconds": 2, "extra": True},
+                          {"clockLeaseSeconds": 2, "policyFile": "other"}):
+                changed = dict(node, supplyChain={**policy, **extra})
+                self.assertFalse(profile.signed_target(root, root, changed))
+            self.assertFalse(profile.signed_target(root, root, dict(node, engine={})))
+            state.atomic(root, "test-profile-plan.json", dict(plan, foreground=False))
+            self.assertFalse(profile.signed_target(root, root, node))
+
     def test_ephemeral_compiler_does_not_replace_an_existing_policy(self):
         from tools.dev_workflow import node_test_profile as profile
         from tools.dev_workflow.common import DevError
