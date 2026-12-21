@@ -38,7 +38,9 @@ pub(crate) use charge::LogicalObserver;
 pub use charge::StoreLogicalCapacity;
 mod compaction;
 mod format;
+mod range;
 pub use compaction::{CompactionLimits, CompactionReport, CompactionStop};
+pub(crate) use range::StateRows;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoreError {
@@ -852,41 +854,14 @@ impl ReadView {
             || maximum_rows > 256
             || maximum_bytes == 0
             || maximum_bytes > 4 * 1024 * 1024
-            || exclusive_after.is_some_and(|key| {
-                !key.starts_with(prefix) || key.len() > self.limits.maximum_key_bytes
-            })
         {
             return Err(StoreError::Invalid);
         }
-        let mut start = vec![family as u8];
-        start.extend_from_slice(prefix);
-        let mut after = vec![family as u8];
-        if let Some(key) = exclusive_after {
-            after.extend_from_slice(key);
-        }
-        let lower = if exclusive_after.is_some() {
-            std::ops::Bound::Excluded(after.as_slice())
-        } else {
-            std::ops::Bound::Included(start.as_slice())
-        };
-        let table = self.rows.as_ref().expect("retained view");
+        let mut range = self.prefix_rows(family, prefix, exclusive_after)?;
         let mut out = Vec::new();
         let mut bytes = 0usize;
         let mut more = false;
-        for row in table
-            .range((lower, std::ops::Bound::Unbounded))
-            .map_err(|_| StoreError::Corrupt)?
-        {
-            let (key, value) = row.map_err(|_| StoreError::Corrupt)?;
-            if !key.value().starts_with(&start) {
-                break;
-            }
-            if key.value().len() < 2
-                || key.value().len() > self.limits.maximum_key_bytes + 1
-                || value.value().len() > self.limits.maximum_value_bytes
-            {
-                return Err(StoreError::Corrupt);
-            }
+        while let Some((key, value)) = range.read()? {
             let amount = key
                 .value()
                 .len()
