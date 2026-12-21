@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import tempfile
 
 from tools import run_optimization_benchmarks as harness
 from tools.optimization_runner import fixtures
@@ -66,6 +67,7 @@ if __name__ == "__main__":
     # Redirect the helper's instrumentation away from the node's sole sample.
     # No user-selectable profile is imported into the consuming compiler.
     os.environ["LLVM_PROFILE_FILE"] = os.devnull
-    private = temporary / "run"
-    private.mkdir(mode=0o700)
-    train(binaries / "latentd", binaries / "latent", package, private, temporary / "node.profraw")
+    # Avoid inheriting ACLs from a hosted checkout into a live node's data.
+    # Only the compiler output belongs in the build tree.
+    with tempfile.TemporaryDirectory(prefix="latent-training-", dir="/tmp") as private:
+        train(binaries / "latentd", binaries / "latent", package, Path(private), temporary / "node.profraw")

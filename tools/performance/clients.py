@@ -102,6 +102,7 @@ async def run_client(server, language, command):
 
 def exercise(release, workspace, source, commands):
     report = {}
+    failed = []
     for language, command in commands.items():
         print(f"Running {language} client", flush=True)
         with tempfile.TemporaryDirectory(dir=workspace) as work:
@@ -110,15 +111,25 @@ def exercise(release, workspace, source, commands):
                                  enforce=False, cpus=None, client_cpus=None) as server:
                 counter.prepare(server)
                 counter.prepare(server, installed.read(source / "echo.json"))
-                row = asyncio.run(run_client(server, language, command))
+                try:
+                    row = asyncio.run(run_client(server, language, command))
+                except (ValueError, TimeoutError, ExceptionGroup) as error:
+                    # Each language owns a fresh store. Still check cleanup and
+                    # report all failed clients together without printing stderr.
+                    failed.append(language)
+                    print(f"{language} measurement failed ({type(error).__name__})", flush=True)
+                    row = None
                 inventory = installed.call(server.control, fixture,
                                            ["node", "get", fixture.settings["nodeId"]])["inventory"]
                 if int(inventory["quotas"]["usage"]["activeActivations"]) or any(
                         int(c["active"]) or int(c["queueDepth"]) or int(c["quarantined"])
                         for c in inventory["cellCapacity"]):
                     raise ValueError("external client work still active")
-        print(json.dumps(row, sort_keys=True), flush=True)
-        report[language] = row
+        if row is not None:
+            print(json.dumps(row, sort_keys=True), flush=True)
+            report[language] = row
+    if failed:
+        raise ValueError("external client measurements failed for " + ", ".join(failed))
     return report
 
 
@@ -132,7 +143,10 @@ def main():
     commands = client_build.build(args.clients.resolve(strict=True))
     if set(commands) != set(PLAN["guests"]):
         raise ValueError("incomplete SDK roster")
-    with tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
+    # Hosted runner artifact directories inherit ACLs. The protected node
+    # requires mode-only ancestry. Keep its credentials and writable store
+    # under a fresh directory on Linux's sticky temporary root instead.
+    with tempfile.TemporaryDirectory(prefix="latent-client-", dir="/tmp") as temp:
         work = Path(temp)
         source = counter.setup(work, release, release / "examples/counter",
                                args.signer.resolve(strict=True), with_echo=True)
