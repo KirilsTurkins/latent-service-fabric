@@ -375,6 +375,19 @@ existing publication lifecycle budget. Inspect the initial and fresh-process
 reopen summaries, collector samples and retained file counts separately.
 A process total includes the workload after readiness.
 
+Add `--runtime "$BIN" --client "$CLIENT" --enforce` to launch a real node
+and exercise the reopened catalog. Set `BIN` to the corresponding directory
+containing `latentd` and `latent`, and use the same release-built
+`optimization-client` for both runs. In `served.json`, `readyNs` and
+`firstResponseNs` both start at process launch. The latter ends when the
+parent observes the first RPC reply, including the client process start and
+connection. Subsequent windows check the response, release digest and
+generation/revision pair across one weight-only deployment change.
+During the change, inspect `refusals` and `outcomes` on every window.
+A refused attempt is counted against goodput and never retried. Node
+inventory checks run before and after the edit so the control worker stays
+available to the writer. Private credentials and data are discarded on exit.
+
 The registry requires the pinned minimal Zot binary and a local test-only
 SDK package. The event driver verifies the pinned Linux NATS archive,
 runs an owned TLS peer and also accepts `--suite recovery`. Keep peer

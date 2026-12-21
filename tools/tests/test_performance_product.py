@@ -9,6 +9,18 @@ from tools.performance import product
 
 
 class Products(unittest.TestCase):
+    def test_in_flight_catalog_reply_retains_its_own_revision(self):
+        from tools.performance.catalog_service import verify_pins
+        old, new = (3, 'a'), (4, 'b')
+        windows = {"cold": {"pins": [old]}, "warm": {"pins": [old]},
+                   "during": [{"pins": [old, new]}], "after": {"pins": [new]}}
+        verify_pins(windows)
+        for pin in ((3, 'b'), (4, 'a'), (5, 'c')):
+            with self.subTest(pin=pin), self.assertRaisesRegex(ValueError, 'wrong revision'):
+                verify_pins({**windows, "during": [{"pins": [pin]}]})
+        with self.assertRaisesRegex(ValueError, 'wrong revision'):
+            verify_pins({**windows, "after": {"pins": [old]}})
+
     def test_latency_profile_respects_guest_and_limits(self):
         for java, capacity in ((False, 1), (False, 4), (True, 1), (True, 4)):
             config = {"limits": {"maximumConnections": 3}, "engine": {"javaGuest": java},
