@@ -20,7 +20,7 @@ from tools.test_run import digest, redact
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = "sdk/node-worker-stacks/reference-Cargo.lock"
-LOCK_SHA256 = "c7f64e8eab76640ecbf0ce398a86ee6215c9deee5a5e01b5a9c6095cc9c3bab6"
+LOCK_SHA256 = "2083a9c1a716d3e427dfa116639c1cfe97dfae628599b271d4770a04d75e7f4c"
 PROFILE = "apps/latentd/src/worker_stacks.rs"
 TESTS = "apps/latentd/src/worker_stacks/tests.rs"
 STACK, GUARD, AMBIENT = 2 * 1024 * 1024, 64 * 1024, 8 * 1024 * 1024
@@ -41,7 +41,7 @@ INPUTS = (PROFILE, TESTS, LOCK, "Cargo.lock", "Cargo.toml", "rust-toolchain.toml
           "crates/latent-wasmtime/src/config/renderer.rs", "tools/qualify_node_worker_stacks.py")
 MANIFEST = (b'[package]\nname="node-worker-stack-reference"\nversion="0.0.0"\nedition="2021"\n'
             b'[workspace]\nresolver="2"\n[dependencies]\n'
-            b'tokio={version="=1.54.2",default-features=false,features=["macros","rt","sync","time","rt-multi-thread","net","signal","io-util"]}\n')
+            b'tokio={version="=1.55.0",default-features=false,features=["macros","rt","sync","time","rt-multi-thread","net","signal","io-util"]}\n')
 
 
 def read(root: Path, name: str, maximum: int = 4 * 1024 * 1024) -> bytes:
@@ -57,7 +57,7 @@ def locked(root: Path) -> bytes:
         raise ValueError("stack-reference-lock-identity")
     rows = tomllib.loads(raw.decode())["package"]
     workspace = tomllib.loads(read(root, "Cargo.lock").decode())["package"]
-    if len(rows) != 17:
+    if len(rows) != 18:
         raise ValueError("stack-reference-lock-size")
     # Workspace lockfiles qualify names when multiple versions coexist.
     versions = {row["name"]: row["version"] for row in rows}
@@ -215,7 +215,7 @@ def qualify(root: Path, output: Path, revision: str) -> dict:
                "compiler": compiler, "kernelRelease": kernel,
                "sourceBefore": before, "sourceAfter": after,
                "copiedInputsBeforeAfter": copied,
-               "referenceLockSha256": hashlib.sha256(lock).hexdigest(), "registryPackages": 16,
+               "referenceLockSha256": hashlib.sha256(lock).hexdigest(), "registryPackages": 17,
                "ambientMinimumStackBytes": AMBIENT, "oldSemanticDerivation": "remove-only-explicit-thread-stack-size",
                "oldExitCode": old_run.returncode, "oldMappings": old_mappings,
                "newExitCode": new_run.returncode, "newMappings": observed, "cases": cases, "ignored": [],

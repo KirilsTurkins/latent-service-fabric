@@ -31,7 +31,7 @@ npm **12.2.3** bundle. These website pins do not change the SDK or
 Angular qualification profiles. [The private package](../../website/package.json),
 [lock](../../website/package-lock.json) and
 [reviewed identities](../../website/content/toolchain.json) are isolated from
-root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.1 and TypeScript 7.0.2
+root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.1 and TypeScript 7.1.2
 are exact pins, not floating recommendations. There is no root npm workspace.
 
 The [package manager inputs](../../website/toolchain/source.json) define

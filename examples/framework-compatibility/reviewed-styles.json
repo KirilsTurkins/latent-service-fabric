@@ -1,7 +1,7 @@
 {
   "schemaVersion": "latent.framework.reviewed-styles.v1",
   "frameworks": {
-    "angular": "21.2.27",
+    "angular": "21.2.28",
     "primeng": "21.1.10",
     "themes": "2.0.3"
   },

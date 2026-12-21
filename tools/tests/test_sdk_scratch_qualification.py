@@ -82,7 +82,7 @@ UPSTREAM_ACTION_HISTORY = (
      'KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3', 'v2.2.1 + upstream changes + LSF security fixes'),
     ('actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', 'v7.0.2',
      'KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc', 'v7.0.2 + upstream changes + LSF security fixes'),
-    ('actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9', 'v5.0.0',
+    ('actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf', 'v5.0.1',
      'KirilsTurkins/lsf-upload-pages-artifact@e6e68b294bf8395e09cb1979426d1b579ef1760d', 'v5.0.0 + upstream changes + LSF security fixes'),
 )
 

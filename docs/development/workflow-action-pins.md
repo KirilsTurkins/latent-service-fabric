@@ -36,7 +36,7 @@ refer to the archived pre-sharding snapshot, not to an active update procedure.
 | `actions/setup-node` | `v7.2.0` | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` |
 | `actions/setup-python` | `v7.1.0` | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` |
 | `actions/upload-artifact` | `v7.0.2` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
-| `actions/upload-pages-artifact` | `v5.0.0` | `fc324d3547104276b827a68afc52ff2a11cc49c9` |
+| `actions/upload-pages-artifact` | `v5.0.1` | `184611a949513b20f61dfa428290541c8711cfdf` |
 | `bytecodealliance/actions/wasm-tools/setup` | `v1.1.3` | `9152e710e9f7182e4c29ad218e4f335a7b203613` |
 | `dtolnay/rust-toolchain` | `1.97.1` | `4716b85f2fac3e324e64fa2810f6b5c3905760a5` |
 | `mlugg/setup-zig` | `v2.2.1` | `d1434d08867e3ee9daa34448df10607b98908d29` |

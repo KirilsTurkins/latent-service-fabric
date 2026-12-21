@@ -24,7 +24,7 @@ ORIGINALS = {
 PINS = {
     'wasmtime': ('48.0.12', 'b3899b4efc95957811d57dd6ea9ed6d8aec57d34d62bccefa2fd2bc9c80f4d3b'),
     'wasmtime-environ': ('48.0.12', '83a724270b937068f2221b13de8d18af85a3d59768dba927658da8cb40431d04'),
-    'wit-bindgen': ('0.63.0', 'b85a987ab61d365382d25c7d47e26edd48941b3bf6e3fbf76eff918bc71dab06'),
+    'wit-bindgen': ('0.64.1', '6e39ee55f27363e394170791f507cfad3e6168c0ac7bd14a243c08f410855b46'),
 }
 FORK_RECIPE = ('tools/host_codec_wasmtime.py',
                'crates/vendor/wasmtime/UPSTREAM.latent.json',
