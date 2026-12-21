@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import base64
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
 import socket
@@ -113,7 +113,7 @@ def stopped(status, *, allow_idle=False):
     return status.get('state') == 'stopped' and (status.get('reaped') is True or idle)
 
 
-def verify_workspace(root, item, installation):
+def verify_workspace(root, item, installation, *, command=None):
     """Reopen by exact reservation, WSL owner, runtime, helper and compiler."""
     name = item['workspace']
     require(name.startswith('test-') and item['selection'] == installation['receipt'], 'workspace selection changed')
@@ -131,6 +131,10 @@ def verify_workspace(root, item, installation):
     require(intent['claim'] == state.load(ws, state.CANDIDATE_SETUP)['claim'], 'unexpected workspace owner')
     compiler = tool_install.selection(state.load(ws, 'tool-selection.json'))
     claim = digest(encode(connection.context)) if item.get('host') else intent['claim']
+    if command is not None and config['kind'] in ('linux', 'wsl2'):
+        from . import helper_channel
+        backend = connection.backend if item.get('host') else connection
+        command.enter_context(helper_channel.connect(backend))
     installed = connection.call('status', {'candidateSetup': claim}, timeout=180)
     require(compiler['bundle'] == installation['bundle'][7:] and installed['tools'] == compiler
             and installed['compilerManifestSha256'] == installation['manifest']
@@ -160,6 +164,7 @@ class Session:
         self.timings = {}
         self.unchanged = None
         self.node_started = False
+        self.command = None
 
     def check_inputs(self):
         require(store.project_home(self.root, self.directory) == self.home and
@@ -247,7 +252,14 @@ class Session:
                     self.save(pending=None)
                 raise
         with self.step('verify'):
-            self.ws, self.connection = verify_workspace(self.root, item, self.installation)
+            self.ws, self.connection = verify_workspace(self.root, item, self.installation, command=self.command)
+        # A pending revision can read verified compiler inputs from the last
+        # deployed revision. Never offer a failed, partial or different kit.
+        if (item.get('host') and active and item is not active and active.get('host') == item['host']
+                and active.get('selection') == item['selection'] and active.get('deployment')
+                and getattr(self.connection.backend, 'channel', None) is not None):
+            self.connection.prior_tools = {k: active['build'][k] for k in ('buildKey', 'attempt')}
+            self.connection.prior_tools['workspace'] = active['workspace']
         self.item = item
 
     def install(self, item):
@@ -385,7 +397,12 @@ class Session:
             self.start_node()
         with self.step('deploy'), state.lock(self.ws):
             self.check()
-            deploy = self.connection.call('deploy', {}, timeout=MAX_DEPLOY_SECONDS + 15)
+            backend = getattr(self.connection, 'backend', self.connection)
+            previous = self.item.get('deployment')
+            reuse = (previous and self.item.get('identity') == self.view.identity and not self.view.access
+                     and self.view.spec.profile == 'standard' and getattr(backend, 'channel', None) is not None)
+            arguments = {'reuseOperation': previous['operation']} if reuse else {}
+            deploy = self.connection.call('deploy', arguments, timeout=MAX_DEPLOY_SECONDS + 15)
             require(deploy['buildKey'] == self.item['build']['buildKey']
                     and deploy['componentDigest'] == self.item['build']['artifacts']['component'],
                     'different deployment, inspect the operation')
@@ -468,7 +485,8 @@ class Session:
     def run(self, command, *, payload=None, selection=None):
         require(not self.execute or self.view.spec.profile == 'standard',
                 'use the stateful workflow with an explicit namespace')
-        with state.lock(self.home):
+        with state.lock(self.home), ExitStack() as steps:
+            self.command = steps if command in ('run', 'invoke', 'test') else None
             self.data = load(self.home)
             state.atomic(self.home, 'pin.json', {k: self.installation[k] for k in (
                 'language', 'profile', 'bundle', 'version', 'backend')})

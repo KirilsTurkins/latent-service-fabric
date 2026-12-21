@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
-from . import dependencies, paths, resource_inputs, snapshot
+from . import paths, snapshot
 from .common import HOST_ABI, TRANSACTION_HOST_ABI, MAX_DOCUMENT, decode, digest, encode, guest_host_abi, identifier, integer, members, require, sha
 
 LANGUAGES = {"rust": 544, "c": 545, "typescript": 546, "go": 547, "java": 548, "dotnet": 549}
@@ -18,8 +18,10 @@ def validate(value: dict) -> dict:
     members(value, {"schemaVersion", "name", "tenant", "service", "language", "template", "hostAbi",
                     "inputRoots", "exclude", "build", "artifacts", "scenarios"}, {"dependencyInputs", "resourceInputs", "transactionProfile"})
     if "dependencyInputs" in value:
+        from . import dependencies
         dependencies.validate(value["dependencyInputs"])
     if "resourceInputs" in value:
+        from . import resource_inputs
         resource_inputs.validate(value["resourceInputs"])
     require(value["schemaVersion"] == "latent.dev.project.v1", "project-version")
     for key in ("name", "tenant"):
@@ -101,6 +103,7 @@ def validate(value: dict) -> dict:
 def load(root: Path) -> tuple[dict, str]:
     raw = paths.read(root, "latent.project.json", MAX_DOCUMENT)
     descriptor = validate(decode(raw))
+    from . import dependencies, resource_inputs
     return validate(resource_inputs.bind(root, dependencies.bind(root, descriptor))), digest(raw)
 
 

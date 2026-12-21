@@ -7,11 +7,12 @@ from pathlib import Path
 import platform
 import time
 
-from . import build_artifacts, build_cache, dependencies, diagnostics, paths, process, project, resource_inputs, snapshot, state, tool_inventory
+from . import build_artifacts, build_cache, diagnostics, paths, process, project, snapshot, state, tool_inventory
 from .common import DevError, decode, digest, encode, members, require, validate_link_diagnostic
 
 
 def unchanged(source: Path, descriptor: dict, record: dict) -> None:
+    from . import dependencies, resource_inputs
     dependencies.verify(source, descriptor)
     resource_inputs.verify(source, descriptor)
     observed, _content = snapshot.observe(source, descriptor["inputRoots"], tuple(descriptor["exclude"]))
@@ -19,7 +20,7 @@ def unchanged(source: Path, descriptor: dict, record: dict) -> None:
 
 
 def compile_recipe(root: Path, source: Path, descriptor: dict, record: dict, tools: dict, deadline: float, check,
-                   *, executable_approval=None) -> list:
+                   *, executable_approval=None, prior_tools=None) -> list:
     from .executable_approval import selection
     selection(descriptor, executable_approval)
     recipe = descriptor["build"]
@@ -30,6 +31,8 @@ def compile_recipe(root: Path, source: Path, descriptor: dict, record: dict, too
     if "adapter" in recipe:
         # Older adapters ignore this. Older frontends continue to receive the original response shape.
         environment["LSF_DEV_LINK_DIAGNOSTIC"] = "1"
+        if prior_tools is not None and recipe.get("inventory"):
+            environment["LSF_VERIFIED_KIT_INPUTS"] = str(prior_tools)
     environment["PATH"] = os.pathsep.join(sorted({str(path.parent) for path in tools.values()})) + os.pathsep + os.defpath
     # No inherited compiler wrappers, production keys or developer HOME.
     environment.update({"CARGO_HOME": str(source / "build-cache/cargo"), "CARGO_TARGET_DIR": str(output / "cargo"),
@@ -78,7 +81,7 @@ def compile_recipe(root: Path, source: Path, descriptor: dict, record: dict, too
 
 
 def execute(root: Path, source: Path, descriptor: dict, tool_root: Path, *, trusted: str, cli: Path, control=None,
-            executable_approval=None, measure=False) -> dict:
+            executable_approval=None, measure=False, prior_tools=None) -> dict:
     from .executable_approval import selection
     started = time.monotonic_ns()
     project.validate(descriptor)
@@ -127,7 +130,8 @@ def execute(root: Path, source: Path, descriptor: dict, tool_root: Path, *, trus
                 build_cache.transition(attempt, "running")
                 observe_usage = build_cache.monitor(attempt, compiling=True)
                 compile_start = time.monotonic_ns()
-                observed = compile_recipe(root, working, descriptor, record, tools, deadline, check, **selected)
+                inputs = {"prior_tools": prior_tools} if prior_tools else {}
+                observed = compile_recipe(root, working, descriptor, record, tools, deadline, check, **inputs, **selected)
                 compile_micros = (time.monotonic_ns() - compile_start) // 1000
                 observe_usage = build_cache.monitor(attempt)
                 check()

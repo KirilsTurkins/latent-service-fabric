@@ -180,8 +180,15 @@ struct Cursor {
     after: Vec<u8>,
     overlay_generation: u64,
 }
+// Commands need the original bytes at the writer's compare-and-swap.
+// Queries retain only the original size for repeat-read budget accounting.
+enum Original {
+    Command(Option<Vec<u8>>),
+    Query(usize),
+}
+
 struct Observation {
-    original: Option<Vec<u8>>,
+    original: Original,
     cell: Option<Cell>,
 }
 struct Candidate {
@@ -383,8 +390,12 @@ impl StateSession {
         }
         Ok(())
     }
-    fn observe_raw(&mut self, key: &[u8], raw: Option<Vec<u8>>) -> Result<(), StateError> {
-        let length = raw.as_ref().map_or(0, Vec::len);
+    fn observe_raw(
+        &mut self,
+        key: &[u8],
+        raw: Option<std::borrow::Cow<'_, [u8]>>,
+    ) -> Result<(), StateError> {
+        let length = raw.as_deref().map_or(0, <[u8]>::len);
         self.charge_read(
             length
                 .checked_mul(3)
@@ -402,7 +413,12 @@ impl StateSession {
             self.observations.insert(
                 key.to_vec(),
                 Observation {
-                    original: raw,
+                    original: match self.scope.mode {
+                        StateMode::Command => {
+                            Original::Command(raw.map(std::borrow::Cow::into_owned))
+                        }
+                        StateMode::Query => Original::Query(length),
+                    },
                     cell,
                 },
             );
@@ -412,7 +428,10 @@ impl StateSession {
     fn observe(&mut self, view: &ReadView, key: &[u8]) -> Result<(), StateError> {
         check_key(key)?;
         if let Some(observation) = self.observations.get(key) {
-            let bytes = observation.original.as_ref().map_or(0, Vec::len);
+            let bytes = match &observation.original {
+                Original::Command(raw) => raw.as_ref().map_or(0, Vec::len),
+                Original::Query(length) => *length,
+            };
             self.charge_read(
                 bytes
                     .checked_mul(2)
@@ -421,8 +440,13 @@ impl StateSession {
             )?;
             return Ok(());
         }
-        let raw = view.get(&state_key(&self.scope, key)?)?;
-        self.observe_raw(key, raw)
+        let row = state_key(&self.scope, key)?;
+        if self.scope.mode == StateMode::Query {
+            return view
+                .decode_row(&row, |bytes| self.observe_raw(key, Some(bytes.into())))?
+                .unwrap_or_else(|| self.observe_raw(key, None));
+        }
+        self.observe_raw(key, view.get(&row)?.map(Into::into))
     }
     fn value(&self, key: &[u8]) -> Result<Option<ReadValue>, StateError> {
         if let Some(value) = self.staged.get(key) {
@@ -623,7 +647,7 @@ impl StateSession {
             }
             let key = candidate.key;
             if let Some(encoded) = candidate.encoded {
-                self.observe_raw(&key, Some(encoded))?;
+                self.observe_raw(&key, Some(encoded.into()))?;
             }
             if let Some(value) = self.value(&key)? {
                 let amount = key
@@ -675,11 +699,10 @@ impl StateSession {
             1,
             2 * 1024 * 1024 + 4096,
         )?;
-        let engine = raw
-            .rows
-            .into_iter()
-            .next()
-            .map(|(key, value)| (key.key[space.len()..].to_vec(), value));
+        let engine = raw.rows.into_iter().next().map(|(mut key, value)| {
+            key.key.drain(..space.len());
+            (key.key, value)
+        });
         if let Some((key, value)) = &engine {
             if key.is_empty() || key.len() > contract::KEY_BYTES || value.len() > codec::CELL_BYTES
             {
@@ -699,18 +722,17 @@ impl StateSession {
             .range::<[u8], _>((lower, std::ops::Bound::Unbounded))
             .next()
             .filter(|(key, _)| key.starts_with(prefix))
-            .map(|(key, _)| key.clone());
-        let key = match (engine.as_ref(), overlay.as_ref()) {
-            (Some((key, _)), Some(staged)) => Some(std::cmp::min(key, staged).clone()),
-            (Some((key, _)), None) => Some(key.clone()),
-            (None, Some(staged)) => Some(staged.clone()),
-            (None, None) => None,
-        };
-        Ok(key.map(|key| {
-            let encoded =
-                engine.and_then(|(engine_key, value)| (engine_key == key).then_some(value));
-            Candidate { key, encoded }
-        }))
+            .map(|(key, _)| key);
+        Ok(match engine {
+            Some((key, value)) if overlay.is_none_or(|staged| key <= *staged) => Some(Candidate {
+                key,
+                encoded: Some(value),
+            }),
+            _ => overlay.map(|key| Candidate {
+                key: key.clone(),
+                encoded: None,
+            }),
+        })
     }
     fn make_cursor(&mut self, prefix: &[u8], after: Vec<u8>) -> Result<PageCursor, StateError> {
         if self.cursors.len() == self.limits.open_cursors {
@@ -765,19 +787,13 @@ impl StateSession {
         let mut mutations = Vec::with_capacity(self.staged.len());
         let mut state_expectations = Vec::with_capacity(self.staged.len());
         for (key, value) in self.staged {
-            let observation = self.observations.get(&key).ok_or(StateError::Corrupt)?;
-            state_expectations.push(accounting::row_expectation(
-                &self.scope,
-                &key,
-                observation.original.clone(),
-            )?);
+            let observation = self.observations.remove(&key).ok_or(StateError::Corrupt)?;
+            let Original::Command(original) = observation.original else {
+                return Err(StateError::Corrupt);
+            };
             if let Some(cell) = &observation.cell {
-                let amount = (key.len()
-                    + observation
-                        .original
-                        .as_ref()
-                        .ok_or(StateError::Corrupt)?
-                        .len()) as u64;
+                let amount =
+                    (key.len() + original.as_ref().ok_or(StateError::Corrupt)?.len()) as u64;
                 if cell.value.is_some() {
                     usage.keys = usage.keys.checked_sub(1).ok_or(StateError::Corrupt)?;
                     usage.bytes = usage.bytes.checked_sub(amount).ok_or(StateError::Corrupt)?;
@@ -790,6 +806,7 @@ impl StateSession {
                         .ok_or(StateError::Corrupt)?;
                 }
             }
+            state_expectations.push(accounting::row_expectation(&self.scope, &key, original)?);
             let present = value.is_some();
             let encoded = Cell {
                 generation: next_generation,

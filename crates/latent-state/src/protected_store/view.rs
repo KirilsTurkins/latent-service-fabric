@@ -48,7 +48,14 @@ pub type ProtectedViewResult<T> = (ProtectedStoreView, Result<T, ProtectedStoreE
 pub type ProtectedViewJob<T> = StoreIoJob<ProtectedViewResult<T>>;
 
 pub type ProtectedViewOpenJob = StoreIoJob<Result<ProtectedStoreView, ProtectedStoreError>>;
-type ViewOpening = (ProtectedViewOpenJob, Option<StoreIoRetirementWitness>);
+type ViewOpening<T = ProtectedStoreView> = (
+    StoreIoJob<Result<T, ProtectedStoreError>>,
+    Option<StoreIoRetirementWitness>,
+);
+pub type ProtectedViewInitialization<T> = (
+    StoreIoJob<Result<ProtectedViewResult<T>, ProtectedStoreError>>,
+    StoreIoRetirementWitness,
+);
 
 impl ProtectedStoreOwner {
     pub fn open_view(&self) -> Result<ProtectedViewOpenJob, ProtectedStoreError> {
@@ -113,6 +120,45 @@ impl ProtectedStoreOwner {
         recovery: bool,
         owner: Option<Box<dyn Send>>,
     ) -> Result<ViewOpening, ProtectedStoreError> {
+        self.open_view_map(observed, recovery, owner, 0, |_, view| view)
+    }
+
+    /// Initialize the new snapshot on its opening worker. Reserve the entire
+    /// payload up front. The opening's final identity check also fences the
+    /// first read. Return the view even on an initialization error so that
+    /// its caller can wait for physical retirement before releasing capacity.
+    pub fn initialize_view_retaining<T: Send + 'static>(
+        &self,
+        owner: impl Send + 'static,
+        retained_payload_bytes: u64,
+        initialize: impl FnOnce(&ReadView) -> Result<T, StoreError> + Send + 'static,
+    ) -> Result<ProtectedViewInitialization<T>, ProtectedStoreError> {
+        let (job, witness) = self.open_view_map(
+            true,
+            false,
+            Some(Box::new(owner)),
+            retained_payload_bytes,
+            move |store, view| {
+                let native = view.retained.get().expect("worker-owned opened read view");
+                let initial = store.classify(initialize(&native.view));
+                let result = store.check().and(initial);
+                (view, result)
+            },
+        )?;
+        Ok((
+            job,
+            witness.expect("fresh affine view issues its first observer"),
+        ))
+    }
+
+    fn open_view_map<T: Send + 'static>(
+        &self,
+        observed: bool,
+        recovery: bool,
+        owner: Option<Box<dyn Send>>,
+        retained_payload_bytes: u64,
+        opened: impl FnOnce(&PhysicalStore, ProtectedStoreView) -> T + Send + 'static,
+    ) -> Result<ViewOpening<T>, ProtectedStoreError> {
         self.available()?;
         let mut retained = if recovery {
             self.ready
@@ -144,7 +190,7 @@ impl ProtectedStoreOwner {
                 } else {
                     StoreIoKind::Read
                 },
-                0,
+                retained_payload_bytes,
                 move |store| {
                     store.check()?;
                     let view = store.classify(store.engine().snapshot())?;
@@ -158,7 +204,7 @@ impl ProtectedStoreOwner {
                         ));
                     }
                     store.check()?;
-                    Ok(ProtectedStoreView { retained, recovery })
+                    Ok(opened(store, ProtectedStoreView { retained, recovery }))
                 },
             )
             .map_err(ProtectedStoreError::Io)?;

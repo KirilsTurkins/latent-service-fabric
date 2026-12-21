@@ -85,7 +85,11 @@ case. Measure that fixed load first on every fresh arm. Repeat the reference
 against itself to assess noise before comparing a candidate. Use at least five
 independent pairs, reversing order on every odd pair. Preserve every failed
 search. Exclude an entire pair only for identified measurement faults, never
-a product failure. Each retained pair needs both arms and matching limits.
+a product failure. Repeat the same pair order after a saturated generator
+or a contradictory boundary (a failed lower neighbour or confirmation).
+Keep both arms in `invalid_pairs` and stop after three replacement pairs
+per campaign. An incorrect result or a fixed-load product failure stops
+the run. Each retained pair needs both arms and matching limits.
 Investigate uncertain boundaries on a quiet host.
 
 ## Interpret results
@@ -147,3 +151,131 @@ Inspect contention, overflow and unattributed counts before interpreting tails.
 No payloads or credentials go into the stage buffer. The node writes it only
 after owners stop. CPU, faults and RSS are process or cgroup totals. Live
 thread scheduling counters exclude threads that have already exited.
+
+## Installed developer loop
+
+Use the [packaged qualification workflow](../../.github/workflows/developer-packaged-qualification.yml)
+at the approved development revision. Supply the same two independent
+candidate policies and successful publisher run IDs as for the
+[installation schedule](../../docs/development/packaged-developer-qualification.md).
+Choose `applications-performance` and leave `performance_guest` at `all`.
+A single language can be selected for troubleshooting. This optional schedule
+runs only on an explicit dispatch.
+
+Each of the twelve jobs installs the pinned beta.1 release wheel and the
+candidate wheel into separate environments on one runner. Linux uses clean
+Ubuntu accounts. Windows uses a short store path and the installed WSL2
+backend. Both arms use the product's own authenticated toolkit selection.
+The release wheel refers to the published developer tools at
+`a698aa1e92ce23fed6dbc3adcf15567f5a2408e7`. The reference node source remains
+the beta.1 release tag. Each language keeps its own runner through all five
+pairs. Never pair data from different jobs.
+
+Each arm creates a fresh greeting, compiles it, receives its first answer
+and verifies the installed toolkit before timing. Use the existing backend
+with offline, fresh foreground processes. Time unchanged `lsf run` and
+`lsf invoke` separately. For the edit, substitute `Howdy` for `Hello`, flush
+the file, restore its timestamp and run again. Check the exact response,
+build key and component digest. Include all pre-dispatch decisions and stop
+the timer after process exit. Report setup, first build and cleanup separately.
+A changed command must rebuild. An unchanged command must reuse its build.
+
+On Linux the observer samples the isolated account's total live resident
+bytes and CPU ticks every 20 ms, including detached helper processes. CPU
+uses the larger of cumulative observed ticks and waited child time. Windows
+adds job-object CPU and peak committed bytes to the WSL observation. The
+resident sample is an estimate. It can miss short peaks and count shared
+pages more than once. Windows and guest peaks can occur at different
+instants. These figures describe a single installed command. The standalone
+node comparison uses kernel cgroup accounting.
+
+Download the twelve `application-*` artifacts into separate directories
+under one folder. Score the developer cases or supply all three raw
+standalone campaigns from the same source to build the complete comparison.
+
+```sh
+python3 -m tools.performance combine --applications "$runs/apps" --output "$runs/loops.json"
+python3 -m tools.performance combine --applications "$runs/apps" \
+  --campaigns "$runs/paired.json" "$runs/state.json" "$runs/first.json" --output "$runs/results.json"
+python3 -m tools.performance score --input "$runs/results.json"
+```
+
+## Installed cold starts
+
+Use the verified beta.1 developer installation to build and run the stock
+`hello-rust` and `hello-java` greeting projects once with test trust. Use
+`lsf stop` for each and pass the two private workspace directories from
+`~/.lsf-dev/r` while the test signatures remain valid. Keep the two
+installations and service names unchanged throughout the run.
+
+```sh
+python3 -m tools.performance portable --reference "$beta1" --candidate "$candidate" \
+  --rust "$rust_workspace" --java "$java_workspace" --pairs 5 --output "$results/first.json"
+```
+
+Every arm takes a lock on the stopped test runtime, copies its data into
+a private temporary directory and starts a fresh process with its original
+limits. The local greeting uses one standard cell per installation. The
+prepared cache must be empty and isolated AOT disabled. The host page cache
+can be warm. The client establishes its channel before timing one invocation.
+The interval covers dispatch through receipt, including compilation. The
+driver verifies the activation, digest, exact greeting value and deadline.
+The second invocation checks prepared reuse. Startup, connection and prepared
+latency are separate observations. Compare paired medians for the first
+invocation across independent resets.
+
+## Durable commands and fresh reads
+
+Use a verified beta.1 developer runtime with the native compiler and example
+files. In the candidate checkout build the private test fixture helper and
+the contract generator. The same Linux storage and CPU placement requirements
+apply. Use a protected local filesystem supported by the installed node.
+The benchmark needs no system installation or privileged service.
+
+```sh
+cargo build --release --locked --manifest-path tools/native-fixture/Cargo.toml
+cargo build --release --locked -p latent-packaging --example capsule_contracts
+python3 -m tools.performance state --reference "$beta1" --candidate "$candidate" \
+  --installation "$runtime/current" --pairs 5 --output "$results/state.json"
+```
+
+The runner builds [the counter](counter/component.rs) with the maintained
+Rust SDK, signs it with disposable test trust and provisions an empty namespace.
+Use enough disk for the toolchain, two store copies and the audit journal.
+Each arm starts from a fresh private copy. Provisioning, preparation,
+retirement, restart and durable lookup are reported separately from the
+arrival window. Expiry or a missing recovery result invalidates the run.
+The benchmark retains immediate redb durability, a 256 MiB physical ceiling
+and one writer. It allows 64 MiB logical data, 8,192 retained result rows,
+48 MiB for result bytes and 32 MiB for recovery. The shipped starter and
+35-command installation check keep their own budgets.
+
+The client uses application credentials, one persistent channel, two client
+workers, up to 16 outstanding calls and a 20 s deadline. It increments each of
+16 independent eight-byte little-endian counters once before measurement.
+Seed keys are `perf-seed-00000` through `perf-seed-00015`. Subsequent keys use
+`perf-command-` with the five-digit arrival index. Entities here are logical
+application keys within one namespace. They do not select runtime entity lanes.
+
+* Capacity uses 1,024 new command offers. The key is
+  `(1771 + 7 * index) % 16`. Start at 55/s, search within 10–350/s and check
+  the two neighbouring rates. Repeat the selected window from an empty
+  namespace for the restart audit. Count only unique timely commits.
+  Use an additional matched 40/s command window for CPU and memory.
+* The mixed trace has 2,048 offers at 40/s. Each group starts with a write
+  and follows with three reads. Replace the index in the key formula with
+  `group + 5 * slot` using zero-based groups and slots. Each read carries
+  the newest view token the client has observed. The query p99 includes
+  unsuccessful reads in the slow end of the population.
+* Separate diagnostics cover one contended key, read-only traffic and a
+  reply discarded at the client boundary after a confirmed commit. After
+  reopening, the client looks up the original, replays its key, changes the
+  input on that key and submits the same stale absent-key edit twice. The
+  original remains the only mutation. An aborted command can retain metadata.
+
+The independent model checks every value against the returned generation,
+including reads overlapping writes. A successful command must have its own
+digest and version. A conflict can count only as a miss with no retained
+command. Recovery reads must reproduce every successful identity, one replay
+and the final 16 counts without changing command or effect counts. The
+operator token and raw replies remain inside the disposable workspace.

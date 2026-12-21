@@ -101,18 +101,15 @@ pub(super) fn record(path: &Path, key: &RawArtifactKey, maximum: u64) -> Result<
     Ok(record.size_bytes)
 }
 
-pub(super) fn verify_bytes(key: &RawArtifactKey, bytes: &[u8]) -> Result<()> {
-    if format!(
-        "sha256:{:x}",
-        latent_core::digest::HexDigest(Sha256::digest(bytes))
-    ) != key.digest()
-    {
+pub(super) fn verify_bytes(key: &RawArtifactKey, bytes: &[u8]) -> Result<[u8; 32]> {
+    let digest = Sha256::digest(bytes);
+    if format!("sha256:{:x}", latent_core::digest::HexDigest(digest)) != key.digest() {
         return Err(corrupt("raw-cache-digest-mismatch"));
     }
-    Ok(())
+    Ok(digest.into())
 }
 
-pub(super) fn read_data(path: &Path, key: &RawArtifactKey, output: &mut [u8]) -> Result<()> {
+pub(super) fn read_data(path: &Path, key: &RawArtifactKey, output: &mut [u8]) -> Result<[u8; 32]> {
     if record(path, key, output.len() as u64)? != output.len() as u64 {
         return Err(corrupt("raw-cache-size-mismatch"));
     }

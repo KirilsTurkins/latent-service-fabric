@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import time
 
-from . import build, dependencies, effects, paths, project, protocol, resource_inputs, snapshot, state
+from . import effects, paths, protocol, state
 from .client import Client, successful
 from .common import DevError, MAX_DEPLOY_SECONDS, MAX_SNAPSHOT, decode, digest, encode, members, require, sha
 from .journal import Journal
@@ -68,6 +68,7 @@ def install(root: Path, arguments: dict) -> dict:
 
 
 def sync(root: Path, arguments: dict) -> dict:
+    from . import dependencies, project, resource_inputs, snapshot
     members(arguments, {"snapshot", "content", "project", "trustedRecipe"}, {'captureAsset', 'sdk'})
     descriptor = project.validate(arguments["project"])
     require(arguments["trustedRecipe"] == project.trust_identity(descriptor), "workspace-recipe-trust-required")
@@ -123,10 +124,37 @@ def sync(root: Path, arguments: dict) -> dict:
     return synchronized
 
 
+def same_deployment(current, desired, last, expected, intent):
+    """Match the live operation snapshot before omitting an identical local apply."""
+    if not (current and last and expected and last.get("operation") == expected
+            and current["generation"] == last["generation"]
+            and current["publication"]["id"] == last["publication"] == desired["spec"]["publication"]
+            and current["publication"]["tenant"] == desired["metadata"]["tenant"]
+            and last["deployment"] == desired["metadata"]["name"]
+            and all(last.get(k) == intent[k] for k in ("source", "componentDigest", "attempt",
+                                                        "buildKey", "publicationInput"))):
+        return False
+
+    def normalized(data):
+        # The operation snapshot omits empty grants and sorts architectures.
+        # All other fields, including route, resources and policy, are exact.
+        value = copy.deepcopy(data)
+        spec = value["spec"]
+        spec.setdefault("grants", [])
+        placement = spec.get("placement", {})
+        if "architectures" in placement:
+            placement["architectures"] = sorted(placement["architectures"])
+        return encode(value)
+
+    return (not desired["spec"].get("grants") and not current["manifest"]["spec"].get("grants")
+            and normalized(current["manifest"]) == normalized(desired))
+
+
 def deploy(root: Path, *, test_grants: list | None = None, deadline: float | None = None, publish_only=False,
-           runtime_root: Path | None = None, signing_root: Path | None = None) -> dict:
+           runtime_root: Path | None = None, signing_root: Path | None = None, reuse=None) -> dict:
     deadline = min(deadline if deadline is not None else float("inf"), time.monotonic() + MAX_DEPLOY_SECONDS)
     saved = state.load(root, "project.json")
+    from . import build
     source, receipt = build.accepted(root, saved)
     descriptor = saved["descriptor"]
     require((runtime_root is None) == (signing_root is None), "local-dependency-signing-owner-required")
@@ -218,6 +246,9 @@ def deploy(root: Path, *, test_grants: list | None = None, deadline: float | Non
     # Only the generation owned by the last successful switch may be replaced.
     last = state.load(root, "last-deployment.json") if (root / "last-deployment.json").exists() else None
     require(generation == (last["generation"] if last else "0"), "concurrent-deployment-change-no-overwrite")
+    if (reuse and test_grants is None and reviewed is None and root.name.startswith("test-")
+            and same_deployment(observed["deployment"], deployment, last, reuse, release_intent)):
+        return last
     # The retained file is a review copy. The operation and CLI consume the
     # same frozen input even if that file or the caller's grants change.
     deployment_input = encode(deployment)
@@ -317,7 +348,7 @@ def dispatch(request: dict) -> dict:
     return operate(request, root, prepare_state_roots, transaction_status)
 
 
-def operate(request, root, prepare_state_roots, transaction_status):
+def operate(request, root, prepare_state_roots, transaction_status, *, prior_tools=None):
     operation, arguments = request["operation"], request["arguments"]
     if operation == "preflight":
         from .preflight_operation import packaged
@@ -437,8 +468,10 @@ def operate(request, root, prepare_state_roots, transaction_status):
             require('executableApproval' not in arguments or approval is not None, 'invalid-sha256')
             selection(saved['descriptor'], approval)
             with build_control.session(root, arguments["buildId"]) as control:
+                from . import build
                 return build.execute(root, Path(saved["source"]), saved["descriptor"], Path(arguments["toolRoot"]),
                                      trusted=saved["trust"], cli=installation(root)[1] / "bin/latent", control=control, measure=True,
+                                     **({'prior_tools': prior_tools} if prior_tools else {}),
                                      **({'executable_approval': approval} if approval is not None else {}))
         if operation == 'executable-approval-request':
             members(arguments, set())
@@ -446,7 +479,10 @@ def operate(request, root, prepare_state_roots, transaction_status):
             with state.lock(root, 'build-control.lock', timeout=1):
                 return read(root)
         if operation == "deploy":
-            members(arguments, set(), {"publishOnly"})
+            members(arguments, set(), {"publishOnly", "reuseOperation"})
+            if "reuseOperation" in arguments:
+                require(isinstance(arguments["reuseOperation"], str) and len(arguments) == 1, "invalid-local-reuse")
+                return deploy(root, reuse=arguments["reuseOperation"])
             return deploy(root, publish_only=arguments.get("publishOnly", False))
         if operation == "prepare-test":
             if "counter" in arguments:
@@ -493,6 +529,7 @@ def operate(request, root, prepare_state_roots, transaction_status):
             if 'applicationBuild' in arguments:
                 from . import node_scenarios
                 saved = state.load(root, 'project.json')
+                from . import build
                 source, receipt = build.accepted(root, saved)
                 descriptor = saved['descriptor']
                 require(sha(arguments['applicationBuild']) == receipt['buildKey'] and target['service'] == descriptor['service']
@@ -515,6 +552,7 @@ def operate(request, root, prepare_state_roots, transaction_status):
 
 
 def test(root: Path, arguments: dict) -> dict:
+    from . import build
     from .node_scenarios import run
     if "expectedProject" in arguments:
         from .node_tests import require_project
@@ -552,8 +590,12 @@ def test(root: Path, arguments: dict) -> dict:
     return run(root, arguments)
 
 
+def conversation(verify):
+    from .helper_channel import serve
+    return serve(sys.stdin.buffer, sys.stdout.buffer, verify, respond)
+
+
 def main() -> int:
-    from tools.native_runtime.common import InstallError
     if len(sys.argv) >= 2 and sys.argv[1] == "supervise":
         from .service import supervise
         options = sys.argv[3:]
@@ -564,6 +606,12 @@ def main() -> int:
         return users(sys.argv[1])
     require(len(sys.argv) == 2 and sys.argv[1] == "rpc", "helper-protocol-required")
     request = protocol.validate_request(decode(sys.stdin.buffer.read(MAX_SNAPSHOT * 2 + 1), MAX_SNAPSHOT * 2))
+    sys.stdout.buffer.write(encode(respond(request)))
+    return 0
+
+
+def respond(request):
+    from tools.native_runtime.common import InstallError
     try:
         result = protocol.response(request, dispatch(request))
     except DevError as error:
@@ -578,5 +626,4 @@ def main() -> int:
     except Exception:
         result = protocol.response(request, {}, code="helper-operation-failed", uncertain=request["operation"] not in
                                    {"hello", "doctor", "status", "logs", "executable-approval-request"})
-    sys.stdout.buffer.write(encode(result))
-    return 0
+    return result

@@ -120,13 +120,18 @@ def isolated_launch(root, mounts, home, *, offline):
 
 
 @contextmanager
-def run_host(image, mounts, scratch, language, mode=None):
+def run_host(image, mounts, scratch, language, mode=None, *, performance=False):
     """Each run sees a fresh home. Copy only its report and named transfers."""
     offline = mode == 'offline'
     guest = '/home/lsfremote' if mode else '/home/lsfqa'
     timeout = 2700 if mode else 3 * 3600
     probe = ['/usr/local/bin/python3.13', '-I', '-B', '/probe/experience.pyz',
              '--work', 'independent' if mode else 'first-use', '--output', 'report', '--language', language]
+    if performance:
+        if mode:
+            raise ValueError('the paired workload owns both installations')
+        timeout = 320 * 60
+        probe.extend(['--part', 'performance'])
     if mode:
         probe.extend(['--receive', mode])
     if language == 'c' and (not mode or offline):
@@ -232,11 +237,16 @@ def main(language):
         # Provide Git and its local plumbing for clone and history checks
         # without exposing the runner's compilers or source tree.
         mounts = [(support, '/probe'), ('/usr/bin/git', '/usr/bin/git'), ('/usr/lib/git-core', '/usr/lib/git-core')]
-        with run_host(image, mounts, context, language) as (completed, copy):
+        performance = os.environ.get('LSF_PAIRED_INSTALLS') == 'true'
+        with run_host(image, mounts, context, language, performance=performance) as (completed, copy):
             copy('report/application.json', results / 'application.json')
             result = json.loads((results / 'application.json').read_bytes())
             if completed.returncode or not result.get('completed'):
                 raise ValueError('installed Linux application schedule failed')
+            if performance:
+                if not result.get('comparison'):
+                    raise ValueError('missing paired observations')
+                return
             if language == 'c':
                 for name in ('delivery.tar', 'receipts.json'):
                     path = context / name

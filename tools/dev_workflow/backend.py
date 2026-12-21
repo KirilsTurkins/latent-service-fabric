@@ -15,7 +15,7 @@ HELPER = "/opt/latent-dev/helper.pyz"
 GUEST_PYTHON = "/usr/local/bin/python3.13"
 EXEC_HELPER = """import hashlib,os,pathlib,stat,sys
 p,expected=sys.argv[1:3]
-try:
+def verified():
     parts=pathlib.PurePosixPath(p).parts
     assert parts[0]=='/' and '..' not in parts
     d=os.open('/',os.O_RDONLY|os.O_DIRECTORY)
@@ -28,17 +28,30 @@ try:
     assert s.st_uid in (0,os.geteuid()) and s.st_mode&18==0
     with os.fdopen(os.dup(f),'rb') as stream:
         assert 'sha256:'+hashlib.file_digest(stream,'sha256').hexdigest()==expected
-    z='/proc/self/fd/'+str(f)
+    return f
+try:
+    f=verified()
 except (AssertionError,OSError,ValueError):
     sys.exit(126)
-sys.path.insert(0,z); sys.argv=[p,*sys.argv[3:]]
-from tools.dev_workflow.helper import main
-raise SystemExit(main())
+def check():
+    n=verified()
+    try:
+        assert os.path.samestat(os.fstat(f),os.fstat(n))
+    finally:
+        os.close(n)
+sys.path.insert(0,'/proc/self/fd/'+str(f)); sys.argv=[p,*sys.argv[3:]]
+from tools.dev_workflow import helper
+if sys.argv[1:]==['session']:
+    if not hasattr(helper,'conversation'):
+        sys.stdout.buffer.write(b'LSF0')
+        sys.exit(0)
+    raise SystemExit(helper.conversation(check))
+raise SystemExit(helper.main())
 """
 
 
 def guest_command(python: str, helper: str, expected: str, mode: str) -> list[str]:
-    require(mode in {"rpc", "create-user", "user-status", "remove-user"}, "helper-mode")
+    require(mode in {"rpc", "session", "create-user", "user-status", "remove-user"}, "helper-mode")
     # The selected Python may belong to an immutable delivered compiler inventory.
     # Isolation does not suppress bytecode; keep every helper mode read-only.
     return [python, "-I", "-B", "-c", EXEC_HELPER, helper, sha(expected), mode]
@@ -86,15 +99,16 @@ def wsl_executable() -> str:
     return str(path)
 
 
-def command(config: dict) -> list[str]:
+def command(config: dict, *, mode="rpc") -> list[str]:
     validate(config)
     # SSH transmits only this constant remote command. Untrusted data stays on stdin.
-    guest = guest_command(GUEST_PYTHON, HELPER, config["helperSha256"], "rpc")
+    require(mode == "rpc" or mode == "session" and config["kind"] in ("linux", "wsl2"), "helper-transport")
+    guest = guest_command(GUEST_PYTHON, HELPER, config["helperSha256"], mode)
     if config["kind"] == "wsl2":
         return [wsl_executable(), "--distribution", config["distribution"], "--user", config["user"], "--exec", *guest]
     if config["kind"] == "linux":
         require(sys.platform == "linux", "direct-backend-requires-linux")
-        return guest_command(config["python"], config["helper"], config["helperSha256"], "rpc")
+        return guest_command(config["python"], config["helper"], config["helperSha256"], mode)
     return [config["ssh"], "-F", "NUL" if os.name == "nt" else "/dev/null", "-T", "-a",
             "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "IdentitiesOnly=yes",
             "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no",
@@ -112,6 +126,7 @@ class Backend:
     def __init__(self, config: dict, workspace: str, cwd: Path):
         self.config, self.workspace, self.cwd = validate(config), workspace, cwd
         self.negotiated = False
+        self.channel = None
 
     def call(self, operation: str, arguments: dict, *, timeout: int = 60, check=None) -> dict:
         if self.config["kind"] == "wsl2":
@@ -124,6 +139,11 @@ class Backend:
             require(operation in getattr(self, "features", ()), "update-backend-to-use-this-operation")
         request = protocol.request(operation, self.workspace, arguments)
         try:
+            if self.channel is not None and check is None:
+                from .helper_channel import OPERATIONS, MAXIMUM
+                if (operation in OPERATIONS and not self.channel.failed and self.channel.remaining
+                        and len(encode(request)) <= MAXIMUM):
+                    return protocol.result(self.channel.call(request, timeout), request)
             with ExitStack() as held:
                 if self.config["kind"] == "ssh":
                     for key in ("identityFile", "knownHosts"):

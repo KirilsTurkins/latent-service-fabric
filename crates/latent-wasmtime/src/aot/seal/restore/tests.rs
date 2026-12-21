@@ -5,6 +5,7 @@ use crate::aot::{
     AotCompilerLimits, ValidatedAotProfile,
 };
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 fn fixture() -> (
@@ -61,9 +62,16 @@ fn receipt_read_buffer_can_drop_before_exact_byte_verification() {
     drop(receipt);
     assert_eq!(verified.output_digest, *output.output_digest());
     assert_eq!(verified.output_size, output.output().len());
-    verified.check_bytes(output.output()).unwrap();
-    assert!(verified.check_bytes(b"native-output!").is_err());
-    assert!(verified.check_bytes(b"forged-output").is_err());
+    let source = crate::aot::supervisor::InputFixture::new();
+    verified
+        .check_bytes(&source.raw_bytes(output.output()))
+        .unwrap();
+    assert!(verified
+        .check_bytes(&source.raw_bytes(b"native-output!"))
+        .is_err());
+    assert!(verified
+        .check_bytes(&source.raw_bytes(b"forged-output"))
+        .is_err());
 }
 
 #[test]

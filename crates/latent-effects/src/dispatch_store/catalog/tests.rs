@@ -141,6 +141,35 @@ fn seed(store: &EmbeddedStore, identity: char) -> DueRecord {
     DueRecord::decode(&due.key, due.value.as_ref().unwrap()).unwrap()
 }
 
+#[test]
+fn due_projection_matches_physical_order_and_cannot_authorize_a_second_claim() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let second = seed(store, 'b');
+    let first = seed(store, 'a');
+    let epoch = DispatchCatalog::begin_exclusive_epoch(store, time(100), None).unwrap();
+    let view = store.snapshot().unwrap();
+    let project = |due: DueRecord, authority: DurableEffectAuthority, attempts: u32| {
+        assert_eq!(authority.link().effect, due.effect);
+        assert_eq!(attempts, 0);
+        Ok(due)
+    };
+    let future =
+        DispatchCatalog::project_due(&view, first.due_millis - 1, None, 2, 4096, project).unwrap();
+    assert!(future.rows.is_empty());
+    assert_eq!(future.next_due_millis, Some(first.due_millis));
+    let page = DispatchCatalog::project_due(&view, 101, None, 1, 4096, project).unwrap();
+    assert_eq!(page.rows, vec![first.clone()]);
+    let continuation = page.resume.unwrap();
+    let tail =
+        DispatchCatalog::project_due(&view, 101, Some(&continuation), 1, 4096, project).unwrap();
+    assert_eq!(tail.rows, vec![second]);
+    drop(view);
+    DispatchCatalog::claim(store, epoch, &first, time(101)).unwrap();
+    assert!(DispatchCatalog::claim(store, epoch, &page.rows[0], time(102)).is_err());
+    assert_eq!(record(store, &first.effect).attempts(), 1);
+}
+
 fn record(store: &EmbeddedStore, effect: &str) -> EffectRecord {
     EffectRecord::decode(
         &store

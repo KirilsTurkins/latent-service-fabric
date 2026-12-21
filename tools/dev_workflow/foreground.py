@@ -16,6 +16,15 @@ def lease(connection):
         return
     config = connection.config
     wsl.verify_workspace(connection.cwd.parent, connection.workspace, config)
+    channel = getattr(getattr(connection, 'backend', connection), 'channel', None)
+    if channel is not None:
+        # The verified RPC pipe already owns a live unprivileged WSL session.
+        def alive():
+            channel.cancellation.check()
+            require(not channel.failed and not channel.owner.exited(), 'workspace-session-lost-inspect-status')
+        alive()
+        yield alive
+        return
     # One unprivileged, silent session per foreground workspace. Its stdin is a
     # private pipe: controller exit closes it, including abrupt Windows death.
     # No global idle setting, background Windows service or shell is involved.

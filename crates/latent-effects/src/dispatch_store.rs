@@ -98,16 +98,28 @@ pub fn effect_payload_key(effect: &str) -> Result<RowKey, StoreError> {
     identity_key(Family::PayloadReference, PAYLOAD_PREFIX, effect)
 }
 
+/// Decode the persisted authority once, alongside the outbox key check.
+pub(crate) fn checked_effect(
+    key: &RowKey,
+    bytes: &[u8],
+) -> Result<(EffectRecord, DurableEffectAuthority), StoreError> {
+    if key.family != Family::Outbox || !key.key.starts_with(EFFECT_PREFIX) {
+        return Err(StoreError::Corrupt);
+    }
+    let effect = effect_from_key(key, EFFECT_PREFIX)?;
+    let (record, authority) = EffectRecord::decode_with_authority(bytes).map_err(storage_error)?;
+    if authority.link().effect != effect {
+        return Err(StoreError::Corrupt);
+    }
+    Ok((record, authority))
+}
+
 /// Bounded startup row validation. Unknown families/prefixes are delegated to
 /// their codec owner; this port never accepts another family's opaque bytes.
 pub fn validate_row(key: &RowKey, bytes: &[u8]) -> Result<(), StoreError> {
     match key.family {
         Family::Outbox if key.key.starts_with(EFFECT_PREFIX) => {
-            let effect = effect_from_key(key, EFFECT_PREFIX)?;
-            let record = EffectRecord::decode(bytes).map_err(storage_error)?;
-            if record.authority().map_err(storage_error)?.link().effect != effect {
-                return Err(StoreError::Corrupt);
-            }
+            checked_effect(key, bytes)?;
         }
         Family::PayloadReference if key.key.starts_with(PAYLOAD_PREFIX) => {
             let effect = effect_from_key(key, PAYLOAD_PREFIX)?;

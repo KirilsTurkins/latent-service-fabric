@@ -33,6 +33,48 @@ def verify_quiet(host):
     return {"remaining": active, "preparing": int(cache["preparing"])}
 
 
+def repeated_pairs(args, inputs):
+    """Retry a whole pair only when its measurement could not establish a boundary."""
+    trials = inputs["trials"]
+    pair = 0
+    while pair < args.pairs:
+        start = len(trials)
+        yield pair
+        if args.mode not in ("full", "state"):
+            pair += 1
+            continue
+        arms = trials[start:]
+        if [row["side"] for row in arms] != list(assignment(pair)):
+            raise ValueError("incomplete or reversed measurement pair")
+        reasons = faults(arms)
+        if not reasons:
+            pair += 1
+            continue
+        discarded = inputs.setdefault("invalid_pairs", [])
+        if len(discarded) >= LOAD["max_invalid_pairs"]:
+            raise ValueError("measurement fault limit reached")
+        discarded.append({"reasons": sorted(reasons), "arms": arms})
+        del trials[start:]
+        checkpoint(args.output, inputs)
+
+
+def faults(arms):
+    reasons = set()
+    for arm in arms:
+        search = arm.get("search") or arm["commands"]
+        if search["status"] in ("generator-limited", "unstable"):
+            reasons.add(search["status"])
+        elif search["status"] != "bracketed":
+            raise ValueError("capacity outside the declared range")
+        for key in ("fixed", "mixed"):
+            sample = arm.get(key)
+            if sample and not sample["stable"]:
+                if "sender-lag" not in sample["limits"] or "result-mismatch" in sample["limits"]:
+                    raise ValueError("product failed at fixed load")
+                reasons.add("sender-lag")
+    return reasons
+
+
 def trials(args, inputs, emit):
     """Each arm starts from a freshly provisioned state with a new process."""
     capsules = args.reference / "target/capsules"
@@ -40,9 +82,10 @@ def trials(args, inputs, emit):
     mode = args.mode
     enforce = mode in ("full", "calibrate", "repeat")
     identity, cpus, client = environment(args.output.parent, enforce)
-    trials = []
+    trials = inputs["trials"] = []
+    inputs["host"] = identity
     for case in args.cases:
-        for index in range(args.pairs):
+        for index in repeated_pairs(args, inputs):
             for side in assignment(index) if mode != "calibrate" else ("reference",):
                 source = args.reference if side == "reference" else args.candidate
                 with tempfile.TemporaryDirectory(dir=args.output.parent, prefix="perf-") as path:
@@ -76,7 +119,6 @@ def trials(args, inputs, emit):
                         row["retired"] = verify_quiet(host)
                     row["clean"] = True
                     trials.append(row)
-                    inputs.update(host=identity, trials=trials)
                     checkpoint(args.output, inputs)
     return inputs
 

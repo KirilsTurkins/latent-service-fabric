@@ -34,10 +34,13 @@ def project_inputs(work: Path) -> dict[str, bytes]:
     return inputs
 
 
-def build(root: Path, contracts: Path):
+def build(root: Path, contracts: Path, *, sources: Path = SOURCES):
     root = fresh(root)
     work, output = root / "project", fresh(root / "package")
     inputs = project_inputs(root)
+    if sources != SOURCES:
+        inputs["src/lib.rs"] = read_file(sources / "component.rs")
+        inputs["wit/world.wit"] = read_file(sources / "world.wit")
     for name, raw in inputs.items():
         path = work / name
         path.parent.mkdir(parents=True, exist_ok=True)

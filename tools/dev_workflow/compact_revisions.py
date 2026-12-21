@@ -15,10 +15,13 @@ class Revision:
         self.backend = backend
         self.config, self.workspace, self.cwd = backend.config, backend.workspace, backend.cwd
         self.context = validate(value)
+        self.prior_tools = None
         require(backend.workspace == value['host'], 'different development host')
 
     def call(self, operation, arguments, **options):
         require(CONTEXT not in arguments and operation != 'hello', 'invalid revision operation')
+        if operation == 'build' and self.prior_tools:
+            arguments = {**arguments, 'priorTools': self.prior_tools}
         return self.backend.call(operation, {**arguments, CONTEXT: self.context}, **options)
 
 

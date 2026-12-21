@@ -41,6 +41,7 @@ def unpack(sdk: Path, destination: Path, check, *, include=None) -> Path:
     require(not destination.exists(), "managed-tool-staging-must-be-fresh")
     value = manifest(decode(paths.read(sdk, "managed-inputs.json", MAX_DOCUMENT), MAX_DOCUMENT,
                             maximum_items=MAX_FILES * 5 + 8))
+    previous = paths.previous_kit("managed") if destination.name == "managed" else None
     destination.mkdir(mode=0o700)
     with paths.opened(sdk, "managed.zip") as descriptor, os.fdopen(os.dup(descriptor), "rb") as source:
         with zipfile.ZipFile(source) as archive:
@@ -56,6 +57,9 @@ def unpack(sdk: Path, destination: Path, check, *, include=None) -> Path:
                     continue
                 target = destination / expected["path"]
                 target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                if previous and paths.reuse_file(previous, expected, target, check):
+                    target.chmod(0o700 if expected["executable"] else 0o600)
+                    continue
                 checksum, copied = hashlib.sha256(), 0
                 with archive.open(actual) as incoming, target.open("xb") as output:
                     while raw := incoming.read(1024 * 1024):

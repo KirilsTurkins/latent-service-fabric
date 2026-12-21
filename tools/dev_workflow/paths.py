@@ -145,6 +145,85 @@ def digest_file(root: Path, name: str, maximum: int = MAX_FILE, *, check=None) -
         return "sha256:" + checksum.hexdigest(), size
 
 
+def reuse_file(root, entry, target, check):
+    """Only import declared compiler bytes into the new private attempt."""
+    import hashlib
+    # The Windows protected opener reports a generic refusal for an absent
+    # file. The no-follow open is still mandatory after this early miss.
+    if os.name == 'nt' and not os.path.lexists(root / relative(entry['path'])):
+        return False
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        try:
+            descriptor = stack.enter_context(opened(root, entry['path']))
+        except FileNotFoundError:
+            return False
+        with target.open('xb') as output:
+            before = os.fstat(descriptor)
+            size = 0
+            checksum = hashlib.sha256()
+            if before.st_size == entry['size']:
+                while raw := os.read(descriptor, 1024 * 1024):
+                    check()
+                    size += len(raw)
+                    if size > entry['size']:
+                        break
+                    checksum.update(raw)
+                    output.write(raw)
+                if size == entry['size'] and 'sha256:' + checksum.hexdigest() == entry['sha256']:
+                    return True
+    target.unlink()
+    return False
+
+
+def previous_kit(part):
+    selected = os.environ.get("LSF_VERIFIED_KIT_INPUTS")
+    return absolute(Path(selected)) / part if selected else None
+
+
+def verify_files(root, entries, limit, error, *, check=None):
+    """Hash every file. Only independent large inputs use worker threads.
+
+    Keep per-file no-follow traversal, before/after checks and size ceilings.
+    Cancellation and source observers belong to the controller thread, which
+    also handles the small files and joins every worker before returning.
+    """
+    def verify(entry, observe):
+        require(digest_file(root, entry["path"], limit, check=observe) == (entry["sha256"], entry["size"]), error)
+
+    threshold = 2 * 1024**2
+    if sum(item["size"] for item in entries) < 32 * 1024**2:
+        for entry in entries:
+            verify(entry, check)
+        return
+    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_EXCEPTION
+    from threading import Event
+    stopped = Event()
+
+    def active():
+        require(not stopped.is_set(), "verification-cancelled")
+
+    large = sorted((entry for entry in entries if entry["size"] >= threshold), key=lambda entry: -entry["size"])
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix="lsf-verify") as pool:
+        pending = [pool.submit(verify, entry, active) for entry in large]
+        try:
+            for entry in entries:
+                if entry["size"] < threshold:
+                    verify(entry, check)
+            while pending:
+                if check:
+                    check()
+                done, pending = wait(pending, timeout=0.025, return_when=FIRST_EXCEPTION)
+                for future in done:
+                    future.result()
+        finally:
+            stopped.set()
+            for future in pending:
+                future.cancel()
+    if check:
+        check()
+
+
 def new_directory(path: Path) -> None:
     absolute(path)
     with directory(path.parent):

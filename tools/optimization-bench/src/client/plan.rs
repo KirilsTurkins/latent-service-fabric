@@ -62,8 +62,18 @@ impl Plan {
         if payload.len() > 900 * 1024 {
             return Err("payload-byte-limit");
         }
-        let expected = latent_optimization_workloads::invoke(&self.function, &payload)
-            .map_err(|_| "invalid-workload-input")?;
+        let expected = if self.function == "greet" {
+            if self.arm != "lsf"
+                || self.contract != "examples:greeting/api@1.0.0"
+                || payload != br#"["World"]"#
+            {
+                return Err("invalid-greeting");
+            }
+            br#"[{"ok":"Hello, World!"}]"#.to_vec()
+        } else {
+            latent_optimization_workloads::invoke(&self.function, &payload)
+                .map_err(|_| "invalid-workload-input")?
+        };
         if expected.len() > 1024 * 1024 {
             return Err("expected-output-byte-limit");
         }
@@ -107,7 +117,10 @@ impl Plan {
             || self.services.is_empty()
             || self.services.len() > 64
             || !self.services.iter().all(|service| identifier(service))
-            || !matches!(self.function.as_str(), "echo" | "compute" | "transform")
+            || !matches!(
+                self.function.as_str(),
+                "echo" | "compute" | "transform" | "greet"
+            )
         {
             return Err("invalid-plan-target");
         }

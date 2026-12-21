@@ -30,7 +30,7 @@ def environment(scripts, verifier):
     return env
 
 
-def install(support, work):
+def install(support, work, *, verifier=None):
     """Offline, hash-locked install of the selected launcher into a fresh environment."""
     import venv
     dest = work / 'clean install'
@@ -56,7 +56,7 @@ def install(support, work):
             not shutil.which('lsf', path=str(scripts)), 'hash enforcement missing or changed')
     started = time.monotonic()
     subprocess.run(command, cwd=support, capture_output=True, timeout=120, check=True)
-    env = environment(scripts, support / ('gh.exe' if os.name == 'nt' else 'gh'))
+    env = environment(scripts, verifier or support / ('gh.exe' if os.name == 'nt' else 'gh'))
     lsf = shutil.which('lsf', path=env['PATH'])
     require(lsf and Path(lsf).parent == scripts, 'entry point not found in a fresh shell')
     return Path(lsf), env, {'actions': 1, 'wheelBytes': (support / wheel).stat().st_size,
@@ -79,6 +79,7 @@ class Commands:
         self.store = state or (default / ('lsf-' + source[:16]))
         self.rows = []
         self.timeout = 1500
+        self.execute = None
 
     def first(self, directory, label, args, prompts, expected):
         before = time.monotonic()
@@ -111,7 +112,7 @@ class Commands:
             options = [*self.options, '--json']
             for key, value in choices.items():
                 options.extend(['--approve', key + '=' + value])
-            result = subprocess.run([self.binary, *self.prefix, *args, *options], cwd=where, env=env or self.env, stdin=subprocess.DEVNULL,
+            result = (self.execute or subprocess.run)([self.binary, *self.prefix, *args, *options], cwd=where, env=env or self.env, stdin=subprocess.DEVNULL,
                                     capture_output=True, timeout=timeout or self.timeout)
             counter.extend(result.stderr)
             phase = label or args[0]

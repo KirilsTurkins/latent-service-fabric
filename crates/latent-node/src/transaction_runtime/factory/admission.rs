@@ -227,6 +227,25 @@ impl NativeTransactionAdmission {
         )?;
         let bytes = retention.request_bytes();
         *self.retention.lock().map_err(|_| authorization::denied())? = Some(Arc::clone(&retention));
+        if selection.mode == TransactionOperationMode::StrictCommand
+            && selection.entity.is_none()
+            && selection.retry.is_none()
+            && self.inbox.is_none()
+        {
+            if let Some(control) = control.as_ref() {
+                let remaining = budget
+                    .deadline()
+                    .remaining_at(std::time::Instant::now())
+                    .unwrap_or_default();
+                let turn = control
+                    .wait(async { Ok(self.installation.publication_window.enter(remaining).await) })
+                    .await?;
+                *self
+                    .publication_turn
+                    .lock()
+                    .map_err(|_| authorization::denied())? = turn;
+            }
+        }
         let mut claim_changes = None;
         let mut replay_probe = None;
         if selection.mode == TransactionOperationMode::StrictCommand

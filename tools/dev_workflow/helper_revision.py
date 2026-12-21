@@ -94,6 +94,27 @@ def install(host, registry, context):
             return {'workspace': root.name, 'tools': tools, 'claim': digest(encode(context))}
 
 
+def prior_tools(registry, context, selected):
+    """Offer the previous local SDK copy as untrusted bytes, never as an executable path."""
+    from . import build_cache
+    members(selected, {'workspace', 'attempt', 'buildKey'})
+    name = selected['workspace']
+    require(re.fullmatch('test-[a-f0-9]{24}', name) and name != context['workspace']
+            and re.fullmatch('[a-f0-9]{32}', selected['attempt']), 'invalid-prior-revision')
+    previous = state.workspace(registry, name)
+    owner = validate(state.load(previous, OWNER))
+    require(owner['workspace'] == name and compiler_root(previous).name == context['host']
+            and all(owner[k] == context[k] for k in ('host', 'hostClaim', 'manifest', 'runtime', 'assets')),
+            'prior-revision-host-mismatch')
+    last = state.load(previous, 'last-deployment.json')
+    require(last['attempt'] == selected['attempt'] and last['buildKey'] == sha(selected['buildKey']),
+            'prior-revision-selection-changed')
+    attempt = previous / 'builds' / last['attempt']
+    entry = build_cache.owner(attempt)
+    require(entry['state'] == 'complete' and entry['key'] == last['buildKey'], 'prior-build-incomplete')
+    return attempt / 'source/build-cache'
+
+
 def route(request, controller):
     from . import helper
     arguments = dict(request['arguments'])
@@ -116,5 +137,8 @@ def route(request, controller):
     if request['operation'] == 'status' and 'candidateSetup' in arguments:
         from . import candidate_workspace
         return candidate_workspace.observe(root, arguments)
+    options = {}
+    if request['operation'] == 'build' and 'priorTools' in arguments:
+        options['prior_tools'] = prior_tools(registry, context, arguments.pop('priorTools'))
     return helper.operate({**request, 'workspace': root.name, 'arguments': arguments}, root, prepare_state,
-                          request['operation'] == 'status' and 'transaction' in arguments)
+                          request['operation'] == 'status' and 'transaction' in arguments, **options)

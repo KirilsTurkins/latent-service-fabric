@@ -329,22 +329,43 @@ mod platform {
     /// such as `/tmp` are accepted for name stability but do not make a secret
     /// leaf private.
     pub(super) fn validate_directory(directory: &File, uid: u32, gid: u32) -> Result<bool, ()> {
+        checked_directory(directory, uid, gid).map(|(_, private)| private)
+    }
+
+    pub(super) fn checked_directory(
+        directory: &File,
+        uid: u32,
+        gid: u32,
+    ) -> Result<(std::fs::Metadata, bool), ()> {
         require_mode_only_permissions(directory)?;
         let metadata = directory.metadata().map_err(|_| ())?;
-        if !metadata.is_dir() || (metadata.uid() != 0 && metadata.uid() != uid) {
+        let private =
+            directory_permissions(metadata.mode(), metadata.uid(), metadata.gid(), uid, gid)?;
+        Ok((metadata, private))
+    }
+
+    pub(super) fn directory_permissions(
+        mode: u32,
+        owner: u32,
+        group: u32,
+        uid: u32,
+        gid: u32,
+    ) -> Result<bool, ()> {
+        if rustix::fs::FileType::from_raw_mode(mode) != rustix::fs::FileType::Directory
+            || (owner != 0 && owner != uid)
+        {
             return Err(());
         }
-        let mode = metadata.mode();
         let group_writable = mode & 0o020 != 0;
         let other_writable = mode & 0o002 != 0;
-        let sticky_shared = metadata.uid() == 0 && other_writable && mode & 0o1000 != 0;
-        if group_writable && metadata.gid() != gid && !sticky_shared {
+        let sticky_shared = owner == 0 && other_writable && mode & 0o1000 != 0;
+        if group_writable && group != gid && !sticky_shared {
             return Err(());
         }
         if other_writable && !sticky_shared {
             return Err(());
         }
-        let untrusted_group_can_traverse = metadata.gid() != gid && mode & 0o010 != 0;
+        let untrusted_group_can_traverse = group != gid && mode & 0o010 != 0;
         let untrusted_can_traverse = mode & 0o001 != 0 || untrusted_group_can_traverse;
         Ok(!untrusted_can_traverse)
     }

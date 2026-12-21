@@ -41,7 +41,5 @@ def check(root: Path, descriptor: dict, host: str, *, observe=None) -> str | Non
             require(name in files, "guest-tool-unrecorded-file")
     for tool in descriptor["build"]["tools"]:
         require(tool["path"] in files and files[tool["path"]]["sha256"] == tool["sha256"], "recipe-tool-outside-inventory")
-    for name, entry in files.items():
-        require(paths.digest_file(root, name, 1024**3, check=observe) == (entry["sha256"], entry["size"]),
-                "guest-tool-companion-modified")
+    paths.verify_files(root, value["files"], 1024**3, "guest-tool-companion-modified", check=observe)
     return value["identity"]

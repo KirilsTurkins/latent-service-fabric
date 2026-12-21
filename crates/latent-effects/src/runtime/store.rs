@@ -1,8 +1,7 @@
 use crate::authority::{DispatchProfile, DurableEffectAuthority, EffectTime};
-use crate::dispatch::EffectRecord;
 use crate::dispatch_store::{
-    effect_row_key, validate_row, DispatchCatalog, DispatchCounts, DispatchEpoch,
-    DispatchStoreError, DueRecord, EFFECT_PREFIX,
+    checked_effect, DispatchCatalog, DispatchCounts, DispatchEpoch, DispatchStoreError, DueRecord,
+    EFFECT_PREFIX,
 };
 use latent_state::embedded::{EmbeddedStore, Family, StoreError};
 use latent_state::protected_store::ProtectedStoreOwner;
@@ -135,28 +134,22 @@ pub(super) async fn candidates(
 ) -> Result<CandidatePage, DispatcherError> {
     call(owner, StoreIoKind::Read, 8 * 1024 * 1024, move |store| {
         let view = store.snapshot()?;
-        let page =
-            DispatchCatalog::due_page(&view, time.unix_millis, cursor.as_deref(), rows, bytes)?;
-        let mut candidates = Vec::with_capacity(page.rows.len());
-        for due in page.rows {
-            let key = effect_row_key(&due.effect)?;
-            let bytes = view.get(&key)?.ok_or(StoreError::Corrupt)?;
-            validate_row(&key, &bytes)?;
-            let record =
-                EffectRecord::decode(&bytes).map_err(crate::dispatch_store::storage_error)?;
-            candidates.push(Candidate {
-                due,
-                authority: record
-                    .authority()
-                    .map_err(crate::dispatch_store::storage_error)?,
-                attempt: record
-                    .attempts()
-                    .checked_add(1)
-                    .ok_or(StoreError::Capacity)?,
-            });
-        }
+        let page = DispatchCatalog::project_due(
+            &view,
+            time.unix_millis,
+            cursor.as_deref(),
+            rows,
+            bytes,
+            |due, authority, attempts| {
+                Ok(Candidate {
+                    due,
+                    authority,
+                    attempt: attempts.checked_add(1).ok_or(StoreError::Capacity)?,
+                })
+            },
+        )?;
         Ok(CandidatePage {
-            rows: candidates,
+            rows: page.rows,
             resume: page.resume,
         })
     })
@@ -193,12 +186,7 @@ pub(super) async fn profiles(
         )?;
         let mut profiles = Vec::with_capacity(page.rows.len());
         for (key, bytes) in page.rows {
-            validate_row(&key, &bytes)?;
-            let record =
-                EffectRecord::decode(&bytes).map_err(crate::dispatch_store::storage_error)?;
-            let authority = record
-                .authority()
-                .map_err(crate::dispatch_store::storage_error)?;
+            let (record, authority) = checked_effect(&key, &bytes)?;
             profiles.push(RequiredProfileRow {
                 effect: authority.link().effect.clone(),
                 profile: authority.profile().clone(),

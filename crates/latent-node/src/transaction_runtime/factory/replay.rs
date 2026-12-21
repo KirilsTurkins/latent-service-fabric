@@ -14,7 +14,6 @@ impl NativeTransactionAdmission {
         let authority = self.response_authority()?;
         authority.with_current(&mut || {})?;
         let selected = selected.clone();
-        let key = selected.key().clone();
         let inbox_scope = self.inbox_scope.clone();
         let time = Arc::clone(&self.owners.time);
         let retained = Arc::clone(&authority);
@@ -49,11 +48,18 @@ impl NativeTransactionAdmission {
                 let read = match inbox_scope.as_ref() {
                     Some(scope) => match selected.inbox_identity() {
                         Some(inbox) => latent_commit::atomic::inspect_inbox(
-                            &view, &key, inbox, scope, observed, authorize,
+                            &view,
+                            selected.key(),
+                            inbox,
+                            scope,
+                            observed,
+                            authorize,
                         ),
                         None => Err(AtomicError::Invalid),
                     },
-                    None => latent_commit::atomic::inspect(&view, &key, observed, authorize),
+                    None => {
+                        latent_commit::atomic::inspect(&view, selected.key(), observed, authorize)
+                    }
                 };
                 let result = observation::atomic(
                     Phase::ExistingReplay,
@@ -147,9 +153,12 @@ fn historical_attempt(
     observed: latent_commit::atomic::CommandTime,
 ) -> Result<(CommandRecord, Option<Arc<DurableResult>>), AtomicError> {
     let key = latent_commit::atomic::attempt_row_key(selected.id(), selected.attempt());
-    let bytes = view.get(&key)?.ok_or(AtomicError::Corrupt)?;
-    latent_commit::atomic::validate_linked_row(view, &key, &bytes)?;
-    let command = CommandRecord::decode(&bytes)?;
+    let command = view
+        .decode_row(&key, |bytes| {
+            latent_commit::atomic::validate_linked_row(view, &key, bytes)?;
+            CommandRecord::decode(bytes)
+        })?
+        .ok_or(AtomicError::Corrupt)??;
     if command.id() != selected.id()
         || command.key() != selected.key()
         || command.attempt() != selected.attempt()
@@ -165,9 +174,12 @@ fn historical_attempt(
         return Ok((command, None));
     }
     let key = latent_commit::atomic::result_row_key(command.id(), command.attempt());
-    let bytes = view.get(&key)?.ok_or(AtomicError::Corrupt)?;
-    latent_commit::atomic::validate_linked_row(view, &key, &bytes)?;
-    let result = DurableResult::decode(&bytes)?;
+    let result = view
+        .decode_row(&key, |bytes| {
+            latent_commit::atomic::validate_linked_row(view, &key, bytes)?;
+            DurableResult::decode(bytes)
+        })?
+        .ok_or(AtomicError::Corrupt)??;
     result.verify(&command)?;
     Ok((command, Some(Arc::new(result))))
 }

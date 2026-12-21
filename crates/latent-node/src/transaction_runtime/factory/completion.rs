@@ -21,6 +21,13 @@ impl NativeTransactionAdmission {
         outcome: ActivationOutcome,
         control: TransactionCommitControl,
     ) -> ActivationOutcome {
+        // Release after disposition, including every early return. A detached
+        // physical job still owns its ordinary writer and authorization fences.
+        let _turn = self
+            .publication_turn
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take());
         let outcome = match self.validator.as_ref().map(|v| v.validate(&outcome)) {
             Some(Err(error)) => failure_for_platform_error(error, outcome_consumption(&outcome)),
             _ => outcome,

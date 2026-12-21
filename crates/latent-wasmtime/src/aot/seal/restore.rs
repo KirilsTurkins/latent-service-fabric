@@ -8,7 +8,6 @@ use crate::aot::supervisor::AotPreparedInput;
 use crate::aot::{blob, error, exhausted, mismatch, AotCompatibilityKey};
 use latent_artifacts::RawArtifactBytes;
 use latent_core::{ArtifactBlobDigest, PlatformError, PlatformErrorCode};
-use sha2::{Digest, Sha256};
 
 /// Owns only authenticated compact claims, and borrows no receipt read buffer.
 /// The claimed raw-cache object is not accessed until this token exists.
@@ -35,7 +34,10 @@ impl<'a> AuthenticatedAotReceipt<'a> {
         bytes: &'a RawArtifactBytes,
     ) -> Result<AuthenticatedNative<'a>, PlatformError> {
         self.input.check()?;
-        self.verified.check_bytes(bytes.as_bytes())?;
+        // The raw owner holds the exact immutable buffer hashed on this read.
+        // Match that measurement to the authenticated receipt, never to a
+        // filename, cached index observation or an externally supplied digest.
+        self.verified.check_bytes(bytes)?;
         self.input.check()?;
         Ok(AuthenticatedNative {
             input: self.input,
@@ -45,9 +47,9 @@ impl<'a> AuthenticatedAotReceipt<'a> {
 }
 
 impl VerifiedReceipt {
-    fn check_bytes(&self, bytes: &[u8]) -> Result<(), PlatformError> {
-        if bytes.len() != self.output_size
-            || blob(Sha256::digest(bytes).into()) != self.output_digest
+    fn check_bytes(&self, bytes: &RawArtifactBytes) -> Result<(), PlatformError> {
+        if bytes.as_bytes().len() != self.output_size
+            || blob(bytes.verified_sha256()) != self.output_digest
         {
             return Err(error(
                 PlatformErrorCode::CorruptArtifact,

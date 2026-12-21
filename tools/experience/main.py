@@ -128,8 +128,9 @@ def run(args, support, selection_hash):
     backend = 'client' if args.receive == 'client' else args.backend or ('wsl2' if windows else 'linux')
     remote = backend in journey.REMOTE
     require(remote == bool(args.ssh) and remote == (args.part == 'transport'), 'explicit transport required')
+    store = work.parent / 'lsf-b' if args.part == 'performance' else None
     app = invocations.Commands(installed, env, projects, source, backend, ssh=args.ssh,
-                               state=work / 'remote-store' if remote else None)
+                               state=work / 'remote-store' if remote else store)
     require(not app.store.exists(), 'a retained workspace cannot qualify a first use')
     report = {'source': source, 'conductor': plan['conductorSourceCommit'],
               'developerRun': selected['developer']['id'], 'nativeRun': selected['runtime']['id'],
@@ -137,7 +138,11 @@ def run(args, support, selection_hash):
               'host': measure.host(), 'installation': setup, 'commands': app.rows, 'completed': False}
     started = time.monotonic()
     try:
-        if args.receive == 'client':
+        if args.part == 'performance':
+            require(not args.receive and not remote, 'local performance schedule required')
+            from . import performance
+            performance.run(support, work, projects, app, verifier, args.language, report)
+        elif args.receive == 'client':
             from . import clients
             report['received'] = clients.run(app, projects)
         elif args.receive:
@@ -166,7 +171,7 @@ def main(selection_hash):
         return terminal.child(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--language', required=True, choices=sorted(budget.BASELINE))
-    parser.add_argument('--part', choices=('standard', 'transaction', 'all', 'transport'), default='all')
+    parser.add_argument('--part', choices=('standard', 'transaction', 'all', 'transport', 'performance'), default='all')
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--backend', choices=('ssh', 'devcontainer'))

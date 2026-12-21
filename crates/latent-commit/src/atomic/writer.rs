@@ -1429,16 +1429,17 @@ pub fn inspect(
 ) -> Result<(CommandRecord, Option<DurableResult>), AtomicError> {
     authorize(CommandAccess::Replay, None)?;
     latent_state::tenant::inspect(view, &TenantId(key.tenant.clone()))?;
-    let bytes = view
-        .get(&command_row_key(command_identity(key)?))?
-        .ok_or(AtomicError::NotFound)?;
-    if super::RetiredCommand::is_present(&bytes) {
-        let floor = super::RetiredCommand::decode(&bytes)?;
-        floor.verify_key(key)?;
-        time.check(floor.retired_at())?;
-        return Err(AtomicError::Expired);
-    }
-    let record = CommandRecord::decode(&bytes)?;
+    let record = view
+        .decode_row(&command_row_key(command_identity(key)?), |bytes| {
+            if super::RetiredCommand::is_present(bytes) {
+                let floor = super::RetiredCommand::decode(bytes)?;
+                floor.verify_key(key)?;
+                time.check(floor.retired_at())?;
+                return Err(AtomicError::Expired);
+            }
+            CommandRecord::decode(bytes)
+        })?
+        .ok_or(AtomicError::NotFound)??;
     authorize(CommandAccess::Replay, Some(&record))?;
     if record.key != *key {
         return Err(AtomicError::Corrupt);
@@ -1447,10 +1448,12 @@ pub fn inspect(
     if record.outcome == Outcome::Pending || time.unix_millis >= record.result_expires {
         return Ok((record, None));
     }
-    let bytes = view
-        .get(&result_row_key(record.id, record.attempt))?
-        .ok_or(AtomicError::Corrupt)?;
-    let result = DurableResult::decode(&bytes)?;
+    let result = view
+        .decode_row(
+            &result_row_key(record.id, record.attempt),
+            DurableResult::decode,
+        )?
+        .ok_or(AtomicError::Corrupt)??;
     result.verify(&record)?;
     Ok((record, Some(result)))
 }
