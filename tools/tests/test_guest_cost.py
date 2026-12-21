@@ -54,13 +54,20 @@ class GuestSamples(unittest.TestCase):
             with self.assertRaises(DevError):
                 fixture.installed({'workspace': name})
 
-    @unittest.skipUnless(fixture.os.name == 'posix', 'Linux snapshot')
     def test_symbolic_link_rejected_before_copy(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source = root / 'data'
             source.mkdir(mode=0o700)
-            (source / 'pointer').symlink_to(root)
-            with self.assertRaises(DevError):
-                fixture.copy_data(source, root / 'copy')
+            pointer = source / 'pointer'
+            if fixture.os.name == 'posix':
+                pointer.symlink_to(root)
+                with self.assertRaisesRegex(DevError, 'unexpected fixture entry'):
+                    fixture.copy_data(source, root / 'copy')
+            else:
+                # The Windows test account cannot create links or inspect POSIX owners.
+                pointer.touch()
+                with patch.object(fixture, 'private'), patch.object(Path, 'is_symlink', return_value=True), \
+                        self.assertRaisesRegex(DevError, 'unexpected fixture entry'):
+                    fixture.copy_data(source, root / 'copy')
             self.assertFalse((root / 'copy').exists())

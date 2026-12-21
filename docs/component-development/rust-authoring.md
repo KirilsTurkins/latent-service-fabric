@@ -325,9 +325,9 @@ qualification limits; generator controls alone do not establish HTTP execution.
 
 Use `rust-wasi-p2-tcp-v1` for dependencies that open numeric TCP sockets through the Rust
 `wasm32-wasip2` standard library. The prepared component supplies the private WASI interfaces.
-Authorize `https://latent.dev/build/rust-wasi-socket-capsule/v3` when installing a freshly
+Authorize `https://latent.dev/build/rust-wasi-socket-capsule/v4` when installing a freshly
 prepared numeric socket kit. The provider keeps the original read or write deadline across
-bounded readiness observations. Existing v1 and v2 kits use their original builder policies.
+bounded readiness observations. Existing v1, v2 and v3 kits use their original builder policies.
 The signed application requests the platform stream, nonblocking stream, monotonic clock and
 random providers. The runtime takes 16 granted random bytes for its per-instance hash seed.
 The operator grants access to the selected destination and permits the socket-profile build predicate
@@ -413,7 +413,7 @@ sdk/bin/python -B recipe/tools/rust_capsule.py new "$LSF_RUST_PROJECTS/timed-mai
   --runtime-profile rust-wasi-p2-tcp-timers-v1
 ```
 
-Authorize `https://latent.dev/build/rust-wasi-socket-timers-capsule/v3`.
+Authorize `https://latent.dev/build/rust-wasi-socket-timers-capsule/v4`.
 In addition to the numeric TCP grants, bind the activation runtime and grant
 `wait-for` on `latent:runtime/activation@0.1.0`. Set finite wait and timer limits.
 The host waits for the earliest pending timer, then the provider checks the
@@ -422,7 +422,7 @@ result. This profile does not include wall time, guest TLS or worker threads.
 
 For a guest that also needs STARTTLS, select
 `rust-wasi-p2-tcp-wall-entropy-timers-v1` for the project and provider. Use the
-`https://latent.dev/build/rust-wasi-socket-wall-entropy-timers-capsule/v3`
+`https://latent.dev/build/rust-wasi-socket-wall-entropy-timers-capsule/v4`
 build predicate, the activation grant above and the wall clock and entropy
 grants below. Both [signed lettre clients](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49056748923)
 waited before contacting the peer. Losing any one of the four required grants
@@ -437,7 +437,7 @@ resolution. The random provider supplies the requested bytes or a secure 64-bit 
 under the selected operation, per-call and activation limits. WASI exposes infallible
 operations here. A refused secure request traps the invocation.
 
-Authorize the `rust-wasi-socket-wall-entropy-capsule/v3` build type for a freshly prepared
+Authorize the `rust-wasi-socket-wall-entropy-capsule/v4` build type for a freshly prepared
 wall-clock and entropy provider. Previously prepared v1 and v2 kits use their original builder policies.
 Grant the publication the stream, nonblocking stream, monotonic clock, wall clock
 and random interfaces. The getrandom 0.4.3 WASIp2 backend obtains each word through
@@ -481,6 +481,11 @@ per-invocation state. The STARTTLS run also checks the other tenant immediately 
 refusal.
 
 ## Captured allocation on a logical worker
+
+New Rust projects use the 0.64.1 binding generator. The owned-worker profile
+selects 0.63.0 with its own locked encoder because the runtime authenticates
+the entire compiler-generated WIT section. Select the profile when creating
+the project so the SDK, Cargo lock and compiler inventory agree.
 
 A local library can use `#![no_std]`, `extern crate alloc` and `Vec` inside
 the ordinary thread profile. Declare and review the library through Cargo

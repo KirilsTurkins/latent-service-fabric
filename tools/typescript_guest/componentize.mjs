@@ -25,7 +25,7 @@ const importProfile = 'spidermonkey-activation-promises-clocks-imports-v1';
 const useImportAdapter = prepareImport || !!sourceSplicer;
 const bytes = await readFile(compiler);
 if (createHash('sha256').update(bytes).digest('hex') !==
-    '2d85cde1324c606cd0ddb8163789ef17e7e9556e15b235eb0d9f0e7e03a2550b') {
+    '0211127fbf74803bdcf234abe32bb1ad46f50203293fcc423b7deb71b5459842') {
   throw new Error('unreviewed-componentize-js-source');
 }
 const original = bytes.toString('utf8');
@@ -47,7 +47,7 @@ if (useImportAdapter) {
   if (witWorld == null) witWorld = await readFile(witPath, 'utf8');
   const splicerWitPath = undefined;`);
 }
-// Exact pinned public adapter shape (SHA256 2d85cde1...3a2550b). Do not
+// Exact pinned public adapter shape (SHA256 0211127f...5459842). Do not
 // wrap or make asynchronous its original synchronous spliceBindings API.
 const spliceAnchor = `  let { wasm, jsBindings, exports, imports } = splicer.spliceBindings(
     await readFile(engine),

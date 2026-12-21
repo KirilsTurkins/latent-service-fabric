@@ -89,7 +89,7 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "8b6c61d287bc3bba8f317ca74842370acf573ac7557b8af7cfb64b3560e25ec2",
+        "lock_sha256": "7b3a00a3c83781488efbb88bc55f0ce9241d9ac569601d3d871edc071a75e371",
         "source_sha256": "061c329731b6bd989a6e795ba7b58e94602a18507ac5fdeb23c053e95082f31f"
       },
       "kind": "npm",
@@ -117,7 +117,7 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "5c00e856caf3f235fd9051c7668e786e92fe02511131994fe13171fa41397674",
+        "lock_sha256": "6b1e367a0c80bea31d1e2aa9f997110acba6cde3f47ceed61e2f155c44a7afec",
         "source_sha256": "061c329731b6bd989a6e795ba7b58e94602a18507ac5fdeb23c053e95082f31f"
       },
       "kind": "npm",
@@ -297,20 +297,20 @@
       "isolated": true,
       "kind": "cargo",
       "lock": "sdk/rust-wasi-socket/Cargo.lock",
-      "manifest_sha256": "2e9901685e8d6cdc3ec6ba501b2c22279f0f8aa8932b9c17fae603a65aedcad4",
+      "manifest_sha256": "377ee272f8edbb0b21700f60c964a0589e188fa608f9e7b46a415cbca6a3bffc",
       "path": "sdk/rust-wasi-socket/Cargo.toml.in"
     },
     {
       "absent_when_directory_missing": "tools/fixtures/rust-lettre",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/Cargo.lock.in",
-      "sha256": "d032bcbac3707ffc1dcf4b7a8270a01b623c24d7d13082629f9d7e4e92a793c3"
+      "sha256": "0a3359287ec84c033b5f924605612a4e47e4429085596c9418c3e6de9eb83a46"
     },
     {
       "absent_when_directory_missing": "tools/fixtures/rust-lettre/starttls",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/starttls/Cargo.lock.in",
-      "sha256": "d2d38b36775bdc236ac12d55e2f60b4c55935c801c34a7e930bcc95f9de50c03"
+      "sha256": "8e7eb41b83432c9671f04443b0f312931ea6d6df16d2896f7bdcbc9cbc1bd373"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control",

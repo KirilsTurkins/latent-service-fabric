@@ -42,12 +42,24 @@ V3_BEFORE_COMBINED = {
 }
 
 
+V3_BEFORE_BINDGEN_UPDATE = {
+    PROFILE: 'sha256:3155cc04821c7f3f8fc0b1196e4a90bea220552d858cb5c48e68e461624275cb',
+    WASI_WALL_ENTROPY: 'sha256:c814a83c224352eeffeed164ac0bc894037b9084210a6f4623bc42b9397930f9',
+    WASI_TIMERS: 'sha256:6b48574d0b916e2d437097b94bdbd82f8d2146e21417b5564bcda655aae0f944',
+    WASI_WALL_ENTROPY_TIMERS: 'sha256:8f0d65ff8c860679430b5b3236d5aed5d05d3bc5d61f040eb44bdcd78ee57b8e',
+}
+
+
 def recipe_version(profile, recipe):
-    if profile in WASI_WITH_TIMERS:
+    if any(profile in known and recipe == known[profile] for known in
+           (V3_RECIPES, V3_BEFORE_COMBINED, V3_BEFORE_BINDGEN_UPDATE)):
         return 3
-    if isinstance(recipe, str) and recipe in PREVIOUS_RECIPES[profile]:
-        return 1
-    return 2 if recipe == V2_RECIPES[profile] else 3
+    if profile not in WASI_WITH_TIMERS:
+        if isinstance(recipe, str) and recipe in PREVIOUS_RECIPES[profile]:
+            return 1
+        if recipe == V2_RECIPES[profile]:
+            return 2
+    return 4
 
 
 TARGETS = {name.replace('@0.2.6', '@' + WASI): operations
@@ -97,8 +109,7 @@ class Runtime:
         recipe = self.receipt.get('recipeDigest')
         version = recipe_version(self.profile, recipe)
         expected = observe(self.path, profile=self.profile, version=version)
-        if version < 3 or any(self.profile in known and recipe == known[self.profile]
-                              for known in (V3_RECIPES, V3_BEFORE_COMBINED)):
+        if version < 4:
             expected['recipeDigest'] = recipe
         if expected != self.receipt or read_json(self.path / 'INSTALL-COMPLETE.json') != self.receipt:
             raise ValueError('rust-wasi-socket-prepared-runtime-changed')

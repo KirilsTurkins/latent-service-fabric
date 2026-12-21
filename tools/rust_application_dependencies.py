@@ -392,15 +392,16 @@ def vendor_inventory(directory: Path, checksum: str | None) -> tuple[dict, dict]
 
 
 def analyze(metadata: dict, root: Path, vendor: Path, pins: dict, *,
-            vendor_preimages: dict | None = None, target=COMPONENT_TARGET) -> tuple[list[dict], dict]:
+            vendor_preimages: dict | None = None, target=COMPONENT_TARGET, worker=False) -> tuple[list[dict], dict]:
     if (not isinstance(metadata, dict) or metadata.get('version') != 1 or not isinstance(metadata.get('packages'), list)
             or not isinstance(metadata.get('resolve'), dict) or len(metadata['packages']) > 1024):
         raise DependencyError('cargo-native-graph-invalid')
     packages, nodes = native_graph(metadata)
     if set(packages) != set(nodes):
         raise DependencyError('cargo-native-graph-not-closed')
+    from tools.rust_capsule_project import binding_lock
     baseline = {(row['name'], row['version'], row.get('source')): row.get('checksum')
-                for row in tomllib.loads((ROOT / 'tools/rust_capsule.lock').read_text())['package']}
+                for row in tomllib.loads(binding_lock(worker=worker))['package']}
     native_packages = tomllib.loads(read_bytes(root / 'Cargo.lock').decode())['package']
     native_checksums = {(row['name'], row['version'], row.get('source')): row.get('checksum') for row in native_packages}
     artifacts, graph = [], []
@@ -684,7 +685,9 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
             resolver['tlsTrust'] = {'profile': 'cargo-explicit-registry-ca-v1', 'caFile': trust_name,
                                     'digest': digest(trust_raw), 'size': len(trust_raw), 'verification': 'required'}
         vendor_preimages = {}
-        artifacts, graph = analyze(metadata, project, vendor, resolver, vendor_preimages=vendor_preimages, target=target)
+        from tools.rust_standard_logging_inputs import has_threads
+        artifacts, graph = analyze(metadata, project, vendor, resolver, vendor_preimages=vendor_preimages,
+                                   target=target, worker=has_threads(runtime_profile))
         graph['selectedResolve'] = selected_resolve
         mappings = {Path(package['manifest_path']).parent.resolve(): Path(row['mount'])
                     for package in metadata['packages'] for row in artifacts if row['metadata']['nativeIdDigest'] == digest(package['id'].encode())}

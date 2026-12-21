@@ -75,7 +75,7 @@ ENTRY = r'''    if let Some(endpoint) = name.strip_prefix("thread-http|").or_els
 
 
 def prepare(output: Path, nonce: str):
-    app, outside, specs = http.prepare(output, nonce)
+    app, outside, specs = http.prepare(output, nonce, worker_bindings=True)
     project = read_json(app / 'capsule-project.json')
     original_limits = dict(project['limits'])
     require(original_limits['outboundRequests'] == 8

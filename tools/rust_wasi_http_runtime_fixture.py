@@ -6,6 +6,7 @@ The normal builder alone selects the separately prepared standard-WASI backend.
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import re
 import shutil
 
@@ -249,10 +250,10 @@ def specification(nonce: str) -> list[dict]:
         for index, label in enumerate(('alpha', 'delta'), 1)]
 
 
-def prepare(output: Path, nonce: str):
+def prepare(output: Path, nonce: str, *, worker_bindings=False):
     specs = specification(nonce)
     root = fresh(output)
-    app = create(root/'application', 'greeting', name=SERVICE)
+    app = create(root/'application', 'greeting', name=SERVICE, worker_bindings=worker_bindings)
     initial = snapshot(app)
     outside = []
     for spec in specs:
@@ -350,7 +351,9 @@ def capture(app: Path, outside: list[Path], specs: list[dict], cargo: Path) -> d
         'originalLibrariesRemoved':all(not p.exists() for p in outside),
         'executableInputs':executables,'implicitExecutableApproval':False,
         'catalogueRegistration':False,'applicationTransportInjected':False,'libraryCodePatched':False,
-        'developerBindingSelection':{'generator':'wit-bindgen 0.64.1','rustBindingsAsync':False,
+        'developerBindingSelection':{
+            'generator': 'wit-bindgen ' + json.loads(sdk)['toolchain']['rust']['dependencies']['wit-bindgen'],
+            'rustBindingsAsync':False,
             'publicFunctionKind':'async-freestanding','selectedWitDigest':digest(read_file(app/'wit/world.wit')),
             'applicationRustDigest':digest(read_file(app/'src/lib.rs')),
             'sourceLanguageExecutorInjected':False}}
