@@ -42,7 +42,7 @@ def example_project(source):
 
 class NodeTestIdentity(unittest.TestCase):
     def test_explicit_project_selects_exact_accepted_source_and_recipe_before_fixtures(self):
-        from tools.dev_workflow import aggregate_operator, build_client, cli, helper, node_scenarios
+        from tools.dev_workflow import aggregate_operator, build, build_client, cli, helper, node_scenarios
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             root, source, other = base / "controller", base / "greeting", base / "shipping"
@@ -93,7 +93,7 @@ class NodeTestIdentity(unittest.TestCase):
                     with self.assertRaisesRegex(common.DevError, mismatch):
                         select(*explicit, "--with-aggregate-peer", "--allow-transaction-commands")
                     file.write_bytes(original)
-                with patch.object(helper.build, "accepted", side_effect=common.DevError("build-receipt-modified")):
+                with patch.object(build, "accepted", side_effect=common.DevError("build-receipt-modified")):
                     with self.assertRaisesRegex(common.DevError, "build-receipt-modified"):
                         select(*explicit, "--with-aggregate-peer", "--allow-transaction-commands")
                 for extra in (["--artifacts", str(source)], ["--portable-bundle", "a" * 64], ["--controlled-development"]):
