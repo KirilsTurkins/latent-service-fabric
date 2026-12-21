@@ -53,12 +53,12 @@ async fn versioned_navigation_cost() {
         };
         let started = Instant::now();
         let replies = if mode == "parallel" {
-            let (a, b) = tokio::join!(read(0), read(1));
+            let (html, script) = tokio::join!(read(0), read(1));
             tokio::time::timeout(Duration::from_secs(8), h.previous_response_retired())
                 .await
                 .unwrap();
-            let (c, d) = tokio::join!(read(2), read(3));
-            [a, b, c, d]
+            let (css, icon) = tokio::join!(read(2), read(3));
+            [html, script, css, icon]
         } else {
             [read(0).await, read(1).await, read(2).await, read(3).await]
         };
@@ -74,9 +74,9 @@ async fn versioned_navigation_cost() {
             }
             assert_eq!(etag(&head), validators[index]);
             if mode == "conditional" {
-                assert!(body.is_empty())
+                assert!(body.is_empty());
             } else {
-                assert_eq!(body, sources[index].2)
+                assert_eq!(body, sources[index].2);
             }
         }
         tokio::time::timeout(Duration::from_secs(8), h.previous_response_retired())

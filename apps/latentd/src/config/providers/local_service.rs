@@ -51,7 +51,7 @@ impl ConfiguredProviders {
                 return Err(invalid("providers.additionalLocalServices"));
             }
             if self.installation_identities().any(|other| {
-                !std::ptr::eq(other, &local.identity)
+                !std::ptr::eq(other, std::ptr::from_ref(&local.identity))
                     && (other.id == local.identity.id
                         || (other.tenant == local.identity.tenant
                             && other.service == local.identity.service))
