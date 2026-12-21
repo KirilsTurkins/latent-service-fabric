@@ -533,13 +533,35 @@ impl ProviderCall {
         &self,
         requested: &latent_routing::InvocationTarget,
     ) -> Result<latent_routing::ResolvedRevision, PlatformError> {
+        let mut target = self.checked_local_binding(requested)?.clone();
+        target.target.function.clone_from(&requested.function);
+        Ok(target)
+    }
+
+    /// At journal insertion the target must already include the bound route.
+    /// Check the live affine owner again without copying all revision fields.
+    pub fn check_local_envelope(
+        &self,
+        requested: &latent_routing::InvocationTarget,
+    ) -> Result<(), PlatformError> {
+        let bound = self.checked_local_binding(requested)?;
+        if requested.route != bound.target.route {
+            return Err(denied());
+        }
+        Ok(())
+    }
+
+    fn checked_local_binding(
+        &self,
+        requested: &latent_routing::InvocationTarget,
+    ) -> Result<&latent_routing::ResolvedRevision, PlatformError> {
         self.check()?;
         let work = self.work.as_ref().expect("affine call");
         let target = work.session.plan.bindings[work.row.binding]
             .invocation_target
             .as_ref()
             .ok_or_else(denied)?
-            .resolve(requested)?;
+            .checked(requested)?;
         match &work.row.resource {
             latent_policy::capability::ResourceRequest::Service {
                 service,
