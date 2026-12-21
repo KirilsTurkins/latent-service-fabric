@@ -37,7 +37,7 @@ fn success(invocation: Option<&i::InvokeResponse>) -> Result<&i::Success> {
 }
 
 impl Client {
-    fn source(&self, source: Option<&t::SourceIdentity>) -> Result<()> {
+    pub(super) fn source(&self, source: Option<&t::SourceIdentity>) -> Result<()> {
         let source = source.ok_or("source")?;
         if source.publication_id != self.publication || source.component_digest != self.component {
             return Err("wrong-source");

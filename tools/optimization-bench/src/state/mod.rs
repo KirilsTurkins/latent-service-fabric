@@ -1,5 +1,6 @@
 //! Persistent, application-role-only client for the signed counter workload.
 mod check;
+mod contention;
 mod drive;
 mod recovery;
 mod request;
@@ -39,6 +40,7 @@ enum Mode {
     ReadOnly,
     Hot,
     Recovery,
+    Contention,
 }
 
 impl Plan {
@@ -46,6 +48,7 @@ impl Plan {
         if self.address.ip() != &std::net::Ipv4Addr::LOCALHOST
             || self.address.port() < 1024
             || !(1..=2048).contains(&self.offers)
+            || (self.mode == Mode::Contention && (self.verify || self.offers as usize >= LIMIT))
             || !(1..=100_000).contains(&self.rate)
             || !(16..=1024).contains(&self.token.len())
             || !self.publication.starts_with("publication:sha256:")
@@ -129,6 +132,13 @@ struct Reply {
 }
 
 #[derive(Serialize)]
+#[serde(untagged)]
+enum Report {
+    Series(Vec<Row>),
+    Contention(contention::Observations),
+}
+
+#[derive(Serialize)]
 struct Row {
     warmup: bool,
     index: u32,
@@ -162,7 +172,7 @@ pub(super) fn run() -> Result<()> {
         .build()
         .map_err(|_| "runtime")?;
     let rows = runtime.block_on(async {
-        tokio::time::timeout(Duration::from_secs(180), drive::run(plan))
+        tokio::time::timeout(Duration::from_mins(3), drive::run(plan))
             .await
             .map_err(|_| "run timeout")?
     })?;

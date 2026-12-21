@@ -79,6 +79,16 @@ class Trial:
         result["retire_and_audit_ns"] = time.monotonic_ns() - end
         return result
 
+    def contention(self, count):
+        with tempfile.TemporaryDirectory(dir=self.folder) as temporary:
+            from .product import select
+            fixture = installed.clone(self.source, Path(temporary), state=True)
+            select(fixture, self.engine)
+            with installed.serve(self.node, self.control, fixture, **self.placement) as server:
+                prepare(server)
+                observed = send(server, self.driver, "contention", count, 1)
+                return state_model.contention(observed, count, inspect(server))
+
     def recovery(self):
         with tempfile.TemporaryDirectory(dir=self.folder) as temporary:
             from .product import select

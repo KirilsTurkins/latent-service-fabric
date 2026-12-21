@@ -103,6 +103,31 @@ class CounterTests(unittest.TestCase):
         self.assertFalse(sample["stable"])
         self.assertIn("retained-conflict", sample["limits"])
 
+    def test_contention_counts_original_once_and_separates_reservation_failures(self):
+        def row(kind, entity, outcome):
+            return dict(intended_ns=0, finished_ns=1200, kind=kind, entity=entity, result=outcome)
+        original = dict(identity=fingerprint("one"), version=3, value=1, replayed=False)
+        owner = row("update", 0, {"Ok": original})
+        replay = row("update", 0, {"Ok": dict(original, replayed=True)})
+        denied = row("update", 0, {"Err": "capacity"})
+        other = row("query", 1, {"Ok": dict(value=0, version=7)})
+        lookup = row("lookup", 0, {"Ok": original})
+        changed = row("query", 0, {"Ok": dict(value=1, version=7)})
+        conflict = row("update", 1, {"Err": "conflict"})
+        namespace = dict(commandCount=2, generation=7, pendingEffectCount=0, status="NAMESPACE_STATUS_ACTIVE")
+        measured = dict(simultaneous=[owner, replay, denied, other],
+                        settled=[lookup, replay, conflict, changed, other],
+                        post_burst=row("query", 1, {"Ok": dict(value=0, version=3)}),
+                        abort_ns=10, retry_ns=20, replay_ns=30)
+        self.assertEqual(model.contention(measured, 3, namespace)["duplicates"],
+                         dict(original=1, replayed=1, capacity=1))
+        for replacement in (owner, row("update", 0, {"Err": "conflict"}),
+                            row("update", 0, {"Ok": dict(original, replayed=True, value=2)})):
+            with self.assertRaises(ValueError):
+                model.contention(dict(measured, simultaneous=[owner, replacement, denied, other]), 3, namespace)
+        with self.assertRaises(ValueError):
+            model.contention(measured, 3, dict(namespace, generation=9))
+
     def test_recovery_requires_same_result_and_no_other_mutation(self):
         original = dict(identity=fingerprint("1"), version=3, value=1, replayed=False)
         def lookup(item):

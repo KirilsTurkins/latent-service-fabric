@@ -57,19 +57,16 @@ impl InvocationService for NativeService {
         validation::request(request.get_ref(), &self.tenant, &self.services)?;
         let deadline = validation::deadline(&request, started, unix_millis, self.timeout)?;
         let request = request.into_inner();
-        let id = match request.activation_id {
-            Some(id) => id,
-            None => {
-                let serial = self
-                    .next_id
-                    .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
-                        value.checked_add(1)
-                    })
-                    .map_err(|_| {
-                        Status::resource_exhausted("native reference identity exhausted")
-                    })?;
-                format!("native-activation-{serial}")
-            }
+        let id = if let Some(id) = request.activation_id {
+            id
+        } else {
+            let serial = self
+                .next_id
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+                    value.checked_add(1)
+                })
+                .map_err(|_| Status::resource_exhausted("native reference identity exhausted"))?;
+            format!("native-activation-{serial}")
         };
         if Instant::now() >= deadline {
             return Ok(Response::new(failure(

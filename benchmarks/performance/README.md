@@ -358,6 +358,13 @@ application keys within one namespace. They do not select runtime entity lanes.
   reopening, the client looks up the original, replays its key, changes the
   input on that key and submits the same stale absent-key edit twice. The
   original remains the only mutation. An aborted command can retain metadata.
+* The contention control releases three or seven identical commands and
+  an unrelated query together. Count the original, returned replays and
+  bounded refusals separately. An absent-key edit then fails against the
+  committed key. The client submits an explicit retry with the proven abort
+  and repeats the same retry identity. The two aborts must belong to the same
+  command with distinct fences. The repeated retry must select attempt two.
+  Final reads must still return one and zero. These calls earn no capacity credit.
 
 The independent model checks every value against the returned generation,
 including reads overlapping writes. A successful command must have its own
@@ -366,6 +373,21 @@ command. Recovery reads must reproduce every successful identity, one replay
 and the final 16 counts without changing command or effect counts. The
 operator token and raw replies remain inside the disposable workspace.
 
+### Check fresh reads and scans
+
+```sh
+LSF_MEASURE_STATE_SCANS=1 cargo test --release --locked -p latent-state --lib \
+  fresh_reads_cover_point_size -- --nocapture
+```
+
+This storage diagnostic keeps an old view open across commits, checks it
+remains empty and times fresh views over the new data. Each `fresh-read`
+line gives the case, count, logical read charge per session, elapsed
+nanoseconds, p50 and p99 in nanoseconds. Compare like-sized views. The
+96-key scans cover one wide page and twelve eight-entry pages. Logical
+charges must match even when fewer buffers are allocated. Use the installed
+trace above for queuing, minimum versions and concurrent command latency.
+
 ### Recover a transactional JetStream delivery
 
 Use the same Linux installation, counter build prerequisites and test signer
@@ -373,10 +395,10 @@ as the signed state trials. Supply the reviewed NATS Server 2.14.6 Linux
 x86-64 archive. Only run this on a disposable test host.
 
 ```sh
-python3 -m tools.performance.inbox --installation "$release" \
-  --node "$candidate/target/release/latentd" --control "$reference/target/release/latent" \
+python3 -m tools.performance.inbox --installation "$runtime/current" \
+  --node "$candidate/target/release/latentd" --control "$beta1/target/release/latent" \
   --archive "$archive" --signer "$kit/sdk/bin/capsule-test-signer" \
-  --output "$runs/inbox.json"
+  --output "$results/inbox.json"
 ```
 
 The test enrolls a fresh source, publishes a single increment of seven

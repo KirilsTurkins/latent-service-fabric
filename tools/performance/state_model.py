@@ -115,6 +115,56 @@ def reconcile(rows, namespace):
     return writes, list(map(len, versions))
 
 
+def contention(observed, count, namespace):
+    """Distinguish a live duplicate, overload, explicit retry and replayed abort."""
+    concurrent = observed["simultaneous"]
+    original, duplicate, different, changed, other = observed["settled"]
+    result = original["result"]["Ok"]
+    replayed = {"Ok": {**result, "replayed": True}}
+    if (result["value"] != 1 or result["version"] != 3 or result["replayed"]
+            or not re.fullmatch("sha256:[0-9a-f]{64}", result["identity"])
+            or duplicate["result"] != replayed or different["result"] != {"Err": "conflict"}):
+        raise ValueError("wrong settled contention outcome")
+    if (namespace["generation"] != 7 or namespace["commandCount"] != 2 or namespace["pendingEffectCount"]
+            or namespace["status"] != "NAMESPACE_STATUS_ACTIVE"):
+        raise ValueError("expected one commit and one aborted command with two attempts")
+    for row, expected in ((changed, 1), (other, 0)):
+        if row["result"]["Ok"]["value"] != expected or row["result"]["Ok"]["version"] != 7:
+            raise ValueError("retry changed durable application data")
+    updates = [row for row in concurrent if (row["kind"], row["entity"]) == ("update", 0)]
+    query, = (row for row in concurrent if (row["kind"], row["entity"]) == ("query", 1))
+    if (len(updates) != count or len(concurrent) != count + 1
+            or sum(r["result"] == original["result"] for r in updates) != 1):
+        raise ValueError("contended mutation must settle exactly once")
+    counts = Counter()
+    for row in updates:
+        reply = row["result"]
+        if reply == original["result"]:
+            counts["original"] += 1
+        elif reply == replayed:
+            counts["replayed"] += 1
+        elif reply in ({"Err": "capacity"}, {"Err": "unavailable"}):
+            counts[reply["Err"]] += 1
+        else:
+            raise ValueError("duplicate identity or disposition mismatch")
+    after = observed["post_burst"]
+    if ((after["kind"], after["entity"]) != ("query", 1) or after["result"]["Ok"]["value"] != 0
+            or after["result"]["Ok"]["version"] != 3):
+        raise ValueError("unrelated entity did not recover after the burst")
+    probe = query["result"]
+    if "Ok" in probe:
+        if probe["Ok"]["value"] != 0:
+            raise ValueError("unrelated entity changed")
+    elif probe not in ({"Err": "capacity"}, {"Err": "unavailable"}):
+        raise ValueError("unexpected concurrent query failure")
+    return {"duplicates": dict(counts), "update_us": [duration(row) / 1000 for row in updates],
+            "other_outcome": probe.get("Err", "success"),
+            "other_first_success_us": (query if "Ok" in probe else after)["finished_ns"] / 1000,
+            "other_post_burst_us": duration(after) / 1000,
+            "lookup_us": duration(original) / 1000, "settled_replay_us": duration(duplicate) / 1000,
+            **{name + "_us": observed[name + "_ns"] / 1000 for name in ("abort", "retry", "replay")}}
+
+
 def lost_reply(lost, before, recovered, after):
     """Injected loss, restart, replay, key misuse and two identical stale edits."""
     if len(lost) != 1 or lost[0]["result"] != {"Err": "lost-after-commit"} or len(recovered) != 8:

@@ -319,7 +319,7 @@ async fn main() {
         .expect("plan");
     let plan: Plan = serde_json::from_slice(&raw).expect("local fixture");
     assert!(raw.len() <= 2048);
-    let result = tokio::time::timeout(Duration::from_secs(60), run(plan))
+    let result = tokio::time::timeout(Duration::from_mins(1), run(plan))
         .await
         .expect("loopback timeout")
         .expect("transport pressure");

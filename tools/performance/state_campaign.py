@@ -103,7 +103,8 @@ def trials(args, inputs):
                                   engine=product.configuration(inputs[side]))
                     if side not in inputs.get("diagnostics", {}):
                         inputs.setdefault("diagnostics", {})[side] = {
-                            "recovery": trial.recovery(), "hot": trial.sample("hot", 320, 120),
+                            "recovery": trial.recovery(), "contention": [trial.contention(n) for n in (3, 7)],
+                            "hot": trial.sample("hot", 320, 120),
                             "read_only": trial.sample("read-only", 512, 100, audit=True)}
                     commands = trial.commands()
                     mixed = trial.mixed()

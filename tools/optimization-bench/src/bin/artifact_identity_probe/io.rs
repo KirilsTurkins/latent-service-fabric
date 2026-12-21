@@ -2,8 +2,7 @@ use std::fs::{self, File, OpenOptions};
 use std::future::Future;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::Arc;
-use std::task::{Context, Poll, Wake, Waker};
+use std::task::{Context, Poll, Waker};
 
 use serde::Serialize;
 
@@ -50,16 +49,10 @@ pub(super) fn emit(value: &impl Serialize) -> Result<()> {
     output.flush().map_err(|_| "stdout-flush")
 }
 
-struct NoWake;
-impl Wake for NoWake {
-    fn wake(self: Arc<Self>) {}
-}
-
 /// The concrete directory ports do synchronous I/O and complete on their first
 /// poll. Reject unexpected suspension rather than inventing a runtime or wait.
 pub(super) fn immediate<F: Future>(future: F) -> Result<F::Output> {
-    let waker = Waker::from(Arc::new(NoWake));
-    let mut context = Context::from_waker(&waker);
+    let mut context = Context::from_waker(Waker::noop());
     match std::pin::pin!(future).as_mut().poll(&mut context) {
         Poll::Ready(value) => Ok(value),
         Poll::Pending => Err("unexpected-directory-suspension"),
