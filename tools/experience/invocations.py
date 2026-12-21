@@ -17,6 +17,8 @@ def environment(scripts, verifier):
     """Expose the installed scripts, system transport and verifier. No guest build tools."""
     env = {k: v for k, v in os.environ.items() if k.upper() in {
         'SYSTEMROOT', 'WINDIR', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'PROGRAMDATA', 'TEMP', 'TMP',
+        # CPython falls back to the OS architecture variables when WMI is busy.
+        'PROCESSOR_ARCHITEW6432', 'PROCESSOR_ARCHITECTURE',
         'PATHEXT', 'COMSPEC', 'SYSTEMDRIVE', 'HOMEDRIVE', 'HOMEPATH', 'HOME', 'USER', 'USERNAME',
         'LANG', 'LC_ALL', 'TERM', 'GH_TOKEN', 'GH_CONFIG_DIR', 'SSL_CERT_FILE', 'TMPDIR', 'XDG_RUNTIME_DIR'}}
     system = ([Path(env.get('SYSTEMROOT') or os.environ['SystemRoot']) / 'System32',

@@ -131,9 +131,29 @@ class LocalDeployment(unittest.TestCase):
                 patch.object(service.time, "monotonic_ns", return_value=7_000_000_100), \
                 patch.object(service.time, "time_ns", return_value=2_000_000_100):
             self.assertEqual(service.restart_delay(stamp), 3)
+            for lease, expected in ((2, 0), (3, 1), (False, 5), ("1", 5), (0, 5), (6, 5)):
+                current = {**stamp, "reapedAt": {**stamp["reapedAt"], "clockLeaseSeconds": lease}}
+                self.assertEqual(service.restart_delay(current), expected)
+                self.assertEqual(service.restart_delay(dict(current, cleanShutdown=False)), 5)
             for change in (dict(cleanShutdown=False), dict(guestInstance={}), dict(reapedAt=None),
                            dict(reapedAt={"wall": 2**63, "monotonic": 1})):
                 self.assertEqual(service.restart_delay(dict(stamp, **change)), 5)
+
+    def test_ephemeral_compiler_does_not_replace_an_existing_policy(self):
+        from tools.dev_workflow import node_test_profile as profile
+        from tools.dev_workflow.common import DevError
+        for mode, lease in (("enforced", 2), ("trusted-local", None)):
+            node = {"engine": {"javaGuest": True}, "supplyChain": {"mode": mode}}
+            profile.foreground_engine(node)
+            self.assertEqual(node["engine"], {"javaGuest": True, "optimization": "fast-compile"})
+            self.assertEqual(node["supplyChain"].get("clockLeaseSeconds"), lease)
+            with self.assertRaisesRegex(DevError, "default-compiler"):
+                profile.foreground_engine(node)
+        with self.assertRaisesRegex(DevError, "default-compiler"):
+            profile.foreground_engine({"engine": {}, "isolatedAot": {}})
+        policy = {"mode": "enforced", "clockLeaseSeconds": 4}
+        profile.foreground_engine({"engine": {}, "supplyChain": policy})
+        self.assertEqual(policy["clockLeaseSeconds"], 4)
 
 
 class CompilerInputs(unittest.TestCase):

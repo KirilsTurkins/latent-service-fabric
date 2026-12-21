@@ -21,6 +21,16 @@ class Measurements(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
 
+    def test_isolated_commands_can_detect_windows_architecture_without_wmi(self):
+        verifier = self.root / 'gh.exe'
+        with patch.dict(os.environ, {'PROCESSOR_ARCHITEW6432': 'AMD64', 'PROCESSOR_ARCHITECTURE': 'x86',
+                                     'CARGO_HOME': 'must not escape'}), \
+                patch.object(invocations.shutil, 'which', return_value=str(verifier)):
+            env = invocations.environment(self.root, verifier)
+        self.assertEqual(env['PROCESSOR_ARCHITEW6432'], 'AMD64')
+        self.assertEqual(env['PROCESSOR_ARCHITECTURE'], 'x86')
+        self.assertNotIn('CARGO_HOME', env)
+
     def test_upgrade_uses_selected_setup_and_current_binary_before_any_legacy_project(self):
         from types import SimpleNamespace
         from tools.dev_workflow.common import digest, encode
