@@ -9,8 +9,7 @@ use super::{invalid_input, limit, ValueCodecLimits};
 const COLLECTION_LIMIT: &str = "value collection limit";
 
 pub(super) fn parse(bytes: &[u8], limits: ValueCodecLimits) -> Result<Value, PlatformError> {
-    preflight(bytes, limits)?;
-    let normalized = normalize_negative_zero(bytes);
+    let normalized = preflight(bytes, limits)?.normalized();
     let mut deserializer = serde_json::Deserializer::from_slice(&normalized);
     let value = Seed { limits }
         .deserialize(&mut deserializer)
@@ -22,45 +21,57 @@ pub(super) fn parse(bytes: &[u8], limits: ValueCodecLimits) -> Result<Value, Pla
 // With arbitrary_precision, serde_json presents bare -0 as its
 // private number map. Integer component values have always treated it as 0.
 // The lexical preflight has already excluded bare fractions and exponents.
-pub(super) fn normalize_negative_zero(bytes: &[u8]) -> Cow<'_, [u8]> {
-    if !bytes.contains(&b'-') {
-        return Cow::Borrowed(bytes);
-    }
-    let mut normalized = None;
-    let mut quoted = false;
-    let mut escaped = false;
-    for (index, &byte) in bytes.iter().enumerate() {
-        if quoted {
-            if escaped {
-                escaped = false;
-            } else if byte == b'\\' {
-                escaped = true;
-            } else if byte == b'"' {
-                quoted = false;
+#[derive(Clone, Copy)]
+pub(super) struct Checked<'a> {
+    pub(super) bytes: &'a [u8],
+    pub(super) nodes: usize,
+    negative_zero: Option<usize>,
+}
+
+impl<'a> Checked<'a> {
+    // Defer all scratch allocation until the caller has reserved it. Hyphens
+    // inside strings and negative integers need no normalization pass.
+    pub(super) fn normalized(self) -> Cow<'a, [u8]> {
+        let bytes = self.bytes;
+        let Some(first) = self.negative_zero else {
+            return Cow::Borrowed(bytes);
+        };
+        let mut normalized = None;
+        let mut quoted = false;
+        let mut escaped = false;
+        for (index, &byte) in bytes.iter().enumerate().skip(first) {
+            if quoted {
+                if escaped {
+                    escaped = false;
+                } else if byte == b'\\' {
+                    escaped = true;
+                } else if byte == b'"' {
+                    quoted = false;
+                }
+                continue;
             }
-            continue;
+            if byte == b'"' {
+                quoted = true;
+            } else if byte == b'-'
+                && bytes.get(index + 1) == Some(&b'0')
+                && (index == 0
+                    || matches!(
+                        bytes[index - 1],
+                        b'[' | b',' | b':' | b' ' | b'\t' | b'\n' | b'\r'
+                    ))
+                && (index + 2 == bytes.len()
+                    || matches!(
+                        bytes[index + 2],
+                        b']' | b'}' | b',' | b' ' | b'\t' | b'\n' | b'\r'
+                    ))
+            {
+                normalized.get_or_insert_with(|| bytes.to_vec())[index] = b' ';
+            }
         }
-        if byte == b'"' {
-            quoted = true;
-        } else if byte == b'-'
-            && bytes.get(index + 1) == Some(&b'0')
-            && (index == 0
-                || matches!(
-                    bytes[index - 1],
-                    b'[' | b',' | b':' | b' ' | b'\t' | b'\n' | b'\r'
-                ))
-            && (index + 2 == bytes.len()
-                || matches!(
-                    bytes[index + 2],
-                    b']' | b'}' | b',' | b' ' | b'\t' | b'\n' | b'\r'
-                ))
-        {
-            normalized.get_or_insert_with(|| bytes.to_vec())[index] = b' ';
+        match normalized {
+            Some(bytes) => Cow::Owned(bytes),
+            None => Cow::Borrowed(bytes),
         }
-    }
-    match normalized {
-        Some(bytes) => Cow::Owned(bytes),
-        None => Cow::Borrowed(bytes),
     }
 }
 
@@ -74,14 +85,11 @@ fn parse_error(error: &serde_json::Error) -> PlatformError {
 
 /// Lexical accounting runs before serde can allocate escaped-string scratch or
 /// recursively construct containers. Grammar and duplicate checking follow below.
-pub(super) fn preflight(bytes: &[u8], limits: ValueCodecLimits) -> Result<(), PlatformError> {
-    preflight_nodes(bytes, limits).map(|_| ())
-}
-
-pub(super) fn preflight_nodes(
+pub(super) fn preflight(
     bytes: &[u8],
     limits: ValueCodecLimits,
-) -> Result<usize, PlatformError> {
+) -> Result<Checked<'_>, PlatformError> {
+    let mut negative_zero = None;
     if bytes.len() > limits.max_input_bytes {
         return Err(limit());
     }
@@ -131,7 +139,9 @@ pub(super) fn preflight_nodes(
                 // WIT floats use strings, so every bare number must have
                 // integer syntax. This also lets serde's special -0 float
                 // representation normalize safely to the integer zero.
-                if matches!(bytes[start], b'-' | b'0'..=b'9')
+                if bytes[start..index] == *b"-0" {
+                    negative_zero.get_or_insert(start);
+                } else if matches!(bytes[start], b'-' | b'0'..=b'9')
                     && bytes[start..index]
                         .iter()
                         .any(|byte| matches!(byte, b'.' | b'e' | b'E'))
@@ -147,7 +157,11 @@ pub(super) fn preflight_nodes(
     if depth != 0 {
         return Err(invalid_input());
     }
-    Ok(nodes)
+    Ok(Checked {
+        bytes,
+        nodes,
+        negative_zero,
+    })
 }
 
 fn scan_string(bytes: &[u8], index: &mut usize, maximum: usize) -> Result<(), PlatformError> {
@@ -300,4 +314,22 @@ impl<'de> DeserializeSeed<'de> for RejectExtra {
     fn deserialize<D: de::Deserializer<'de>>(self, _deserializer: D) -> Result<(), D::Error> {
         Err(de::Error::custom(COLLECTION_LIMIT))
     }
+}
+
+#[test]
+fn normalization_only_revisits_unquoted_negative_zero() {
+    let inspect = |input| {
+        preflight(input, ValueCodecLimits::default())
+            .unwrap()
+            .normalized()
+    };
+    assert!(matches!(
+        inspect(br#"["-0","identifier-x",-12,0]"#),
+        Cow::Borrowed(_)
+    ));
+    let input = br#"["\"-0",-17,-0,{"a":"-0","b":-0}]"#;
+    assert_eq!(
+        inspect(input).as_ref(),
+        br#"["\"-0",-17, 0,{"a":"-0","b": 0}]"#
+    );
 }

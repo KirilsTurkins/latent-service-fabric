@@ -105,15 +105,16 @@ pub(crate) fn decode_params_accounted(
             "unsupported-invocation-media-type",
         ));
     }
-    let nodes = parse::preflight_nodes(payload, limits)?;
-    match typed::params_accounted(types, payload, limits, budget) {
+    let input = parse::preflight(payload, limits)?;
+    match typed::params_accounted(types, input, limits, budget) {
         Ok(values) => Ok(values),
         // An original-budget refusal must never replay the allocating legacy
         // rejection oracle with an independent allowance.
         Err((error, true)) => Err(error),
         Err((error, false)) => {
             drop(error);
-            let bytes = nodes
+            let bytes = input
+                .nodes
                 .checked_mul(signature::node_bytes())
                 .and_then(|n| n.checked_mul(2))
                 .and_then(|n| payload.len().checked_mul(4).and_then(|p| n.checked_add(p)))
@@ -180,10 +181,11 @@ fn decode_params_dispatch(
             DecodePath::PreflightRejected,
         );
     }
-    if let Err(error) = parse::preflight(payload, limits) {
-        return (Err(error), DecodePath::PreflightRejected);
-    }
-    match typed::params(types, payload, limits) {
+    let input = match parse::preflight(payload, limits) {
+        Ok(input) => input,
+        Err(error) => return (Err(error), DecodePath::PreflightRejected),
+    };
+    match typed::params(types, input, limits) {
         Ok(values) => (Ok(values), DecodePath::TypedSuccess),
         Err(error) => {
             // Partial typed values have already been dropped. The legacy path

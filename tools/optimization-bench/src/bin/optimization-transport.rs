@@ -325,3 +325,24 @@ async fn main() {
         .expect("transport pressure");
     println!("{result}");
 }
+
+#[test]
+fn rejects_cross_stream_identity_and_incomplete_success() {
+    let mut reply = proto::InvokeResponse {
+        activation_id: "quiet".into(),
+        revision_id: "revision".into(),
+        release_digest: "release".into(),
+        consumption: Some(proto::BudgetConsumption::default()),
+        result: Some(proto::invoke_response::Result::Success(proto::Success {
+            payload: b"ok".to_vec().into(),
+            media_type: MEDIA_TYPE.into(),
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    assert!(verify(reply.clone(), "quiet", b"ok").is_ok());
+    assert!(verify(reply.clone(), "primary", b"ok").is_err());
+    assert!(verify(reply.clone(), "quiet", b"stale").is_err());
+    reply.consumption = None;
+    assert!(verify(reply, "quiet", b"ok").is_err());
+}
