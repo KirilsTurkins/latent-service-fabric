@@ -230,6 +230,13 @@ its bindings. The original source toolchain remains available for captured
 dependencies, other profiles and standalone builds. No application object or
 Zig cache is shared between projects.
 
+For offline Java builds without additional application inputs, a short
+`javac` invocation can collect the classes for method analysis. Only the
+three pinned TeaVM API jars are on its classpath. Gradle and TeaVM still
+compile the actual guest. The tooling compares the names and digests of
+every class before reporting the method analysis. Activation checkpoints
+continue to use the original Gradle classes task.
+
 For a Rust project that only exports the generated service, the installed
 compiler can use its pinned `wit-bindgen` CLI to emit the export bindings.
 It compiles the locked runtime crate without the host procedural macro

@@ -41,7 +41,7 @@ RECIPE = ("tools/java_capsule.py", "tools/java_capsule_project.py", "tools/java_
           "tools/java_guest/exception_slots.py", "tools/java_guest/service_exceptions.py",
           "tools/java_guest/date_guard.py", "tools/java_guest/date_link_guard.py",
           "tools/c_application_dependencies.py", "tools/c_static_symbols.py",
-          "tools/java_guest/reachability.py",
+          "tools/java_guest/reachability.py", "tools/java_guest/analysis_classes.py",
           "tools/dev_workflow/paths.py", "tools/dev_workflow/windows.py",
           "tools/java_guest/java.py", "tools/java_guest/c.py", "tools/java_guest/async_imports.py", "tools/java_guest/lock.py", "tools/java_guest/surface.py", "tools/rust_capsule_project.py",
           "tools/rust_capsule_build.py", "tools/build_observation.py", "tools/build_process.py",
