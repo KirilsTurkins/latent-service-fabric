@@ -111,16 +111,17 @@ def fixture_metadata(fixture):
     return metadata, records
 
 
-def publication_receipt(result, operation):
+def publication_receipt(result, operation, *, tenant=TENANT, operator="workflow-operator"):
     require(result["outcomeKnown"] and result["category"] == "success", "web-mutation-uncertain")
     receipt = result["data"]["operation"]
-    require(receipt["operationId"] == operation and receipt["publication"]["tenant"] == TENANT
-            and receipt["actor"]["subject"] == "workflow-operator"
+    require(receipt["operationId"] == operation and receipt["publication"]["tenant"] == tenant
+            and receipt["actor"]["subject"] == operator
             and result["data"]["auditAck"] is not None, "web-mutation-identity-or-audit")
     return receipt
 
 
-def publish(client, fixture, name, operation=None, evidence="evidence", codes=(0,)):
+def publish(client, fixture, name, operation=None, evidence="evidence", codes=(0,), *,
+            tenant=TENANT, operator="workflow-operator"):
     operation = operation or "publish-" + name
     arguments = ("--rpc-timeout-ms", "30000", "web", "publish", fixture / name / "package",
                  "--evidence", fixture / name / evidence / "index.json",
@@ -134,7 +135,7 @@ def publish(client, fixture, name, operation=None, evidence="evidence", codes=(0
         require(remaining > 0, "web-publication-setup-deadline")
         result = client.call(*arguments, codes=(0, 4), timeout=remaining)
         if result["category"] == "success":
-            return publication_receipt(result, operation)
+            return publication_receipt(result, operation, tenant=tenant, operator=operator)
         require(result["category"] == "platform-failure" and result.get("error", {}).get("code") == "unavailable",
                 "web-publication-rejected")
         # A busy catalog is not a successful mutation. Query the original key,
@@ -171,9 +172,9 @@ def budget():
             "blobReadBytes": 0, "blobWriteBytes": 0, "logBytes": 0, "effectCount": 0}
 
 
-def deployment_manifest(record, publication, name="angular", weight=10000):
+def deployment_manifest(record, publication, name="angular", weight=10000, *, tenant=TENANT):
     return {"apiVersion": "latent.dev/v1alpha1", "kind": "Deployment",
-            "metadata": {"name": name, "tenant": TENANT},
+            "metadata": {"name": name, "tenant": tenant},
             "spec": {"service": record["service"], "release": record["componentDigest"],
                      "publication": publication, "route": {"weight": weight}, "grants": [],
                      "resources": budget(),
@@ -181,9 +182,9 @@ def deployment_manifest(record, publication, name="angular", weight=10000):
                      "placement": {"trustClass": "internal", "architectures": ["x86_64"]}}}
 
 
-def deploy(client, record, publication, operation, generation=0, name="angular", weight=10000):
+def deploy(client, record, publication, operation, generation=0, name="angular", weight=10000, *, tenant=TENANT):
     source = client.directory / f"{operation}.json"
-    write_json(source, deployment_manifest(record, publication, name, weight))
+    write_json(source, deployment_manifest(record, publication, name, weight, tenant=tenant))
     state = client.call("deployment", "get", name, "--operation-snapshot", codes=(0, 6))["data"]
     applied = client.call("deployment", "apply", source, "--operation-id", operation,
                           "--expected-generation", str(generation),
@@ -212,7 +213,8 @@ def selected_client_asset(record, publication, html):
     require(len(expected) == 1 and scripts == expected, "angular-client-asset-publication")
 
 
-def invoke(client, record, publication, activation_id, path="/", route="angular", codes=(0,)):
+def invoke(client, record, publication, activation_id, path="/", route="angular", codes=(0,), *,
+           operator="workflow-operator"):
     result = client.call(*invocation_arguments(client, record, path, activation_id, route), codes=codes)
     if codes != (0,):
         return result
@@ -224,7 +226,7 @@ def invoke(client, record, publication, activation_id, path="/", route="angular"
     require(isinstance(values, list) and len(values) == 1 and values[0]["status"] == 200,
             "angular-invocation-response")
     html = base64.b64decode(values[0]["body-base64"], validate=True).decode("utf-8")
-    require("ngh=" in html and "workflow-operator" in html
+    require("ngh=" in html and operator in html
             and "lsf-private-server-fixture-234" not in html, "actual-angular-render")
     selected_client_asset(record, publication, html)
     pin = result["data"]["resolvedRevision"]
@@ -245,13 +247,14 @@ def idle_inventory(client):
             "quotas": inventory["quotas"]["usage"]}
 
 
-def trigger(client, record, publication, deployment, revision, host, path="/", method="GET"):
+def trigger(client, record, publication, deployment, revision, host, path="/", method="GET", *,
+            tenant=TENANT, route="angular"):
     name = f"http-{client.calls}"
     source = client.directory / f"{name}.json"
     write_json(source, {"apiVersion": "latent.dev/v1alpha1", "kind": "HttpTrigger",
-                        "metadata": {"name": name, "tenant": TENANT},
+                        "metadata": {"name": name, "tenant": tenant},
                         "spec": {"target": {"service": record["service"], "contract": CONTRACT,
-                                            "function": "handle", "route": "angular",
+                                            "function": "handle", "route": route,
                                             "publication": publication, "revision": revision,
                                             "deploymentGeneration": int(deployment["generation"])},
                                  "configuration": {"profile": "buffered-v1", "scheme": "http", "host": host,

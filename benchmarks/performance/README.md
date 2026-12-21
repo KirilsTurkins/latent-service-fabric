@@ -534,6 +534,17 @@ streaming cases count bytes moved or copied at the host lowering boundary,
 excluding the separate copy into guest memory. See the [Angular workflow](../../docs/testing/angular-reference-workflow.md)
 for browser, uncached rendering and provider measurements.
 
+To check simultaneous renders with distinct principals, run
+`python3 -m tools.performance.render_tenants --bin "$runtime/bin" --fixture "$angular_fixture" --output "$results/tenants.json"`.
+Use a current signed fixture exported by `export_actual_angular_t1_fixtures`
+and the matching runtime, CLI and compiler. A disposable node uses a
+private policy copy for two tenants. Each operator publishes the same
+component, prepares it, selects an independent route and checks that
+the other publication stays hidden. Each origin serves one first page,
+12 sequential and 12 concurrent requests. The driver checks every
+rendered identity and script URL before reporting HTML bytes and times.
+Use the normal single-tenant workflow for the foreign-origin refusal.
+
 ### Time a signed deployment through rollback
 
 Use two directories containing matching release builds of `latent` and
