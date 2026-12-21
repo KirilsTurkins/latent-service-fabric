@@ -586,6 +586,17 @@ an audit of all original results. `--smoke` runs two shorter cycles.
 Resource deltas from overlapping callers include competing work. Do not
 sum them or treat the process RSS high water as live guest memory.
 
+To add a competing slow provider, build the release integration test
+with `cargo test --locked --release -p latent-wasmtime --test streaming_http --no-run`.
+Pass the printed test binary as `--stream-driver` on both runs. The runner
+records its digest and starts a third process in the same constrained
+group. A guest receives two body chunks and a trailer from a loopback
+peer that pauses for 60 ms between chunks. The driver checks all 680
+responses (128 with `--smoke`) and reports the scheduled start delay,
+peer time and end-to-end time separately. Keep the driver fixed to
+measure competition for host resources. Its calls do not pass through
+either node's queue.
+
 ### Dynamic HTTP, static reads and response caching
 
 ```sh
