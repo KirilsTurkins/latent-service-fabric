@@ -18,7 +18,6 @@ pub use owned::OwnedPolicyDecision;
 
 #[derive(Clone)]
 struct Pinned {
-    id: Box<str>,
     stamp: Arc<Stamp>,
     revision: u64,
     document: Arc<Compiled>,
@@ -34,7 +33,6 @@ pub struct CapabilityPolicyRevision<'a> {
 /// does not keep an old revision eligible after update/revocation or shutdown.
 pub struct PolicySnapshot {
     owner: Arc<Owner>,
-    tenant: TenantId,
     policies: Vec<Pinned>,
     binding: Pinned,
     lease: PolicyReadLease,
@@ -143,7 +141,6 @@ impl PolicyStore {
                 .ok_or_else(denied)?;
             let row = &state.loaded[index];
             Ok(Pinned {
-                id: id.into(),
                 stamp: Arc::clone(&row.stamp),
                 revision: state.image.records[index].revision,
                 document: Arc::clone(row.document.as_ref().ok_or_else(denied)?),
@@ -157,7 +154,6 @@ impl PolicyStore {
         check_deadline(deadline)?;
         Ok(PolicySnapshot {
             owner: Arc::clone(&self.owner),
-            tenant: tenant.clone(),
             policies,
             binding,
             lease,
@@ -220,7 +216,7 @@ impl PolicyStore {
                     && matches!(decision.input.resource, ResourceTarget::Service { publication, .. }
                         if publication == dependency.publication().as_str());
                 if !explicit_service {
-                    dependency.authorize_tenant(&decision.snapshot.tenant)?;
+                    dependency.authorize_tenant(decision.snapshot.tenant())?;
                 }
             }
         }
@@ -293,13 +289,17 @@ impl PolicyStore {
                 && matches!(decision.input.resource, ResourceTarget::Service { publication, .. }
                     if publication == dependency.publication().as_str());
             if !explicit_service {
-                dependency.authorize_tenant(&decision.snapshot.tenant)?;
+                dependency.authorize_tenant(decision.snapshot.tenant())?;
             }
         }
         Ok(fence)
     }
 }
 impl PolicySnapshot {
+    fn tenant(&self) -> &TenantId {
+        &self.binding.stamp.tenant
+    }
+
     /// A bounded observation, not a currentness token or execution permission.
     #[must_use]
     pub fn diagnostic_state(&self) -> PolicySnapshotState {
@@ -322,7 +322,7 @@ impl PolicySnapshot {
     }
     pub fn policy_revisions(&self) -> impl Iterator<Item = CapabilityPolicyRevision<'_>> {
         self.policies.iter().map(|pinned| CapabilityPolicyRevision {
-            id: &pinned.id,
+            id: &pinned.stamp.id,
             revision: pinned.revision,
             digest: pinned.document.digest(),
         })
@@ -330,7 +330,7 @@ impl PolicySnapshot {
     #[must_use]
     pub fn binding_revision(&self) -> CapabilityPolicyRevision<'_> {
         CapabilityPolicyRevision {
-            id: &self.binding.id,
+            id: &self.binding.stamp.id,
             revision: self.binding.revision,
             digest: self.binding.document.digest(),
         }
@@ -373,7 +373,7 @@ impl PolicySnapshot {
         &self,
         input: &EvaluationInput<'_>,
     ) -> Option<super::super::language::EvaluatedGrant> {
-        if input.principal.tenant.as_ref() != Some(&self.tenant)
+        if input.principal.tenant.as_ref() != Some(self.tenant())
             || !identifier(&input.principal.subject)
             || !identifier(input.service)
             || !publication(input.publication)
@@ -443,7 +443,7 @@ impl PolicySnapshot {
         publication: &'a ReleaseUseEligibility,
     ) -> Result<SealedPolicyDecision<'a>, PlatformError> {
         self.check()?;
-        if publication.tenant() != Some(&self.tenant)
+        if publication.tenant() != Some(self.tenant())
             || publication.publication().as_str() != input.publication
         {
             return Err(denied());

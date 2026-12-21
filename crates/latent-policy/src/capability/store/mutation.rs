@@ -149,7 +149,7 @@ fn install(
 ) {
     let loaded = Loaded {
         stamp: index.map_or_else(
-            || Stamp::new(image.generation),
+            || Stamp::new(image.records.last().expect("new policy record appended")),
             |index| Arc::clone(&state.loaded[index].stamp),
         ),
         document: parsed.map(Arc::new),

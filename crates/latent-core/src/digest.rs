@@ -16,8 +16,15 @@ pub struct HexDigest<T>(pub T);
 
 impl<T: AsRef<[u8]>> fmt::LowerHex for HexDigest<T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for byte in self.0.as_ref() {
-            write!(formatter, "{byte:02x}")?;
+        const LOWER: &[u8; 16] = b"0123456789abcdef";
+        let mut text = [0_u8; 64];
+        for chunk in self.0.as_ref().chunks(32) {
+            for (pair, &byte) in text.chunks_exact_mut(2).zip(chunk) {
+                pair[0] = LOWER[usize::from(byte >> 4)];
+                pair[1] = LOWER[usize::from(byte & 15)];
+            }
+            let used = &text[..chunk.len() * 2];
+            formatter.write_str(std::str::from_utf8(used).map_err(|_| fmt::Error)?)?;
         }
         Ok(())
     }
@@ -147,6 +154,12 @@ mod tests {
             format!("{:x}", HexDigest([0, 1, 15, 16, 127, 128, 254, 255])),
             "00010f107f80feff"
         );
+        let bytes: Vec<_> = (0..=u8::MAX).collect();
+        let full = format!("{:x}", HexDigest(&bytes));
+        assert_eq!(full.len(), 512);
+        for (byte, pair) in bytes.iter().zip(full.as_bytes().chunks_exact(2)) {
+            assert_eq!(pair, format!("{byte:02x}").as_bytes());
+        }
         let text = format!("sha256:{:x}", HexDigest([0_u8; 32]));
         assert_eq!(text, format!("sha256:{}", "0".repeat(64)));
         assert!(text.parse::<PackageDigest>().is_ok());

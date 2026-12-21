@@ -41,10 +41,10 @@ impl CallerScope {
             PrincipalKind::Administrator => "administrator",
             _ => return Err(denied()),
         };
-        let (kind, fields) = match selection {
+        let (kind, fields): (_, &[&str]) = match selection {
             RecoverySelection::OriginalCaller => (
                 RecoveryScopeKind::OriginalCaller,
-                vec![owner_kind, principal.subject.as_str()],
+                &[owner_kind, principal.subject.as_str()],
             ),
             RecoverySelection::ServiceIntegration => {
                 if !matches!(
@@ -57,7 +57,7 @@ impl CallerScope {
                 identity(&service.0)?;
                 (
                     RecoveryScopeKind::ServiceIntegration,
-                    vec![owner_kind, &principal.subject, &service.0],
+                    &[owner_kind, &principal.subject, &service.0],
                 )
             }
             RecoverySelection::Delegated {
@@ -68,17 +68,17 @@ impl CallerScope {
                 identity(service)?;
                 (
                     RecoveryScopeKind::Delegated,
-                    vec![owner_kind, &principal.subject, delegation, service],
+                    &[owner_kind, &principal.subject, delegation, service],
                 )
             }
             RecoverySelection::Shared { name } => {
                 identity(name)?;
-                (RecoveryScopeKind::Shared, vec![name.as_str()])
+                (RecoveryScopeKind::Shared, &[name.as_str()])
             }
         };
         Ok(Self {
             kind,
-            scope: digest(tenant, kind, &fields),
+            scope: digest(tenant, kind, fields),
             owner_kind: owner_kind.into(),
             owner_subject: principal.subject.clone(),
         })
