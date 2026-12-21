@@ -89,6 +89,15 @@ second project reuses the installed SDK. For a stateful service, a site or
 a remote host, run the matching command with `--plan`. Each can select
 different packages.
 
+### Windows reports that a filename is too long
+
+Use the default local application data directory when possible. A deeply
+nested tools directory can prevent Windows from loading the packaged
+frontend. For a new installation with a long profile path, choose a short
+private directory outside the project. Pass the same `--state-root PATH`
+to `lsf new`, `lsf run` and subsequent project and cache commands. A
+different directory selects separate installed tools and workspace state.
+
 ### Resume a download or move to another machine
 
 Retry a failed download to reuse verified complete files. Run
@@ -222,7 +231,10 @@ download release files. `lsf server evaluate` verifies the archive,
 installs into the user's private evaluation directory, starts a
 foreground node, checks authenticated readiness, publishes a local example,
 invokes it and stops. Repeat to use retained data. `lsf server serve`
-starts the installed example until Ctrl+C. In another terminal, use
+runs the installed example in the foreground. Stop it with Ctrl+C in
+the same terminal. Sending a signal to the launcher PID alone can leave
+the node running. For unattended operation use the system service below.
+In another terminal, use
 `lsf server status` to inspect the installation and `lsf server readiness`
 to check authenticated admission while the foreground node is running.
 Stop it before reviewing `lsf server remove`. Add `--apply` to uninstall
