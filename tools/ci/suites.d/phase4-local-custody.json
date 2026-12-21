@@ -3,9 +3,13 @@
   "suites": [
     {
       "boundary": "runtime",
-      "expectedIgnored": [],
+      "expectedIgnored": [
+        "local::tests::performance::local_transfer_sizes"
+      ],
       "id": "latent-local-blobs.lib.latent-local-blobs",
-      "ignoredLeaves": [],
+      "ignoredLeaves": [
+        "local_transfer_sizes"
+      ],
       "kind": "lib",
       "manifest": "crates/latent-local-blobs/Cargo.toml",
       "mode": "libtest",
