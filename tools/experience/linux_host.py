@@ -131,7 +131,8 @@ def run_host(image, mounts, scratch, language, mode=None, *, performance=False):
         if mode:
             raise ValueError('the paired workload owns both installations')
         timeout = 320 * 60
-        probe.extend(['--part', 'performance'])
+        part = 'guests' if os.environ.get('LSF_GUEST_COMPARISON') == 'true' else 'performance'
+        probe.extend(['--part', part])
     if mode:
         probe.extend(['--receive', mode])
     if language == 'c' and (not mode or offline):

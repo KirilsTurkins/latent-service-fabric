@@ -412,3 +412,31 @@ approval and a longer origin lifetime. Only the two hits may avoid a new
 store. The personal cookie and expired request must execute again. Use the
 maintained static site browser workflow for navigation across replacement,
 rollback and revocation.
+
+### Compare guest builds and node changes
+
+In **Developer packaged qualification**, use `applications-guests` with
+the same two approved development runs as the installed comparison. This
+Linux schedule runs independently of the five developer timing pairs.
+Select one language for diagnosis or all six for comparison. Each row in
+`comparison.guests` identifies the compiled component and hashes of the
+tested inputs and expected results, never a project path or credential.
+
+For both greeting and shipping, the beta.1 component runs on both node
+builds. The rebuilt component then runs on the same candidate node build.
+Each process starts with an empty prepared cache. A stopped signed
+installation retains its exact release and grants in a private copy.
+Provider-free local projects use the verified kit signer and an isolated
+test policy. The probe checks a cold success, two credential refusals,
+a declared error and a successful retry, then alternates inputs for 100
+calls. One cold miss and 102 hits are required. The build column includes
+the first `lsf run` with its reported stage costs.
+
+Report the nearest-rank p99 of `wallTimeMicros` per language alongside
+fuel, guest peak bytes, prepared bytes and node CPU ticks converted to
+nanoseconds. The separate `callerNs` and `windowNs` include one fresh
+client process per call. Their throughput describes that serial client.
+Portable components do not expose an equivalent first-instruction or
+handler-entry clock in every language. Use the stage probe for engine
+preparation, instance and teardown attribution. Child calls and outbound
+requests are subsets of host calls.

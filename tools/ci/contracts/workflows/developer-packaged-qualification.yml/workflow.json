@@ -75,7 +75,8 @@
               "applications",
               "applications-linux",
               "applications-windows",
-              "applications-performance"
+              "applications-performance",
+              "applications-guests"
             ],
             "required": true,
             "type": "choice"
@@ -112,7 +113,7 @@
     "support",
     "windows"
   ],
-  "reviewReason": "Allow a paired performance schedule and a single language diagnostic on explicit dispatch. Keep the existing default and required jobs.",
+  "reviewReason": "Compare fixed signed guest components and SDK rebuilds on fresh Linux nodes in a separate schedule.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-packaged-qualification.yml"
 }

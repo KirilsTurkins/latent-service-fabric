@@ -27,7 +27,8 @@
         "env": {
           "GH_TOKEN": "${{ github.token }}",
           "GUEST_LANGUAGE": "${{ matrix.language }}",
-          "LSF_PAIRED_INSTALLS": "${{ inputs.platform == 'applications-performance' }}"
+          "LSF_GUEST_COMPARISON": "${{ inputs.platform == 'applications-guests' }}",
+          "LSF_PAIRED_INSTALLS": "${{ inputs.platform == 'applications-performance' || inputs.platform == 'applications-guests' }}"
         },
         "name": "Install and exercise the selected products outside the checkout",
         "run": "$Support = Join-Path $env:RUNNER_TEMP 'packaged-support'\nif ($IsWindows) {\n  $Schedule = if ($env:LSF_PAIRED_INSTALLS -eq 'true') { 'performance' } else { 'all' }\n  python -I -B \"$Support/experience.pyz\" --part $Schedule --language $env:GUEST_LANGUAGE --work \"$env:RUNNER_TEMP/clean-user\" --output \"$env:RUNNER_TEMP/experience-results\"\n} else {\n  python3 -I -B \"$Support/experience_linux.py\" $env:GUEST_LANGUAGE\n}\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n",
@@ -48,15 +49,15 @@
     "strategy": {
       "fail-fast": false,
       "matrix": {
-        "language": "${{ fromJSON(inputs.platform == 'applications-performance' && inputs.performance_guest && inputs.performance_guest != 'all' && format('[\"{0}\"]', inputs.performance_guest) || '[\"c\",\"java\",\"rust\",\"go\",\"typescript\",\"dotnet\"]') }}",
-        "os": "${{ fromJSON(inputs.platform == 'applications-windows' && '[\"windows-2025\"]' || inputs.platform == 'applications-linux' && '[\"ubuntu-24.04\"]' || '[\"ubuntu-24.04\",\"windows-2025\"]') }}"
+        "language": "${{ fromJSON((inputs.platform == 'applications-performance' || inputs.platform == 'applications-guests') && inputs.performance_guest && inputs.performance_guest != 'all' && format('[\"{0}\"]', inputs.performance_guest) || '[\"c\",\"java\",\"rust\",\"go\",\"typescript\",\"dotnet\"]') }}",
+        "os": "${{ fromJSON(inputs.platform == 'applications-windows' && '[\"windows-2025\"]' || (inputs.platform == 'applications-linux' || inputs.platform == 'applications-guests') && '[\"ubuntu-24.04\"]' || '[\"ubuntu-24.04\",\"windows-2025\"]') }}"
       }
     },
     "timeout-minutes": "${{ inputs.platform == 'applications-performance' && 345 || 220 }}"
   },
   "jobId": "applications",
   "kind": "job",
-  "reviewReason": "Exercise the existing application matrix with the paired driver on explicit performance dispatch. Allow focused guest diagnostics and time to run five pairs.",
+  "reviewReason": "Compare fixed signed guest components and SDK rebuilds on fresh Linux nodes in a separate schedule.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-packaged-qualification.yml"
 }

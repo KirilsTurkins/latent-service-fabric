@@ -23,7 +23,7 @@ on:
       platform:
         description: Fresh platform schedule to execute with the approved candidates
         type: choice
-        options: [all, windows, windows-recovery, linux, java-composition, applications, applications-linux, applications-windows, applications-performance]
+        options: [all, windows, windows-recovery, linux, java-composition, applications, applications-linux, applications-windows, applications-performance, applications-guests]
         default: all
         required: true
       performance_guest:
@@ -115,7 +115,7 @@ jobs:
         if: startsWith(inputs.platform, 'applications')
         env:
           GH_TOKEN: ${{ github.token }}
-          LSF_PAIRED_INSTALLS: ${{ inputs.platform == 'applications-performance' }}
+          LSF_PAIRED_INSTALLS: ${{ inputs.platform == 'applications-performance' || inputs.platform == 'applications-guests' }}
         run: python3 -B -m tools.experience.package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -294,8 +294,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.platform == 'applications-windows' && '["windows-2025"]' || inputs.platform == 'applications-linux' && '["ubuntu-24.04"]' || '["ubuntu-24.04","windows-2025"]') }}
-        language: ${{ fromJSON(inputs.platform == 'applications-performance' && inputs.performance_guest && inputs.performance_guest != 'all' && format('["{0}"]', inputs.performance_guest) || '["c","java","rust","go","typescript","dotnet"]') }}
+        os: ${{ fromJSON(inputs.platform == 'applications-windows' && '["windows-2025"]' || (inputs.platform == 'applications-linux' || inputs.platform == 'applications-guests') && '["ubuntu-24.04"]' || '["ubuntu-24.04","windows-2025"]') }}
+        language: ${{ fromJSON((inputs.platform == 'applications-performance' || inputs.platform == 'applications-guests') && inputs.performance_guest && inputs.performance_guest != 'all' && format('["{0}"]', inputs.performance_guest) || '["c","java","rust","go","typescript","dotnet"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ inputs.platform == 'applications-performance' && 345 || 220 }}
     steps:
@@ -314,7 +314,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GUEST_LANGUAGE: ${{ matrix.language }}
-          LSF_PAIRED_INSTALLS: ${{ inputs.platform == 'applications-performance' }}
+          LSF_GUEST_COMPARISON: ${{ inputs.platform == 'applications-guests' }}
+          LSF_PAIRED_INSTALLS: ${{ inputs.platform == 'applications-performance' || inputs.platform == 'applications-guests' }}
         run: |
           $Support = Join-Path $env:RUNNER_TEMP 'packaged-support'
           if ($IsWindows) {
