@@ -19,6 +19,7 @@ import traceback
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools import native_profile
 from tools.native_counter import assets as counter_assets
 from tools.native_upgrade_candidate import Upgrade
 from tools.native_runtime import files, verify
@@ -112,10 +113,9 @@ def build(arguments) -> dict:
     feature_arguments = ["--features", "latentd/development-test-node"] if arguments.development_test_node else []
     build_command.extend(feature_arguments)
     started = datetime.now(timezone.utc).isoformat()
-    print('{"nativeBuildStage":"native-executables"}', flush=True)
-    run(build_command, timeout=7200, maximum=8_388_608)
     print('{"nativeBuildStage":"maintained-echo"}', flush=True)
     run([sys.executable, "tools/build_echo_capsule.py"], timeout=1800, maximum=2_097_152)
+    profile_build = native_profile.build(run, environment, toolchain, build_command, commit, feature_arguments)
     binary_root = Path(environment["CARGO_TARGET_DIR"]) / verify.TARGET / "release"
     materialized = Path(tempfile.mkdtemp(prefix="native-bundle-inputs-", dir=ROOT / "target"))
     assets = {}
@@ -209,7 +209,8 @@ def build(arguments) -> dict:
                   "predicate": {"buildDefinition": {"buildType": "https://github.com/KirilsTurkins/latent-service-fabric/native-build/v1",
                   "externalParameters": {"version": package_version, "sourceCommit": commit, "target": verify.TARGET},
                   "internalParameters": {"rustc": compiler, "wasmTools": wasm_tools,
-                                         "command": build_command, "rustflags": environment["RUSTFLAGS"],
+                                         "command": build_command, "rustflags": profile_build["rustflags"],
+                                         "profile": profile_build,
                                          "guestBuild": "python3 -m tools.native_counter",
                                          "hostKernel": platform.release(), "distribution": "ubuntu-24.04",
                                          "crossHostReproducibilityTested": False},

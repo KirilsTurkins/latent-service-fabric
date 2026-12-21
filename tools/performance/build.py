@@ -78,7 +78,14 @@ def prepare(args):
     reference = build(control, "reference", reuse=args.reuse)
     role = "diagnostic" if args.mode == "profile" else "candidate"
     require(role != "diagnostic" or candidate != control, "profile needs a separate candidate")
-    selected = reference if candidate == control else build(candidate, role, reuse=args.reuse)
+    if getattr(args, "runtime_package", None):
+        from .product import package
+        selected = package(args.runtime_package, source(candidate))
+    else:
+        selected = reference if candidate == control else build(candidate, role, reuse=args.reuse)
+    if getattr(args, "engine", "default") == "latency":
+        from .product import LATENCY, ON_DEMAND_LATENCY
+        selected = dict(selected, engine="latency", settings={"ordinary": LATENCY, "singleOrJava": ON_DEMAND_LATENCY})
     driver = build(ROOT, "driver", reuse=args.reuse)
     args.driver = ROOT / "target/release/optimization-client"
     require(reference["compiler"] == selected["compiler"], "compiler changed between arms")

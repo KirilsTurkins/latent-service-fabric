@@ -93,8 +93,10 @@ def trials(args, inputs):
             "mixed_rate": MIXED_RATE, "search": SEARCH})
         for pair in campaign.repeated_pairs(args, inputs):
             for side in assignment(pair):
-                binary = getattr(args, side) / "target/release/latentd"
-                trial = Trial(source, folder, binary, control, driver, cpus=cpus, client_cpus=client)
+                from . import product
+                binary = product.directory(args, side) / "latentd"
+                trial = Trial(source, folder, binary, control, driver, cpus=cpus, client_cpus=client,
+                              engine=product.configuration(inputs[side]))
                 if side not in inputs.get("diagnostics", {}):
                     inputs.setdefault("diagnostics", {})[side] = {
                         "recovery": trial.recovery(), "hot": trial.sample("hot", 320, 120),

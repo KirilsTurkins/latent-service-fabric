@@ -19,9 +19,9 @@ from .windows import NS, Offer, window
 
 @contextlib.contextmanager
 def server(source: Path, capsules: Path, directory: Path, *, native=False, web=False, churn=False,
-           enforce=False, cpus=None, options=None, peers=0, profile="release", target=None, env=None):
+           enforce=False, cpus=None, options=None, peers=0, profile="release", target=None, env=None, binaries=None):
     target = target or source / "target"
-    control, binary = (target / profile / name for name in ("latent", "latentd"))
+    control, binary = ((binaries or target / profile) / name for name in ("latent", "latentd"))
     arm = "native" if native else "lsf"
     if native:
         command = [str(target / profile / "optimization-native"), "--listen", "127.0.0.1:0",
@@ -35,6 +35,11 @@ def server(source: Path, capsules: Path, directory: Path, *, native=False, web=F
         if web:
             from . import http
             packages = [http.materialize(capsules, directory / "fixtures", settings)]
+            if peers:
+                from .tenants import provision
+                rpc_inputs = fixtures.materialize(capsules / "optimization/optimization-capsule.wasm",
+                                                  directory / "rpc-inputs")
+                packages.extend(provision(directory, rpc_inputs[0], settings, peers))
         else:
             packages = fixtures.materialize(capsules / "optimization/optimization-capsule.wasm",
                                             directory / "fixtures")

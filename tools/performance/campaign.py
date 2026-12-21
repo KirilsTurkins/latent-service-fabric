@@ -77,6 +77,7 @@ def faults(arms):
 
 def trials(args, inputs, emit):
     """Each arm starts from a freshly provisioned state with a new process."""
+    from . import product
     capsules = args.reference / "target/capsules"
     driver = args.driver
     mode = args.mode
@@ -90,7 +91,8 @@ def trials(args, inputs, emit):
                 source = args.reference if side == "reference" else args.candidate
                 with tempfile.TemporaryDirectory(dir=args.output.parent, prefix="perf-") as path:
                     with server(source, capsules, Path(path), web=case == "http", cpus=cpus,
-                                enforce=enforce) as host, machine.affinity(client):
+                                enforce=enforce, options=product.configuration(inputs[side]),
+                                binaries=product.directory(args, side)) as host, machine.affinity(client):
                         if case == "http":
                             from .http_load import post
                         else:
