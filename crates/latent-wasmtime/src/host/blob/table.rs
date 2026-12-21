@@ -133,7 +133,7 @@ impl Table {
             return Err(Error::InvalidState);
         }
         *delivered = true;
-        value.copy_bytes()
+        value.take_for_lowering()
     }
 }
 

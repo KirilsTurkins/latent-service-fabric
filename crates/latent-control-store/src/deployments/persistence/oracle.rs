@@ -20,7 +20,7 @@ pub(super) fn encode(
             let bytes = codec
                 .encode_deployment(deployment)
                 .map_err(super::super::manifest_error)?;
-            json::from_slice(&bytes).map_err(|_| corrupt())
+            json::from_slice::<json::Value>(&bytes).map_err(|_| corrupt())
         })
         .collect::<Result<Vec<_>, PlatformError>>()?;
     let payload = Payload {

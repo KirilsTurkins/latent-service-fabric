@@ -2,6 +2,7 @@ use super::*;
 use crate::{BlobRange, BlobReference};
 mod durable;
 mod inventory;
+mod performance;
 
 fn limits() -> LocalBlobLimits {
     LocalBlobLimits {

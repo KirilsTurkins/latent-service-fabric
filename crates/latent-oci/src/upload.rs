@@ -36,6 +36,31 @@ enum UploadLayout {
 }
 
 impl OciPushRequest {
+    /// Associate a checked manifest and config with the precise bytes supplied
+    /// by this registry. Only this function can fill the layers here. Public
+    /// callers supplying arbitrary buffers must still use the checked constructor.
+    pub(crate) async fn download(
+        registry: &crate::HttpOciRegistry,
+        reference: OciReference,
+        manifest: OciManifestBytes,
+        config_bytes: Vec<u8>,
+        operation: std::sync::Arc<crate::http::Operation>,
+        graph: &mut tokio::sync::OwnedSemaphorePermit,
+    ) -> Result<Self, PlatformError> {
+        let limits = registry.transport.limits.package;
+        let layout = inspect_package(manifest.as_bytes(), &config_bytes, limits)?;
+        let layers = registry
+            .download_layers(&layout.manifest().layers, operation, graph)
+            .await?;
+        Ok(Self {
+            reference,
+            manifest,
+            config_bytes: config_bytes.into_boxed_slice(),
+            layers: layers.into_boxed_slice(),
+            layout: UploadLayout::Package(layout),
+        })
+    }
+
     /// Each provided layer descriptor must equal the corresponding descriptor
     /// in the exact manifest, including media type, size and annotations.
     /// Config and layer sizes/hashes are checked before this request is usable.

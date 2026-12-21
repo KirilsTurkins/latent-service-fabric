@@ -92,7 +92,7 @@ impl Proof<'_> {
         let result = catalog.resolve(target, Some(KEY));
         let finished = self.clock.elapsed();
         self.counts.returned(Operation::Resolve, result.is_ok());
-        let mut value = super::super::catalog::resolve::outcome(&result)?;
+        let mut value = super::super::catalog::resolve::outcome(self.node, &result)?;
         value["target"] = json!({"tenant":target.tenant.0,"service":target.service.0,"contract":target.contract.0,"function":target.function.0,"route":target.route});
         value["routing_key"] = json!(KEY);
         self.row(label, "resolve", started, finished, value)?;

@@ -15,16 +15,19 @@ const MAX_RESULT_FRAME_BYTES: usize = 1024 * 1024;
 struct Adapter;
 impl Guest for Adapter {
     async fn handle(request: Request) -> Response {
+        #[cfg(not(feature = "backend-http"))]
         let input = wire::request(&request);
         #[cfg(feature = "backend-http")]
-        let input = wire::render_request(&request, backend::load(&input).await);
+        let input = wire::render_request(&request).await;
         let result = abi::latent::angular_renderer_internal::engine::render(&input);
+        drop(input);
         assert!(
             result.len() <= MAX_RESULT_FRAME_BYTES,
             "renderer-result-frame-limit"
         );
         let document: wire::Document =
             serde_json::from_str(&result).expect("renderer-result-contract");
+        drop(result);
         assert!(
             document.html.len() <= MAX_DOCUMENT_BYTES,
             "renderer-document-limit"

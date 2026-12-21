@@ -17,6 +17,48 @@ use std::{
     time::{Duration, Instant},
 };
 
+struct ShortWriter {
+    remaining: usize,
+    received: Vec<u8>,
+}
+impl AsyncWrite for ShortWriter {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let n = self.remaining.min(bytes.len());
+        self.received.extend_from_slice(&bytes[..n]);
+        Poll::Ready(Ok(n))
+    }
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+    fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+}
+
+#[tokio::test]
+async fn paired_writes_resume_inside_either_slice_and_fail_on_zero() {
+    for width in [1, 2, 4, 8] {
+        let mut writer = ShortWriter {
+            remaining: width,
+            received: Vec::new(),
+        };
+        write_pair(&mut writer, b"head", b"abcdef").await.unwrap();
+        assert_eq!(writer.received, b"headabcdef");
+    }
+    let mut writer = ShortWriter {
+        remaining: 0,
+        received: Vec::new(),
+    };
+    let failure = write_pair(&mut writer, b"header", b"body")
+        .await
+        .unwrap_err();
+    assert_eq!(failure.kind(), io::ErrorKind::WriteZero);
+}
+
 struct Fence(AtomicBool);
 impl DeliveryFence for Fence {
     fn with_current(

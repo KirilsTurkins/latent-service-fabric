@@ -254,7 +254,7 @@ impl Table {
         if *delivered {
             return Err(Error::InvalidState);
         }
-        let bytes = value.copy_bytes()?;
+        let bytes = value.take_for_lowering()?;
         *delivered = true;
         Ok(bytes)
     }

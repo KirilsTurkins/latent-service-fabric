@@ -454,9 +454,10 @@ impl DirectoryDeploymentRepository {
                 .and_then(|record| record.payload.control.take());
             let needs_initial_state = restored.is_none();
             let mut publication_pins = None;
-            let (deployments, versions, generation, generated_at) = match &restored {
+            let (deployments, versions, generation, generated_at) = match &mut restored {
                 Some(record) => {
                     let deployments = record.deployments(config)?;
+                    record.discard_deployment_bytes();
                     let versions = record.object_generations(&deployments)?;
                     publication_pins = record.publication_pins(&deployments)?;
                     (
@@ -487,7 +488,7 @@ impl DirectoryDeploymentRepository {
             )
             .await?;
             if let Some(record) = restored {
-                if !persistence::matches_restored_snapshot(&record, catalog.catalog())
+                if !persistence::matches_restored_snapshot(record, catalog.catalog())
                     || publication_pins.as_ref().is_some_and(|pins| {
                         catalog
                             .catalog()

@@ -73,9 +73,17 @@ impl BlobChunk {
     /// Move the one original reservation and affine call into the physical
     /// copy owner. The source buffer independently retains Operation/Request.
     pub fn copy_bytes(&mut self) -> Result<IoOutputCopy, BlobError> {
+        self.materialize(false)
+    }
+    /// Deliver the one guest result, transferring the payload when possible.
+    pub fn take_for_lowering(&mut self) -> Result<IoOutputCopy, BlobError> {
+        self.materialize(true)
+    }
+    fn materialize(&mut self, consume: bool) -> Result<IoOutputCopy, BlobError> {
         let copy = self.copy.take().ok_or(BlobError::InvalidState)?;
         let owner = self.owner.take().expect("one checked blob copy owner");
-        copy.finish_blob(&self.data, owner).map_err(BlobError::from)
+        copy.finish_blob(&mut self.data, owner, consume)
+            .map_err(BlobError::from)
     }
     #[must_use]
     pub fn bytes(&self) -> &[u8] {

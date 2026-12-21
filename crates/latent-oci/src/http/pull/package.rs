@@ -3,7 +3,6 @@ use super::{
     HttpOciRegistry, Result,
 };
 use crate::{OciPushRequest, OciReference};
-use latent_artifacts::package::inspect_package;
 use latent_core::PlatformErrorCode;
 use std::{fmt, sync::Arc};
 use tokio::sync::OwnedSemaphorePermit;
@@ -65,34 +64,41 @@ impl HttpOciRegistry {
                 &mut blob_lease,
             )
             .await?;
-        match &fetched.envelope {
-            Envelope::Package(_) => {
-                inspect_package(fetched.bytes.as_bytes(), &config, limits)?;
-            }
-            Envelope::Evidence(_) if config != b"{}" => {
-                return Err(super::super::corrupt("oci-referrer-config-mismatch"));
-            }
-            Envelope::Evidence(_) => (),
-        }
-        let mut layers = Vec::with_capacity(fetched.envelope.layers().len());
-        for descriptor in fetched.envelope.layers() {
-            let bytes = self
-                .fetch_package_blob(
-                    &blob_descriptor(descriptor),
-                    operation.clone(),
-                    &mut blob_lease,
-                )
-                .await?;
-            layers.push((descriptor.clone(), bytes));
-        }
         let pinned = OciReference {
             registry: self.transport.endpoint.authority.clone(),
             repository: self.transport.endpoint.repository.clone(),
             reference: fetched.bytes.digest().as_str().to_owned(),
         };
-        let request = fetched
-            .envelope
-            .finish(pinned, fetched.bytes, config, layers, limits)?;
+        let request = match fetched.envelope {
+            Envelope::Package(_) => {
+                OciPushRequest::download(
+                    self,
+                    pinned,
+                    fetched.bytes,
+                    config,
+                    operation,
+                    &mut blob_lease,
+                )
+                .await?
+            }
+            Envelope::Evidence(envelope) => {
+                if config != b"{}" {
+                    return Err(super::super::corrupt("oci-referrer-config-mismatch"));
+                }
+                let mut layers = Vec::with_capacity(envelope.layers.len());
+                for descriptor in envelope.layers {
+                    let bytes = self
+                        .fetch_package_blob(
+                            &blob_descriptor(&descriptor),
+                            operation.clone(),
+                            &mut blob_lease,
+                        )
+                        .await?;
+                    layers.push((descriptor, bytes));
+                }
+                OciPushRequest::new_referrer(pinned, fetched.bytes, config, layers, limits)?
+            }
+        };
         Ok(OciPulledPackage {
             request,
             _slot: slot,

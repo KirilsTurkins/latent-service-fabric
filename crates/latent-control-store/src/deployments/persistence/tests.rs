@@ -68,12 +68,18 @@ fn streamed_encoding_matches_original_for_empty_escaped_and_large_number_states(
         let state = catalog(&releases, vec![blue, green, bob], generation);
         let bytes = assert_oracle_bytes(&state);
         let parsed: Record = json::from_slice(&bytes).unwrap();
-        assert!(parsed.payload.deployments[0].is_object());
+        let stored: Vec<json::Value> = parsed
+            .payload
+            .deployments
+            .iter()
+            .map(|item| json::from_str(item.0.get()).unwrap())
+            .collect();
+        assert!(stored[0].is_object());
         for route in parsed.payload.snapshot["services"].as_array().unwrap() {
             for revision in route["revisions"].as_array().unwrap() {
                 let encoded = revision["attributes"]["lsf.deployment"].as_str().unwrap();
                 let value: json::Value = json::from_str(encoded).unwrap();
-                assert!(parsed.payload.deployments.contains(&value));
+                assert!(stored.contains(&value));
             }
         }
     }

@@ -34,10 +34,13 @@ pub(super) fn write_with_control(
     let checksum_start = output.bytes.len();
     output.write_all(&[b'0'; 64])?;
     output.write_all(b"\",\"payload\":")?;
-    let limit = output.limit;
-    let mut payload = Hashing::new(&mut *output, limit);
+    let start = output.bytes.len();
     count!(work, payload_serializations, 1);
-    write_payload(&mut payload, catalog, control)?;
+    write_payload(output, catalog, control)?;
+    // The bounded owner already has the final contiguous payload. Feed that
+    // exact range to the digest once, without a second serialization or copy.
+    let mut payload = Hashing::new(io::sink(), output.limit);
+    payload.write_all(&output.bytes[start..])?;
     let checksum = payload.finish();
     output.write_all(b"}")?;
     // The reserved range is structural, never a search through user-controlled strings.

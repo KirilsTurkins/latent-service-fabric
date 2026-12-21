@@ -42,11 +42,14 @@ export class App {
   readonly count = signal(0);
 
   constructor() {
-    inject(TransferState).set(PAGE_KEY, this.page);
+    const transfer = inject(TransferState);
     if (isPlatformBrowser(inject(PLATFORM_ID))) {
+      transfer.remove(PAGE_KEY);
       const onPopState = () => this.view.set(globalThis.location.pathname === '/about' ? 'about' : 'main');
       globalThis.addEventListener('popstate', onPopState);
       inject(DestroyRef).onDestroy(() => globalThis.removeEventListener('popstate', onPopState));
+    } else {
+      transfer.set(PAGE_KEY, this.page);
     }
   }
 

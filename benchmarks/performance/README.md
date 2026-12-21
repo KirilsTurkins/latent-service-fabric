@@ -279,3 +279,36 @@ digest and version. A conflict can count only as a miss with no retained
 command. Recovery reads must reproduce every successful identity, one replay
 and the final 16 counts without changing command or effect counts. The
 operator token and raw replies remain inside the disposable workspace.
+
+## Catalog, web and provider workloads
+
+Use release-mode test executables from the selected checkout. Obtain their
+paths from the Cargo JSON build records with `cargo test --locked --release
+--no-run --message-format=json`. Select the target named below. Use the same
+test driver on both trees when the control predates the test. Record that
+test-only patch with the source revision. Keep output outside the checkout.
+
+| Target | Workload |
+| --- | --- |
+| `latentd` library | `python3 -m tools.performance.catalog --binary "$NODE_TEST" --revision "$REV" --variant candidate --echo "$ECHO" --shape distinct --profile full --output "$RUN/catalog"` |
+| `latent_http` library | `"$HTTP_TEST" --ignored --nocapture --test-threads=1 performance::` |
+| `latent_local_blobs` library | `"$BLOB_TEST" --ignored --nocapture --test-threads=1 performance::` |
+| `latent-oci`, test `registry` | `python3 -m tools.performance.registry --binary "$REGISTRY_TEST" --peer "$ZOT" --package "$JAVA_PACKAGE"` |
+| `latent-wasmtime`, test `nats_triggers` | `python3 -m tools.performance.jetstream --archive "$NATS_ARCHIVE" --binary "$NATS_TEST" --suite timing` |
+
+For the catalog use the same beta.1 echo component with both `control`
+and `candidate`. Run `smoke` first, then both `distinct` and `shared` with
+fresh output paths. Full scale means 100,000 deployment routes referencing
+10,000 real publications, either distinct services or a single shared
+service. Aliases let this exercise the large routing table within the
+existing publication lifecycle budget. Inspect the initial and fresh-process
+reopen summaries, collector samples and retained file counts separately.
+A process total includes the workload after readiness.
+
+The registry requires the pinned minimal Zot binary and a local test-only
+SDK package. The event driver verifies the pinned Linux NATS archive,
+runs an owned TLS peer and also accepts `--suite recovery`. Keep peer
+latency, bytes and cache outcomes separate from handler throughput. The
+streaming cases count bytes moved or copied at the host lowering boundary,
+excluding the separate copy into guest memory. See the [Angular workflow](../../docs/testing/angular-reference-workflow.md)
+for browser, uncached rendering and provider measurements.

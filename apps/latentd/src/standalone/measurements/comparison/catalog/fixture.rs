@@ -11,7 +11,7 @@ pub(in crate::standalone::measurements::comparison) fn id(index: u32) -> String 
 }
 
 pub(super) fn service(plan: &Plan, index: u32) -> String {
-    service_for_shape(&plan.shape, index)
+    service_for_shape(&plan.shape, index % plan.publications())
 }
 
 pub(in crate::standalone::measurements::comparison) fn service_for_shape(
@@ -44,7 +44,12 @@ pub(in crate::standalone::measurements::comparison) fn release(
 }
 
 pub(super) fn deployment(fixture: &Fixture, plan: &Plan, index: u32) -> DeploymentManifest {
-    deployment_for_shape(fixture, &plan.shape, index)
+    let mut deployment = deployment_for_shape(fixture, &plan.shape, index);
+    if index >= plan.publications() {
+        deployment.service = ServiceId(service(plan, index));
+        deployment.release = release(fixture, index % plan.publications());
+    }
+    deployment
 }
 
 pub(in crate::standalone::measurements::comparison) fn deployment_for_shape(

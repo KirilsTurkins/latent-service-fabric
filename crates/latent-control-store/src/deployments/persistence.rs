@@ -29,12 +29,30 @@ const INITIALIZED_FILE: &str = "INITIALIZED";
 const INITIALIZED_PENDING_FILE: &str = ".INITIALIZED.pending";
 const INITIALIZED_CONTENT: &[u8] = b"lsf-deployment-catalog-v1\n";
 
+/// Keep only a compact encoding of each decoded object, never unverified
+/// raw input. The same Value parser and sorted-key encoding determine the
+/// envelope checksum, including arbitrary precision numbers and escaping.
+#[derive(Serialize)]
+#[serde(crate = "latent_manifest::__serde", transparent)]
+pub(super) struct NormalizedDeployment(Box<json::value::RawValue>);
+
+impl<'de> Deserialize<'de> for NormalizedDeployment {
+    fn deserialize<D: latent_manifest::__serde::Deserializer<'de>>(
+        input: D,
+    ) -> Result<Self, D::Error> {
+        let value = json::Value::deserialize(input)?;
+        json::value::to_raw_value(&value)
+            .map(Self)
+            .map_err(latent_manifest::__serde::de::Error::custom)
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(crate = "latent_manifest::__serde", deny_unknown_fields)]
-pub(super) struct Payload {
+pub(super) struct Payload<D = NormalizedDeployment> {
     pub generation: u64,
     pub generated_at_unix_millis: u64,
-    deployments: Vec<json::Value>,
+    deployments: Vec<D>,
     pub snapshot: json::Value,
     // Omission preserves the exact v1 typed payload serialization used by its checksum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -85,10 +103,10 @@ struct StoredObjectGeneration {
 
 #[derive(Serialize, Deserialize)]
 #[serde(crate = "latent_manifest::__serde", deny_unknown_fields)]
-pub(super) struct Record {
+pub(super) struct Record<D = NormalizedDeployment> {
     format_version: u32,
     pub checksum: String,
-    pub payload: Payload,
+    pub payload: Payload<D>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -150,6 +168,10 @@ impl Record {
         }
     }
 
+    pub(super) fn discard_deployment_bytes(&mut self) {
+        self.payload.deployments = Vec::new();
+    }
+
     pub(super) fn deployments(
         &self,
         config: DirectoryDeploymentRepositoryConfig,
@@ -163,8 +185,9 @@ impl Record {
         let codec = JsonManifestCodec::default();
         let mut deployments = BTreeMap::new();
         for value in &self.payload.deployments {
-            let bytes = json::to_vec(value).map_err(|_| corrupt())?;
-            let deployment = codec.decode_deployment(&bytes).map_err(|_| corrupt())?;
+            let deployment = codec
+                .decode_deployment(value.0.get().as_bytes())
+                .map_err(|_| corrupt())?;
             if deployments
                 .insert(deployment.id.clone(), deployment)
                 .is_some()
@@ -259,10 +282,16 @@ pub(super) fn load(
         Err(failure) if failure.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(failure) => return Err(io_error(failure)),
     };
-    if file.metadata().map_err(io_error)?.len() > config.max_state_bytes as u64 {
+    let size = file.metadata().map_err(io_error)?.len();
+    if size > config.max_state_bytes as u64 {
         return Err(byte_limit());
     }
     let mut bytes = Vec::new();
+    // Metadata is an allocation hint only. The bounded read, format,
+    // checksum and rebuilt snapshot checks still inspect the actual bytes.
+    bytes
+        .try_reserve_exact(usize::try_from(size).map_err(|_| byte_limit())?)
+        .map_err(|_| byte_limit())?;
     file.take(config.max_state_bytes as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(io_error)?;
@@ -270,6 +299,7 @@ pub(super) fn load(
         return Err(byte_limit());
     }
     let record: Record = json::from_slice(&bytes).map_err(|_| corrupt())?;
+    drop(bytes);
     if !matches!(record.format_version, 5..=7) {
         return Err(error(
             PlatformErrorCode::CorruptArtifact,
@@ -417,7 +447,11 @@ fn payload_checksum(
     // Same typed canonical traversal and byte bound, with no payload-sized buffer.
     let mut output = hashing::Hashing::new(std::io::sink(), limit);
     count!(work, load_payload_serializations, 1);
-    json::to_writer(&mut output, payload).map_err(|_| byte_limit())?;
+    // Group the small writes from the typed JSON traversal for the digest.
+    let mut buffered = std::io::BufWriter::with_capacity(8192, &mut output);
+    json::to_writer(&mut buffered, payload).map_err(|_| byte_limit())?;
+    buffered.flush().map_err(|_| byte_limit())?;
+    drop(buffered);
     Ok(output.finish())
 }
 
@@ -451,11 +485,35 @@ impl Write for LimitedBytes {
     }
 }
 
-pub(super) fn matches_restored_snapshot(record: &Record, catalog: &CompiledCatalog) -> bool {
-    record.payload.snapshot == catalog_snapshot_value(catalog)
+pub(super) fn matches_restored_snapshot(mut record: Record, catalog: &CompiledCatalog) -> bool {
+    // Compare the entire header, including the absence of unknown fields.
+    // Allocate and compare only one projected service at a time.
+    let Some(services) = record
+        .payload
+        .snapshot
+        .as_object_mut()
+        .and_then(|object| object.remove("services"))
+    else {
+        return false;
+    };
+    let json::Value::Array(services) = services else {
+        return false;
+    };
+    let routes = catalog.route_views();
+    record.payload.snapshot
+        == json::json!({
+            "generation": catalog.generation.0,
+            "generated_at_unix_millis": catalog.generated_at_unix_millis,
+            "bindings": [],
+            "policy_digests": [],
+        })
+        && routes.len() == services.len()
+        && routes.zip(services).all(|(route, stored)| {
+            json::to_value(projection::Service(route)).is_ok_and(|value| value == stored)
+        })
 }
 
-/// Direct canonical traversal avoids a second owned public route snapshot.
+#[cfg(test)]
 pub(super) fn catalog_snapshot_value(catalog: &CompiledCatalog) -> json::Value {
     let services = catalog
         .route_views()

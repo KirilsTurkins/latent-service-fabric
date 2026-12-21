@@ -79,12 +79,24 @@ impl Oracle {
             });
         }
         let mut order = (0..capacity).collect::<Vec<_>>();
-        order
-            .sort_unstable_by(|left, right| entries[*left].revision.cmp(&entries[*right].revision));
+        let services = if plan.shape == "shared" {
+            1
+        } else {
+            plan.publications() as usize
+        };
+        order.sort_unstable_by(|left, right| {
+            (left % services, &entries[*left].revision)
+                .cmp(&(right % services, &entries[*right].revision))
+        });
+        let mut previous = None;
         let mut total = 0_u64;
         let weighted = order
             .into_iter()
             .map(|index| {
+                if previous != Some(index % services) {
+                    total = 0;
+                    previous = Some(index % services);
+                }
                 total += if updated && index == 0 { 2 } else { 1 };
                 (index, total)
             })
@@ -97,12 +109,23 @@ impl Oracle {
     }
 
     fn selected(&self, plan: &Plan, input: &Input) -> usize {
-        if plan.shape != "shared" || input.target.route.is_some() {
+        if (!plan.aliases && plan.shape != "shared") || input.target.route.is_some() {
             return usize::try_from(input.index).expect("bounded fixture index");
         }
-        let total = self.weighted.last().expect("nonempty oracle").1;
+        let services = if plan.shape == "shared" {
+            1
+        } else {
+            plan.publications() as usize
+        };
+        let group = input.index as usize % services;
+        let start = self.weighted.partition_point(|(n, _)| n % services < group);
+        let end = self
+            .weighted
+            .partition_point(|(n, _)| n % services <= group);
+        let candidates = &self.weighted[start..end];
+        let total = candidates.last().expect("nonempty oracle").1;
         let bucket = selection_hash(&input.target, &input.key) % total;
-        self.weighted[self.weighted.partition_point(|(_, end)| *end <= bucket)].0
+        candidates[candidates.partition_point(|(_, end)| *end <= bucket)].0
     }
 
     pub fn validate(
@@ -140,7 +163,7 @@ impl Oracle {
         let encoded = JsonManifestCodec::default()
             .encode_deployment(&deployment)
             .map_err(|_| "catalog expected deployment encoding")?;
-        if resolved.attributes.len() != 2
+        if resolved.attributes.len() != 3
             || resolved
                 .attributes
                 .get("lsf.deployment")
@@ -209,11 +232,48 @@ pub(in crate::standalone::measurements::comparison) fn selection_hash(
     u64::from_be_bytes(digest[..8].try_into().expect("SHA prefix"))
 }
 
-pub(in crate::standalone::measurements::comparison) fn outcome(result: &Outcome) -> Result<Value> {
+pub(in crate::standalone::measurements::comparison) fn outcome(
+    node: &Node,
+    result: &Outcome,
+) -> Result<Value> {
+    use latent_artifacts::ArtifactRepository;
     Ok(match result {
-        Ok(value) => json!({"result":{"revision":value.revision.0,"release":value.release.0,
+        Ok(value) => {
+            // Each fixture has one exact publication per digest. Check the
+            // independently selected repository identity outside the timed
+            // resolve before projecting the two historical oracle fields.
+            let expected = node
+                .artifacts
+                .select_execution_publication(&value.target.tenant, &value.release, None)
+                .map_err(platform)?
+                .ok_or("missing catalog publication")?;
+            if value.publication.as_ref() != Some(&expected.id)
+                || value.attributes.get("lsf.publication").map(String::as_str)
+                    != Some(expected.id.as_str())
+                || value.attributes.len() != 3
+            {
+                return Err("catalog resolved publication mismatch".into());
+            }
+            let attributes = std::collections::BTreeMap::from([
+                (
+                    "lsf.deployment",
+                    value
+                        .attributes
+                        .get("lsf.deployment")
+                        .ok_or("missing deployment")?,
+                ),
+                (
+                    "lsf.exports",
+                    value
+                        .attributes
+                        .get("lsf.exports")
+                        .ok_or("missing exports")?,
+                ),
+            ]);
+            json!({"result":{"revision":value.revision.0,"release":value.release.0,
             "generation":value.route_generation.0.to_string(),
-            "attributes_digest":content_digest(&serde_json::to_vec(&value.attributes)?).0}}),
+            "attributes_digest":content_digest(&serde_json::to_vec(&attributes)?).0}})
+        }
         Err(error) => json!({"error":observation::error(error)}),
     })
 }
@@ -249,7 +309,7 @@ pub(super) fn normal(
                 let result = node.deployments.resolve(&value.target, Some(&value.key));
                 let elapsed = begin.elapsed().as_nanos();
                 counts.returned(Operation::Resolve, result.is_ok());
-                let mut row = outcome(&result)?;
+                let mut row = outcome(node, &result)?;
                 row["ordinal"] = json!(ordinal.to_string());
                 row["index"] = json!(value.index.to_string());
                 row["elapsed_nanos"] = json!(elapsed.to_string());

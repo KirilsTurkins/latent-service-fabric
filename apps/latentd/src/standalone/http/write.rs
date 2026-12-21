@@ -17,13 +17,30 @@ pub(super) async fn delivery<W: AsyncWrite + Unpin>(
         .remaining_body()
         .map_err(|_| io::ErrorKind::TimedOut)?;
     let first = body.len().min(BODY_CHUNK);
-    let mut head = Vec::with_capacity(super::head::MAX_HEAD + first);
-    head.extend_from_slice(format!("HTTP/1.1 {} Response\r\n", delivery.status()).as_bytes());
+    // Status, connection, content length, field prefixes and final CRLF
+    // fit in 128 bytes even for the widest integer fields. Count the
+    // remaining immutable bytes before allocating the charged first write.
+    let fields = || delivery.headers().chain(browser::security_headers(scheme));
+    let fixed = 128
+        + delivery
+            .media_type()
+            .unwrap_or("application/octet-stream")
+            .len();
+    let capacity = fields().fold(fixed, |n, header| {
+        n + header.name.len() + header.value.len() + 4
+    });
+    let vectored = first > 0 && socket.is_write_vectored();
+    let additional = if vectored { 0 } else { first };
+    let mut head = Vec::with_capacity(capacity.min(super::head::MAX_HEAD) + additional);
+    std::io::Write::write_fmt(
+        &mut head,
+        format_args!("HTTP/1.1 {} Response\r\n", delivery.status()),
+    )?;
     if close {
         head.extend_from_slice(b"Connection: close\r\n");
     }
     if let Some(length) = delivery.content_length() {
-        head.extend_from_slice(format!("Content-Length: {length}\r\n").as_bytes());
+        std::io::Write::write_fmt(&mut head, format_args!("Content-Length: {length}\r\n"))?;
     }
     if let Some(media) = delivery.media_type() {
         head.extend_from_slice(b"Content-Type: ");
@@ -32,7 +49,7 @@ pub(super) async fn delivery<W: AsyncWrite + Unpin>(
     } else {
         head.extend_from_slice(b"Content-Type: application/octet-stream\r\n");
     }
-    for header in delivery.headers().chain(browser::security_headers(scheme)) {
+    for header in fields() {
         head.extend_from_slice(header.name.as_bytes());
         head.extend_from_slice(b": ");
         head.extend_from_slice(header.value);
@@ -44,8 +61,12 @@ pub(super) async fn delivery<W: AsyncWrite + Unpin>(
     }
     // Let the first authorized transport poll carry both the response headers
     // and its first bounded body chunk. A short JSON result fits completely.
-    head.extend_from_slice(&body[..first]);
-    current(&delivery, socket.write_all(&head)).await?;
+    if vectored {
+        current(&delivery, write_pair(socket, &head, &body[..first])).await?;
+    } else {
+        head.extend_from_slice(&body[..first]);
+        current(&delivery, socket.write_all(&head)).await?;
+    }
     current(&delivery, socket.flush()).await?;
     drop(head);
     delivery
@@ -75,6 +96,25 @@ pub(super) async fn delivery<W: AsyncWrite + Unpin>(
         delivery.advance(n).map_err(|_| io::ErrorKind::TimedOut)?;
     }
     delivery.finish().map_err(|_| io::ErrorKind::TimedOut)?;
+    Ok(())
+}
+
+/// Both slices stay owned and charged by the caller. A short write may
+/// stop inside either slice, including the boundary between head and body.
+pub(super) async fn write_pair<W: AsyncWrite + Unpin>(
+    socket: &mut W,
+    head: &[u8],
+    body: &[u8],
+) -> io::Result<()> {
+    let mut parts = [io::IoSlice::new(head), io::IoSlice::new(body)];
+    let mut remaining = &mut parts[..];
+    while !remaining.is_empty() {
+        let n = socket.write_vectored(remaining).await?;
+        if n == 0 {
+            return Err(io::ErrorKind::WriteZero.into());
+        }
+        io::IoSlice::advance_slices(&mut remaining, n);
+    }
     Ok(())
 }
 

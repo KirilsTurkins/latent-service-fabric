@@ -60,15 +60,24 @@ struct InvocationTrace {
     baggage: Vec<(String, String)>,
 }
 
+#[cfg(not(feature = "backend-http"))]
 pub fn request(value: &Request) -> String {
-    encode(&frame(value))
+    encode(&frame(value), Vec::with_capacity(1024))
 }
 
 #[cfg(feature = "backend-http")]
-pub fn render_request(value: &Request, backend: Option<super::backend::Data>) -> String {
+pub async fn render_request(value: &Request) -> String {
+    // All identity fields are activation-scoped. The prepare and render calls
+    // receive independent JS objects, both derived from this one sealed context.
     let mut input = frame(value);
-    input.backend = backend;
-    encode(&input)
+    let prepared = encode(&input, Vec::with_capacity(1024));
+    let Some(backend) = super::backend::load(&prepared).await else {
+        return prepared;
+    };
+    input.backend = Some(backend);
+    let mut buffer = prepared.into_bytes();
+    buffer.clear();
+    encode(&input, buffer)
 }
 
 fn frame(value: &Request) -> Input<'_> {
@@ -123,8 +132,8 @@ fn frame(value: &Request) -> Input<'_> {
     }
 }
 
-fn encode(input: &Input<'_>) -> String {
-    let mut output = Capped(Vec::new());
+fn encode(input: &Input<'_>, buffer: Vec<u8>) -> String {
+    let mut output = Capped(buffer);
     serde_json::to_writer(&mut output, input).expect("renderer-request-frame-limit");
     String::from_utf8(output.0).expect("JSON is UTF-8")
 }

@@ -195,7 +195,12 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
     head.collector
         .append(&buffer[end..used])
         .map_err(|e| e.status().unwrap_or(0))?;
-    read_body(socket, shared, buffer, &mut head, used - end, deadline).await?;
+    // Clear exactly the initialized request bytes before a body read or
+    // activation. Zeroizing still covers the entire storage on every exit.
+    buffer[..used].zeroize();
+    if used - end < head.content_length {
+        read_body(socket, shared, buffer, &mut head, used - end, deadline).await?;
+    }
     deliver(socket, shared, head, selected, deadline, close).await
 }
 async fn deliver<S: AsyncRead + AsyncWrite + Unpin>(
@@ -257,7 +262,6 @@ async fn read_body<S: AsyncRead + Unpin>(
     deadline: IncomingDeadline,
 ) -> Result<(), u16> {
     let mut remaining = head.content_length - received;
-    buffer.zeroize();
     let body_until = Instant::from_std(deadline.monotonic())
         .min(Instant::now() + millis(shared.settings.limits.body_timeout_millis));
     while remaining != 0 {
@@ -266,9 +270,9 @@ async fn read_body<S: AsyncRead + Unpin>(
         head.collector
             .append(&buffer[..n])
             .map_err(|e| e.status().unwrap_or(0))?;
+        buffer[..n].zeroize();
         remaining -= n;
     }
-    buffer.zeroize();
     Ok(())
 }
 async fn read_head<S: AsyncRead + Unpin>(

@@ -201,13 +201,27 @@ async fn delivery<W: AsyncWrite + Unpin>(
     {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    socket.write_all(head.as_bytes()).await?;
+    let body =
+        if response.request.head || response.code == 304 || response.request.redirect.is_some() {
+            &[][..]
+        } else {
+            response.buffer.bytes.as_slice()
+        };
+    let mut pieces = body.chunks(16 * 1024);
+    if !body.is_empty() && socket.is_write_vectored() {
+        crate::standalone::http::write::write_pair(
+            socket,
+            head.as_bytes(),
+            pieces.next().expect("nonempty representation"),
+        )
+        .await?;
+    } else {
+        socket.write_all(head.as_bytes()).await?;
+    }
     socket.flush().await?;
-    if !response.request.head && response.code != 304 && response.request.redirect.is_none() {
-        for chunk in response.buffer.bytes.chunks(16 * 1024) {
-            socket.write_all(chunk).await?;
-            socket.flush().await?;
-        }
+    for chunk in pieces {
+        socket.write_all(chunk).await?;
+        socket.flush().await?;
     }
     Ok(())
 }

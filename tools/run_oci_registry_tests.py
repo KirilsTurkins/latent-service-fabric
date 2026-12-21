@@ -366,7 +366,8 @@ def main(argv: list[str] | None = None) -> int:
                 environment["LSF_OCI_PROVENANCE_INPUT"] = str(arguments.provenance_input.resolve())
             row = rows[policy["suiteIds"][0]]
             selected = ([WEB_TEST] if web else [case for case in row["expectedIgnored"]
-                        if case != "bearer::real_harbor_bearer_roundtrip" and
+                        if case not in ("bearer::real_harbor_bearer_roundtrip",
+                                        "performance::benchmark_tls_registry_delivery") and
                         (arguments.provenance_input is not None or case != "real_observed_build_provenance_roundtrip")])
             execute(owner, row, arguments.test_manifest, environment, selected=selected,
                     timeout=180, binary=arguments.test_binary)

@@ -1,8 +1,8 @@
-use latent_core::{ActivationPhase, BudgetConsumption, Metadata, ResourceBudget};
+use latent_core::{ActivationPhase, BudgetConsumption, ResourceBudget};
 
 use crate::{
     ActivationObservation, ActivationObservationKind, ActivationOutcomeClass,
-    ActivationTerminalObservation, LogRecord, LogSeverity, MetricKind, SpanRecord,
+    ActivationTerminalObservation, MetricKind,
 };
 
 use super::{formatting, Correlation, SharedActivationObserver};
@@ -16,34 +16,9 @@ impl SharedActivationObserver {
             return;
         }
         let stage = formatting::stage(&event.kind);
-        if let ActivationObservationKind::Phase { sequence, .. } = event.kind {
-            if let Some(log) = super::PhaseLog::new(
-                &correlation.context,
-                self.config.maximum_field_value_bytes,
-                stage,
-                sequence,
-                micros(event.elapsed),
-                event.occurred_at_unix_millis,
-            ) {
-                self.lifecycle_count(stage, event.occurred_at_unix_millis);
-                self.submitted(&self.telemetry.try_phase_log(log));
-                return;
-            }
-        }
-        let mut attributes =
-            formatting::attributes(&correlation.context, self.config.maximum_field_value_bytes);
-        attributes.insert("stage".to_owned(), stage.to_owned());
-        attributes.insert(
-            "elapsed_micros".to_owned(),
-            micros(event.elapsed).to_string(),
-        );
         match &event.kind {
-            ActivationObservationKind::Phase { sequence, .. } => {
-                attributes.insert("sequence".to_owned(), sequence.to_string());
-            }
             ActivationObservationKind::Cancellation(disposition) => {
                 let result = formatting::cancellation(*disposition);
-                attributes.insert("result".to_owned(), result.to_owned());
                 self.emit_metric(
                     "latent.activation.cancellations",
                     MetricKind::Counter,
@@ -55,7 +30,6 @@ impl SharedActivationObserver {
             }
             ActivationObservationKind::Cleanup(disposition) => {
                 let disposition = formatting::cleanup(*disposition);
-                attributes.insert("cleanup".to_owned(), disposition.to_owned());
                 self.emit_metric(
                     "latent.execution.cleanup",
                     MetricKind::Counter,
@@ -66,19 +40,18 @@ impl SharedActivationObserver {
                 );
             }
             ActivationObservationKind::Terminal(terminal) => {
-                terminal_attributes(&mut attributes, terminal);
                 self.terminal_metrics(correlation, terminal, event);
                 if terminal.class != ActivationOutcomeClass::GuestSuccess {
                     self.lifecycle_count("failure", event.occurred_at_unix_millis);
-                    let mut failure = attributes.clone();
-                    failure.insert("stage".to_owned(), "failure".to_owned());
-                    self.lifecycle_log(correlation, event, "failure", failure);
+                    self.lifecycle_log(correlation, event, "failure");
                 }
             }
-            ActivationObservationKind::Received | ActivationObservationKind::AdmittedGrant(_) => {}
+            ActivationObservationKind::Phase { .. }
+            | ActivationObservationKind::Received
+            | ActivationObservationKind::AdmittedGrant(_) => {}
         }
         self.lifecycle_count(stage, event.occurred_at_unix_millis);
-        self.lifecycle_log(correlation, event, stage, attributes);
+        self.lifecycle_log(correlation, event, stage);
     }
 
     fn lifecycle_count(&self, stage: &'static str, timestamp: u64) {
@@ -115,53 +88,6 @@ impl SharedActivationObserver {
                 event.occurred_at_unix_millis,
             );
         }
-    }
-
-    fn lifecycle_log(
-        &self,
-        correlation: &Correlation,
-        event: &ActivationObservation,
-        stage: &str,
-        attributes: Metadata,
-    ) {
-        let (severity, status) = match &event.kind {
-            ActivationObservationKind::Terminal(terminal) => match terminal.class {
-                ActivationOutcomeClass::GuestSuccess => (LogSeverity::Info, "ok"),
-                ActivationOutcomeClass::GuestDomainError => (LogSeverity::Warn, "declared_error"),
-                ActivationOutcomeClass::PlatformFailure => (LogSeverity::Error, "error"),
-            },
-            ActivationObservationKind::Cancellation(_) => (LogSeverity::Info, "cancel_requested"),
-            _ => (LogSeverity::Info, "ok"),
-        };
-        let trace = formatting::trace(&correlation.context, self.config.maximum_field_value_bytes);
-        let log = |trace, attributes| {
-            self.submitted(&self.telemetry.try_emit_log(LogRecord {
-                severity,
-                body: format!("activation {stage}"),
-                trace: Some(trace),
-                attributes,
-                observed_at_unix_millis: event.occurred_at_unix_millis,
-            }));
-        };
-        if stage != "completion" || !matches!(event.kind, ActivationObservationKind::Terminal(_)) {
-            log(trace, attributes);
-            return;
-        }
-        log(trace.clone(), attributes.clone());
-        // Translate the monotonic duration against one captured wall origin;
-        // a wall-clock rollback never creates a backwards span or fake latency.
-        let started = correlation.received_at.saturating_mul(1_000_000);
-        let elapsed = u64::try_from(event.elapsed.as_nanos()).unwrap_or(u64::MAX);
-        let ended = started.saturating_add(elapsed);
-        self.submitted(&self.telemetry.try_emit_span(SpanRecord {
-            name: "latent.activation".to_owned(),
-            trace,
-            parent_span_id: None,
-            started_at_unix_nanos: started,
-            ended_at_unix_nanos: ended,
-            status: status.to_owned(),
-            attributes,
-        }));
     }
 
     fn grants(&self, grant: &ResourceBudget, timestamp: u64) {
@@ -289,22 +215,7 @@ impl SharedActivationObserver {
     }
 }
 
-fn terminal_attributes(attributes: &mut Metadata, terminal: &ActivationTerminalObservation) {
-    attributes.insert("outcome".to_owned(), terminal.class.as_str().to_owned());
-    attributes.insert(
-        "terminal_state".to_owned(),
-        formatting::terminal(terminal.terminal_state).to_owned(),
-    );
-    attributes.insert("sequence".to_owned(), terminal.sequence.to_string());
-    if let Some(code) = terminal.platform_code {
-        attributes.insert("error_code".to_owned(), code.wire_code().to_owned());
-    }
-    for (name, value) in consumption(&terminal.consumption) {
-        attributes.insert(name.to_owned(), value.to_string());
-    }
-}
-
-fn consumption(value: &BudgetConsumption) -> [(&'static str, u64); 4] {
+pub(super) fn consumption(value: &BudgetConsumption) -> [(&'static str, u64); 4] {
     [
         ("cpu_fuel", value.cpu_fuel),
         ("memory_bytes", value.peak_memory_bytes),
@@ -313,7 +224,7 @@ fn consumption(value: &BudgetConsumption) -> [(&'static str, u64); 4] {
     ]
 }
 
-fn micros(value: std::time::Duration) -> u64 {
+pub(super) fn micros(value: std::time::Duration) -> u64 {
     u64::try_from(value.as_micros()).unwrap_or(u64::MAX)
 }
 
