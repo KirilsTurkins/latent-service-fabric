@@ -27,7 +27,7 @@ from tools.stage_runtime_wit import copy_wit_tree, dependencies
 from tools import guest_authoring_frontend, guest_compatibility_build, guest_dependency_inputs, guest_resources
 
 BUILD_TYPE = "https://latent.dev/build/c-guest/v1"
-RECIPE = ("tools/c_capsule.py", "tools/c_capsule_project.py", "tools/c_capsule_build.py",
+RECIPE = ("tools/c_guest/zig_reactor.py", "tools/c_capsule.py", "tools/c_capsule_project.py", "tools/c_capsule_build.py",
           "tools/application_dependencies.py", "tools/application_dependency_store.py", "tools/application_dependency_tools.py",
           "tools/c_application_dependencies.py", "tools/c_static_symbols.py", "tools/c_static_archive_build.py",
           "tools/c_dependency_authoring.py",
@@ -114,7 +114,8 @@ def source_profile(work, temporary, project, files, runtime_profile, defines):
 
 
 def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path | None, repository: str,
-          *, installed: dict[str, Path] | None = None, _deadline: float | None = None) -> Path:
+          *, installed: dict[str, Path] | None = None, _deadline: float | None = None,
+          kit_reactor: bool = False) -> Path:
     if _deadline is not None and (type(_deadline) not in (int, float) or not math.isfinite(_deadline)
                                  or _deadline <= time.monotonic() + 5):
         raise ValueError('C-build-original-owner-deadline')
@@ -198,6 +199,9 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 compiler.select_threading_clock_inputs()
             if use_closed_headers:
                 compiler.select_closed_header_inputs()
+            if (kit_reactor and installed is not None and not threaded and not use_closed_headers
+                    and closure is None and runtime_profile == standard_facilities.DEFAULT):
+                compiler.select_kit_reactor()
             materials = observed_compiler_materials(compiler, threaded=threaded)
             paths = {"contracts-tool": checked_path(contracts_tool)}
             if packager is not None:

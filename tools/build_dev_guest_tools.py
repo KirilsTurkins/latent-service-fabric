@@ -432,6 +432,9 @@ def main() -> int:
         if name == "zig":
             distribution.copy(archive, payload / "sdk/zig.tar.xz")
             (payload / "sdk/zig-inputs.json").write_bytes(zig_index(archive))
+            if args.language == "c":
+                from tools.c_guest import zig_reactor
+                zig_reactor.prepare(payload / "sdk")
             with tarfile.open(archive, "r:xz") as source:
                 member = source.getmember("zig-x86_64-linux-" + ZIG_VERSION + "/LICENSE")
                 require(member.isfile() and member.size <= 65536, "zig-license-required")

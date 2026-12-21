@@ -221,6 +221,15 @@ build key and component digest. Include all pre-dispatch decisions and stop
 the timer after process exit. Report setup, first build and cleanup separately.
 A changed command must rebuild. An unchanged command must reuse its build.
 
+For a closed, single-threaded C project with the default headers and no
+dependency graph, the installed compiler links the WASI reactor startup
+object, libc, Zig C support and compiler runtime from the signed kit. The kit
+builder compiles those four inputs with the pinned Zig distribution. Each
+build records and rechecks their digests and recompiles the application and
+its bindings. The original source toolchain remains available for captured
+dependencies, other profiles and standalone builds. No application object or
+Zig cache is shared between projects.
+
 For a Rust project that only exports the generated service, the installed
 compiler can use its pinned `wit-bindgen` CLI to emit the export bindings.
 It compiles the locked runtime crate without the host procedural macro

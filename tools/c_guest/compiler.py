@@ -139,6 +139,7 @@ class Compiler:
         self.isolation = None
         self.paths: dict[str, Path] = {}
         self.materials: dict[str, dict] = {}
+        self.reactor_flags: list[str] = []
         self.compiler_edges = None
         self.compiler_edge_sources = {}
         config = config or tomllib.loads((ROOT / "tools/toolchain.toml").read_text())
@@ -330,6 +331,18 @@ class Compiler:
         if self.isolation is not None:
             self.isolation.receipt['c11PrivateIntAtomics'] = file_identity(target, target.name)
         return target, observed
+
+    def select_kit_reactor(self) -> None:
+        from tools.c_guest import zig_reactor
+        if self.isolation is not None or self.reactor_flags:
+            raise ValueError("unexpected installed C reactor selection")
+        inputs, flags = zig_reactor.installed(self.paths)
+        # Bind and subsequently recheck the same inputs as the rest of the
+        # compiler distribution. They cannot be supplied by a project.
+        materials = {name: file_identity(path, name, zig_reactor.MAXIMUM) for name, path in inputs.items()}
+        self.paths.update(inputs)
+        self.materials.update(materials)
+        self.reactor_flags = flags
 
     def check_unchanged(self) -> None:
         self.closed_filesystem.check_unchanged()
@@ -542,6 +555,12 @@ class Compiler:
                    "-Wl,--no-entry", "-Wl,--export-memory", "-Wl,-z,stack-size=65536",
                    f"-Wl,--max-memory={memory_bytes}", "-I", str(generated),
                    "-I", str(self.sdk / "include"), *map(str, sources)]
+        if self.reactor_flags:
+            if (threaded or self.isolation is not None or static_libraries or dependency_sources
+                    or use_closed_headers or runtime_profile != standard_facilities.DEFAULT):
+                raise ValueError("installed C reactor is limited to the closed single-threaded target")
+            offset = command.index(str(sources[0]))
+            command[offset:offset] = self.reactor_flags
         if atomic_object is not None:
             command.insert(command.index(str(sources[0])), str(atomic_object))
         if use_closed_headers:
