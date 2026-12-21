@@ -156,7 +156,13 @@ impl LifecycleRecord {
         self.fields(|key, value| visit(key, value.width()));
     }
 
-    pub(crate) fn bytes(&self) -> Option<usize> {
+    pub(crate) fn checked_bytes(&self, config: &TelemetryPipelineConfig) -> Option<usize> {
+        let limit = config.maximum_attribute_value_bytes;
+        let mut valid =
+            self.context.trace_id.0.len() <= limit && self.context.span_id.0.len() <= limit;
+        if let Entry::Span { status, .. } = self.entry {
+            valid &= SPAN.len() <= limit && status.len() <= limit;
+        }
         let size = match &self.entry {
             Entry::Log { body, .. } => body.capacity(),
             Entry::Span { status, .. } => SPAN.len() + status.len(),
@@ -170,27 +176,11 @@ impl LifecycleRecord {
         self.widths(|key, len| {
             bytes = bytes.saturating_add(key.len()).saturating_add(len);
             count += 1;
+            valid &= key.len() <= config.maximum_attribute_name_bytes && len <= limit;
         });
-        bytes.checked_add(record::map_allowance(count)?)
-    }
-
-    pub(crate) fn valid(&self, config: &TelemetryPipelineConfig) -> bool {
-        let limit = config.maximum_attribute_value_bytes;
-        let mut valid =
-            self.context.trace_id.0.len() <= limit && self.context.span_id.0.len() <= limit;
-        if let Entry::Span { status, .. } = self.entry {
-            valid &= SPAN.len() <= limit && status.len() <= limit;
-        }
-        let mut count = 0;
-        self.widths(|name, len| {
-            count += 1;
-            valid &= name.len() <= config.maximum_attribute_name_bytes && len <= limit;
-        });
-        valid
-            && count <= config.maximum_attributes
-            && self
-                .bytes()
-                .is_some_and(|b| b <= config.maximum_record_bytes)
+        bytes = bytes.checked_add(record::map_allowance(count)?)?;
+        (valid && count <= config.maximum_attributes && bytes <= config.maximum_record_bytes)
+            .then_some(bytes)
     }
 
     pub(crate) fn materialize(self, maximum: usize) -> TelemetryRecord {

@@ -158,9 +158,9 @@ async fn worker(
                     .await;
                 }
             },
-            PipelineCommand::LifecycleRecord(log) => match &sink {
+            PipelineCommand::LifecycleRecord(log, bytes) => match &sink {
                 Exporter::Local(local) => {
-                    export_local(|| local.push_lifecycle_record(log), &counters)
+                    export_local(|| local.push_lifecycle_record(log, bytes), &counters)
                 }
                 Exporter::Sink(_) => {
                     export_record(log.materialize(usize::MAX), None, &sink, &config, &counters)

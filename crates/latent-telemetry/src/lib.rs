@@ -106,4 +106,14 @@ pub trait ActivationObserver: Send + Sync {
     /// Nonblocking observation of a committed lifecycle transition. The context
     /// deliberately excludes payloads, claims, baggage, and diagnostic messages.
     fn on_observation(&self, context: &ActivationObservationContext, event: &ActivationObservation);
+
+    /// The node can share its immutable projection. Consumers retaining it must
+    /// bound spare allocation capacity as well as validated string lengths.
+    fn on_shared_observation(
+        &self,
+        context: &std::sync::Arc<ActivationObservationContext>,
+        event: &ActivationObservation,
+    ) {
+        self.on_observation(context, event);
+    }
 }
