@@ -24,10 +24,33 @@ function child(args) {
   return result.stdout;
 }
 
+test('the website installer omits the interactive initializer', () => {
+  const bundle = path.join(root, 'toolchain/node_modules/npm');
+  const manifest = JSON.parse(fs.readFileSync(path.join(bundle, 'package.json')));
+  const lock = JSON.parse(fs.readFileSync(path.join(root, 'toolchain/package-lock.json')));
+  for (const name of ['init-package-json', 'promzard']) {
+    assert.equal(manifest.dependencies[name], undefined);
+    assert.ok(!manifest.bundleDependencies.includes(name));
+    assert.ok(!fs.existsSync(path.join(bundle, 'node_modules', name)));
+    assert.ok(!Object.keys(lock.packages).some(key => key.endsWith(`/node_modules/${name}`)));
+  }
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'lsf-npm-init-'));
+  try {
+    const result = spawnSync(process.execPath, [path.join(bundle, 'bin/npm-cli.js'), 'init', '--yes', '--offline'],
+      {cwd, encoding: 'utf8', timeout: 10000});
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /npm init is unavailable in the LSF website toolchain/);
+    assert.ok(!fs.existsSync(path.join(cwd, 'package.json')));
+  } finally {
+    fs.rmSync(cwd, {force: true, recursive: true});
+  }
+});
+
 test('npm consumes the exact prepared package versions and dependency graph', () => {
   const source = JSON.parse(fs.readFileSync(path.join(root, 'toolchain/source.json')));
   const lock = JSON.parse(fs.readFileSync(path.join(root, 'toolchain/package-lock.json')));
-  assert.equal(source.profile, 'npm-12.2.3-lsf-bundle-v9');
+  assert.equal(source.profile, 'npm-12.2.3-lsf-bundle-v10');
   assert.deepEqual(Object.fromEntries(source.patches.map(pin => [pin.name, pin.version])), {
     'ip-address': '10.7.7', undici: '6.29.2', 'brace-expansion': '5.1.5', 'http-cache-semantics': '4.3.0',
     'postcss-selector-parser': '7.2.1', tar: '8.1.9',

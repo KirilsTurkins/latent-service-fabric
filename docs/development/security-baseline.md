@@ -104,7 +104,7 @@ code cannot silently preserve that allowance. NuGet source configuration files
 and custom `dependencies.lock.json` files participate in manifest discovery.
 
 The [website toolchain](website.md) builds a deterministic
-`npm-12.2.3-lsf-bundle-v9` distribution. The
+`npm-12.2.3-lsf-bundle-v10` distribution. The
 [repair policy](../../.github/security/npm-source-repairs.json)
 identifies the exact input files for the npm bundle, the website
 and the framework examples. The [independent verifier](../../tools/security_npm_sources.py)
@@ -112,6 +112,12 @@ downloads authenticated archives as data, checks complete file bytes
 before and after each source change, reconstructs the distributions
 and checks all three locks. It executes neither the builder nor the
 downloaded packages.
+
+The installer omits `init-package-json` and `promzard` from the archive and
+the dependency graph. Its `init` command fails before creating a project.
+Preparation and independent reconstruction reject any nested copy of
+either dependency. The installed package test checks that the lock and
+the extracted tree agree.
 
 The upstream glob and minimatch packages take part in normal advisory
 scanning. Changes to the npm consumers preserve workspace selection and

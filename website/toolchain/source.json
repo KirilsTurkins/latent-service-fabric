@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "profile": "npm-12.2.3-lsf-bundle-v9",
+  "profile": "npm-12.2.3-lsf-bundle-v10",
   "base": {
     "name": "npm",
     "version": "12.2.3",
@@ -154,6 +154,6 @@
   ],
   "bundleRepair": {
     "path": "repairs/npm-consumers.json",
-    "sha256": "6554e3820c2885bf7f2da6ec709d3e3245e26c32c8295a00bcc7619bff96738a"
+    "sha256": "c8c5621c83433820d763da80cc31cf5deb7997a5da2107f1a4894d8c5a69a425"
   }
 }

@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import json
 import re
 import tarfile
 import urllib.request
@@ -134,6 +135,7 @@ NEW_MEMBER = "@isaacs/nonrecursive-glob-match"
 
 
 BUNDLE_REPAIR_FILES = {
+    "lib/commands/init.js",
     "node_modules/pacote/lib/dir.js",
     "node_modules/pacote/lib/fetcher.js",
     "lib/utils/tar.js",
@@ -148,7 +150,7 @@ BUNDLE_REPAIR_FILES = {
 def bundle_source_repair(files: dict, repair: dict, base: dict) -> dict:
     """Independently reconstruct the fixed npm bundle without executing it."""
     require(set(repair) == {"schema", "profile", "name", "version", "upstreamIntegrity", "files"}
-            and repair["schema"] == 1 and repair["profile"] == "npm-12.2.3-lsf-consumer-compat-v1"
+            and repair["schema"] == 1 and repair["profile"] == "npm-12.2.3-lsf-consumer-compat-v2"
             and repair["name"] == base["name"] and repair["version"] == base["version"]
             and repair["upstreamIntegrity"] == base["integrity"], "npm-bundle-repair-identity")
     rows = repair["files"]
@@ -207,7 +209,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
                 "npm-repair-control-input-drift")
     source = decode_json(read_file(repo, "website/toolchain/source.json"))
     require(set(source) == {"schema", "profile", "base", "patches", "libraries", "repairs", "bundleRepair"}
-            and source["schema"] == 1 and source["profile"] == "npm-12.2.3-lsf-bundle-v9"
+            and source["schema"] == 1 and source["profile"] == "npm-12.2.3-lsf-bundle-v10"
             and isinstance(source["patches"], list) and len(source["patches"]) == len(BUNDLE_PACKAGES)
             and isinstance(source["libraries"], list)
             and [pin.get("name") for pin in source["libraries"]] == ["braces", "deepmerge"], "npm-repair-source-profile")
@@ -255,7 +257,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
             "npm-repair-bundle-graph")
     reviewed = policy["bundle_repair"]
     require(set(reviewed) == {"profile", "repair_sha256"}
-            and reviewed["profile"] == "npm-12.2.3-lsf-consumer-compat-v1", "npm-bundle-repair-policy")
+            and reviewed["profile"] == "npm-12.2.3-lsf-consumer-compat-v2", "npm-bundle-repair-policy")
     repair_path = "website/toolchain/repairs/npm-consumers.json"
     repair_raw = read_file(repo, repair_path).replace(b"\r\n", b"\n")
     require(len(repair_raw) <= 65536 and digest(repair_raw) == reviewed["repair_sha256"]
@@ -296,6 +298,22 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
             bundle = {path: item for path, item in bundle.items() if not path.startswith("package/node_modules/cssesc/")}
         bundle = {key: value for key, value in bundle.items() if not key.startswith(prefix)}
         bundle.update({prefix + key.removeprefix("package/"): value for key, value in material[name].items()})
+    # The installer-only distribution replaces the init command and drops
+    # both the dependency and all payloads, including its transitive module.
+    require(owner.get("dependencies", {}).get("init-package-json") == "^9.0.0"
+            and owner.get("bundleDependencies", []).count("init-package-json") == 1,
+            "npm-initializer-declaration")
+    owner["dependencies"].pop("init-package-json")
+    owner["bundleDependencies"].remove("init-package-json")
+    key = "package/package.json"
+    bundle[key] = (json.dumps(owner, indent=2) + "\n").encode(), bundle[key][1]
+    for name, version in (("init-package-json", "9.0.0"), ("promzard", "4.0.0")):
+        prefix = f"package/node_modules/{name}/"
+        source_entry = decode_json(bundle[prefix + "package.json"][0])
+        require(source_entry.get("name") == name and source_entry.get("version") == version,
+                "npm-initializer-identity")
+        bundle = {k: v for k, v in bundle.items() if not k.startswith(prefix)}
+        require(not any(f"/node_modules/{name}/" in path for path in bundle), "npm-initializer-shadow")
     bundle = bundle_source_repair(bundle, decode_json(repair_raw), base)
     bundle_integrity = integrity(distribution(bundle))
     for entry in selected:
@@ -304,6 +322,8 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
         require(digest(read_file(repo, entry["lock"]).replace(b"\r\n", b"\n")) == profile["lock_sha256"],
                 "npm-repair-lock-drift")
         if entry.get("derived_bundle"):
+            require(not any(path.rsplit("node_modules/", 1)[-1] in {"init-package-json", "promzard"}
+                            for path in lock["packages"]), "npm-initializer-lock")
             require(bundle_integrity == profile["integrity"]
                     and lock["packages"]["node_modules/npm"]["integrity"] == bundle_integrity,
                     "npm-repair-bundle-distribution-drift")

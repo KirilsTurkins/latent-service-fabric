@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LIMIT = 16 * 1024 * 1024
 EXPANDED_LIMIT = 64 * 1024 * 1024
-PROFILE = "npm-12.2.3-lsf-bundle-v9"
+PROFILE = "npm-12.2.3-lsf-bundle-v10"
 OUTPUT = ROOT / "target/website-package-manager" / (PROFILE + ".tar")
 CACHE = OUTPUT.parent / "inputs"
 NETWORK_TIMEOUT = 30.0
@@ -242,6 +242,7 @@ NEW_MEMBER = "@isaacs/nonrecursive-glob-match"
 
 
 BUNDLE_REPAIR_FILES = {
+    "lib/commands/init.js",
     "node_modules/pacote/lib/dir.js",
     "node_modules/pacote/lib/fetcher.js",
     "lib/utils/tar.js",
@@ -256,7 +257,7 @@ BUNDLE_REPAIR_FILES = {
 def repair_bundle(files: dict[str, tuple[bytes, int]], repair: dict, base: dict) -> dict[str, tuple[bytes, int]]:
     """Adapt npm consumers to the upstream tar stream and workspace matching APIs."""
     if (set(repair) != {"schema", "profile", "name", "version", "upstreamIntegrity", "files"}
-            or repair["schema"] != 1 or repair["profile"] != "npm-12.2.3-lsf-consumer-compat-v1"
+            or repair["schema"] != 1 or repair["profile"] != "npm-12.2.3-lsf-consumer-compat-v2"
             or repair["name"] != base["name"] or repair["version"] != base["version"]
             or repair["upstreamIntegrity"] != base["integrity"]):
         raise ValueError("bundle repair identity")
@@ -290,6 +291,27 @@ def repair_bundle(files: dict[str, tuple[bytes, int]], repair: dict, base: dict)
             raise ValueError("bundle repair postimage drift")
         output[key] = patched, mode
     return output
+
+
+def without_project_initializer(files: dict) -> dict:
+    """The website consumes existing locks. Never ship the interactive project generator."""
+    manifest = package(files)
+    dependency = "init-package-json"
+    if (manifest.get("dependencies", {}).get(dependency) != "^9.0.0"
+            or manifest.get("bundleDependencies", []).count(dependency) != 1):
+        raise ValueError("unexpected npm project initializer")
+    del manifest["dependencies"][dependency]
+    manifest["bundleDependencies"].remove(dependency)
+    for name, version in ((dependency, "9.0.0"), ("promzard", "4.0.0")):
+        prefix = "package/node_modules/" + name + "/"
+        original = package(files, prefix)
+        if ((original.get("name"), original.get("version")) != (name, version)
+                or any("/node_modules/" + name + "/" in path and not path.startswith(prefix) for path in files)):
+            raise ValueError("unexpected bundled initializer dependency")
+        files = {path: item for path, item in files.items() if not path.startswith(prefix)}
+    path = "package/package.json"
+    files[path] = (json.dumps(manifest, indent=2) + "\n").encode(), files[path][1]
+    return files
 
 
 def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | None = None,
@@ -374,7 +396,7 @@ def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | No
     if bundle_repair is not None:
         if base_pin is None or integrity(base) != base_pin["integrity"]:
             raise ValueError("bundle repair upstream identity")
-        files = repair_bundle(files, bundle_repair, base_pin)
+        files = repair_bundle(without_project_initializer(files), bundle_repair, base_pin)
     return packed(files)
 
 
