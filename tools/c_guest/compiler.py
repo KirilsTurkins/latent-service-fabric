@@ -122,6 +122,8 @@ def threaded_flags(zig_root):
 class Compiler:
     """One caller-owned finite build. No shell, guest execution or download."""
 
+    reactor_flags: tuple[str, ...] = ()
+
     def __init__(self, temporary: Path, timeout: int = 300, *, sdk: Path = SDK,
                  platform: Path | None = ROOT / "wit/platform", config: dict | None = None,
                  commands=None, installed: dict[str, Path] | None = None,
@@ -139,7 +141,6 @@ class Compiler:
         self.isolation = None
         self.paths: dict[str, Path] = {}
         self.materials: dict[str, dict] = {}
-        self.reactor_flags: list[str] = []
         self.compiler_edges = None
         self.compiler_edge_sources = {}
         config = config or tomllib.loads((ROOT / "tools/toolchain.toml").read_text())
@@ -342,7 +343,7 @@ class Compiler:
         materials = {name: file_identity(path, name, zig_reactor.MAXIMUM) for name, path in inputs.items()}
         self.paths.update(inputs)
         self.materials.update(materials)
-        self.reactor_flags = flags
+        self.reactor_flags = tuple(flags)
 
     def check_unchanged(self) -> None:
         self.closed_filesystem.check_unchanged()

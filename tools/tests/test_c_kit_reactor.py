@@ -55,7 +55,7 @@ class ReactorTests(unittest.TestCase):
         zig_reactor.collect(self.objects, self.target)
         compiler = Compiler.__new__(Compiler)
         compiler.isolation = None
-        compiler.reactor_flags = []
+        self.assertEqual(compiler.reactor_flags, ())
         compiler.paths = dict(self.paths)
         compiler.materials = {}
         compiler.select_kit_reactor()
