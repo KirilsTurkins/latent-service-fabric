@@ -19,13 +19,17 @@ pub(super) async fn drive(
 ) {
     let mut cursor = None;
     let mut pending_receipt = None;
+    let mut next_observation = tokio::time::Instant::now();
     loop {
-        if pending_receipt.is_none() {
-            pending_receipt = receipts.try_recv().ok();
-        }
-        if let Some(receipt) = pending_receipt.take() {
+        // Drain one bounded wave before the next scan. Keep the receipt and
+        // all its reservations if the protected writer is backpressured.
+        for _ in 0..config.workers {
+            let Some(receipt) = pending_receipt.take().or_else(|| receipts.try_recv().ok()) else {
+                break;
+            };
             if let Some(pending) = record(&services, receipt).await {
                 pending_receipt = Some(pending);
+                break;
             }
         }
         let (closed, commands_retired) =
@@ -62,19 +66,25 @@ pub(super) async fn drive(
                 }
             }
         }
-        match store::counts(&services.store).await {
-            Ok(counts) => {
-                let counts_time = services.time.observe();
-                let mut state = services
-                    .shared
-                    .state
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                state.counts = counts;
-                state.counts_time = counts_time;
+        // Counts walk every historical row. Worker notifications must not
+        // trigger a full census per attempt. Fresh management reads still use
+        // refresh_counts; the due index and admission never use this snapshot.
+        if tokio::time::Instant::now() >= next_observation {
+            match store::counts(&services.store).await {
+                Ok(counts) => {
+                    let counts_time = services.time.observe();
+                    let mut state = services
+                        .shared
+                        .state
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    state.counts = counts;
+                    state.counts_time = counts_time;
+                }
+                Err(error) if backpressure(error) => {}
+                Err(error) => services.shared.fail(error),
             }
-            Err(error) if backpressure(error) => {}
-            Err(error) => services.shared.fail(error),
+            next_observation = tokio::time::Instant::now() + config.poll_interval;
         }
         // Exactly one scheduling owner and timer; receipt persistence is served
         // first. Fixed workers wait on bounded receipt slots, never own timers.
@@ -87,7 +97,7 @@ pub(super) async fn drive(
                 pending_receipt = receipt;
             },
             () = services.shared.notify.notified() => {},
-            () = tokio::time::sleep(config.poll_interval) => {},
+            () = tokio::time::sleep_until(next_observation) => {},
         }
     }
     let safe = services

@@ -69,9 +69,7 @@ impl DispatchCatalog {
             EFFECT_PREFIX,
             checkpoint,
             |key, bytes, _| {
-                crate::dispatch_store::validate_row(key, bytes)?;
-                let record = EffectRecord::decode(bytes).map_err(storage_error)?;
-                let authority = record.authority().map_err(storage_error)?;
+                let (record, authority) = crate::dispatch_store::checked_effect(key, bytes)?;
                 if matches_publication(
                     authority.scope(),
                     tenant,
@@ -79,7 +77,7 @@ impl DispatchCatalog {
                     incarnation,
                     publication,
                 ) {
-                    counts.observe(&record)?;
+                    counts.observe(&record, &authority)?;
                 }
                 Ok(())
             },
@@ -109,11 +107,8 @@ impl DispatchCatalog {
             let bytes = view
                 .get_bounded(&key, 64 * 1024)?
                 .ok_or(StoreError::Conflict)?;
-            crate::dispatch_store::validate_row(&key, &bytes)?;
-            let record = EffectRecord::decode(&bytes).map_err(storage_error)?;
-            if record.disposition().terminal()
-                || !selected(record.authority().map_err(storage_error)?.scope())
-            {
+            let (record, authority) = crate::dispatch_store::checked_effect(&key, &bytes)?;
+            if record.disposition().terminal() || !selected(authority.scope()) {
                 return Err(StoreError::Conflict);
             }
             Some(key.key)
@@ -131,9 +126,7 @@ impl DispatchCatalog {
                 512 * 1024,
             )?;
             for (key, bytes) in page.rows {
-                crate::dispatch_store::validate_row(&key, &bytes)?;
-                let record = EffectRecord::decode(&bytes).map_err(storage_error)?;
-                let authority = record.authority().map_err(storage_error)?;
+                let (record, authority) = crate::dispatch_store::checked_effect(&key, &bytes)?;
                 if record.disposition().terminal() || !selected(authority.scope()) {
                     continue;
                 }

@@ -452,9 +452,8 @@ impl DispatchCatalog {
                 1024 * 1024,
             )?;
             for (key, bytes) in page.rows {
-                super::validate_row(&key, &bytes)?;
-                let record = EffectRecord::decode(&bytes).map_err(storage_error)?;
-                counts.observe(&record)?;
+                let (record, authority) = super::checked_effect(&key, &bytes)?;
+                counts.observe(&record, &authority)?;
             }
             cursor = page.resume;
             if cursor.is_none() {
@@ -465,7 +464,11 @@ impl DispatchCatalog {
 }
 
 impl DispatchCounts {
-    fn observe(&mut self, record: &EffectRecord) -> Result<(), StoreError> {
+    fn observe(
+        &mut self,
+        record: &EffectRecord,
+        authority: &DurableEffectAuthority,
+    ) -> Result<(), StoreError> {
         let count = match record.disposition() {
             Disposition::Pending => &mut self.pending,
             Disposition::Dispatching => &mut self.active,
@@ -479,7 +482,6 @@ impl DispatchCounts {
         };
         *count = count.checked_add(1).ok_or(StoreError::Capacity)?;
         if !record.disposition().terminal() {
-            let authority = record.authority().map_err(storage_error)?;
             self.payload_bytes = self
                 .payload_bytes
                 .checked_add(authority.payload_bytes())

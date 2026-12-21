@@ -258,3 +258,62 @@ async fn publication_inventory_continues_only_from_an_authorized_original_effect
         .unwrap();
     fixture.finish().await;
 }
+
+#[tokio::test]
+async fn backlogged_receipts_progress_without_an_external_refresh_per_send() {
+    let fixture = Fixture::new().await;
+    let (adapter, mut entered) = Adapter::new("test.v1", None);
+    const ROWS: u64 = 32;
+    let mut ids = std::collections::BTreeSet::new();
+    for index in 1..=ROWS {
+        let tenant = if index % 2 == 0 {
+            "tenant-a"
+        } else {
+            "tenant-b"
+        };
+        let seeded = fixture
+            .seed(index, tenant, "publication", profile("test.v1"))
+            .await;
+        assert!(ids.insert(seeded.link().effect.clone()));
+    }
+    let started = Instant::now();
+    let mut owner = fixture
+        .start(DispatcherConfig::default(), vec![adapter.clone()], None)
+        .await
+        .unwrap();
+    let mut arrivals = Vec::new();
+    for _ in 0..ROWS {
+        let next = event(&mut entered).await;
+        arrivals.push(started.elapsed().as_micros());
+        assert!(ids.remove(&next.effect));
+    }
+    assert!(ids.is_empty());
+    with_watchdog(WATCHDOG, async {
+        while owner.snapshot().unwrap().accepted_effects != 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    let drain = started.elapsed();
+    let final_counts = owner.refresh_counts().await.unwrap();
+    assert_eq!(final_counts.durable.pending, 0);
+    assert_eq!(final_counts.durable.active, 0);
+    assert_eq!(final_counts.durable.acknowledged, ROWS);
+    assert_eq!(final_counts.claims, ROWS);
+    assert_eq!(final_counts.retained_attempt_bytes, 0);
+    assert_eq!(adapter.sent.load(Ordering::SeqCst), ROWS as usize);
+    assert_eq!(adapter.physical.load(Ordering::SeqCst), 0);
+    assert!(
+        owner
+            .shutdown(Instant::now() + WATCHDOG)
+            .await
+            .unwrap()
+            .clean
+    );
+    fixture.finish().await;
+    println!(
+        "{}",
+        serde_json::json!({"acknowledged":ROWS,"first_us":arrivals[0],
+        "last_us":arrivals.last(),"drain_us":drain.as_micros()})
+    );
+}
