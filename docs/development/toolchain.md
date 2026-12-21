@@ -12,10 +12,10 @@ See the [build foundation](build-foundation.md) for generated sources, checks an
 | Rust MSRV | 1.95.0 | Oldest compiler checked for all native workspace targets |
 | Rust binding-check target | `wasm32-wasip2` | Compile generated Rust guest bindings against Preview 2 |
 | Rust component-core target | `wasm32-unknown-unknown` | Build self-contained cores before explicit componentization |
-| Tokio | 1.54.2 | Fixed node runtimes, async adapters, and explicit test runtimes |
+| Tokio | 1.55.0 | Fixed node runtimes, async adapters, and explicit test runtimes |
 | Prost | 0.14.6 | Generated Protobuf message implementation |
-| Tonic / `tonic-prost` | 0.14.10 / 0.14.10 | Generated RPC clients, servers, and Prost codec |
-| `tonic-prost-build` | 0.14.10 | Build-time Rust generation from every authoritative `.proto` |
+| Tonic / `tonic-prost` | 0.14.11 / 0.14.11 | Generated RPC clients, servers, and Prost codec |
+| `tonic-prost-build` | 0.14.11 | Build-time Rust generation from every authoritative `.proto` |
 | Hyper | 1.13.1 | Native HTTP/OCI clients and optional Rust SDK HTTP/2 transport |
 | `protoc-bin-vendored` | 3.3.0 | Pinned cross-platform `protoc`; no ambient compiler lookup |
 | `tokio-rustls` | 0.26.6 | Direct TLS adapter dependency |
@@ -25,23 +25,23 @@ See the [build foundation](build-foundation.md) for generated sources, checks an
 | `wasmparser` | 0.264.0 | Direct component binary validation; the threading source profile uses 0.264.0 alongside its matching encoder, and WIT tooling retains separately locked parser dependencies |
 | `wasm-encoder` | 0.264.0 | Component fixtures; `waitable_set_wait(memory)` retains the zero immediate used by the pinned runtime |
 | `wit-parser` | 0.264.0 | Direct WIT parsing and component decoding; guest tooling retains its separately locked parser dependencies |
-| `wit-bindgen` Rust macro | 0.63.0 | Rust guest bindings generated from WIT |
+| `wit-bindgen` Rust macro | 0.64.1 | Rust guest bindings generated from WIT |
 | `wit-bindgen-cli` | 0.62.0 | Separately pinned C/C#/Java and canonical ABI source fixtures |
 | Serde / `serde_json` | 1.0.230 / 1.0.157 | Rust contract serialization |
 | TOML | 1.2.3 | Configuration parsing and serialization |
 | BLAKE3 / SHA-256 | 1.8.9 / 0.11.3 | Cache/prepared identity and artifact digest verification |
 | Clap / `tempfile` | 4.6.10 / 3.27.0 | CLI surfaces and test-only temporary storage |
-| `libc` | 0.2.191 | Unix audit/sandbox support and synchronized standalone/reference locks |
+| `libc` | 0.2.192 | Unix audit/sandbox support and synchronized standalone/reference locks |
 | `wasm-tools` | 1.256.0 | WIT parsing, validation, componentization, and interface extraction |
 | Buf | 1.75.0 | Protobuf linting and independent descriptor-set generation |
 | Python / `jsonschema` | 3.13.17 / 4.26.0 | Repository and Draft 2020-12 schema validation |
-| Go / Node / TypeScript / .NET | 1.27.5 / 24.22.3 / 7.0.2 / 8.0.428 | Cross-language interfaces and bounded native clients |
+| Go / Node / TypeScript / .NET | 1.27.5 / 24.22.3 / 7.1.2 / 8.0.428 | Cross-language interfaces and bounded native clients |
 | Eclipse Temurin JDK | 25.0.5.1+2 | Java SDK build and runtime qualification; Java 25 minimum runtime |
 | Gradle (optional Java build) | 9.9.3 | Java 25-compatible Gradle path; distribution SHA-256 pinned in `tools/toolchain.toml` |
 | Zig / Clang / C target | 0.16.0 / 21.1.0 / `x86_64-linux-gnu` | Pinned C11 header smoke test |
 
 The Rust macro and installed CLI have separate pins in `tools/toolchain.toml`:
-`rust.dependencies.wit-bindgen` selects 0.63.0, while
+`rust.dependencies.wit-bindgen` selects 0.64.1, while
 `contracts.wit-bindgen-cli` retains 0.62.0 for the existing generated fixtures.
 The [0.63 migration](https://github.com/bytecodealliance/wit-bindgen/releases/tag/v0.63.0)
 removes the Rust macro's `async` option. Maintained runtime WIT already declares

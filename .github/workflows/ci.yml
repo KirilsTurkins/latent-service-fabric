@@ -1295,7 +1295,7 @@ jobs:
       - name: Validate SDK surfaces
         shell: bash
         env:
-          EXPECTED_TYPESCRIPT_VERSION: 7.0.2
+          EXPECTED_TYPESCRIPT_VERSION: 7.1.2
         run: |
           set -euo pipefail
           tools/validate_sdks.sh 2>&1 | tee "$RUNNER_TEMP/java-sdk/sdk.log"

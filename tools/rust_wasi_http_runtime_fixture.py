@@ -350,7 +350,7 @@ def capture(app: Path, outside: list[Path], specs: list[dict], cargo: Path) -> d
         'originalLibrariesRemoved':all(not p.exists() for p in outside),
         'executableInputs':executables,'implicitExecutableApproval':False,
         'catalogueRegistration':False,'applicationTransportInjected':False,'libraryCodePatched':False,
-        'developerBindingSelection':{'generator':'wit-bindgen 0.63.0','rustBindingsAsync':False,
+        'developerBindingSelection':{'generator':'wit-bindgen 0.64.1','rustBindingsAsync':False,
             'publicFunctionKind':'async-freestanding','selectedWitDigest':digest(read_file(app/'wit/world.wit')),
             'applicationRustDigest':digest(read_file(app/'src/lib.rs')),
             'sourceLanguageExecutorInjected':False}}

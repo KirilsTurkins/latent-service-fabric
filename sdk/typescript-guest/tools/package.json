@@ -8,10 +8,10 @@
     "node": "24.22.3"
   },
   "dependencies": {
-    "@bytecodealliance/componentize-js": "0.25.0",
-    "@bytecodealliance/jco": "1.43.0",
+    "@bytecodealliance/componentize-js": "0.25.1",
+    "@bytecodealliance/jco": "1.44.0",
     "esbuild": "0.28.2",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "overrides": {
     "@bytecodealliance/weval": "0.5.1",

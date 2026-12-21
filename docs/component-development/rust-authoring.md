@@ -50,7 +50,7 @@ distinguishes those paths from the remaining general thread/executor/reactor
 work. Adding a Cargo dependency does not select a runtime or install authority.
 
 Use Linux, Python 3.13.17, Rust 1.97.1, wasm-tools 1.256.0 and wit-bindgen-cli
-0.62.0. The maintained Rust macro dependency is independently pinned to 0.63.0;
+0.62.0. The maintained Rust macro dependency is independently pinned to 0.64.1;
 the CLI pin preserves the existing generated-source profiles. Follow the [toolchain setup](../development/toolchain.md), install
 `tools/requirements.lock` in your Python environment, and run these commands
 from the LSF repository root. The build tools are compiled once:

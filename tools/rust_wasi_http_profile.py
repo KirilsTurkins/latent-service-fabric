@@ -173,7 +173,7 @@ def verify_compiled_core(raw: bytes, cores: list[bytes]):
     generators = {
         f'component-type:wit-bindgen:{version}:latent:rust-http-runtime@0.1.0:client:encoded world':
             [('wit-component', encoder), ('wit-bindgen-rust', version)]
-        for version, encoder in (('0.62.0', '0.259.0'), ('0.63.0', '0.262.0'))
+        for version, encoder in (('0.62.0', '0.259.0'), ('0.63.0', '0.262.0'), ('0.64.1', '0.264.0'))
     }
 
     def string(data, position):

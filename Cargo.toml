@@ -88,17 +88,17 @@ hyper-util = { version = "=0.1.22", features = ["tokio"] }
 http-body = "=1.1.0"
 tower = { version = "=0.5.3", features = ["util"] }
 tempfile = "=3.27.0"
-tokio = { version = "=1.54.2", features = ["macros", "rt", "sync", "time"] }
+tokio = { version = "=1.55.0", features = ["macros", "rt", "sync", "time"] }
 toml = { version = "=1.2.3", default-features = false, features = ["display", "parse", "serde"] }
-tonic = "=0.14.10"
-tonic-prost = "=0.14.10"
-tonic-prost-build = "=0.14.10"
+tonic = "=0.14.11"
+tonic-prost = "=0.14.11"
+tonic-prost-build = "=0.14.11"
 tracing = "=0.1.45"
 tracing-subscriber = "=0.3.24"
 wasm-encoder = "=0.264.0"
 wasmparser = "=0.264.0"
 wasmtime = { path = "crates/vendor/wasmtime", version = "=48.0.12", default-features = false, features = ["component-model", "component-model-async", "cranelift", "pooling-allocator", "runtime", "std", "wit-parser"] }
-wit-bindgen = "=0.63.0"
+wit-bindgen = "=0.64.1"
 
 [patch.crates-io]
 bytes = { path = "crates/vendor/bytes" }

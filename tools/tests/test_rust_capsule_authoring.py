@@ -20,13 +20,13 @@ class ExportBindingsTests(unittest.TestCase):
         from tools import rust_direct_bindings as direct
         self.direct = direct
         self.pins = {"template": {"name": "greeting"},
-                     "toolchain": {"rust": {"dependencies": {"wit-bindgen": "0.63.0"}}}}
+                     "toolchain": {"rust": {"dependencies": {"wit-bindgen": "0.64.1"}}}}
         self.files = {
             "src/lib.rs": b"fn message() {}\n" + direct.BRIDGE + b"\n}\n",
             "wit/world.wit": b"world service {}",
             "Cargo.toml": (b'[package]\nname = "hello"\nversion = "1.0.0"\n'
                            b"[target.'cfg(target_arch = \"wasm32\")'.dependencies]\n"
-                           b'wit-bindgen = "=0.63.0"\n' + direct.SDK + b'\n[workspace]\n'),
+                           b'wit-bindgen = "=0.64.1"\n' + direct.SDK + b'\n[workspace]\n'),
             "Cargo.lock": b"original",
         }
 
@@ -224,7 +224,7 @@ class RustProjectTests(unittest.TestCase):
         toolchain = {"contracts": {}, "rust": {"dependencies": {"wit-bindgen": "0.62.0"}}}
         self.assertEqual(build.binding_generator_version(toolchain), "0.62.0")
         toolchain["contracts"]["wit-bindgen-cli"] = "0.62.0"
-        toolchain["rust"]["dependencies"]["wit-bindgen"] = "0.63.0"
+        toolchain["rust"]["dependencies"]["wit-bindgen"] = "0.64.1"
         self.assertEqual(build.binding_generator_version(toolchain), "0.62.0")
 
     @classmethod

@@ -14,14 +14,14 @@ MANIFEST = b'''[package]
 name = "outside-app"
 version = "1.0.0"
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wit-bindgen = "=0.63.0"
+wit-bindgen = "=0.64.1"
 '''
-SDK = b'''{"toolchain":{"rust":{"dependencies":{"wit-bindgen":"0.63.0"}}}}'''
+SDK = b'''{"toolchain":{"rust":{"dependencies":{"wit-bindgen":"0.64.1"}}}}'''
 LOCK = b'''version = 4
 [[package]]
 name = "outside-app"
 version = "1.0.0"
-dependencies = ["wit-bindgen 0.63.0"]
+dependencies = ["wit-bindgen 0.64.1"]
 [[package]]
 name = "wit-bindgen"
 version = "0.34.0"
@@ -38,7 +38,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 [[package]]
 name = "wit-bindgen"
-version = "0.63.0"
+version = "0.64.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 dependencies = ["new-macro"]
@@ -51,13 +51,13 @@ NAME = 'lsf-owned-http-root-' + 'a' * 16
 
 class CapturedBindgenSelection(unittest.TestCase):
     def test_root_edge_selects_exact_pin_and_only_its_unchanged_closure(self):
-        self.assertEqual(root.selected_bindgen(LOCK, manifest=MANIFEST, sdk_lock=SDK), '0.63.0')
+        self.assertEqual(root.selected_bindgen(LOCK, manifest=MANIFEST, sdk_lock=SDK), '0.64.1')
         projection = root.compiler_lock(LOCK, NAME, manifest=MANIFEST, sdk_lock=SDK)
         source = tomllib.loads(LOCK.decode())['package']
         projected = tomllib.loads(projection.decode())['package']
         originals = {(row['name'], row['version']): row for row in source}
         retained = {(row['name'], row['version']): row for row in projected}
-        self.assertEqual(set(retained), {('wit-bindgen', '0.63.0'), ('new-macro', '2.0.0'), (NAME, '0.0.0')})
+        self.assertEqual(set(retained), {('wit-bindgen', '0.64.1'), ('new-macro', '2.0.0'), (NAME, '0.0.0')})
         for identity in set(retained) - {(NAME, '0.0.0')}:
             self.assertEqual(retained[identity], originals[identity])
         self.assertEqual(root.normalized_lock(projection, projection, NAME)['newPackageIdentities'], 0)
@@ -74,7 +74,7 @@ class CapturedBindgenSelection(unittest.TestCase):
         self.assertEqual(set(record), {'schemaVersion', 'name', 'files', 'originalCapturedCargoLock', 'calls',
             'publicResultPreserved', 'applicationSourceRewritten', 'rustBindingsAsync',
             'publicContractKindsPreserved', 'privateCallingConvention', 'executionQualification'})
-        self.assertIn(b'wit-bindgen="=0.63.0"', files['Cargo.toml'])
+        self.assertIn(b'wit-bindgen="=0.64.1"', files['Cargo.toml'])
         self.assertIn(b'sync: true', files['src/lib.rs'])
         self.assertFalse(record['executionQualification'])
 
@@ -113,28 +113,28 @@ version="0.62.0"
             (work / 'sdk-lock.json').write_bytes(SDK)
             _, record, files = compose.prepare_root_project(directory / 'captured-root', canonical, graph, work)
             self.assertEqual(record['originalCapturedCargoLock'], digest(LOCK))
-            self.assertIn(b'wit-bindgen="=0.63.0"', files['Cargo.toml'])
+            self.assertIn(b'wit-bindgen="=0.64.1"', files['Cargo.toml'])
             self.assertNotIn(b'old-macro', files['Cargo.lock'])
 
     def test_wrong_missing_aliased_or_ambiguous_identity_refuses(self):
         controls = (
-            (LOCK, MANIFEST.replace(b'=0.63.0', b'=0.62.0'), SDK),
-            (LOCK, MANIFEST, SDK.replace(b'0.63.0', b'0.62.0')),
-            (LOCK, MANIFEST, SDK.replace(b'0.63.0', b'0.64.0')),
-            (LOCK, MANIFEST + b'\n[dependencies]\nalias={package="wit-bindgen",version="=0.63.0"}\n', SDK),
-            (LOCK, MANIFEST + b'\n[dependencies]\nwit-bindgen="=0.63.0"\n', SDK),
+            (LOCK, MANIFEST.replace(b'=0.64.1', b'=0.62.0'), SDK),
+            (LOCK, MANIFEST, SDK.replace(b'0.64.1', b'0.62.0')),
+            (LOCK, MANIFEST, SDK.replace(b'0.64.1', b'0.64.0')),
+            (LOCK, MANIFEST + b'\n[dependencies]\nalias={package="wit-bindgen",version="=0.64.1"}\n', SDK),
+            (LOCK, MANIFEST + b'\n[dependencies]\nwit-bindgen="=0.64.1"\n', SDK),
             (LOCK.replace(b'name = "outside-app"', b'name = "other-app"', 1), MANIFEST, SDK),
             (LOCK.replace(b'version = "1.0.0"\ndependencies', b'version = "2.0.0"\ndependencies', 1), MANIFEST, SDK),
             (LOCK.replace(b'version = "1.0.0"\ndependencies', b'version = "1.0.0"\nsource = "registry+x"\ndependencies', 1), MANIFEST, SDK),
             (LOCK + b'\n[[package]]\nname="outside-app"\nversion="1.0.0"\n', MANIFEST, SDK),
-            (LOCK + b'\n[[package]]\nname="wit-bindgen"\nversion="0.63.0"\n', MANIFEST, SDK),
-            (LOCK.replace(b'"wit-bindgen 0.63.0"', b'"wit-bindgen 0.34.0"', 1), MANIFEST, SDK),
-            (LOCK.replace(b'"wit-bindgen 0.63.0"', b'"wit-bindgen"', 1), MANIFEST, SDK),
-            (LOCK.replace(b'"wit-bindgen 0.63.0"', b'"wit-bindgen 0.63.0", "wit-bindgen 0.34.0"', 1), MANIFEST, SDK),
-            (LOCK.replace(b'"wit-bindgen 0.63.0"', b'"new-macro"', 1), MANIFEST, SDK),
+            (LOCK + b'\n[[package]]\nname="wit-bindgen"\nversion="0.64.1"\n', MANIFEST, SDK),
+            (LOCK.replace(b'"wit-bindgen 0.64.1"', b'"wit-bindgen 0.34.0"', 1), MANIFEST, SDK),
+            (LOCK.replace(b'"wit-bindgen 0.64.1"', b'"wit-bindgen"', 1), MANIFEST, SDK),
+            (LOCK.replace(b'"wit-bindgen 0.64.1"', b'"wit-bindgen 0.64.1", "wit-bindgen 0.34.0"', 1), MANIFEST, SDK),
+            (LOCK.replace(b'"wit-bindgen 0.64.1"', b'"new-macro"', 1), MANIFEST, SDK),
             (LOCK.replace(b'"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"', b'"changed"'), MANIFEST, SDK),
-            (LOCK.replace(b'version = "0.63.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"',
-                          b'version = "0.63.0"\nsource = "registry+https://other.invalid/index"'), MANIFEST, SDK),
+            (LOCK.replace(b'version = "0.64.1"\nsource = "registry+https://github.com/rust-lang/crates.io-index"',
+                          b'version = "0.64.1"\nsource = "registry+https://other.invalid/index"'), MANIFEST, SDK),
         )
         for lock, manifest, sdk in controls:
             with self.subTest(lock=lock, manifest=manifest, sdk=sdk), self.assertRaises(ValueError):

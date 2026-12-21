@@ -102,7 +102,7 @@
       },
       {
         "env": {
-          "EXPECTED_TYPESCRIPT_VERSION": "7.0.2"
+          "EXPECTED_TYPESCRIPT_VERSION": "7.1.2"
         },
         "name": "Validate SDK surfaces",
         "run": "set -euo pipefail\ntools/validate_sdks.sh 2>&1 | tee \"$RUNNER_TEMP/java-sdk/sdk.log\"\nsha256sum sdk/java-client/build/latent-java-client.jar | tee \"$RUNNER_TEMP/java-sdk/jar.sha256\"\npython3 sdk/java-client/tools/java_toolchain.py classes sdk/java-client/build/latent-java-client.jar > \"$RUNNER_TEMP/java-sdk/jar-classfile.json\"\ntest \"$(node sdk/typescript-client/node_modules/typescript/bin/tsc --version)\" = \\\n  \"Version ${EXPECTED_TYPESCRIPT_VERSION}\"\n",
