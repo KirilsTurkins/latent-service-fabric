@@ -112,6 +112,7 @@ def compile_rust(payload: Path, project: Path, output: Path, check, *, executabl
     build(project, output, sdk / "bin/capsule-contracts", None,
           "https://github.com/KirilsTurkins/latent-service-fabric", offline=True,
           host_linker=linker(zig, cache), rust_bin=sdk / "rust/bin", executable_approval=executable_approval,
+          direct_exports_only=True,
           **selected)
     check()
 

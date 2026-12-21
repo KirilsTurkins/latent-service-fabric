@@ -221,6 +221,16 @@ build key and component digest. Include all pre-dispatch decisions and stop
 the timer after process exit. Report setup, first build and cleanup separately.
 A changed command must rebuild. An unchanged command must reuse its build.
 
+For a Rust project that only exports the generated service, the installed
+compiler can use its pinned `wit-bindgen` CLI to emit the export bindings.
+It compiles the locked runtime crate without the host procedural macro
+graph. This keeps edits independent of paths left by an earlier build.
+The source snapshot retains the original manifest and handler. The build
+observation separately identifies the projected manifest, generated bindings
+and compiler input module. A changed input fails the final check. Custom
+bindings, SDK imports, additional source files, captured dependencies and
+special runtime profiles keep their original compiler path.
+
 On Linux the observer samples the isolated account's total live resident
 bytes and CPU ticks every 20 ms, including detached helper processes. CPU
 uses the larger of cumulative observed ticks and waited child time. Windows
