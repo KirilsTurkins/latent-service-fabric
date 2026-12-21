@@ -54,7 +54,9 @@ function outputPath(output, pathname, baseUrl) {
   return pathname.endsWith('/') ? path.join(target, 'index.html') : target;
 }
 
-export function validateBuiltSite(output) {
+// Every browser suite checks the source, snapshots, assets and public scripts
+// it is about to serve. test:build owns the exhaustive HTML and link walk.
+export function validateBuiltInputs(output) {
   const manifest = JSON.parse(fs.readFileSync(path.join(output, 'site-manifest.json'), 'utf8'));
   const current = createRepositoryIndex();
   const snapshots = loadSnapshots(repositoryRoot, current.paths);
@@ -64,9 +66,25 @@ export function validateBuiltSite(output) {
   requireValue(JSON.stringify(manifest.pages) === JSON.stringify(pages), 'Built document bytes/routes are stale; rebuild this checkout');
   requireValue(JSON.stringify(manifest.versions?.map(version => version.snapshotIdentity) ?? [])
     === JSON.stringify(snapshots.map(snapshot => snapshot.manifest.snapshotIdentity)), 'Built publication identities are stale');
+  const publicJavaScript = validatePublicJavaScript(output);
+  for (const asset of manifest.assets) {
+    const target = path.join(output, ...assetRoute(asset).split('/').filter(Boolean));
+    requireValue(sha256(fs.readFileSync(target)) === asset.sha256, `Copied asset changed bytes: ${asset.path}`);
+    requireValue(sha256(readSource(repositoryRoot, asset.file ?? asset.path, asset.maxBytes)) === asset.sha256, `Built asset input is stale: ${asset.path}`);
+  }
+  return {current, snapshots, manifest, publicJavaScript};
+}
+
+export function validateBuiltExamples(output) {
+  const inputs = validateBuiltInputs(output);
+  const {current, snapshots, manifest} = inputs;
   let checkedExamples = validateExampleBuild(output, current, manifest);
   for (const snapshot of snapshots) checkedExamples += validateExampleBuild(output, snapshot.index, {examples: snapshot.examples.identity}, snapshot.examples);
-  const publicJavaScript = validatePublicJavaScript(output);
+  return {...inputs, checkedExamples};
+}
+
+export function validateBuiltSite(output) {
+  const {current, snapshots, manifest, publicJavaScript, checkedExamples} = validateBuiltExamples(output);
   const documents = new Map();
   let checkedSourceLinks = 0;
   const requiredRoutes = ['/', '/guides/', '/search/', ...manifest.pages.map(page => page.route)];
@@ -116,11 +134,6 @@ export function validateBuiltSite(output) {
       }
       checkedLinks += 1;
     }
-  }
-  for (const asset of manifest.assets) {
-    const target = path.join(output, ...assetRoute(asset).split('/').filter(Boolean));
-    requireValue(sha256(fs.readFileSync(target)) === asset.sha256, `Copied asset changed bytes: ${asset.path}`);
-    requireValue(sha256(readSource(repositoryRoot, asset.file ?? asset.path, asset.maxBytes)) === asset.sha256, `Built asset input is stale: ${asset.path}`);
   }
   const search = validateSearch(output, manifest);
   return {manifest, pages: documents.size, checkedLinks, checkedSourceLinks, checkedExamples, publicJavaScript, search};

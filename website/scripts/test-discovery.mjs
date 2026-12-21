@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import {chromium} from '@playwright/test';
-import {serveBuiltSite, validateBuiltSite} from '../lib/built-site.mjs';
+import {serveBuiltSite, validateBuiltInputs} from '../lib/built-site.mjs';
+import {validateSearch} from '../lib/search-build.mjs';
 import {generatedDirectory} from '../lib/prepare.mjs';
 import {repositoryRoot, websiteRoot} from '../lib/repository.mjs';
 
@@ -64,8 +65,9 @@ try {
   // Wait for cleanup in both contexts even if the other one fails.
   const checks = await Promise.allSettled(['project', 'root'].map(async variant => {
     const directory = path.join(websiteRoot, 'build', variant);
-    const built = validateBuiltSite(directory);
-    const server = await serveBuiltSite(directory, built.manifest.baseUrl);
+    const {manifest} = validateBuiltInputs(directory);
+    const searchIndex = validateSearch(directory, manifest);
+    const server = await serveBuiltSite(directory, manifest.baseUrl);
     const context = await browser.newContext({viewport: {width: 1280, height: 900}, reducedMotion: 'reduce'});
     const errors = [];
     const accessibility = [];
@@ -85,7 +87,7 @@ try {
         assert.deepEqual(serious.map(item => ({id: item.id, impact: item.impact, nodes: item.nodes.map(node => node.target)})), [], `Accessibility: ${name}`);
         accessibility.push({name, serious: 0, other: result.violations.map(item => item.id)});
       }
-      const prefix = server.origin + built.manifest.baseUrl;
+      const prefix = server.origin + manifest.baseUrl;
       const setupDownloads = [];
       for (const slug of ['start/developer-setup', 'start/development-workspace', 'start/first-node',
         ...['rust', 'c', 'typescript', 'go', 'java', 'dotnet'].map(language => `component-development/${language}-authoring`)]) {
@@ -131,7 +133,7 @@ try {
       const downloaded = () => [...new Set(searchObservation.requests.map(item => item.name))];
       assert.deepEqual(downloaded(), ['search-index.json']);
       // Exercise the oldest retained release even when the rolling window changes.
-      const oldest = built.manifest.versions.at(-1)?.version;
+      const oldest = manifest.versions.at(-1)?.version;
       assert.ok(oldest, 'A versioned search needs at least one retained release');
       await page.getByLabel('Documentation version', {exact: true}).selectOption(oldest);
       await page.getByRole('status').getByText(new RegExp(`results? in ${RegExp.escape(oldest)}[.]`)).waitFor();
@@ -276,7 +278,7 @@ try {
       await page.locator('.pagination-nav__link--prev').click();
       await page.waitForURL(url => url.pathname === original);
       assert.deepEqual(errors, []);
-      return {variant, sourceRevision: built.manifest.revision, search: built.search,
+      return {variant, sourceRevision: manifest.revision, search: searchIndex,
         firstGuide: true, selectedVersionSearch: true, queryUrl: true, noResults: true, missingVersion: true,
         filteredCatalogue: true, previousNext: true, directReload: true, keyboardSearch: true,
         applicationGuides: applicationPages.map(([slug]) => slug),
