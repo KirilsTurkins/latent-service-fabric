@@ -68,7 +68,7 @@ pub struct NamespaceAuthority {
     ceiling: CapabilityCeiling,
     deadline: Instant,
     gate: Arc<gate::Gate>,
-    selection: RecoverySelection,
+    principal_kind: latent_core::PrincipalKind,
     lifecycle: latent_state::namespace::lifecycle::NamespaceLifecycleHandle,
 }
 
@@ -169,12 +169,14 @@ impl NamespaceAuthority {
                     result_policy: result_policy.into(),
                 },
                 actual.publication.to_owned(),
+                actual.principal.kind,
                 mode,
                 ceiling,
             ));
             Ok(())
         })?;
-        let (ownership, publication, mode, ceiling) = captured.ok_or_else(denied)?;
+        let (ownership, publication, principal_kind, mode, ceiling) =
+            captured.ok_or_else(denied)?;
         let deadline =
             deadline.min(Instant::now() + Duration::from_millis(ceiling.wall_time_millis));
         Ok(Self {
@@ -188,7 +190,7 @@ impl NamespaceAuthority {
             ceiling,
             deadline,
             gate: gate::Gate::new(),
-            selection: selection.clone(),
+            principal_kind,
             lifecycle,
         })
     }
@@ -547,7 +549,10 @@ impl NamespaceAuthority {
             || actual.publication != self.publication
             || actual.principal.tenant.as_ref() != Some(&self.ownership.tenant)
             || actual.principal.subject != self.ownership.caller.owner_subject
-            || CallerScope::derive(actual.principal, &self.selection)? != self.ownership.caller
+            // The selected scope is sealed at admission. Its only variable
+            // inputs are tenant, subject and principal kind. Compare all
+            // three as well as the current policy's exact kind and digest.
+            || actual.principal.kind != self.principal_kind
             || namespace != self.ownership.namespace
             || incarnation != self.ownership.incarnation
             || entity != self.ownership.entity.as_deref()

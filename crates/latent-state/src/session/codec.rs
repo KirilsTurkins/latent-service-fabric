@@ -161,7 +161,24 @@ impl Usage {
 }
 
 pub(super) fn key_prefix(scope: &StateScope) -> Result<Vec<u8>, StateError> {
-    let mut prefix = b"state-v1\0".to_vec();
+    physical_key(scope, &[])
+}
+
+pub(super) fn physical_key(scope: &StateScope, suffix: &[u8]) -> Result<Vec<u8>, StateError> {
+    const HEADER: &[u8] = b"state-v1\0";
+    // All lengths are checked before allocating. Leave space for the suffix
+    // so point reads and optimistic validation build one contiguous key.
+    let text_bytes = |value: &str| -> Result<usize, StateError> {
+        Ok(2 + usize::from(u16::try_from(value.len()).map_err(|_| StateError::Limit)?))
+    };
+    let length = HEADER.len()
+        + text_bytes(&scope.tenant.0)?
+        + text_bytes(&scope.namespace.0)?
+        + 8
+        + 1
+        + scope.entity.as_deref().map_or(Ok(0), text_bytes)?;
+    let mut prefix = Vec::with_capacity(length.checked_add(suffix.len()).ok_or(StateError::Limit)?);
+    prefix.extend_from_slice(HEADER);
     text(&mut prefix, &scope.tenant.0)?;
     text(&mut prefix, &scope.namespace.0)?;
     prefix.extend_from_slice(&scope.incarnation.to_le_bytes());
@@ -169,6 +186,8 @@ pub(super) fn key_prefix(scope: &StateScope) -> Result<Vec<u8>, StateError> {
     if let Some(entity) = &scope.entity {
         text(&mut prefix, entity)?;
     }
+    debug_assert_eq!(prefix.len(), length);
+    prefix.extend_from_slice(suffix);
     Ok(prefix)
 }
 
@@ -184,7 +203,8 @@ pub(super) fn version(
     hash.update(key_prefix(scope)?);
     hash.update((key.len() as u64).to_le_bytes());
     hash.update(key);
-    let mut token = b"SV\x02".to_vec();
+    let mut token = Vec::with_capacity(3 + 32 + 4 * 8);
+    token.extend_from_slice(b"SV\x02");
     token.extend_from_slice(&hash.finalize());
     token.extend_from_slice(&scope.incarnation.to_le_bytes());
     token.extend_from_slice(&generation.to_le_bytes());
