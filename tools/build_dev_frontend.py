@@ -16,7 +16,7 @@ import zipfile
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.dev_workflow.common import HOST_ABI, PROTOCOL, digest, encode, require
+from tools.dev_workflow.common import HOST_ABI, PROTOCOL, REVISION_BINDING, digest, encode, require
 from tools.dev_distribution import file_digest, frontend_files, project_notices
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -269,6 +269,8 @@ def helper(output: Path, resource_snapshot=None) -> str:
     for name, raw in resource_snapshot if resource_snapshot is not None else preflight_resources():
         entries["tools/dev_workflow/data/" + name] = raw
     with zipfile.ZipFile(output, "x", compression=zipfile.ZIP_DEFLATED) as archive:
+        # An authenticated capability marker keeps old helpers on the two-call path.
+        archive.comment = REVISION_BINDING
         for name, raw in sorted(entries.items()):
             entry = zipfile.ZipInfo(name, (2026, 9, 23, 0, 0, 0))
             entry.create_system = 3

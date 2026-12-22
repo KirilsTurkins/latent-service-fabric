@@ -113,8 +113,8 @@ def stopped(status, *, allow_idle=False):
     return status.get('state') == 'stopped' and (status.get('reaped') is True or idle)
 
 
-def verify_workspace(root, item, installation, *, command=None):
-    """Reopen by exact reservation, WSL owner, runtime, helper and compiler."""
+def expected_workspace(root, item, installation):
+    """Check local ownership and build the complete expected backend status."""
     name = item['workspace']
     require(name.startswith('test-') and item['selection'] == installation['receipt'], 'workspace selection changed')
     ws, connection = compact_revisions.open_workspace(root, item)
@@ -131,15 +131,21 @@ def verify_workspace(root, item, installation, *, command=None):
     require(intent['claim'] == state.load(ws, state.CANDIDATE_SETUP)['claim'], 'unexpected workspace owner')
     compiler = tool_install.selection(state.load(ws, 'tool-selection.json'))
     claim = digest(encode(connection.context)) if item.get('host') else intent['claim']
-    if command is not None and config['kind'] in ('linux', 'wsl2'):
+    require(compiler['bundle'] == installation['bundle'][7:], 'workspace installation changed')
+    expected = {'tools': compiler, 'compilerManifestSha256': installation['manifest'],
+                'releaseManifestSha256': installation['origin']['runtime'], 'bind': '127.0.0.1:' + str(item['port'])}
+    return ws, connection, claim, expected
+
+
+def verify_workspace(root, item, installation, *, command=None):
+    """Reopen by exact reservation, WSL owner, runtime, helper and compiler."""
+    ws, connection, claim, expected = expected_workspace(root, item, installation)
+    if command is not None and connection.config['kind'] in ('linux', 'wsl2'):
         from . import helper_channel
         backend = connection.backend if item.get('host') else connection
         command.enter_context(helper_channel.connect(backend))
     installed = connection.call('status', {'candidateSetup': claim}, timeout=180)
-    require(compiler['bundle'] == installation['bundle'][7:] and installed['tools'] == compiler
-            and installed['compilerManifestSha256'] == installation['manifest']
-            and installed['releaseManifestSha256'] == installation['origin']['runtime']
-            and installed['bind'] == '127.0.0.1:' + str(item['port']), 'workspace installation changed')
+    require(installed == expected, 'workspace installation changed')
     return ws, connection
 
 

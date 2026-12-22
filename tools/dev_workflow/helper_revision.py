@@ -59,17 +59,16 @@ def protect(host):
             require(validate(state.load(entry, OWNER))['host'] != host.name, 'retire-application-revisions-first')
 
 
-def install(host, registry, context):
-    from . import helper, installed_runtime, tool_install
+def install(host, registry, context, *, expected_host=None):
+    from . import candidate_workspace, helper
     from tools.native_runtime.layout import Layout
-    with state.lock(host):
-        require(not state.purge_pending(host) and not state.helper_purged(host), 'revision-host-retiring')
-        tools, manifest = tool_install.inspect(host)
-        require(manifest == context['manifest'], 'revision-tools-changed')
-        layout, current = helper.installation(host)
-        runtime = installed_runtime.inspect(layout, current)
-        runtime.require_disposable(layout)
-        require(runtime.manifest_sha256 == context['runtime'], 'revision-runtime-changed')
+    with state.lock(host, create=False):
+        current = candidate_workspace.observe_locked(host, context['hostClaim'])
+        if expected_host is not None:
+            require(digest(encode(current)) == expected_host, 'workspace installation changed')
+        tools = current['tools']
+        require(current['compilerManifestSha256'] == context['manifest'], 'revision-tools-changed')
+        require(current['releaseManifestSha256'] == context['runtime'], 'revision-runtime-changed')
         source = assets.directory(host, context['assets'])
         verified = assets.receive(host, 'asset-finish', {'identity': context['assets']})
         require(verified['directory'] == str(source) and verified['complete'], 'incomplete-revision-assets')
@@ -129,9 +128,10 @@ def route(request, controller):
         members(arguments, {'prepareStateRoots'})
         require(arguments['prepareStateRoots'] is True, 'explicit-state-root-preparation-required')
     elif request['operation'] == 'install':
-        members(arguments, {'createRevision'})
+        members(arguments, {'createRevision'}, {'expectedHost'})
         require(arguments['createRevision'] is True, 'explicit-revision-installation-required')
-        return install(host, registry, context)
+        expected = sha(arguments['expectedHost']) if 'expectedHost' in arguments else None
+        return install(host, registry, context, expected_host=expected)
     root = state.workspace(registry, context['workspace'])
     require(state.load(root, OWNER) == context and compiler_root(root) == host, 'different-revision-owner')
     if request['operation'] == 'status' and 'candidateSetup' in arguments:

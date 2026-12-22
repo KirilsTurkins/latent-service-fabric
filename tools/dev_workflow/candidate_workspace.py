@@ -89,17 +89,22 @@ def bind(workspace: Path, connection, config: dict, args) -> dict:
 
 def observe(root: Path, arguments: dict) -> dict:
     """Return only the public identities required to restore the original terminal."""
-    from . import helper, installed_runtime, tool_install
-
     members(arguments, {"candidateSetup"})
     claim = sha(arguments["candidateSetup"])
     with state.lock(root, create=False):
-        require(root.name.startswith("test-") and state.load(root, "owner.json").get("candidateClaim") == claim,
-                "original-candidate-workspace-required")
-        require(not state.helper_purged(root) and not state.purge_pending(root), "workspace-retiring-or-purged")
-        layout, current = helper.installation(root)
-        tools, manifest = tool_install.inspect(root)
-        runtime = installed_runtime.inspect(layout, current)
-        runtime.require_disposable(layout)
-        return {"releaseManifestSha256": runtime.manifest_sha256, "bind": runtime.node["bind"],
-                "tools": tools, "compilerManifestSha256": manifest}
+        return observe_locked(root, claim)
+
+
+def observe_locked(root: Path, claim: str) -> dict:
+    """Inspect current owner, tools and installation while holding the workspace lock."""
+    from . import helper, installed_runtime, tool_install
+
+    require(root.name.startswith("test-") and state.load(root, "owner.json").get("candidateClaim") == claim,
+            "original-candidate-workspace-required")
+    require(not state.helper_purged(root) and not state.purge_pending(root), "workspace-retiring-or-purged")
+    layout, current = helper.installation(root)
+    tools, manifest = tool_install.inspect(root)
+    runtime = installed_runtime.inspect(layout, current)
+    runtime.require_disposable(layout)
+    return {"releaseManifestSha256": runtime.manifest_sha256, "bind": runtime.node["bind"],
+            "tools": tools, "compilerManifestSha256": manifest}

@@ -1,10 +1,13 @@
 """Frontend ownership for reusable development hosts and isolated node revisions."""
 from __future__ import annotations
 
+import io
 import os
+from pathlib import Path
+import zipfile
 
 from . import candidate_setup, candidate_workspace, cli, compact_store as store, paths, state, tool_install
-from .common import DevError, digest, encode, identifier, require
+from .common import REVISION_BINDING, DevError, digest, encode, identifier, require
 from .helper_revision import CONTEXT, validate
 
 
@@ -41,9 +44,8 @@ def unallocated(root, item, *, refused=False):
     return state.unallocated(state.workspace(registry, name))
 
 
-def obtain(root, installation, *, provision, check, allocate_port):
+def reserve_host(root, installation, *, provision, check, allocate_port):
     """Cold parents are reserved before guest transfer. An interrupted reservation can resume."""
-    from .compact_session import verify_workspace
     name = index(installation)
     selected = state.load(root, name) if os.path.lexists(root / name) else None
     if selected is not None:
@@ -66,8 +68,23 @@ def obtain(root, installation, *, provision, check, allocate_port):
             candidate_setup.install(root, args, plan)
         selected['installed'] = True
         state.atomic(root, name, selected)
-    host, connection = verify_workspace(root, selected, installation)
-    return host, connection
+    return selected
+
+
+def obtain(root, installation, *, provision, check, allocate_port):
+    from .compact_session import verify_workspace
+    selected = reserve_host(root, installation, provision=provision, check=check, allocate_port=allocate_port)
+    return verify_workspace(root, selected, installation)
+
+
+def supports_binding(installation):
+    """Use only the selected helper's authenticated advertisement, never a project flag."""
+    if installation['backend'] not in ('linux', 'wsl2'):
+        return False
+    raw = paths.read(Path(installation['directory']) / 'frontend', 'helper.pyz')
+    require(digest(raw) == installation['helper'], 'selected helper changed')
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        return archive.comment == REVISION_BINDING
 
 
 def install(root, installation, item, *, provision, check, allocate_port):
@@ -75,17 +92,29 @@ def install(root, installation, item, *, provision, check, allocate_port):
     with state.lock(root, label + '.lock', timeout=1):
         registry = store.child(root, 'revisions', create=True)
         name = item['workspace']
-        if not os.path.lexists(registry / name):
+        from .compact_session import expected_workspace
+        fresh = not os.path.lexists(registry / name)
+        if fresh:
             state.require_capacity(registry)
-        parent, connection = obtain(root, installation, provision=provision, check=check, allocate_port=allocate_port)
-        if not os.path.lexists(registry / name):
+        options = dict(provision=provision, check=check, allocate_port=allocate_port)
+        creation = {'createRevision': True}
+        if fresh and supports_binding(installation):
+            # Installation checks this exact status under the host lock before
+            # reserving the child. Never retry a failed create without its bound status.
+            selected = reserve_host(root, installation, **options)
+            parent, connection, claim, expected = expected_workspace(root, selected, installation)
+            creation['expectedHost'] = digest(encode(expected))
+        else:
+            parent, connection = obtain(root, installation, **options)
+            claim = state.load(parent, state.CANDIDATE_SETUP)['claim']
+        if fresh:
             state.new_workspace(registry, name)
         workspace = state.workspace(registry, name)
         with state.lock(workspace):
             require(not (workspace / 'purged.json').exists(), 'retired application revision')
             options = store.options(installation, workspace=name, port=item['port'], reopen=True)
             intent = candidate_workspace.intent(workspace, connection.config, options)
-            context = {'host': parent.name, 'hostClaim': state.load(parent, state.CANDIDATE_SETUP)['claim'],
+            context = {'host': parent.name, 'hostClaim': claim,
                        'claim': intent['claim'], 'workspace': name, 'port': item['port'],
                        'manifest': installation['manifest'], 'runtime': installation['origin']['runtime'],
                        'assets': state.load(parent, 'revision-assets.json')['identity']}
@@ -97,7 +126,7 @@ def install(root, installation, item, *, provision, check, allocate_port):
             if state.setup_stage(workspace) != 'complete':
                 check()
                 try:
-                    result = revision.call('install', {'createRevision': True}, timeout=180)
+                    result = revision.call('install', creation, timeout=180)
                 except DevError as error:
                     if not error.uncertain and error.code == state.WORKSPACE_LIMIT:
                         state.atomic(workspace, state.CANDIDATE_SETUP, {**intent, 'stage': 'conflict'})

@@ -252,6 +252,14 @@ build key and component digest. Include all pre-dispatch decisions and stop
 the timer after process exit. Report setup, first build and cleanup separately.
 A changed command must rebuild. An unchanged command must reuse its build.
 
+For a new revision on Linux or WSL2, an updated helper can check the
+expected parent installation while holding its controller lock. The
+request binds the original owner, loopback address, compiler selection
+and both manifests. The helper inspects the installed files once and
+rejects a mismatch before reserving a child. On resume or with an older
+helper the launcher still requests parent status separately. The child
+gets its own status check before the build in both cases.
+
 With `LSF_TIMINGS=1`, the installed controller also reports successful
 `lsf.work` counters to standard error. The application benchmark groups
 them under `controllerWork`. The two request counters measure encoded RPC
