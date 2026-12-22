@@ -49,6 +49,63 @@ class MixedReportTests(unittest.TestCase):
         self.assertTrue(summary["recoveries"][0]["fully_served"])
         self.assertEqual(summary["recoveries"][1]["through_end_of_recovery_ns"], 450)
 
+    def test_idle_service_inputs_are_distinct_and_match_their_deployments(self):
+        import json
+        from pathlib import Path
+        import tempfile
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from tools.performance import density
+        from tools.optimization_runner import fixtures
+
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            wasm = folder / "test.wasm"
+            wasm.write_bytes(b"component")
+            manifest = folder / "manifest.json"
+            deployment = folder / "deployment.json"
+            fixtures.write(manifest, {"metadata": {"tenant": "alice"}, "component": {}})
+            fixtures.write(deployment, {"metadata": {"tenant": "alice"}, "spec": {}})
+            source = dict(component=wasm, contracts=folder / "contracts", credentials={"tenant": "alice"},
+                          manifest=manifest, deployment=deployment)
+            packages = [source]
+            settings = {"catalogs": {"releaseEntries": 1, "deployments": 16}}
+            with patch.object(density.shutil, "disk_usage", return_value=SimpleNamespace(free=2**31)):
+                population = density.prepare(folder, packages, settings, 8)
+            self.assertEqual((len(packages), population["count"], len(population["checks"])), (9, 8, 3))
+            self.assertEqual(settings["audit"], {"mode": "durable", "records": 8192})
+            self.assertEqual(settings["catalogs"], {"releaseEntries": 9, "deployments": 16})
+            self.assertEqual(len({density.file_id(pkg["component"]) for pkg in packages}), 9)
+            for pkg in packages[1:]:
+                item = json.loads(pkg["manifest"].read_bytes())
+                desired = json.loads(pkg["deployment"].read_bytes())
+                self.assertEqual(item["metadata"]["name"], desired["spec"]["service"])
+                self.assertEqual(item["component"]["digest"], desired["spec"]["release"])
+                self.assertEqual(desired["spec"]["release"], density.file_id(pkg["component"]))
+                self.assertEqual(pkg["credentials"], source["credentials"])
+                self.assertTrue(pkg["component"].read_bytes().startswith(wasm.read_bytes()))
+            self.assertNotIn("name", json.loads(manifest.read_bytes())["metadata"])
+
+    def test_sustained_rounds_preserve_the_service_owner_and_use_new_counter_stores(self):
+        from pathlib import Path
+        import tempfile
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from tools.performance import mixed
+
+        args = SimpleNamespace(soak=True, smoke=False, source=Path("signed"))
+        service = SimpleNamespace(owner=object())
+        with (tempfile.TemporaryDirectory() as work, patch.object(mixed.installed, "clone") as clone,
+              patch.object(mixed.product, "select"), patch.object(mixed.campaign, "verify_quiet") as drained,
+              patch.object(mixed, "pressure", side_effect=lambda *a, **k: {}) as load):
+            report = mixed.sustained(args, service, {}, Path(work), 4037, "transform", {})
+        self.assertEqual(len(report["additional_rounds"]), 3)
+        self.assertEqual(len({call.args[1] for call in clone.call_args_list}), 4)
+        self.assertTrue(all(call.args[1].owner is service.owner for call in load.call_args_list))
+        self.assertEqual([call.kwargs["offset"] for call in load.call_args_list], [0, 15, 30, 45])
+        self.assertEqual([call.args[4] for call in load.call_args_list], [4037, 4040, 4043, 4046])
+        self.assertEqual(drained.call_count, 4)
+
     def test_paired_arms_share_fixture_and_client_but_select_their_own_engines(self):
         from pathlib import Path
         import tempfile
@@ -64,7 +121,8 @@ class MixedReportTests(unittest.TestCase):
 
             def observe(arm):
                 arms.append((arm.node, arm.engine, arm.source, arm.driver))
-                return dict(host="local", cpus=[1], client_cpus=[2], seed=2, schedule="steady", peers=5, smoke=False)
+                return dict(host="local", cpus=[1], client_cpus=[2], seed=2, schedule="steady", peers=5,
+                            smoke=False, population=None, soak=False)
 
             with (patch.object(mixed.counter, "new_source", return_value=(folder / "test", {})) as sign,
                   patch.object(mixed, "file_id", return_value="fixed"),

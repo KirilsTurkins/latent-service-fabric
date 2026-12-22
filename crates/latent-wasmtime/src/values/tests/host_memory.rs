@@ -410,6 +410,69 @@ async fn host_codec_actual_pending_call_cancellation_keeps_envelope_until_native
 }
 
 #[test]
+fn byte_replies_preserve_decimal_spelling_and_exact_limits() {
+    let list = std::slice::from_ref(&types()["list"]);
+    for len in [0, 1, 3, 10, 64, 255, 256, 4096] {
+        let data: Vec<_> = (0..=u8::MAX).cycle().take(len).collect();
+        let values = [Val::List(data.iter().copied().map(Val::U8).collect())];
+        let expected = serde_json::to_vec(&[data]).unwrap();
+        let limits = ValueCodecLimits {
+            max_nodes: len + 2,
+            max_output_bytes: expected.len(),
+            ..ValueCodecLimits::default()
+        };
+        let budget = original_budget();
+        let EncodedResult::Returned(bytes) =
+            encode_result_accounted(list, &values, limits, &budget).unwrap()
+        else {
+            panic!("list return expected")
+        };
+        assert_eq!(bytes.as_ref(), expected);
+        assert!(budget.host_memory_bytes() >= expected.len() as u64);
+        drop(bytes);
+        for smaller in [
+            ValueCodecLimits {
+                max_nodes: limits.max_nodes - 1,
+                ..limits
+            },
+            ValueCodecLimits {
+                max_output_bytes: expected.len() - 1,
+                ..limits
+            },
+        ] {
+            let error = encode_result_accounted(list, &values, smaller, &budget)
+                .err()
+                .expect("undersized output");
+            assert_eq!(
+                error.code,
+                latent_core::PlatformErrorCode::ResourceExhausted
+            );
+            assert_eq!(budget.host_memory_bytes(), 0);
+            assert_eq!(budget.outstanding_reservations(), 0);
+        }
+    }
+}
+
+#[test]
+fn byte_reply_rejects_mismatched_values_after_growth() {
+    let list = std::slice::from_ref(&types()["list"]);
+    let budget = original_budget();
+    let mut items = vec![Val::U8(253); 65];
+    items.push(Val::U32(17));
+    let error = encode_result_accounted(
+        list,
+        &[Val::List(items)],
+        ValueCodecLimits::default(),
+        &budget,
+    )
+    .err()
+    .expect("wrong list element");
+    assert_eq!(error.code, latent_core::PlatformErrorCode::Internal);
+    assert_eq!(budget.host_memory_bytes(), 0);
+    assert_eq!(budget.outstanding_reservations(), 0);
+}
+
+#[test]
 fn host_codec_scalar_and_numeric_stack_formatting_keep_original_bytes_and_small_peak() {
     let budget = original_budget();
     for (signature, value, expected) in [

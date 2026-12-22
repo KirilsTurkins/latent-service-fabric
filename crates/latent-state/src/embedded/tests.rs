@@ -423,6 +423,42 @@ fn bundle(value: &str) -> AtomicBatch {
 }
 
 #[test]
+fn outbox_observations_follow_publication_and_are_local_to_an_open_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("observation.redb");
+    let open = || EmbeddedStore::open_file(file(&path), StoreLimits::default()).unwrap();
+    let store = open();
+    let empty = store.outbox_observation().unwrap();
+    let change = |family, value| AtomicBatch {
+        expectations: vec![],
+        mutations: vec![RowMutation {
+            key: key(family, "command-1"),
+            value,
+        }],
+    };
+    store.apply(change(Family::State, Some(vec![1]))).unwrap();
+    assert!(store.outbox_observation().unwrap() == empty);
+    assert_eq!(
+        store.apply_fenced(bundle("aborted"), || {
+            assert!(store.outbox_observation().is_none());
+            Err("revoked")
+        }),
+        Err(FencedStoreError::Fence("revoked"))
+    );
+    assert!(store.outbox_observation().unwrap() == empty);
+    store.apply(bundle("first")).unwrap();
+    let inserted = store.outbox_observation().unwrap();
+    assert!(inserted != empty);
+    store.apply(bundle("other")).unwrap();
+    let replaced = store.outbox_observation().unwrap();
+    assert!(replaced != inserted);
+    store.apply(change(Family::Outbox, None)).unwrap();
+    assert!(store.outbox_observation().unwrap() != replaced);
+    drop(store);
+    assert!(open().outbox_observation().unwrap() != empty);
+}
+
+#[test]
 fn final_acceptance_rejection_aborts_every_staged_family_before_flush() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("fenced.redb");

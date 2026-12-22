@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @contextmanager
-def recipients(outside, endpoint, *, disconnect=False):
+def recipients(outside, endpoint, *, disconnect=False, delayed_post=False):
     """Stop the HTTPS sink and the original broker even on a failed assertion."""
     sink = outside / "sink"
     paths.new_directory(sink)
@@ -32,7 +32,7 @@ def recipients(outside, endpoint, *, disconnect=False):
             'runpy.run_module("tools.java_transaction_qualification.current_recipient",run_name="__main__")',
             ROOT, "--session", "1", "--profile", "order-draft", "--root", sink, "--credential-file",
             outside / "http-credential", "--tls", outside / "tls", "--declaration", outside / "https.json",
-            "--deadline", str(time.monotonic() + 500)], cwd=sink, stdin=subprocess.DEVNULL,
+            *(["--delayed-post"] if delayed_post else []), "--deadline", str(time.monotonic() + 500)], cwd=sink, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
             with selectors.DefaultSelector() as selector:

@@ -19,6 +19,7 @@ pub(super) async fn drive(
 ) {
     let mut cursor = None;
     let mut pending_receipt = None;
+    let mut previous_observation = None;
     let mut next_observation = tokio::time::Instant::now();
     loop {
         // Drain one bounded wave before the next scan. Keep the receipt and
@@ -66,12 +67,14 @@ pub(super) async fn drive(
                 }
             }
         }
-        // Counts walk every historical row. Worker notifications must not
-        // trigger a full census per attempt. Fresh management reads still use
+        // Recount history only when the outbox may have changed. Polls still
+        // advance the age of pending work. Fresh management reads always use
         // refresh_counts; the due index and admission never use this snapshot.
         if tokio::time::Instant::now() >= next_observation {
-            match store::counts(&services.store).await {
-                Ok(counts) => {
+            match store::periodic_counts(&services.store, previous_observation.take()).await {
+                Ok(observed) => {
+                    let counts = observed.counts;
+                    previous_observation = Some(observed);
                     let counts_time = services.time.observe();
                     let mut state = services
                         .shared

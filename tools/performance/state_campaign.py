@@ -15,12 +15,15 @@ METRICS = ("unique_commits_per_second", "fresh_query_p99_us")
 def measured(data, side, row, sample, value):
     product = data[side]
     matched = row["fixed" if sample["mode"] == "commands" else "mixed"]
+    window = sample if sample["mode"] == "commands" else sample["by_operation"]["query"]
     return {"value": value, "profile": product["profile"], "commit": product["commit"],
             "plan": data["plan"], "machine": fingerprint(data["host"]),
             "workload": sample["workload"], "limits": fingerprint([STATE, MIXED_RATE, SEARCH]),
             "product": fingerprint(product), "driver": fingerprint([data["driver"], data["fixture"]]),
             "resolution": .001, "valid": True, "offers": sample["offers"],
             "status": row["commands"]["status"],
+            "window": {"offers": window["offers"], "useful": window["outcomes"]["success"],
+                       "us": window["all_offers_us"]},
             "cpu_ns_per_result": matched["server"]["cpu_ns"] / matched["useful"],
             "peak_charged_bytes": matched["server"]["peak_charged_bytes"]}
 

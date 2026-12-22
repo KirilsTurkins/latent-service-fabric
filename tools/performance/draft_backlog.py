@@ -93,11 +93,16 @@ def update(client, revision, version, timings):
     return command, current
 
 
-def run(draft, admission, broker, sink, qualification, first, version):
+def run(draft, admission, broker, sink, qualification, first, version, *, foreground=False):
     operator, _ = helper.client(draft.root)
     client = Client(draft, admission)
     if (sink / "mode").exists():
         (sink / "mode").unlink()
+    if foreground:
+        from .draft_pressure import ACTIVE, idle
+
+        require(int(status(operator)["pendingEffects"]) == 0, "backlog before idle measurement")
+        empty = idle(draft.root)
     control(operator, "pause")
     results = {"editNs": [], "queryNs": []}
     pending = []
@@ -116,8 +121,9 @@ def run(draft, admission, broker, sink, qualification, first, version):
     verify_recipients(broker, sink, qualification, [first])
     start = time.monotonic_ns()
     control(operator, "resume")
-    original, _ = update(client, len(pending) + 1, version, results)
-    pending.append(original)
+    for _ in range(ACTIVE if foreground else 1):
+        original, version = update(client, len(pending) + 1, version, results)
+        pending.append(original)
     rows = [item for command in pending for item in client.drain(command)[0]]
     results["resumeThroughObservationNs"] = time.monotonic_ns() - start
     require(len({row["effectId"] for row in rows}) == len(rows) == 2 * len(pending), "duplicate effect")
@@ -125,4 +131,8 @@ def run(draft, admission, broker, sink, qualification, first, version):
     commits = [first] + [o["commit"] for o in pending]
     verify_recipients(broker, sink, qualification, commits)
     results.update(acknowledged=len(rows), commits=len(pending), posts=len(commits), events=len(commits))
+    if foreground:
+        remaining = int(status(operator)["pendingEffects"])
+        require(remaining == 0, "outstanding effects after drain")
+        results.update(remaining=remaining, idleBefore=empty, idleAfter=idle(draft.root), postReplyDelayMs=120)
     return results

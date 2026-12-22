@@ -277,6 +277,39 @@ impl Encoder {
         }
     }
 
+    fn byte_items(&mut self, values: &[Val]) -> Result<(), PlatformError> {
+        for (index, item) in values.iter().enumerate() {
+            if let Val::U8(byte) = *item {
+                // A comma and an unsigned byte need at most four bytes.
+                // Write directly only inside already charged capacity. All
+                // growth, invalid values and limits keep the scalar ordering.
+                let end = self.output.maximum.min(self.output.bytes.capacity());
+                if end.saturating_sub(self.output.bytes.len()) >= 4 && self.remaining_nodes != 0 {
+                    self.node()?;
+                    let bytes = &mut self.output.bytes;
+                    if index != 0 {
+                        bytes.push(b',');
+                    }
+                    if byte >= 100 {
+                        bytes.push(b'0' + byte / 100);
+                    }
+                    if byte >= 10 {
+                        bytes.push(b'0' + (byte / 10) % 10);
+                    }
+                    bytes.push(b'0' + byte % 10);
+                    continue;
+                }
+            }
+            self.comma(index)?;
+            let Val::U8(number) = item else {
+                return Err(invalid_result());
+            };
+            self.node()?;
+            serde_json::to_writer(&mut self.output, number).map_err(|_| limit())?;
+        }
+        Ok(())
+    }
+
     fn list(
         &mut self,
         list: &wasmtime::component::types::List,
@@ -284,24 +317,18 @@ impl Encoder {
     ) -> Result<(), PlatformError> {
         self.open(b'[', values.len())?;
         let element = list.ty();
-        // The list type is invariant. Serialize bulk integers through the
-        // scalar writer, preserving the same node, comma and buffer order
-        // (including the first failing charge) without recursive dispatch.
-        macro_rules! integers {
-            ($kind:ident) => {
+        match element {
+            Type::U8 => self.byte_items(values)?,
+            Type::U32 => {
                 for (index, item) in values.iter().enumerate() {
                     self.comma(index)?;
-                    let Val::$kind(number) = item else {
+                    let Val::U32(number) = item else {
                         return Err(invalid_result());
                     };
                     self.node()?;
                     serde_json::to_writer(&mut self.output, number).map_err(|_| limit())?;
                 }
-            };
-        }
-        match element {
-            Type::U8 => integers!(U8),
-            Type::U32 => integers!(U32),
+            }
             _ => {
                 for (index, value) in values.iter().enumerate() {
                     self.comma(index)?;

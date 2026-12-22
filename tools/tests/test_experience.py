@@ -219,6 +219,32 @@ class Measurements(unittest.TestCase):
         self.assertIn(b'candidate selection changed', result.stderr)
         self.assertFalse((self.root / 'work').exists())
 
+    def test_draft_observer_alternates_foreground_windows_only_in_the_c_control(self):
+        from unittest.mock import Mock
+        from tools.experience import draft_cost
+        from tools.performance import draft_pressure
+        clients = {key: Mock() for key in ('reference', 'candidate')}
+        calls = []
+
+        def trial(probe, app, language, *, mode='standard'):
+            self.assertEqual(probe, self.root / 'experience.pyz')
+            self.assertIn(language, ('go', 'c'))
+            if mode == 'foreground':
+                calls.append(app)
+            return {'backlog': {'editNs': [1] * 18, 'queryNs': [2] * 18,
+                                'acknowledged': 36, 'remaining': 0}}
+
+        with patch.object(draft_cost, 'trial', trial):
+            result = draft_cost.run(self.root, clients, clients, 'go')
+            self.assertFalse(calls)
+            self.assertNotIn('foreground', result['candidate'])
+            result = draft_cost.run(self.root, clients, clients, 'c')
+        a, b = clients.values()
+        self.assertEqual(calls, [a, b, b, a] * (draft_pressure.SESSIONS // 2))
+        for side in clients:
+            self.assertEqual(result[side]['foreground']['observations'], 112)
+            self.assertEqual(result[side]['foreground']['queryNs']['p99'], 2)
+
     def test_draft_observer_uses_only_the_installed_helper_of_the_selected_kit(self):
         from tools.dev_workflow import state
         from tools.dev_workflow.common import digest

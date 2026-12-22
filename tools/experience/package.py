@@ -54,7 +54,7 @@ def probe(destination, *, selection_hash=None):
     # generator and the backend come from each verified installation.
     modules.extend('performance/' + name for name in (
         '__init__', 'draft', 'draft_backlog', 'draft_client', 'draft_deploy', 'draft_peers',
-        'draft_race', 'draft_workspace'))
+        'draft_pressure', 'draft_race', 'draft_workspace'))
     modules.extend('java_transaction_qualification/' + name for name in (
         '__init__', 'current_recipient', 'inputs', 'provider'))
     files = {'tools/' + name + '.py': (ROOT / 'tools' / (name + '.py')).read_bytes() for name in modules}

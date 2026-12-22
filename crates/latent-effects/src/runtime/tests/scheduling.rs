@@ -260,6 +260,28 @@ async fn publication_inventory_continues_only_from_an_authorized_original_effect
 }
 
 #[tokio::test]
+async fn periodic_counts_refresh_after_publication_and_do_not_affect_explicit_reads() {
+    let fixture = Fixture::new().await;
+    let mut observation = store::periodic_counts(&fixture.store, None).await.unwrap();
+    // Mark this sample to distinguish reuse from a second traversal.
+    observation.counts.blocked = 7;
+    let reused = store::periodic_counts(&fixture.store, Some(observation))
+        .await
+        .unwrap();
+    assert_eq!(reused.counts.blocked, 7);
+    assert_eq!(store::counts(&fixture.store).await.unwrap().blocked, 0);
+    fixture
+        .seed(1, "tenant-a", "publication", profile("test.v1"))
+        .await;
+    let updated = store::periodic_counts(&fixture.store, Some(reused))
+        .await
+        .unwrap();
+    assert_eq!(updated.counts.pending, 1);
+    assert_eq!(updated.counts, store::counts(&fixture.store).await.unwrap());
+    fixture.finish().await;
+}
+
+#[tokio::test]
 async fn backlogged_receipts_progress_without_an_external_refresh_per_send() {
     #[cfg(feature = "measurement-stages")]
     let trace =
@@ -286,6 +308,8 @@ async fn backlogged_receipts_progress_without_an_external_refresh_per_send() {
     // A fixed age exercises the wall-clock delta independently of elapsed
     // worker timings. Hold it constant throughout this controlled drain.
     fixture.clock.millis.store(125, Ordering::SeqCst);
+    let before = store::periodic_counts(&fixture.store, None).await.unwrap();
+    assert_eq!(before.counts.pending, ROWS);
     let started = Instant::now();
     let mut owner = fixture
         .start(DispatcherConfig::default(), vec![adapter.clone()], None)
@@ -320,6 +344,28 @@ async fn backlogged_receipts_progress_without_an_external_refresh_per_send() {
             .unwrap()
             .clean
     );
+    let mut current = store::periodic_counts(&fixture.store, Some(before))
+        .await
+        .unwrap();
+    assert_eq!(current.counts, final_counts.durable);
+    if std::env::var_os("LSF_EFFECT_TIMINGS").is_some() {
+        let start = Instant::now();
+        for _ in 0..32 {
+            assert_eq!(store::counts(&fixture.store).await.unwrap(), current.counts);
+        }
+        let fresh = start.elapsed();
+        let start = Instant::now();
+        for _ in 0..32 {
+            current = store::periodic_counts(&fixture.store, Some(current))
+                .await
+                .unwrap();
+            assert_eq!(current.counts, final_counts.durable);
+        }
+        println!(
+            "32 observations fresh={fresh:?} unchanged={:?}",
+            start.elapsed()
+        );
+    }
     fixture.finish().await;
     println!(
         "{}",

@@ -116,9 +116,12 @@ def ready_node(binary: Path, config: Path, directory: Path, prefix: str) -> None
     raise RuntimeError("LSF did not attest ready state")
 
 
-def seed(binary: Path, control: Path, config: Path, publications: list[dict], directory: Path) -> None:
+def seed(binary: Path, control: Path, config: Path, publications: list[dict], directory: Path, *,
+         dormant: int = 0) -> None:
+    if dormant not in (0, 8, 1000) or dormant > len(publications):
+        raise ValueError("unplanned dormant service population")
     server = OwnedProcess([str(binary), "serve", "--config", str(config)], directory / "seed-server.log",
-                          "lsf-seed", timeout(120), ROOT, overall_deadline_ns=overall_deadline())
+                          "lsf-seed", timeout(120 + dormant), ROOT, overall_deadline_ns=overall_deadline())
     stopped = None
     try:
         address = endpoint(server.ready())

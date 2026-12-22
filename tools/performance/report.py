@@ -94,6 +94,8 @@ def observations(data):
                           "limits": fingerprint([LOAD, data["plan"]]), "product": fingerprint(product),
                           "driver": fingerprint(data["driver"]), "resolution": .001, "valid": True,
                           "offers": sample["offers"], "status": row["search"]["status"],
+                          "window": {"useful": sample["useful"], "offers": sample["offers"],
+                                     "us": sample["all_offers_us"]},
                           "cpu_ns_per_result": fixed["server"]["cpu_ns"] / fixed["useful"],
                           "peak_charged_bytes": fixed["server"]["peak_charged_bytes"]}
     return [{"case": case, "host": "linux", "metric": metric, "unit": UNITS[metric], "pair": index,

@@ -2,9 +2,10 @@
 
 Use `python3 -m tools.performance plan` from the repository root to inspect the
 [workload definition](standalone-v1.json), payload identities, reference commit
-and targets. Changing any input creates a new comparison. The older
-[optimization driver](../optimization/README.md) still accepts its original
-plans. Only the new paced schedule uses client plan v2.
+and targets. Changing any input creates a new comparison. The
+[optimization driver](../optimization/README.md) accepts its fixed client plans.
+The paced schedule uses client plan v2. To investigate a slow call, start
+with the [symptom table](../../docs/testing/resource-measurement.md#find-the-slow-step).
 
 ## Run a comparison
 
@@ -127,11 +128,39 @@ per campaign. An incorrect result or a fixed-load product failure stops
 the run. Each retained pair needs both arms and matching limits.
 Investigate uncertain boundaries on a quiet host.
 
+For separate warm campaigns, decide before collecting any candidate
+results to run one campaign per workload. Pass `--cases echo`,
+`--cases transform` and `--cases http` to three otherwise identical
+`full` commands, with a different output path for each. Use the same
+boot, placement, calibration, signed node and comparison driver. Join
+the complete campaigns for the warm summary and the final comparison.
+
+```sh
+python3 -m tools.performance.join --echo "$runs/echo.json" \
+  --transform "$runs/transform.json" --http "$runs/http.json" \
+  --output "$runs/paired.json"
+```
+
+The same limit of three replacement pairs applies to each campaign.
+Keep the first complete result for every case, including all excluded pairs.
+Do not extract successful pairs from an interrupted campaign, mix subsets
+from different runs or discard a completed comparison that misses a target.
+A fixed-load product failure still requires investigation. A single case
+is a partial measurement. The join checks provenance, arm order, sample
+counts, exclusions and service limits before scoring the warm family.
+
 ## Interpret results
 
 The score command consumes compact observations as exercised by
 [the deterministic examples](../../tools/tests/test_performance.py).
 Use `python3 -m tools.performance score --input "$runs/results.json"`.
+Append `--markdown` to `score` or `combine` for one table of per-case results,
+including the absolute CPU and memory figures at matched work. The table
+shows medians of the per-window percentiles. Counts add useful completions
+and offers across retained pairs. The first run of the developer command
+includes the build on a fresh project with the kit already installed.
+A dash means no distribution was measured or retained for that field.
+
 The scorer divides candidate by reference within each pair, takes the median
 of those ratios per case and the equal-weight geometric mean across cases
 for each metric and host. It reports the observed range and the effect of
@@ -559,6 +588,23 @@ clock and includes the foreground edit, query and receipt lookups.
 Neither is a wire-only round trip. Compare the same kit, provider
 settings and flags in each run, and use a separate output file each time.
 
+For foreground latency, use `--foreground --disconnect` on a Linux host
+with access to its own child processes under `/proc`. This includes the
+paused restart. In eight fresh installations of the example, the HTTPS
+peer waits 120 ms before replying to a POST. The JetStream peer does not
+wait. Each session resumes with eight effects pending, then serially
+edits and queries the draft 14 times while the dispatcher drains. Each
+successful edit creates two more effects. Use the same input archive,
+credentials policy and kit throughout.
+
+The p50, p95 and p99 use all 112 live edits and all 112 fresh queries,
+excluding the four paused updates per session. Timings include CLI launch.
+Every session must reconcile the full history with both recipients.
+`idleBefore` and `idleAfter` measure the entire node over two otherwise
+quiet seconds before pausing and after drain. Divide `nodeTicks` by
+`ticksPerSecond` to get CPU seconds. Tick resolution limits the precision
+of small values.
+
 To separate dispatcher work from recipient latency, use the two-tenant,
 32-row protected-store control on its own.
 
@@ -728,6 +774,28 @@ an audit of all original results. `--smoke` runs two shorter cycles.
 Resource deltas from overlapping callers include competing work. Do not
 sum them or treat the process RSS high water as live guest memory.
 
+Use `--dense --soak` on both arms for the sustained comparison. Before
+the first request, `--dense` adds 1,000 distinct dormant services under
+the last RPC tenant. Each gets the same executable code and a different
+custom section. This profile sizes the release and deployment catalogs
+for the full population and uses durable audit with 8,192 records on both
+arms. Publishing and applying 1,000 services needs at least 4,000 audit
+records. The development node’s in-memory journal fills after 128 services.
+The driver checks the same inventory digest across arms, samples three
+deployments before and after the traffic and never invokes them. Keep
+the separate 100,000-service catalog test for measuring idle cost at scale.
+
+`--soak` keeps the service node live for four rounds of three cycles,
+at least four minutes of scheduled traffic per arm. Each round starts
+a fresh counter from the original installation, audits it after restart
+and checks the live service node for remaining work. Read the first round
+and the three entries in `additional_rounds`. Compare their
+`through_round_ns` (elapsed since the start of the first round), interval
+results and after-cycle counts against `start` and `finish`. The same
+cgroup limits, request deadlines, ownership checks and required follow-up
+calls apply throughout. With `--smoke`, the dense population is eight
+and the sustained run lasts two short rounds.
+
 Read `quiet_worst` before comparing totals. An interval missing enough
 on-time replies to estimate p99 ranks below every interval with a finite
 p99. Each `recoveries` entry distinguishes a complete response count from
@@ -827,3 +895,11 @@ eight held effects across restart. The result includes the component,
 helper and kit identities, build, deployment, observation and recovery
 times. These two builds can differ. Use this row for the full installed
 journey and the fixed greeting and shipping rows for node attribution.
+
+The C job also stores `foreground` on each side. Eight extra sessions
+alternate which build goes first. They report the 112 live edits and
+fresh reads per build separately from the four paused edits per session.
+Compare node CPU ticks divided by clock frequency and elapsed seconds
+before creating the backlog and after every acknowledgement. The
+recipient delays and restarts are part of this test. They do not enter
+the independent storage or warm request scores.

@@ -187,6 +187,20 @@ pub struct EmbeddedStore {
 #[derive(Clone)]
 pub struct StoreBinding(Arc<AtomicUsize>);
 
+/// Process-local change marker for aggregate outbox statistics. Never
+/// authorizes access or identifies a durable transaction or read view.
+pub struct OutboxObservation {
+    owner: StoreBinding,
+    changes: u64,
+}
+
+impl PartialEq for OutboxObservation {
+    fn eq(&self, other: &Self) -> bool {
+        self.changes == other.changes && Arc::ptr_eq(&self.owner.0, &other.owner.0)
+    }
+}
+impl Eq for OutboxObservation {}
+
 impl EmbeddedStore {
     /// Observe the protected backing file's growth allowance on its existing
     /// I/O owner without opening another descriptor or reserving another view.
@@ -206,6 +220,22 @@ impl EmbeddedStore {
     pub fn is_bound_to(&self, binding: &StoreBinding) -> bool {
         Arc::ptr_eq(&self.views, &binding.0)
     }
+    /// Compare before and after opening a view to check that no outbox
+    /// mutation crossed the read boundary. The writer holds this lock from
+    /// before the first change until the committed charge is published.
+    /// No marker is available during a write, reclamation or quarantine.
+    #[must_use]
+    pub fn outbox_observation(&self) -> Option<OutboxObservation> {
+        let charge = self.charge.committed.try_lock().ok()?;
+        if self.requires_reopen() || self.reclamation.load(Ordering::SeqCst) {
+            return None;
+        }
+        Some(OutboxObservation {
+            owner: self.binding(),
+            changes: charge.outbox_changes()?,
+        })
+    }
+
     pub(crate) fn limits(&self) -> StoreLimits {
         self.limits
     }
