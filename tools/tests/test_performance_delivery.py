@@ -35,7 +35,6 @@ class DeliveryTests(unittest.TestCase):
                         self.assertEqual(stream.read(), b"ok")
             self.assertEqual(link.snapshot(), dict(connections=1, client_bytes=len(payload), registry_bytes=2))
 
-    @unittest.skipUnless(Path("/proc/self/io").exists(), "Linux performance harness")
     def test_withdrawal_preserves_old_pins_only_until_the_route_generation_changes(self):
         from tools.performance.catalog_changes import verify
         from tools.phase2_operator_process import WorkflowError
