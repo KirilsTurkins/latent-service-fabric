@@ -107,6 +107,24 @@ async fn sealed_query_keeps_one_view_across_publication_but_not_revocation() {
     let (command, envelope, budget) = fixture.invocation(false, "write");
     let writer = command.admit(&envelope, &budget).await.unwrap();
     writer.acquire(Mode::Command).unwrap();
+    // Pending publication advances the namespace before the session opens.
+    // The guest, its command info and the retained authority must all see it.
+    let scope = command.original_host_for_native_test().scope.clone();
+    let mut observation =
+        latent_state::session::version::ViewIdentity::from_token(&scope, &token).unwrap();
+    observation.namespace.generation += 1;
+    let pending = observation.token(&scope).unwrap();
+    assert_eq!(writer.view_identity().unwrap().version, pending);
+    assert_eq!(writer.command_info().unwrap().view.version, pending);
+    assert_eq!(
+        command
+            .original_host_for_native_test()
+            .authorization
+            .namespace
+            .record()
+            .version,
+        observation.namespace
+    );
     writer
         .put(b"counter".to_vec(), value(b"published"))
         .await
@@ -129,7 +147,11 @@ async fn sealed_query_keeps_one_view_across_publication_but_not_revocation() {
         fixture.invocation_with_minimum(true, "after-write", Some(token.clone()));
     let current = next.admit(&update, &grant).await.unwrap();
     current.acquire(Mode::Query).unwrap();
-    assert_ne!(current.view_identity().unwrap().version, token);
+    observation.namespace.generation += 1;
+    assert_eq!(
+        current.view_identity().unwrap().version,
+        observation.token(&scope).unwrap()
+    );
     assert!(current.read(b"counter".to_vec()).await.unwrap().is_some());
     fixture.revoke();
     for host in [&original, &current] {

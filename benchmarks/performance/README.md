@@ -339,6 +339,10 @@ node comparison uses kernel cgroup accounting.
 Download the twelve `application-*` artifacts into separate directories
 under one folder. Score the developer cases or supply all three raw
 standalone campaigns from the same source to build the complete comparison.
+Use one driver build for warm, state and portable workloads. Keep the
+installed command conductor identical across both developer hosts. The
+scorer rejects a change within either group even if both arms of each
+individual pair used matching tools.
 
 ```sh
 python3 -m tools.performance combine --applications "$runs/apps" --output "$runs/loops.json"
@@ -803,6 +807,14 @@ results and after-cycle counts against `start` and `finish`. The same
 cgroup limits, request deadlines, ownership checks and required follow-up
 calls apply throughout. With `--smoke`, the dense population is eight
 and the sustained run lasts two short rounds.
+
+Each service snapshot records the cgroup total in `charged` and the
+available `memory.stat` byte counters in `memory_bytes`. Compare `anon`,
+`file` and `kernel` across recovery points to distinguish heap growth
+from file caching or kernel allocations. The detailed fields overlap.
+For example, dirty pages already appear in the file charge, and the
+slab fields describe part of kernel memory. Use the total for guardrails.
+On kernels without an optional counter its key is absent.
 
 Read `quiet_worst` before comparing totals. An interval missing enough
 on-time replies to estimate p99 ranks below every interval with a finite

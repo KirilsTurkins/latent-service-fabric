@@ -20,6 +20,17 @@ class StreamPressureTests(unittest.TestCase):
 
 
 class MixedReportTests(unittest.TestCase):
+    def test_cgroup_charges_keep_overlapping_details_without_events(self):
+        from tools.performance.mixed import memory_bytes
+        snapshot = memory_bytes("anon 70\nfile 50\nfile_dirty 10\nshmem 15\n"
+                                "kernel 40\nslab_reclaimable 20\nsock 2\npgfault 831\n")
+        self.assertEqual(snapshot, {"anon": 70, "file": 50, "file_dirty": 10, "shmem": 15,
+                                    "kernel": 40, "slab_reclaimable": 20, "sock": 2})
+        self.assertEqual(memory_bytes("file 0\nanon 2\n"), {"anon": 2, "file": 0})
+        for stat in ("file 1\n", "anon 1\n", "anon 1\nfile 2\nsock -1\n"):
+            with self.assertRaises(ValueError):
+                memory_bytes(stat)
+
     def test_deadlines_count_late_successes_and_expired_failures_separately(self):
         from tools.performance.windows import Offer, window
         observed = window([

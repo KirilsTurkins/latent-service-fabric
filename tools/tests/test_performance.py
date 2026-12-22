@@ -46,6 +46,21 @@ class ScoreTests(unittest.TestCase):
         data["rows"].pop()
         self.assertEqual(evaluate(data)["decision"], "inconclusive")
 
+    def test_one_driver_per_suite_across_independent_campaigns(self):
+        data = example()
+        for row in data["rows"]:
+            if row["metric"] in ("edit_ms", "unchanged_ms"):
+                for side in ("reference", "candidate"):
+                    row[side]["driver"] = fingerprint("installed-conductor")
+        self.assertEqual(evaluate(data)["decision"], "pass")
+        for metric in ("fresh_query_p99_us", "first_response_us", "edit_ms"):
+            changed = copy.deepcopy(data)
+            for row in changed["rows"]:
+                if row["metric"] == metric:
+                    for side in ("reference", "candidate"):
+                        row[side]["driver"] = fingerprint("other-driver")
+            self.assertEqual(evaluate(changed)["decision"], "inconclusive", metric)
+
     def test_identical_work_and_product_required(self):
         for field, value in (("unit", "ns"), ("order", ("candidate", "reference")),
                              ("pair", 1), ("case", "renamed"), ("host", "another")):
