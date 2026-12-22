@@ -12,9 +12,18 @@ from .score import require
 from .state import MIXED_RATE, Trial
 
 
-def summarize(path):
+def sample_stride(offers, rate):
+    require(64 <= offers <= 2048 and offers % 4 == 0 and 10 <= rate <= 350,
+            "use 64 to 2048 offers in groups of four and a command rate of 10 to 350")
+    require(offers <= 180 * rate, "shorten the command window to at most 180 seconds")
+    # Local activation keys are randomized per process. Unlike every nth
+    # scheduled offer, this does not align with the four-request write cycle.
+    return (offers + 511) // 512
+
+
+def summarize(path, stride=1):
     report = profile.parse(path, None, batch_id=0)
-    require(report["stride"] == 1 and not report["truncated"], "incomplete store trace")
+    require(report["stride"] == stride and not report["truncated"], "incomplete store trace")
     events = report["events_us"]
     require(all(name in events for name in ("TxAdmission", "StoreQueue", "StoreJob",
                                              "StoreCommit", "TxCompletion")),
@@ -26,6 +35,7 @@ def summarize(path):
 
 
 def run(args):
+    stride = sample_stride(args.offers, args.rate)
     home = args.output.resolve().parent
     host, cpus, client = campaign.environment(home, True)
     driver = ROOT / "target/release/optimization-state"
@@ -43,8 +53,8 @@ def run(args):
         for mode in ("commands", "read-only", "mixed"):
             path = folder / (mode + ".tsv")
             rate = args.rate if mode == "commands" else MIXED_RATE
-            sample = trial.sample(mode, args.offers, rate, diagnostic=path)
-            result["trials"].append({"window": sample, "stages": summarize(path)})
+            sample = trial.sample(mode, args.offers, rate, diagnostic=path, diagnostic_stride=stride)
+            result["trials"].append({"window": sample, "stages": summarize(path, stride)})
     return result
 
 
@@ -56,8 +66,6 @@ def main():
     parser.add_argument("--rate", type=int, default=MIXED_RATE, help="command-only offers per second")
     parser.add_argument("--engine", choices=("default", "latency"), default="default")
     args = parser.parse_args()
-    require(64 <= args.offers <= 512 and args.offers % 4 == 0 and 10 <= args.rate <= 350,
-            "use 64 to 512 offers in groups of four and a command rate of 10 to 350")
     require(not args.output.exists() and args.output.parent.is_dir(), "choose a fresh output file")
     campaign.checkpoint(args.output, run(args))
 
