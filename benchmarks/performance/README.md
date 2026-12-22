@@ -513,6 +513,16 @@ existing publication lifecycle budget. Inspect the initial and fresh-process
 reopen summaries, collector samples and retained file counts separately.
 A process total includes the workload after readiness.
 
+The `lookup_us` entries split successful and missing targets by catalog size
+and call type. For a lookup-only comparison on a 64-bit machine, run
+`cargo test --locked --release -p latent-control-store --lib compare_route_searches -- --ignored --nocapture --test-threads=1`.
+This compares the same compiled keys and sorted lookup in one process. It
+allows 512 MiB of serialized state for the large synthetic table on both
+paths. No production limit changes. Each optional shortcut occupies padding
+in an existing route row. Lookup always checks the full key and falls back
+to sorted search. Admission, policy and the final permission checks apply
+to the selected revision as usual.
+
 Add `--runtime "$BIN" --client "$CLIENT" --enforce` to launch a real node
 and exercise the reopened catalog. Set `BIN` to the corresponding directory
 containing `latentd` and `latent`, and use the same release-built
@@ -571,6 +581,17 @@ block counts separately from the live node's Linux I/O counters. A
 page-cache hit can have zero physical reads. The fixed clock lease wait
 is outside reopen and first-call timings. Keep only the numeric output
 and discard the temporary test credentials after the run.
+
+Each local arm also issues three requests across each signed catalog
+change and a fourth after acknowledgement. The sequence moves all traffic
+to green and rolls back, adds a second deployment, changes its release
+and weight, restores its original version and deletes it. A zero-weight
+deployment is invalid. The 100% rollout exercises withdrawal instead.
+Check `traffic` for the generations, releases and mutation time including
+CLI startup. Before-and-after samples can span either generation while
+the update is in progress. The post-acknowledgement sample must use the
+new one. A lost delete response is reconciled by operation ID, and all
+eight change receipts are checked again after restart.
 
 ## Mixed pressure and recovery
 

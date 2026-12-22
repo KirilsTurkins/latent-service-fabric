@@ -36,6 +36,21 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(link.snapshot(), dict(connections=1, client_bytes=len(payload), registry_bytes=2))
 
     @unittest.skipUnless(Path("/proc/self/io").exists(), "Linux performance harness")
+    def test_withdrawal_preserves_old_pins_only_until_the_route_generation_changes(self):
+        from tools.performance.catalog_changes import verify
+        from tools.phase2_operator_process import WorkflowError
+
+        def pin(generation, digest):
+            return {"routeGeneration": str(generation), "releaseDigest": digest}
+
+        before, after = ("5", {"blue", "green"}), ("6", {"green"})
+        cases = [pin(5, "blue"), pin(5, "green"), pin(6, "green"), pin(6, "green")]
+        verify(cases, before, after)
+        for incorrect in ([pin(6, "blue"), *cases[1:]], [*cases[:3], pin(5, "green")],
+                          [pin(4, "blue"), *cases[1:]], cases[:3]):
+            with self.assertRaises(WorkflowError):
+                verify(incorrect, before, after)
+
     def test_a_successful_reply_still_needs_the_expected_route_and_release(self):
         from tools.performance import delivery
         from tools.phase2_operator_process import WorkflowError

@@ -27,11 +27,18 @@ def rollback_target(client, rollout_id, started):
 
 
 def invoke(client, metadata, input_path, activation_id):
-    result = client.call("--rpc-timeout-ms", "5000", "invoke", "--service", metadata["service"],
-                         "--contract", metadata["contract"], "--function", metadata["function"],
-                         "--activation-id", activation_id, "--input", input_path,
-                         "--wall-time-ms", "5000", "--cpu-fuel", "1000000",
-                         "--memory-bytes", "4194304", "--log-bytes", "1024")
+    return checked_pin(client.call(*invocation(metadata, input_path, activation_id)), activation_id)
+
+
+def invocation(metadata, input_path, activation_id):
+    return ("--rpc-timeout-ms", "5000", "invoke", "--service", metadata["service"],
+            "--contract", metadata["contract"], "--function", metadata["function"],
+            "--activation-id", activation_id, "--input", input_path,
+            "--wall-time-ms", "5000", "--cpu-fuel", "1000000",
+            "--memory-bytes", "4194304", "--log-bytes", "1024")
+
+
+def checked_pin(result, activation_id):
     data = result["data"]
     require(result["outcomeKnown"] and data["activationId"] == activation_id, "invoke-identity")
     payload = data["payload"]

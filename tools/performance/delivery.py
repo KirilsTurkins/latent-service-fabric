@@ -13,7 +13,7 @@ from tools.phase2_operator_process import (Client, read_json, require, write_can
                                            write_json, write_selected_deployment)
 from tools.phase2_operator_scenario import (change, configure_node, connect, receipt, route, stop)
 from tools.run_phase2_operator_workflow import inventory, registry_profile
-from . import installed, registry
+from . import catalog_changes, installed, registry
 from .plan import file_id
 from .registry_link import shape
 
@@ -146,6 +146,8 @@ def trial(bin_dir, folder, cancel, deadline, fixture, meta, digests, profile, li
             require(rolled["state"].endswith("ROLLED_BACK") and
                     int(rolled["routeGeneration"]) > int(current["routeGeneration"]), "rollback receipt")
             check(client, meta, rolled, digests["blue"], "rollback")
+        traffic, receipts = (catalog_changes.trace(client, meta, rolled, digests)
+                             if profile is None else ([], {}))
         stable = route(client)
         stop(client, node)
         # Keep the original enforced authority's restart clock floor.
@@ -155,13 +157,15 @@ def trial(bin_dir, folder, cancel, deadline, fixture, meta, digests, profile, li
         require(stable == route(client), "route lost at restart")
         saved = client.call("rollout", "operation", "switch", "rollback-blue")["data"]["receipt"]
         require(saved == rolled, "lost rollback receipt")
+        if receipts:
+            catalog_changes.recovered(client, receipts)
         with timed(phases, "reopened_call"):
-            check(client, meta, rolled, digests["blue"], "reopen")
+            check(client, meta, receipts.get("trace-delete", rolled), digests["blue"], "reopen")
         stop(client, node)
     finally:
         client.node = None
         node.close()
-    return dict(blue=initial, green=update, ns=phases, component=digests,
+    return dict(blue=initial, green=update, ns=phases, component=digests, traffic=traffic,
                 binary=file_id(binary), cli=file_id(bin_dir / "latent"))
 
 
