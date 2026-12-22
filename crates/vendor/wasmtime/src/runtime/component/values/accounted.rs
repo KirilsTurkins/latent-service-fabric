@@ -370,6 +370,18 @@ fn load_list_accounted(
         bail!("list pointer is not aligned")
     }
 
+    // The byte list still pays the full array fuel and dynamic vector
+    // charge. Only the repeated type dispatch is unnecessary. Use the same
+    // scalar lift and keep the recursive depth check at the boundary.
+    if matches!(elem, InterfaceType::U8) && cx.dynamic_depth < 64 && element_size == 1 {
+        return Ok(Val::List(
+            (ptr..ptr + len)
+                .map(|index| {
+                    u8::linear_lift_from_memory(cx, elem, &cx.memory()[index..][..1]).map(Val::U8)
+                })
+                .collect_accounted(memory.as_ref())?,
+        ));
+    }
     Ok(Val::List(
         (0..len)
             .map(|index| {

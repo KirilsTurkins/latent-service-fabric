@@ -173,7 +173,12 @@ fn clone_value(
     let sequence = |values: &[Val]| -> Result<Vec<Val>> {
         let mut result = vector(memory, values.len())?;
         for value in values {
-            result.push(child(value)?);
+            // A byte has no child allocation. At the depth boundary keep
+            // the recursive error path, even for an otherwise flat list.
+            match value {
+                Val::U8(byte) if depth < 64 => result.push(Val::U8(*byte)),
+                _ => result.push(child(value)?),
+            }
         }
         Ok(result)
     };

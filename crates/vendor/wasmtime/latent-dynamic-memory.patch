@@ -14455,7 +14455,7 @@
 +}
 --- /dev/null
 +++ b/src/runtime/component/dynamic_memory.rs
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,222 @@
 +//! Explicit allocation admission for dynamic component values.
 +//!
 +//! This optional embedding extension leaves the ordinary Wasmtime API unchanged.
@@ -14631,7 +14631,12 @@
 +    let sequence = |values: &[Val]| -> Result<Vec<Val>> {
 +        let mut result = vector(memory, values.len())?;
 +        for value in values {
-+            result.push(child(value)?);
++            // A byte has no child allocation. At the depth boundary keep
++            // the recursive error path, even for an otherwise flat list.
++            match value {
++                Val::U8(byte) if depth < 64 => result.push(Val::U8(*byte)),
++                _ => result.push(child(value)?),
++            }
 +        }
 +        Ok(result)
 +    };
@@ -16879,7 +16884,7 @@
          }
 --- /dev/null
 +++ b/src/runtime/component/values/accounted.rs
-@@ -0,0 +1,403 @@
+@@ -0,0 +1,415 @@
 +//! Accounted dynamic lifting. Derived from the pinned 48.0.7 values.rs paths.
 +use super::*;
 +use crate::component::dynamic_memory::{self, DynamicValueMemory};
@@ -17252,6 +17257,18 @@
 +        bail!("list pointer is not aligned")
 +    }
 +
++    // The byte list still pays the full array fuel and dynamic vector
++    // charge. Only the repeated type dispatch is unnecessary. Use the same
++    // scalar lift and keep the recursive depth check at the boundary.
++    if matches!(elem, InterfaceType::U8) && cx.dynamic_depth < 64 && element_size == 1 {
++        return Ok(Val::List(
++            (ptr..ptr + len)
++                .map(|index| {
++                    u8::linear_lift_from_memory(cx, elem, &cx.memory()[index..][..1]).map(Val::U8)
++                })
++                .collect_accounted(memory.as_ref())?,
++        ));
++    }
 +    Ok(Val::List(
 +        (0..len)
 +            .map(|index| {
