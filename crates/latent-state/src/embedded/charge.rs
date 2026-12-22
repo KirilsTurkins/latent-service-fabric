@@ -83,9 +83,14 @@ pub(super) struct Charge {
     promised: usize,
     covered: usize,
     dispatcher_owners: usize,
+    outbox_changes: u64,
 }
 
 impl Charge {
+    pub(super) fn outbox_changes(self) -> Option<u64> {
+        (self.outbox_changes != u64::MAX).then_some(self.outbox_changes)
+    }
+
     pub(super) fn value_bytes(self) -> usize {
         self.value_bytes
     }
@@ -130,6 +135,9 @@ impl Charge {
                 .transpose()?
                 .unwrap_or_default();
             self.replace(before, after)?;
+            if mutation.key.family == super::Family::Outbox {
+                self.outbox_changes = self.outbox_changes.saturating_add(1);
+            }
         }
         // Check the whole batch. Replacing a reservation and its covering
         // ledger can temporarily exceed the limit in either mutation order.
@@ -149,6 +157,7 @@ impl Charge {
         let reservation = crate::reservation::reservation_charge(key, value)?;
         Ok(Self {
             rows: 1,
+            outbox_changes: 0,
             bytes: (key.len() + value.len())
                 .checked_add(reservation.reserved)
                 .ok_or(StoreError::Capacity)?,
@@ -227,6 +236,15 @@ impl Charge {
         }
         Ok(())
     }
+}
+
+#[test]
+fn saturated_outbox_changes_cannot_certify_stability() {
+    let charge = Charge {
+        outbox_changes: u64::MAX,
+        ..Charge::default()
+    };
+    assert_eq!(charge.outbox_changes(), None);
 }
 
 fn replace(total: usize, old: usize, new: usize) -> Result<usize, StoreError> {

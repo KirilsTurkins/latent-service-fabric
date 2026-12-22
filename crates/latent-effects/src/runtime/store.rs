@@ -156,6 +156,42 @@ pub(super) async fn candidates(
     .await
 }
 
+pub(super) struct Observation {
+    pub counts: DispatchCounts,
+    marker: Option<latent_state::embedded::OutboxObservation>,
+}
+
+impl Observation {
+    fn sample(store: &EmbeddedStore, previous: Option<Self>) -> Result<Self, DispatchStoreError> {
+        // Keep snapshot admission, quarantine and read errors visible on every
+        // poll. An overlapping commit or a busy writer forces a fresh walk.
+        let before = store.outbox_observation();
+        let view = store.snapshot()?;
+        let marker = before.filter(|value| store.outbox_observation().as_ref() == Some(value));
+        if let Some(last) = previous {
+            if marker.is_some() && last.marker == marker {
+                return Ok(last);
+            }
+        }
+        Ok(Self {
+            counts: DispatchCatalog::counts(&view)?,
+            marker,
+        })
+    }
+}
+
+/// Display counters only. Authoritative reads, delivery and the periodic
+/// due-index scan never consume this memo.
+pub(super) async fn periodic_counts(
+    owner: &ProtectedStoreOwner,
+    previous: Option<Observation>,
+) -> Result<Observation, DispatcherError> {
+    call(owner, StoreIoKind::Read, 2 * 1024 * 1024, move |store| {
+        Observation::sample(store, previous)
+    })
+    .await
+}
+
 pub(super) async fn counts(owner: &ProtectedStoreOwner) -> Result<DispatchCounts, DispatcherError> {
     call(owner, StoreIoKind::Read, 2 * 1024 * 1024, |store| {
         Ok(DispatchCatalog::counts(&store.snapshot()?)?)
