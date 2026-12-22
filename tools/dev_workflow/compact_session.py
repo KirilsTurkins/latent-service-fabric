@@ -389,11 +389,16 @@ class Session:
         require(up['readiness']['authenticated'] and up['readiness']['activationReady'], 'node not ready')
 
     def activate(self):
+        backend = getattr(self.connection, 'backend', self.connection)
+        # Only the verified session handshake advertises the extended prepare
+        # and deploy fields. A previous toolkit rejects either before execution.
+        session = getattr(backend, 'channel', None) is not None
         if not self.item.get('configured'):
             with self.step('prepare'), state.lock(self.ws):
                 self.check()
                 preparation = {'consent': True, 'admission': self.item['admission']}
-                if self.view.spec.profile == 'standard' and not self.view.access and self.view.spec.template != 'task-delay':
+                if (session and self.view.spec.profile == 'standard' and not self.view.access
+                        and self.view.spec.template != 'task-delay'):
                     preparation['foreground'] = True
                 if self.view.access and self.view.access.fixtures:
                     preparation['fixtures'] = dict(self.view.access.fixtures)
@@ -414,10 +419,9 @@ class Session:
             self.start_node()
         with self.step('deploy'), state.lock(self.ws):
             self.check()
-            backend = getattr(self.connection, 'backend', self.connection)
             previous = self.item.get('deployment')
             reuse = (previous and self.item.get('identity') == self.view.identity and not self.view.access
-                     and self.view.spec.profile == 'standard' and getattr(backend, 'channel', None) is not None)
+                     and self.view.spec.profile == 'standard' and session)
             arguments = {'reuseOperation': previous['operation']} if reuse else {}
             deploy = self.connection.call('deploy', arguments, timeout=MAX_DEPLOY_SECONDS + 15)
             require(deploy['buildKey'] == self.item['build']['buildKey']
