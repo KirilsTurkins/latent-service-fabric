@@ -12,7 +12,8 @@ use crate::policy::cell_rank;
 use crate::timing::{AdmissionClock, ReservationTiming};
 use crate::{
     rejection, valid_identifier, AdmissionController, AdmissionObligations, AdmissionPermit,
-    AdmissionRequest, LocalQuotaProvider, NodeAdmissionPolicy, TenantAdmissionPolicy,
+    AdmissionRequest, AdmissionView, LocalQuotaProvider, NodeAdmissionPolicy,
+    TenantAdmissionPolicy,
 };
 
 // Generated identities are not caller-chosen names. Accommodate the current
@@ -180,24 +181,58 @@ impl LocalAdmissionController {
         incoming: Option<&IncomingDeadline>,
         clock: &dyn ActivationClock,
     ) -> Result<AdmissionPermit, PlatformError> {
+        let (load, timing) = self.live_timing(&request.activation_id, clock)?;
+        self.admit_observed_at(request, load, clock.sample(), timing, incoming)
+    }
+
+    /// Check the original caller, target and metadata before making the smaller
+    /// execution pin. A refused attempt leaves the caller's selection intact.
+    pub fn admit_view_with_clock(
+        &self,
+        request: AdmissionView<'_>,
+        incoming: Option<&IncomingDeadline>,
+        clock: &dyn ActivationClock,
+    ) -> Result<AdmissionPermit, PlatformError> {
+        let (load, timing) = self.live_timing(request.activation_id, clock)?;
+        let (grant, obligations) = self.evaluate(request, load, clock.sample(), incoming)?;
+        let pin = request.revision;
+        AdmissionPermit::reserve(
+            self.quotas.clone(),
+            request.activation_id.clone(),
+            latent_routing::ResolvedRevision {
+                target: pin.target.clone(),
+                revision: pin.revision.clone(),
+                release: pin.release.clone(),
+                publication: pin.publication.clone(),
+                route_generation: pin.route_generation,
+                attributes: Default::default(),
+            },
+            grant,
+            obligations,
+            timing,
+        )
+    }
+
+    fn live_timing<'a>(
+        &self,
+        activation: &latent_core::ActivationId,
+        clock: &'a dyn ActivationClock,
+    ) -> Result<(NodeLoadSnapshot, ReservationTiming<'a>), PlatformError> {
         let diagnostic = clock.deadline_diagnostic_observer().and_then(|observer| {
             observer
-                .token_for_activation(&request.activation_id.0)
+                .token_for_activation(&activation.0)
                 .map(|token| (observer, token))
         });
         let load = self.load.snapshot().map_err(|_| unavailable_load())?;
-        self.admit_observed_at(
-            request,
+        Ok((
             load,
-            clock.sample(),
             ReservationTiming {
                 clock: AdmissionClock::Injected(clock),
                 observed_queue_delay_millis: load.queue_delay_millis,
                 load_observed_at: load.observed_at,
                 diagnostic,
             },
-            incoming,
-        )
+        ))
     }
 
     fn admit_observed_at(
@@ -208,12 +243,30 @@ impl LocalAdmissionController {
         timing: ReservationTiming<'_>,
         incoming: Option<&IncomingDeadline>,
     ) -> Result<AdmissionPermit, PlatformError> {
+        let (grant, obligations) = self.evaluate(request.view(), load, sample, incoming)?;
+        AdmissionPermit::reserve(
+            self.quotas.clone(),
+            request.activation_id,
+            request.revision,
+            grant,
+            obligations,
+            timing,
+        )
+    }
+
+    fn evaluate(
+        &self,
+        request: AdmissionView<'_>,
+        load: NodeLoadSnapshot,
+        sample: ClockSample,
+        incoming: Option<&IncomingDeadline>,
+    ) -> Result<(EffectiveActivationBudget, AdmissionObligations), PlatformError> {
         let node = self.quotas.policy();
-        let tenant = validate_request(&request, node)?;
+        let tenant = validate_request(request, node)?;
         validate_load(load, node, sample.monotonic())?;
         let policy = self
             .source
-            .admission_policy(&request.revision)
+            .admission_policy(request.revision)
             .map_err(|error| {
                 let code = if error.code == PlatformErrorCode::Unavailable {
                     PlatformErrorCode::Unavailable
@@ -247,7 +300,7 @@ impl LocalAdmissionController {
                 )
             })?;
         let grant = effective_grant(
-            &request,
+            request,
             &policy,
             node,
             self.quotas.budget_profile(),
@@ -281,14 +334,7 @@ impl LocalAdmissionController {
             host_call_depth_maximum: policy.execution.host_call_depth_maximum,
             component_call_depth_maximum: policy.execution.component_call_depth_maximum,
         };
-        AdmissionPermit::reserve(
-            self.quotas.clone(),
-            request.activation_id,
-            request.revision,
-            grant,
-            obligations,
-            timing,
-        )
+        Ok((grant, obligations))
     }
 }
 
@@ -302,7 +348,7 @@ impl AdmissionController for LocalAdmissionController {
 }
 
 fn effective_grant(
-    request: &AdmissionRequest,
+    request: AdmissionView<'_>,
     policy: &RevisionAdmissionPolicy,
     node: &NodeAdmissionPolicy,
     profile: latent_core::BudgetProfile,
@@ -315,7 +361,7 @@ fn effective_grant(
     let grant = match incoming {
         Some(incoming) => EffectiveActivationBudget::admit_profile_with_deadline_at(
             profile,
-            &request.requested_budget,
+            request.requested_budget,
             &deployment_ceiling,
             &node.budget_ceiling,
             incoming,
@@ -323,7 +369,7 @@ fn effective_grant(
         ),
         None => EffectiveActivationBudget::admit_profile_at(
             profile,
-            &request.requested_budget,
+            request.requested_budget,
             &deployment_ceiling,
             &node.budget_ceiling,
             request.deadline_unix_millis,
@@ -338,10 +384,10 @@ fn effective_grant(
 }
 
 fn validate_request<'a>(
-    request: &AdmissionRequest,
+    request: AdmissionView<'_>,
     node: &'a NodeAdmissionPolicy,
 ) -> Result<&'a TenantAdmissionPolicy, PlatformError> {
-    let principal = &request.principal;
+    let principal = request.principal;
     if principal.tenant.as_ref() != Some(&request.revision.target.tenant)
         || principal.kind == PrincipalKind::Anonymous
         || !valid_identifier(&principal.subject, node.maximum_identifier_bytes)
@@ -441,15 +487,15 @@ fn validate_request<'a>(
 }
 
 fn validate_metadata(
-    request: &AdmissionRequest,
+    request: AdmissionView<'_>,
     node: &NodeAdmissionPolicy,
 ) -> Result<(), PlatformError> {
-    let principal = &request.principal;
+    let principal = request.principal;
     let mut entries = 0_usize;
     let mut bytes = 0_usize;
     for metadata in [
         &principal.claims,
-        &request.attributes,
+        request.attributes,
         &request.revision.attributes,
     ] {
         entries = entries

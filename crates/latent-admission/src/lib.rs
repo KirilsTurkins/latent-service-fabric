@@ -45,6 +45,35 @@ pub struct AdmissionRequest {
     pub attributes: Metadata,
 }
 
+/// Synchronous admission can inspect the pinned catalog and caller in place.
+/// The resulting permit owns no borrowed state or caller metadata.
+#[derive(Clone, Copy)]
+pub struct AdmissionView<'a> {
+    pub activation_id: &'a ActivationId,
+    pub principal: &'a InvocationPrincipal,
+    pub revision: &'a ResolvedRevision,
+    pub requested_budget: &'a ResourceBudget,
+    pub deadline_unix_millis: Option<u64>,
+    pub payload_bytes: u64,
+    pub priority: u8,
+    pub attributes: &'a Metadata,
+}
+
+impl AdmissionRequest {
+    pub fn view(&self) -> AdmissionView<'_> {
+        AdmissionView {
+            activation_id: &self.activation_id,
+            principal: &self.principal,
+            revision: &self.revision,
+            requested_budget: &self.requested_budget,
+            deadline_unix_millis: self.deadline_unix_millis,
+            payload_bytes: self.payload_bytes,
+            priority: self.priority,
+            attributes: &self.attributes,
+        }
+    }
+}
+
 /// Instantaneous reserved capacity, not a billing ledger or replenishing fuel bucket.
 /// `active_activations` includes both queued and executing reservations.
 #[derive(Debug, Clone, PartialEq, Eq)]
