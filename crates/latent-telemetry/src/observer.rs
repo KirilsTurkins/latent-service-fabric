@@ -81,11 +81,30 @@ struct Counters {
     panics: AtomicU64,
 }
 
+// Only these limits are compared with consumption at completion.
+// Grant metrics still read the original admission event.
+#[derive(Debug, Clone, Copy)]
+struct TerminalLimits {
+    cpu_fuel: u64,
+    memory_bytes: u64,
+    log_bytes: u64,
+}
+
+impl From<&ResourceBudget> for TerminalLimits {
+    fn from(grant: &ResourceBudget) -> Self {
+        Self {
+            cpu_fuel: grant.cpu_fuel,
+            memory_bytes: grant.memory_bytes,
+            log_bytes: grant.log_bytes,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct Correlation {
     context: Arc<ActivationObservationContext>,
     received_at: u64,
-    granted: Option<ResourceBudget>,
+    granted: Option<TerminalLimits>,
     phase: ActivationPhase,
     phase_started: Duration,
     previous_phase: Option<(ActivationPhase, Duration)>,
@@ -320,7 +339,7 @@ impl SharedActivationObserver {
             ));
         }
         if let ActivationObservationKind::AdmittedGrant(grant) = &event.kind {
-            entry.granted = Some(grant.clone());
+            entry.granted = Some(TerminalLimits::from(grant));
         }
         let result = entry.as_ref().clone();
         if matches!(event.kind, ActivationObservationKind::Terminal(_)) {

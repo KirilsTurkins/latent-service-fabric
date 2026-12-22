@@ -37,6 +37,8 @@ fn phase_logs_charge_the_public_record_and_decline_truncated_contexts() {
         else {
             panic!("phase log");
         };
+        assert_eq!(log.body, "activation admission");
+        assert_eq!(log.body.capacity(), log.body.len());
         assert_eq!(log.attributes["sequence"], value.to_string());
         assert_eq!(log.attributes["elapsed_micros"], value.to_string());
         assert_eq!(log.attributes["route_generation"], value.to_string());
@@ -306,9 +308,9 @@ async fn resolved_context_actual_grant_and_monotonic_terminal_are_exported() {
     );
     let grant = ResourceBudget {
         cpu_fuel: 7,
-        memory_bytes: 8192,
+        memory_bytes: 4096,
         wall_time_limit_millis: Some(5),
-        log_bytes: 4,
+        log_bytes: 3,
         child_calls: 0,
         outbound_requests: 0,
         state_read_bytes: 0,
@@ -334,6 +336,18 @@ async fn resolved_context_actual_grant_and_monotonic_terminal_are_exported() {
     assert!(records.iter().any(|record| matches!(record, TelemetryRecord::Metric(metric) if
         metric.name == "latent.activation.budget.granted" && metric.attributes.get("resource").is_some_and(|value| value == "cpu_fuel") && (metric.value - 7.0).abs() < f64::EPSILON)));
     assert!(records.iter().any(|record| matches!(record, TelemetryRecord::Metric(metric) if metric.name == "latent.activation.latency" && (metric.value - 3000.0).abs() < f64::EPSILON)));
+    let limits: Vec<_> = records
+        .iter()
+        .filter_map(|record| match record {
+            TelemetryRecord::Metric(metric)
+                if metric.name == "latent.activation.budget.limit_reached" =>
+            {
+                Some(metric.attributes["resource"].as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(limits, ["memory_bytes", "log_bytes"]);
     let completion = records
         .iter()
         .find_map(|record| match record {
