@@ -160,6 +160,16 @@ signed archive byte for byte. The probe checks the complete selection before
 installation and records both commits. A change to the product or workflow
 requires a new pair of builds.
 
+In the installed Order Draft check, `pendingEffects` reflects the last
+dispatcher poll. A successful edit can be newer than that count. The
+[backlog check](../../tools/performance/draft_backlog.py) waits for an
+observed count of eight while paused, both before and after restart.
+It repeats only the read-only inspection, up to 24 samples within a
+three-second polling budget. An unexpected pause state, a control change
+or extra paused work fails the check. The foreground run also waits for
+a sampled zero before measuring idle CPU. Each delivery still needs its
+own committed identity and an independent recipient observation.
+
 ### Check qualification inputs before scheduling hosts
 
 From a maintainer checkout with Python 3.13 and GitHub CLI read access,
