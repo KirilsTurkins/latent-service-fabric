@@ -72,6 +72,21 @@ impl ProtectedStoreOwner {
 }
 
 impl ProtectedStoreOperation {
+    pub(super) fn retire_after<T: Send + 'static>(
+        &mut self,
+        view: &mut StoreIoRetained<OnceLock<PhysicalStore>, T>,
+    ) -> bool {
+        if self
+            .retained
+            .as_mut()
+            .is_some_and(|pin| view.release_pin_after(pin))
+        {
+            self.retained.take();
+            return true;
+        }
+        false
+    }
+
     /// Actual cleanup owns this call, including a proven never-started path.
     /// Release is queued on the existing fixed storage workers, even after
     /// logical close/quarantine. Until that release runs, root ownership remains.

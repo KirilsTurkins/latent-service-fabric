@@ -129,6 +129,7 @@ impl Fixture {
             audit,
             streaming_limits,
             false,
+            &["alice"],
         )
     }
     pub fn phase_timing(config: HttpProviderConfig, limits: HttpStreamLimits) -> Self {
@@ -139,6 +140,19 @@ impl Fixture {
             None,
             Some(limits),
             true,
+            &["alice"],
+        )
+    }
+
+    pub(super) fn paired(config: HttpProviderConfig, audit: latent_audit::AuditHandle) -> Self {
+        Self::configured_profile(
+            config,
+            &[],
+            ProviderPoolLimits::default(),
+            Some(audit),
+            None,
+            false,
+            &["alice", "bob"],
         )
     }
     #[expect(clippy::too_many_lines, reason = "shared explicit fixture composition")]
@@ -149,6 +163,7 @@ impl Fixture {
         audit: Option<latent_audit::AuditHandle>,
         streaming_limits: Option<HttpStreamLimits>,
         phase_timing: bool,
+        subjects: &[&str],
     ) -> Self {
         let cap = if phase_timing {
             latent_capabilities::broker::streaming_http::PHASE_TIMING_CAPABILITY
@@ -248,8 +263,12 @@ impl Fixture {
             provider: provider.clone(),
         });
         let reference = provider.reference();
+        let principals: Vec<_> = subjects
+            .iter()
+            .map(|name| json!({"kind":"user","subject":name}))
+            .collect();
         let policy = json!({"formatVersion":1,"tenant":"a","rules":[{
-            "id":"allow","effect":"allow","principals":[{"kind":"user","subject":"alice"}],
+            "id":"allow","effect":"allow","principals":principals,
             "services":["echo"],"publications":[publication.publication().as_str()],"capability":cap,
             "operations":[operation],"resources":{"kind":"http","origins":origins,"methods":["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"],"paths":["/allowed"],"pathPrefixes":["/allowed/"]},
             "requireAudit":required,"ceiling":{"operations":32,"inputBytes":32_000_000,"outputBytes":32_000_000,"wallTimeMillis":30000}

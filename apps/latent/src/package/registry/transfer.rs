@@ -109,10 +109,17 @@ async fn pull(
             .await
             .map_err(super::super::failure)?,
     );
-    let package = data::copy_package(received.value.request(), budget)?;
-    let subject = data::subject(&package.value);
-    progress.package = Some(subject.digest.to_string());
     let pinned = received.value.request().reference().clone();
+    let inspector = data::inspection_budget(received.value.request(), budget)?;
+    let (download, _remote_charge) = received.into_parts();
+    let inspected = inspector.own(
+        download
+            .into_inspected(super::super::limits())
+            .map_err(super::super::failure)?,
+    );
+    let package = inspected.value.bundle();
+    let subject = data::subject(package);
+    progress.package = Some(subject.digest.to_string());
     check(deadline)?;
     let descriptors = registry
         .list_referrers(&pinned, None)
@@ -153,7 +160,7 @@ async fn pull(
         )?;
     }
     check(deadline)?;
-    latent_packaging::write_package_directory(&package.value, &args.output_dir)
+    latent_packaging::write_package_directory(package, &args.output_dir)
         .map_err(super::super::failure)?;
     progress.package_exported = true;
     check(deadline)?;
@@ -166,12 +173,12 @@ async fn pull(
     .map_err(super::super::failure)?;
     progress.evidence_exported = true;
     let mut result = Outcome::success(
-        json!({"package":super::super::summary(&package.value),"transfer":progress.summary(true),"unsupportedReferrersSkipped":unsupported}),
+        json!({"package":super::super::summary(package),"transfer":progress.summary(true),"unsupportedReferrersSkipped":unsupported}),
     );
     result.request_dispatched = true;
-    // Both original OCI graph ownership and the charged copy remain live until
-    // the final export completes. They carry no publisher/admission authority.
-    drop(received);
+    // Keep the original byte and package permits and the CLI inspection
+    // reservation through export, including the detached evidence write.
+    drop(inspected);
     Ok(result)
 }
 fn parent(path: &Path) -> &Path {

@@ -68,9 +68,11 @@ fn allowed(value: &Value, principal: &InvocationPrincipal) -> Option<CapabilityC
             &publication_id(),
             "latent:secrets/reader@0.1.0",
             "read",
-            &ResourceTarget::Secrets {
+            ResourceTarget::Secrets {
                 reference: "test-key",
-            },
+            }
+            .checked()
+            .unwrap(),
         )
         .map(|grant| grant.ceiling)
 }
@@ -95,9 +97,11 @@ fn required_audit_is_monotonic_and_old_canonical_documents_are_unchanged() {
             &publication_id(),
             "latent:secrets/reader@0.1.0",
             "read",
-            &ResourceTarget::Secrets {
+            ResourceTarget::Secrets {
                 reference: "test-key",
-            },
+            }
+            .checked()
+            .unwrap(),
         )
         .unwrap();
     assert!(grant.require_audit);
@@ -179,7 +183,7 @@ fn runtime_timer_policy_requires_its_exact_contract_and_clock_scope() {
             &publication_id(),
             runtime,
             "timer-start",
-            &ResourceTarget::Clock,
+            ResourceTarget::Clock.checked().unwrap(),
         )
         .is_some());
     assert!(parsed
@@ -189,7 +193,7 @@ fn runtime_timer_policy_requires_its_exact_contract_and_clock_scope() {
             &publication_id(),
             "latent:clock/monotonic@0.1.0",
             "now-nanos",
-            &ResourceTarget::Clock,
+            ResourceTarget::Clock.checked().unwrap(),
         )
         .is_none());
     for (capability, operations, resources) in [
@@ -250,9 +254,11 @@ fn additional_restrictions_inherit_only_when_absent_and_never_grant_by_themselve
     assert_eq!(
         inherited.narrow(
             "read",
-            &ResourceTarget::Secrets {
+            ResourceTarget::Secrets {
                 reference: "test-key"
-            },
+            }
+            .checked()
+            .unwrap(),
             ceiling
         ),
         Some(ceiling)
@@ -273,9 +279,11 @@ fn additional_restrictions_inherit_only_when_absent_and_never_grant_by_themselve
     assert!(deny
         .narrow(
             "read",
-            &ResourceTarget::Secrets {
+            ResourceTarget::Secrets {
                 reference: "test-key"
-            },
+            }
+            .checked()
+            .unwrap(),
             ceiling
         )
         .is_none());

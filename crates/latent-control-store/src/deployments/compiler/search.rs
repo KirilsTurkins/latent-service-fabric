@@ -14,6 +14,23 @@ impl CompiledCatalog {
             target.service.0.as_str(),
             target.route.as_deref().unwrap_or("default"),
         );
+        #[cfg(target_pointer_width = "64")]
+        if self.routes.len() >= super::lookup::MINIMUM_ROUTES {
+            if let Some(row) = self.indexed_route(key) {
+                return Some(row);
+            }
+            // A hash miss can still have an exact sorted match. Exclude only
+            // keys outside the immutable catalog's inclusive bounds.
+            if key < self.route_key(&self.routes[0])
+                || key > self.route_key(&self.routes[self.routes.len() - 1])
+            {
+                return None;
+            }
+        }
+        self.find_route_sorted(key)
+    }
+
+    pub(super) fn find_route_sorted(&self, key: (&str, &str, &str)) -> Option<&RouteRow> {
         self.routes
             .binary_search_by(|row| self.route_key(row).cmp(&key))
             .ok()

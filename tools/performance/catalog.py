@@ -12,6 +12,7 @@ import time
 
 from tools.optimization_backend_revision.catalog import data, model
 from .plan import file_id
+from .windows import distribution
 
 
 def write(path, value):
@@ -26,6 +27,7 @@ def duration(sample):
 def summarize(report):
     """The startup timer and individual operations have different boundaries."""
     totals = {"publication_ms": 0, "apply_ms": [], "resolve_ms": 0}
+    lookups = {}
     for row in report["samples"]:
         if row["kind"] == "publication-chunk":
             totals["publication_ms"] += duration(row)
@@ -33,6 +35,14 @@ def summarize(report):
             totals["apply_ms"].append(duration(row))
         if row["kind"] == "resolve-chunk":
             totals["resolve_ms"] += duration(row)
+            tier = lookups.setdefault(str(row["count"]), {})
+            tier.setdefault(row["case"], []).extend(
+                int(o["elapsed_nanos"]) for o in row["observations"])
+    totals["lookup_us"] = {
+        tier: {case: {"samples": len(times), **distribution(times)}
+               for case, times in cases.items()}
+        for tier, cases in lookups.items()
+    }
     return totals
 
 

@@ -11,6 +11,39 @@ from unittest.mock import patch
 from tools.dev_workflow import common, paths
 
 
+class FileBlocks(unittest.TestCase):
+    def test_digest_and_copy_keep_exact_bytes_at_boundaries(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for size in (0, 1, 257, 1024**2 - 1, 1024**2, 1024**2 + 1, 3 * 1024**2 + 53):
+                payload = b'Z' * size
+                (root / 'value').write_bytes(payload)
+                expected = 'sha256:' + hashlib.sha256(payload).hexdigest()
+                self.assertEqual(paths.digest_file(root, 'value', size), (expected, size))
+                entry = {'path': 'value', 'size': size, 'sha256': expected}
+                copy = root / ('copy-' + str(size))
+                self.assertTrue(paths.reuse_file(root, entry, copy, lambda: None))
+                self.assertEqual(copy.read_bytes(), payload)
+                self.assertFalse(paths.reuse_file(root, dict(entry, sha256='wrong'), root / 'bad', lambda: None))
+                self.assertFalse((root / 'bad').exists())
+
+    def test_cancellation_stops_before_a_partial_file_can_be_accepted(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / 'large').write_bytes(b'A' * (3 * 1024**2))
+            checks = []
+
+            def cancel():
+                checks.append(True)
+                if len(checks) == 3:
+                    raise RuntimeError('stop hashing')
+
+            with self.assertRaisesRegex(RuntimeError, 'stop hashing'):
+                paths.digest_file(root, 'large', 4 * 1024**2, check=cancel)
+            self.assertEqual(len(checks), 3)
+
+
 class PosixAnchorControl(unittest.TestCase):
     @contextmanager
     def controlled(self, metadata=None):

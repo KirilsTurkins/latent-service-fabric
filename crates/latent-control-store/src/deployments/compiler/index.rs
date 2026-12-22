@@ -17,9 +17,22 @@ type EndpointKey = (ContractId, FunctionId);
 pub(super) struct RouteRow {
     pub scope_record: RecordIndex,
     pub named: bool,
+    // These two fields form a parallel hash table in the seven bytes of
+    // alignment space beside 'named'. The slot can refer to a different
+    // row. The original sorted keys remain authoritative.
+    #[cfg(target_pointer_width = "64")]
+    pub lookup: Option<std::num::NonZeroU32>,
+    #[cfg(target_pointer_width = "64")]
+    pub tag: u16,
     pub revisions: Range<usize>,
     pub endpoints: Range<usize>,
 }
+
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(
+    std::mem::size_of::<RouteRow>()
+        == std::mem::size_of::<(RecordIndex, bool, Range<usize>, Range<usize>)>()
+);
 
 pub(super) struct EndpointRow {
     pub contract: ContractId,
@@ -171,6 +184,10 @@ impl Builder {
             routes.push(RouteRow {
                 scope_record: route.scope_record,
                 named: route.named,
+                #[cfg(target_pointer_width = "64")]
+                lookup: None,
+                #[cfg(target_pointer_width = "64")]
+                tag: 0,
                 revisions: revision_start..route_revisions.len(),
                 endpoints: endpoint_start..endpoints.len(),
             });

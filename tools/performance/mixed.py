@@ -12,7 +12,7 @@ import tempfile
 import time
 
 from tools import run_optimization_benchmarks as harness
-from . import campaign, counter, http_load, installed, machine, product, state, state_model
+from . import campaign, counter, http_load, installed, machine, product, slow_streams, state, state_model
 from .plan import file_id
 from .run import rpc, server
 from .score import require
@@ -97,7 +97,8 @@ def pressure(args, host, placement, fixture, seed, case):
         result = {"idle": snapshot(host, "before"), "state_process": process(writer.owner), "intervals": []}
         monitor = copy(host)
         monitor.owner = Monitor(host.owner)
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with (slow_streams.competition(args.stream_driver, host, placement["cpus"], args.smoke) as streams,
+              ThreadPoolExecutor(max_workers=3) as pool):
             future = pool.submit(state.send, writer, args.driver / "optimization-state", "mixed", count, rate)
             for cycle in range(2 if args.smoke else 3):
                 order = random.Random(seed + cycle).sample(range(2, args.peers + 1), 4)
@@ -108,6 +109,7 @@ def pressure(args, host, placement, fixture, seed, case):
                     print(cycle, step[0], row["hot"]["useful"], row["web"]["useful"],
                           row["web"]["all_offers_us"]["p99"], flush=True)
             rows = future.result()
+        result["competing_streams"] = streams
         summary = state_model.measure(rows, "mixed", count, rate)
         ending = state.inspect(writer)
         state_model.check_history(summary, rows, ending)
@@ -152,6 +154,7 @@ def main():
     for name in ("source", "node", "capsules", "driver", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--stream-driver", type=Path, help="fixed streaming_http libtest executable")
     parser.add_argument("--engine", choices=("default", "latency"), default="default")
     parser.add_argument("--peers", type=int, choices=(5, 24), required=True)
     parser.add_argument("--schedule", choices=CASES, required=True)

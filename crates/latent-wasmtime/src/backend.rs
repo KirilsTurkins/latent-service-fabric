@@ -8,6 +8,7 @@ use latent_artifacts::{
     ReleaseUseEligibility,
 };
 use latent_core::{
+    measurement::{Sample, Stage},
     ActivationClock, ActivationId, BoxFuture, BudgetConsumption, ContractId, Metadata,
     PlatformError, PlatformErrorCode, ResourceBudget,
 };
@@ -502,8 +503,11 @@ impl WasmtimeBackend {
 
         // Both paths own one permit before retaining a runtime. A prepared use
         // transfers its original reservation and never looks in the cache again.
+        let sample = Sample::for_activation(&request.activation.activation_id.0);
+        let reservation = sample.span(Stage::InstancePermit);
         let (instance_permit, runtime) =
             self.invocation_runtime(prepared, &request.prepared.opaque_handle)?;
+        drop(reservation);
         let cancellation_probe = cancellation.probe();
         let cancellation_guard = cancellation_probe
             .as_ref()
@@ -597,6 +601,7 @@ impl WasmtimeBackend {
 
         // Current capability authority is established before transferring or
         // decoding input. A denied request owns no admitted codec allocation.
+        let decoding = sample.span(Stage::DecodeInput);
         let codec_budget = accounting.budget().clone();
         let temporary_buffer_guard = self.shared.resources.temporary_buffer();
         let raw_input = input::RawInvocationInput::new_accounted(
@@ -617,6 +622,7 @@ impl WasmtimeBackend {
         let mut output =
             values::OwnedValues::output_accounted(function.results.len(), &codec_budget)?;
         let result_memory = output.lift_memory();
+        drop(decoding);
 
         let contained_execution_started = self.shared.clock.monotonic_now();
         let host_state_guard = self.shared.resources.host_state();
@@ -633,6 +639,7 @@ impl WasmtimeBackend {
             &request.activation.target.function.0,
         );
         let mut store = self.invocation_store(
+            sample,
             request,
             &stop,
             accounting,
@@ -658,6 +665,7 @@ impl WasmtimeBackend {
         let mut call_phase = CallPhase::Instantiate;
         output.begin_lift();
         let call = call_export(
+            sample,
             &runtime,
             function,
             &mut store,
@@ -730,6 +738,7 @@ impl WasmtimeBackend {
         timing.component_post_return_micros = elapsed_micros(component_post_return_started);
 
         let encoded = call_result.as_ref().ok().map(|()| {
+            let _encoding = sample.span(Stage::EncodeResult);
             values::encode_result_accounted(
                 &function.results,
                 output.as_slice(),
@@ -789,7 +798,9 @@ impl WasmtimeBackend {
         // store/host state, temporary input, and all activation-owned guards
         // are reclaimed before a reusable proof escapes.
         let reclamation_started = Instant::now();
+        let destruction = sample.span(Stage::StoreDrop);
         drop(store);
+        drop(destruction);
         drop(component_instance_guard);
         drop(store_guard);
         drop(host_state_guard);
@@ -798,6 +809,7 @@ impl WasmtimeBackend {
         drop(temporary_buffer_guard);
         timing.activation_resource_reclamation_micros = elapsed_micros(reclamation_started);
 
+        let _reuse = sample.span(Stage::ReuseProof);
         let outcome = reclamation::finish(runtime, instance_permit, timing, || outcome);
 
         let reusable_proof_started = Instant::now();
@@ -850,6 +862,7 @@ impl WasmtimeBackend {
     )]
     fn invocation_store<'a>(
         &self,
+        sample: Sample,
         request: ExecutionRequest,
         stop: &Arc<StopControl>,
         accounting: InvocationAccounting,
@@ -858,6 +871,7 @@ impl WasmtimeBackend {
         runtime: &PreparedRuntime,
         retirement: &'a mut store::RuntimeRetirement,
     ) -> Result<AccountedStore<'a>, PlatformError> {
+        let host_setup = sample.span(Stage::HostState);
         let effective_memory = request
             .budget
             .memory_bytes
@@ -940,6 +954,8 @@ impl WasmtimeBackend {
                 .cpu_fuel;
             host_state.accounting.reset_fuel_watermark(initial_fuel);
         }
+        drop(host_setup);
+        let creation = sample.span(Stage::StoreCreate);
         let store = if matches!(
             host_state.accounting.budget().profile(),
             latent_core::BudgetProfile::Phase3 | latent_core::BudgetProfile::Phase4
@@ -961,6 +977,8 @@ impl WasmtimeBackend {
         // Setup failures after Store creation must use the same physical
         // destruction order and cannot escape without a retirement disposition.
         let mut store = AccountedStore::new(store, retirement);
+        drop(creation);
+        let _limits = sample.span(Stage::StoreLimits);
         store.set_hostcall_fuel(runtime.surface.hostcall_fuel);
         store.limiter(|state| &mut state.limiter);
         store.set_fuel(initial_fuel).map_err(|error| {
@@ -1331,6 +1349,7 @@ fn bounded_error(error: &wasmtime::Error) -> String {
     reason = "The optional neutral input trace accompanies the existing call and timing arguments without changing their boundaries."
 )]
 async fn call_export(
+    sample: Sample,
     runtime: &PreparedRuntime,
     function: &surface::Function,
     store: &mut Store<HostState>,
@@ -1346,17 +1365,24 @@ async fn call_export(
         .threading
         .check_before_instantiation(&runtime.descriptor)
         .map_err(|_| wasmtime::Error::msg("component-thread-authentication-failed"))?;
-    match runtime.pre.instantiate_async(&mut *store).await {
+    let creation = sample.span(Stage::Instantiate);
+    let instantiated = runtime.pre.instantiate_async(&mut *store).await;
+    drop(creation);
+    match instantiated {
         Ok(instance) => {
             timing.backend_setup_micros = elapsed_micros(setup_started);
             let guest_call_started = Instant::now();
             *call_phase = CallPhase::ExportLookup;
-            let result = match instance.get_func(&mut *store, function.index) {
+            let lookup = sample.span(Stage::ExportLookup);
+            let exported = instance.get_func(&mut *store, function.index);
+            drop(lookup);
+            let result = match exported {
                 Some(func) => {
                     *call_phase = CallPhase::CallAndPostReturn;
                     if let Some(trace) = input_trace {
                         trace.stage(InvocationInputPhase::GuestCallStart);
                     }
+                    let _guest = sample.span(Stage::CallAndPostReturn);
                     match result_memory {
                         Some(memory) => {
                             func.call_async_with_memory(&mut *store, input, output, memory)

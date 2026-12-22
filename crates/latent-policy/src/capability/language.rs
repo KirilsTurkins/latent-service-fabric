@@ -138,7 +138,7 @@ impl CapabilityPolicy {
         publication: &str,
         capability: &str,
         operation: &str,
-        resource: &super::ResourceTarget<'_>,
+        resource: super::resources::CheckedTarget<'_>,
     ) -> Option<EvaluatedGrant> {
         if principal.tenant.as_ref().map(|tenant| tenant.0.as_str()) != Some(self.tenant()) {
             return None;
@@ -153,7 +153,7 @@ impl CapabilityPolicy {
                 || !rule.principals.iter().any(|value| {
                     value.subject == principal.subject && value.kind.matches(principal.kind)
                 })
-                || !rule.resources.covers(resource)
+                || !rule.resources.covers_checked(resource)
             {
                 continue;
             }

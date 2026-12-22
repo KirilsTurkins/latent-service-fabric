@@ -24,7 +24,7 @@ latent-core = { path = "../../crates/latent-core" }
 latent-manifest = { path = "../../crates/latent-manifest" }
 latent-packaging = { path = "../../crates/latent-packaging" }
 latent-policy = { path = "../../crates/latent-policy" }
-latent-oci = { path = "../../crates/latent-oci" }
+latent-oci = { path = "../../crates/latent-oci", features = ["bundle-inspection"] }
 latent-rpc = { path = "../../crates/latent-rpc" }
 latent-signing = { path = "../../crates/latent-signing" }
 latent-wire = { path = "../../crates/latent-wire" }

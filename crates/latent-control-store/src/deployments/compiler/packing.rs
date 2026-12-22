@@ -180,6 +180,10 @@ impl Appender {
             self.routes.push(RouteRow {
                 scope_record: remap.map(route.scope_record).expect("preflighted scope"),
                 named: route.named,
+                #[cfg(target_pointer_width = "64")]
+                lookup: None,
+                #[cfg(target_pointer_width = "64")]
+                tag: 0,
                 revisions: revision_start..self.revisions.len(),
                 endpoints: endpoint_start..self.endpoints.len(),
             });

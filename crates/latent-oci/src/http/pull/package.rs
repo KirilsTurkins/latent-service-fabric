@@ -12,6 +12,11 @@ use tokio::sync::OwnedSemaphorePermit;
 /// No publisher trust, guest semantics, runtime admission or cache residency is implied.
 pub struct OciPulledPackage {
     request: OciPushRequest,
+    // These permits may be transferred to the semantic inspector.
+    _leases: PackageLeases,
+}
+
+struct PackageLeases {
     _slot: OwnedSemaphorePermit,
     _manifest_bytes: OwnedSemaphorePermit,
     _blob_bytes: OwnedSemaphorePermit,
@@ -21,6 +26,44 @@ impl OciPulledPackage {
     #[must_use]
     pub fn request(&self) -> &OciPushRequest {
         &self.request
+    }
+}
+
+/// A package whose downloaded buffers have passed full package inspection.
+/// This only lends the inspected bytes while the original registry permits
+/// remain owned. No publisher, tenant or execution decision is implied.
+#[cfg(feature = "bundle-inspection")]
+pub struct OciInspectedPackage {
+    bundle: latent_packaging::PackageBundle,
+    _leases: PackageLeases,
+}
+
+#[cfg(feature = "bundle-inspection")]
+impl OciInspectedPackage {
+    #[must_use]
+    pub const fn bundle(&self) -> &latent_packaging::PackageBundle {
+        &self.bundle
+    }
+}
+
+#[cfg(feature = "bundle-inspection")]
+impl OciPulledPackage {
+    /// Move the original exact bytes through the normal semantic inspector.
+    /// On any error the entire download and its reservations retire together.
+    pub fn into_inspected(
+        self,
+        limits: latent_packaging::PackagingLimits,
+    ) -> Result<OciInspectedPackage> {
+        let Self {
+            request,
+            _leases: held,
+        } = self;
+        let input = request.into_bundle_input()?;
+        let bundle = latent_packaging::inspect_bundle(input, limits)?;
+        Ok(OciInspectedPackage {
+            bundle,
+            _leases: held,
+        })
     }
 }
 
@@ -101,9 +144,11 @@ impl HttpOciRegistry {
         };
         Ok(OciPulledPackage {
             request,
-            _slot: slot,
-            _manifest_bytes: manifest_lease,
-            _blob_bytes: blob_lease,
+            _leases: PackageLeases {
+                _slot: slot,
+                _manifest_bytes: manifest_lease,
+                _blob_bytes: blob_lease,
+            },
         })
     }
 }

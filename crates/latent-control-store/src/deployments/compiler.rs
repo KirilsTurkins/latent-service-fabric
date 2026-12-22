@@ -3,6 +3,8 @@ pub(super) mod execution;
 mod fingerprint;
 mod index;
 mod inspection;
+#[cfg(target_pointer_width = "64")]
+mod lookup;
 #[cfg(test)]
 pub(in crate::deployments) mod ownership;
 mod packing;
@@ -883,6 +885,8 @@ async fn compile_catalog_inner(
                 super::bindings::inherit(&catalog, previous, artifacts, control_authority).await?;
         }
         charge(&mut metadata_budget, catalog.bindings.retained_bytes())?;
+        #[cfg(target_pointer_width = "64")]
+        catalog.index_routes();
         Ok(catalog)
     }
     .await;

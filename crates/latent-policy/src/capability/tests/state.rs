@@ -78,7 +78,9 @@ fn same_tenant_subjects_require_current_entity_and_result_policy_grants() {
             &publication_id(),
             "latent:state/key-value@0.2.0",
             "read-result",
-            &target("orders", Some("alice-order"), "caller-a")
+            target("orders", Some("alice-order"), "caller-a")
+                .checked()
+                .unwrap()
         )
         .is_some());
     let mut bob = actor;
@@ -92,7 +94,9 @@ fn same_tenant_subjects_require_current_entity_and_result_policy_grants() {
             &publication_id(),
             "latent:state/key-value@0.2.0",
             "read-result",
-            &target("orders", Some("alice-order"), "caller-a")
+            target("orders", Some("alice-order"), "caller-a")
+                .checked()
+                .unwrap()
         )
         .is_none());
     assert!(parsed
@@ -102,7 +106,9 @@ fn same_tenant_subjects_require_current_entity_and_result_policy_grants() {
             &publication_id(),
             "latent:state/key-value@0.2.0",
             "read-result",
-            &target("orders", Some("bob-invoice"), "caller-a")
+            target("orders", Some("bob-invoice"), "caller-a")
+                .checked()
+                .unwrap()
         )
         .is_none());
 }
@@ -165,7 +171,7 @@ fn current_recovery_labels_require_the_exact_current_administrator_purpose_and_s
             &publication_id(),
             "latent:state/key-value@0.2.0",
             operation,
-            &target("orders", None, "operator-scope"),
+            target("orders", None, "operator-scope").checked().unwrap(),
         );
         assert!(evaluated.is_some());
         for resource in [
@@ -180,7 +186,7 @@ fn current_recovery_labels_require_the_exact_current_administrator_purpose_and_s
                     &publication_id(),
                     "latent:state/key-value@0.2.0",
                     operation,
-                    &resource
+                    resource.checked().unwrap()
                 )
                 .is_none());
         }
@@ -193,7 +199,7 @@ fn current_recovery_labels_require_the_exact_current_administrator_purpose_and_s
                 &publication_id(),
                 "latent:state/key-value@0.2.0",
                 operation,
-                &target("orders", None, "operator-scope")
+                target("orders", None, "operator-scope").checked().unwrap()
             )
             .is_none());
         assert!(parsed
@@ -203,7 +209,7 @@ fn current_recovery_labels_require_the_exact_current_administrator_purpose_and_s
                 &publication_id(),
                 "latent:state/key-value@0.2.0",
                 operation,
-                &target("orders", None, "operator-scope")
+                target("orders", None, "operator-scope").checked().unwrap()
             )
             .is_none());
         assert!(parsed
@@ -213,7 +219,7 @@ fn current_recovery_labels_require_the_exact_current_administrator_purpose_and_s
                 &format!("publication:sha256:{}", "3".repeat(64)),
                 "latent:state/key-value@0.2.0",
                 operation,
-                &target("orders", None, "operator-scope")
+                target("orders", None, "operator-scope").checked().unwrap()
             )
             .is_none());
         let restricted = GrantRestriction {

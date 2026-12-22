@@ -13,6 +13,50 @@ use latent_oci::RegistryLimits;
 use std::time::Duration;
 use support::{Fixture, Server};
 
+#[cfg(feature = "bundle-inspection")]
+#[tokio::test]
+async fn inspection_moves_each_download_buffer_and_holds_both_reservations() {
+    use latent_packaging::PackagingLimits;
+
+    let fixture = Fixture::load(false);
+    let bytes = fixture.total();
+    let server = Server::start(move |path| fixture.reply(path)).await;
+    let registry = server.registry(RegistryLimits {
+        max_retained_packages: 1,
+        ..RegistryLimits::default()
+    });
+    let reference = server.reference("latest");
+    let package = registry.pull_package(&reference).await.unwrap();
+    let request = package.request();
+    let manifest = request.manifest().as_bytes().as_ptr();
+    let config = request.config_bytes().as_ptr();
+    let layers: Vec<_> = request
+        .layers()
+        .map(|(_, raw)| (raw.len(), raw.as_ptr()))
+        .collect();
+    let inspected = package.into_inspected(PackagingLimits::default()).unwrap();
+    let bundle = inspected.bundle();
+    assert_eq!(registry.usage().retained_packages, 1);
+    assert_eq!(registry.usage().retained_bytes, bytes);
+    assert_eq!(bundle.manifest_bytes().as_ptr(), manifest);
+    assert_eq!(bundle.config_bytes().as_ptr(), config);
+    assert_eq!(bundle.layers().len(), layers.len());
+    for (layer, (length, original)) in bundle.layers().iter().zip(layers) {
+        assert_eq!(layer.bytes().len(), length);
+        assert_eq!(layer.bytes().as_ptr(), original);
+    }
+    drop(inspected);
+    assert_eq!(registry.usage().retained_packages, 0);
+    assert_eq!(registry.usage().retained_bytes, 0);
+
+    let package = registry.pull_package(&reference).await.unwrap();
+    let mut limits = PackagingLimits::default();
+    limits.package.max_document_bytes = 1;
+    assert!(package.into_inspected(limits).is_err());
+    assert_eq!(registry.usage().retained_packages, 0);
+    assert_eq!(registry.usage().retained_bytes, 0);
+}
+
 #[tokio::test]
 async fn package_pins_tag_once_and_retains_exact_bytes_and_slot_until_drop() {
     let fixture = Fixture::load(false);
@@ -65,7 +109,13 @@ async fn evidence_uses_the_same_checked_retention_owner_without_capsule_authorit
     assert!(package.request().referrer().is_some());
     assert!(package.request().capsule_layout().is_err());
     assert_eq!(registry.usage().retained_bytes, total);
+    #[cfg(feature = "bundle-inspection")]
+    assert!(package
+        .into_inspected(latent_packaging::PackagingLimits::default())
+        .is_err());
+    #[cfg(not(feature = "bundle-inspection"))]
     drop(package);
+    assert_eq!(registry.usage().retained_packages, 0);
     assert_eq!(registry.usage().retained_bytes, 0);
 }
 

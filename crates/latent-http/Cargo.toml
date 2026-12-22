@@ -10,6 +10,9 @@ description = "Policy-scoped buffered and streaming HTTP with owned bounded DNS,
 [lints]
 workspace = true
 
+[features]
+measurement-stages = ["latent-core/measurement-stages"]
+
 [dependencies]
 latent-core = { path = "../latent-core" }
 latent-effects = { path = "../latent-effects" }

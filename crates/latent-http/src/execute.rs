@@ -10,6 +10,7 @@ use latent_capabilities::broker::{
     pools::{PoolAdmission, PoolCall, ProviderClient},
     AuditProviderOutcome, CapabilityCallCost,
 };
+use latent_core::measurement::{Sample, Stage};
 use latent_core::BudgetDimension;
 use latent_policy::capability::ResourceTarget;
 use std::sync::{atomic::Ordering, Arc};
@@ -38,7 +39,11 @@ pub(crate) async fn run(
         && input.request.body.as_ref().is_none_or(Vec::is_empty);
     let mut credentials_allowed = true;
     for hop in 0..=inner.config.limits.maximum_redirects {
+        let sample = Sample::current();
+        let queue = sample.span(Stage::HttpQueue);
         let ready = admission.wait().await?;
+        drop(queue);
+        let dispatch = sample.span(Stage::HttpDispatch);
         let cost = CapabilityCallCost::new(inner.config.limits.output_reservation())
             .with_typed_input_bytes(input.logical)
             .with_typed_request_digest(request::digest(&input.request, &input.destination)?)
@@ -56,6 +61,7 @@ pub(crate) async fn run(
                 cost,
             )
             .await?;
+        drop(dispatch);
         let result = exchange(
             &inner,
             &mut call,
@@ -67,7 +73,9 @@ pub(crate) async fn run(
         .await;
         // The socket is closed or parked only after its request/response owners
         // are gone. Audit durability is separate from provider acceptance.
+        let audit = sample.span(Stage::HttpAudit);
         call.io_mut().finish_audit().await;
+        drop(audit);
         let response = match result {
             Ok(response) => response,
             Err(error) => {
@@ -158,16 +166,22 @@ async fn exchange(
     let mut wrote = None;
     let mut received = false;
     let result = async {
+        let sample = Sample::current();
+        let input = sample.span(Stage::HttpRequest);
         let _headers = call
             .io()
             .reserve_scratch(2 * inner.config.limits.maximum_header_bytes + 8192, 1024)?;
         let wire = request::build(inner, request, destination, credentials_allowed)?;
         let memory = request.memory();
         let configured = &inner.config.destinations[destination.index];
+        drop(input);
+        let resolution = sample.span(Stage::HttpResolution);
         let answers = inner
             .resolver
             .resolve(&inner.pools, client, call, configured, destination.index)
             .await?;
+        drop(resolution);
+        let connect = sample.span(Stage::HttpConnect);
         let mut socket = network::connect(
             &inner.pools,
             client,
@@ -178,6 +192,8 @@ async fn exchange(
             inner.config.limits.maximum_headers,
         )
         .await?;
+        drop(connect);
+        let headers = sample.span(Stage::HttpHeaders);
         let Network::Http(connection) = socket.resource() else {
             unreachable!("HTTP connection")
         };
@@ -199,6 +215,8 @@ async fn exchange(
         received = true;
         call.io_mut()
             .record_provider_outcome(AuditProviderOutcome::HttpResponseReceived)?;
+        drop(headers);
+        let body = sample.span(Stage::HttpBody);
         let reply = response::read(
             call,
             connection,
@@ -207,6 +225,8 @@ async fn exchange(
             request.method == latent_capabilities::broker::http::HttpMethod::Head,
         )
         .await?;
+        drop(body);
+        let _release = sample.span(Stage::HttpReturn);
         // Finishing a known response need not wait for an idle peer. Polling
         // readiness drives only already-ready work; a pending driver is closed.
         let ready =

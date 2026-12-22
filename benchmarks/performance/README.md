@@ -171,6 +171,14 @@ No payloads or credentials go into the stage buffer. The node writes it only
 after owners stop. CPU, faults and RSS are process or cgroup totals. Live
 thread scheduling counters exclude threads that have already exited.
 
+For a generic component, follow `InstancePermit`, `DecodeInput`,
+`HostState`, `StoreCreate`, `StoreLimits`, `Instantiate` and `ExportLookup`
+to separate setup costs. `CallAndPostReturn` includes the guest, any
+host calls and Wasmtime's completion work. `EncodeResult`, `StoreDrop`
+and `ReuseProof` distinguish output conversion from physical retirement.
+Pooling can reuse a slot only after retirement. Each call gets fresh
+guest state. A failed operation may end before later spans start.
+
 ### Probe a shared HTTP/2 channel
 
 Use the same baseline checkout and isolated CPU and memory groups as the
@@ -505,6 +513,16 @@ existing publication lifecycle budget. Inspect the initial and fresh-process
 reopen summaries, collector samples and retained file counts separately.
 A process total includes the workload after readiness.
 
+The `lookup_us` entries split successful and missing targets by catalog size
+and call type. For a lookup-only comparison on a 64-bit machine, run
+`cargo test --locked --release -p latent-control-store --lib compare_route_searches -- --ignored --nocapture --test-threads=1`.
+This compares the same compiled keys and sorted lookup in one process. It
+allows 512 MiB of serialized state for the large synthetic table on both
+paths. No production limit changes. Each optional shortcut occupies padding
+in an existing route row. Lookup always checks the full key and falls back
+to sorted search. Admission, policy and the final permission checks apply
+to the selected revision as usual.
+
 Add `--runtime "$BIN" --client "$CLIENT" --enforce` to launch a real node
 and exercise the reopened catalog. Set `BIN` to the corresponding directory
 containing `latentd` and `latent`, and use the same release-built
@@ -525,6 +543,72 @@ latency, bytes and cache outcomes separate from handler throughput. The
 streaming cases count bytes moved or copied at the host lowering boundary,
 excluding the separate copy into guest memory. See the [Angular workflow](../../docs/testing/angular-reference-workflow.md)
 for browser, uncached rendering and provider measurements.
+
+For outbound calls, run this test in its own process. The optional
+instrumentation adds clocks and stage summaries for attribution.
+
+```sh
+cargo test --locked --release -p latent-http --lib --features measurement-stages outbound_fixed_peer -- --ignored --nocapture --test-threads=1
+```
+
+Batches 1–5 use HTTP and 6–10 repeat the schedule with TLS. Each scheme
+starts with fresh connections for 32-byte and 32 KiB bodies, repeats both
+with reuse, then delays the peer by 5 ms for a 1 KiB response. Batch 11
+alternates two authorized callers with required audit and a DNS record
+that expires immediately. It checks the next resolution, later cache hits,
+one TLS connection and the complete audit sequence. Use `total_ns` with
+`useful` for throughput and `accepts` for connections. Dispatch includes
+authorization and initial audit, connect includes TLS, and the wait for
+headers includes the peer's delay. These times overlap.
+
+To check simultaneous renders with distinct principals, run
+`python3 -m tools.performance.render_tenants --bin "$runtime/bin" --fixture "$angular_fixture" --output "$results/tenants.json"`.
+Use a current signed fixture exported by `export_actual_angular_t1_fixtures`
+and the matching runtime, CLI and compiler. A disposable node uses a
+private policy copy for two tenants. Each operator publishes the same
+component, prepares it, selects an independent route and checks that
+the other publication stays hidden. Each origin serves one first page,
+12 sequential and 12 concurrent requests. The driver checks every
+rendered identity and script URL before reporting HTML bytes and times.
+Use the normal single-tenant workflow for the foreign-origin refusal.
+
+### Time a signed deployment through rollback
+
+Use two directories containing matching release builds of `latent` and
+`latentd`. Set `ZOT` to the minimal Linux peer above. Use absolute paths
+and put the fresh test keys in a private temporary directory.
+
+```bash
+umask 077
+trial=$(mktemp -d)
+LSF_OPERATOR_FIXTURE_ROOT="$trial/signed" cargo test --locked --release \
+  -p latent-policy --lib export_operator_workflow_fixture -- --ignored --test-threads=1
+python3 -m tools.performance.delivery --fixture "$trial/signed" --peer "$ZOT" \
+  --reference "$BEFORE" --candidate "$AFTER" --output "$trial/transfer.json"
+```
+
+Run promptly while the test signatures are fresh. Each pair uses a new
+node and a local directory, authenticated loopback TLS or the same TLS
+session path through a relay. The relay waits 3 ms per read of up to
+16 KiB plus a 2 MiB/s byte charge. Its counters include TLS framing.
+The driver checks all package and evidence bytes, both release pins and
+route generations, then verifies the rollback receipt and first result
+after restart. Times include CLI startup. It reports CLI child CPU and
+block counts separately from the live node's Linux I/O counters. A
+page-cache hit can have zero physical reads. The fixed clock lease wait
+is outside reopen and first-call timings. Keep only the numeric output
+and discard the temporary test credentials after the run.
+
+Each local arm also issues three requests across each signed catalog
+change and a fourth after acknowledgement. The sequence moves all traffic
+to green and rolls back, adds a second deployment, changes its release
+and weight, restores its original version and deletes it. A zero-weight
+deployment is invalid. The 100% rollout exercises withdrawal instead.
+Check `traffic` for the generations, releases and mutation time including
+CLI startup. Before-and-after samples can span either generation while
+the update is in progress. The post-acknowledgement sample must use the
+new one. A lost delete response is reconciled by operation ID, and all
+eight change receipts are checked again after restart.
 
 ## Mixed pressure and recovery
 
@@ -550,6 +634,17 @@ burst and recover. The counter competes at 24 requests/s and reopens for
 an audit of all original results. `--smoke` runs two shorter cycles.
 Resource deltas from overlapping callers include competing work. Do not
 sum them or treat the process RSS high water as live guest memory.
+
+To add a competing slow provider, build the release integration test
+with `cargo test --locked --release -p latent-wasmtime --test streaming_http --no-run`.
+Pass the printed test binary as `--stream-driver` on both runs. The runner
+records its digest and starts a third process in the same constrained
+group. A guest receives two body chunks and a trailer from a loopback
+peer that pauses for 60 ms between chunks. The driver checks all 680
+responses (128 with `--smoke`) and reports the scheduled start delay,
+peer time and end-to-end time separately. Keep the driver fixed to
+measure competition for host resources. Its calls do not pass through
+either node's queue.
 
 ### Dynamic HTTP, static reads and response caching
 

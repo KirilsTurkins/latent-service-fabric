@@ -10,7 +10,11 @@ description = "Bounded authenticated OCI artifact distribution."
 [lints]
 workspace = true
 
+[features]
+bundle-inspection = ["dep:latent-packaging"]
+
 [dependencies]
+latent-packaging = { path = "../latent-packaging", optional = true }
 latent-core = { path = "../latent-core" }
 latent-artifacts = { path = "../latent-artifacts" }
 latent-network = { path = "../latent-network", features = ["tls-ring"] }

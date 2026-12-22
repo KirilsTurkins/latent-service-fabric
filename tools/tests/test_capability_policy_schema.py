@@ -58,8 +58,24 @@ class CapabilityPolicySchemaTests(unittest.TestCase):
         self.assertNotIn(native_threads, {entry["interface"] for entry in matrix["interfaces"]})
         self.assertIn(native_threads, {entry["interface"] for entry in native["interfaces"]})
         rust = (ROOT / "crates/latent-policy/src/capability.rs").read_text(encoding="utf-8")
-        actual = {cap: set(re.findall(r'"([a-z0-9-]+)"', operations))
-                  for cap, operations in re.findall(r'"(latent:[^\"]+)"\s*=>\s*&\[(.*?)\]', rust, re.S)}
+        code = re.sub(r"//[^\n]*", "", rust)
+        actual = {}
+        # Multiple interfaces may share an operation list in a Rust or-pattern.
+        for labels, operations in re.findall(
+                r'("latent:[^"]+"(?:\s*\|\s*"latent:[^"]+")*)\s*=>\s*&\[(.*?)\]', code, re.S):
+            for cap in re.findall(r'"(latent:[^"]+)"', labels):
+                self.assertNotIn(cap, actual)
+                actual[cap] = set(re.findall(r'"([a-z0-9-]+)"', operations))
+        # The hot state vocabulary uses a literal match. Check both the
+        # dispatch arm and the entire expression, including the host labels.
+        dispatch = re.findall(r'"(latent:[^"]+)"\s*=>\s*return\s+state_operation\(name\),', code)
+        self.assertEqual(dispatch, ["latent:state/key-value@0.2.0"])
+        self.assertNotIn(dispatch[0], actual)
+        state = re.search(
+            r'fn state_operation\(name: &str\) -> bool\s*\{\s*matches!\(\s*name,\s*'
+            r'("[a-z0-9-]+"(?:\s*\|\s*"[a-z0-9-]+")*)\s*,?\s*\)\s*\}', code)
+        self.assertIsNotNone(state)
+        actual[dispatch[0]] = set(re.findall(r'"([a-z0-9-]+)"', state[1]))
         expected = {}
         for entry in matrix["interfaces"] + native["interfaces"] + transactions["interfaces"] + phase["interfaces"]:
             interface = entry["interface"].split("/")[1].split("@")[0]

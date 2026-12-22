@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use latent_activation::{ActivationEnvelope, ActivationOutcome};
-use latent_admission::{AdmissionPermit, AdmissionRequest};
+use latent_admission::{AdmissionPermit, AdmissionView};
 use latent_core::{
     ActivationBudget, ActivationPhase, BudgetConsumption, Metadata, PlatformError,
     PlatformErrorCode,
@@ -510,29 +510,27 @@ impl Inner {
                 ));
             }
         } else {
-            lifecycle.resolved = Some(resolved.clone());
-            lifecycle.advance(
-                ActivationPhase::Resolved,
-                Metadata::from([
-                    ("revision".to_owned(), resolved.revision.0.clone()),
-                    ("release".to_owned(), resolved.release.0.clone()),
-                    (
-                        "route-generation".to_owned(),
-                        resolved.route_generation.0.to_string(),
-                    ),
-                ]),
-            )?;
+            let metadata = Metadata::from([
+                ("revision".to_owned(), resolved.revision.0.clone()),
+                ("release".to_owned(), resolved.release.0.clone()),
+                (
+                    "route-generation".to_owned(),
+                    resolved.route_generation.0.to_string(),
+                ),
+            ]);
+            lifecycle.resolved = Some(resolved);
+            lifecycle.advance(ActivationPhase::Resolved, metadata)?;
         }
         if token.is_cancelled() {
             return Err(cancelled(token));
         }
         let policy: Arc<dyn RevisionPolicySource> = catalog;
         let admission = self.dependencies.admission.with_policy_source(policy);
-        let request = AdmissionRequest {
-            activation_id: envelope.activation_id.clone(),
-            principal: envelope.principal.clone(),
-            revision: resolved,
-            requested_budget: envelope.budget.clone(),
+        let request = AdmissionView {
+            activation_id: &envelope.activation_id,
+            principal: &envelope.principal,
+            revision: lifecycle.resolved.as_ref().expect("checked selection"),
+            requested_budget: &envelope.budget,
             deadline_unix_millis: envelope.deadline_unix_millis,
             payload_bytes: u64::try_from(maximum_inbound_bytes.unwrap_or(envelope.input.len()))
                 .map_err(|_| {
@@ -542,11 +540,11 @@ impl Inner {
                     )
                 })?,
             priority: envelope.priority,
-            attributes: Metadata::new(),
+            attributes: &Metadata::new(),
         };
         // Policy and quota work may consume part of a short allowance. Resample
         // the same live clock at reservation without reanchoring ingress expiry.
-        let permit = admission.admit_with_clock(
+        let permit = admission.admit_view_with_clock(
             request,
             lifecycle.incoming_deadline.as_ref(),
             self.clock.as_ref(),

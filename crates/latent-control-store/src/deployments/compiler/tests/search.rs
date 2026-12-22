@@ -214,3 +214,122 @@ fn route_members_are_independent_of_endpoint_members_and_errors_keep_their_order
         assert_eq!((error.code, error.message.as_str()), (code, message));
     }
 }
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn route_shortcuts_are_snapshot_local_and_never_authoritative() {
+    let releases = Releases::default();
+    let blue = releases.add("blue");
+    let mut desired: Vec<_> = (0..128)
+        .map(|i| deployment(&format!("route-{i:03}"), "alice", &blue))
+        .collect();
+    let first = compile(&releases, desired.clone(), 1, None).unwrap();
+    desired.remove(15);
+    desired.push(deployment("a-new", "alice", &blue));
+    desired[70].route_weight = 3;
+    let mut next = compile(&releases, desired, 2, Some(&first)).unwrap();
+    let retired = target("alice", Some("route-015"));
+    assert!(first.find_route(&retired).is_some());
+    assert!(next.find_route(&retired).is_none());
+    assert!(first.find_route(&target("alice", Some("a-new"))).is_none());
+
+    let keys: Vec<_> = next
+        .routes
+        .iter()
+        .map(|row| {
+            let (tenant, _, name) = next.route_key(row);
+            target(tenant, Some(name))
+        })
+        .collect();
+    let hits = next
+        .routes
+        .iter()
+        .filter(|row| next.indexed_route(next.route_key(row)).is_some())
+        .count();
+    assert!(hits > keys.len() / 2);
+    // Keep the correct fingerprints but place every hint on a wrong row.
+    // Even a full set of false positives must be equivalent to no shortcuts.
+    for corrupt in [false, true, false] {
+        for (row, key) in next.routes.iter().zip(&keys) {
+            assert!(std::ptr::eq(next.find_route(key).unwrap(), row));
+            let mut other = key.clone();
+            other.tenant = TenantId("bob".to_owned());
+            assert!(next.find_route(&other).is_none());
+        }
+        assert!(next.find_route(&retired).is_none());
+        for slot in &mut next.routes {
+            slot.lookup = if corrupt {
+                None
+            } else {
+                std::num::NonZeroU32::new(1)
+            };
+        }
+    }
+    assert!(first.find_route(&retired).is_some());
+}
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+#[ignore = "release diagnostic for the route comparison, with no RPC or authorization work"]
+fn compare_route_searches() {
+    use std::{hint::black_box, time::Instant};
+
+    let releases = Releases::default();
+    let blue = releases.add("blue");
+    for count in [32, 10_000, 100_000] {
+        let desired = (0..count)
+            .map(|i| deployment(&format!("route-{i:06}"), "alice", &blue))
+            .collect();
+        // Match the explicit large-catalog profile on both paths. The
+        // encoded 100k table alone exceeds the default 64 MiB ceiling.
+        let limits = DirectoryDeploymentRepositoryConfig {
+            max_state_bytes: 512 * 1024 * 1024,
+            ..Default::default()
+        };
+        let catalog = compile_with(&releases, desired, 1, None, limits).unwrap();
+        let lookups: Vec<_> = (0..50_000_usize)
+            .map(|i| target("alice", Some(&format!("route-{:06}", (i * 73_271) % count))))
+            .collect();
+        for case in ["named", "default", "other-tenant"] {
+            let inputs: Vec<_> = lookups
+                .iter()
+                .map(|key| match case {
+                    "named" => key.clone(),
+                    "default" => target("alice", None),
+                    _ => target("bob", key.route.as_deref()),
+                })
+                .collect();
+            for key in &inputs {
+                let sorted = catalog.find_route_sorted(route_key(key));
+                assert_eq!(
+                    sorted.map(std::ptr::from_ref),
+                    catalog.find_route(key).map(std::ptr::from_ref)
+                );
+                assert_eq!(sorted.is_some(), case != "other-tenant");
+            }
+            for round in 0..5 {
+                for indexed in [round % 2 == 0, round % 2 != 0] {
+                    let started = Instant::now();
+                    if indexed {
+                        for key in &inputs {
+                            black_box(catalog.find_route(black_box(key)));
+                        }
+                    } else {
+                        for key in &inputs {
+                            black_box(catalog.find_route_sorted(route_key(black_box(key))));
+                        }
+                    }
+                    let ns = started.elapsed().as_nanos() / inputs.len() as u128;
+                    println!("route-search count={count} case={case} round={round} indexed={indexed} ns={ns}");
+                }
+            }
+        }
+    }
+    fn route_key(target: &InvocationTarget) -> (&str, &str, &str) {
+        (
+            &target.tenant.0,
+            &target.service.0,
+            target.route.as_deref().unwrap_or("default"),
+        )
+    }
+}

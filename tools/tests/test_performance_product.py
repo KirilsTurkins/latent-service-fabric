@@ -9,6 +9,23 @@ from tools.performance import product
 
 
 class Products(unittest.TestCase):
+    def test_catalog_latency_keeps_misses_and_population_sizes_separate(self):
+        from tools.performance.catalog import summarize
+
+        def chunk(size, case, *times):
+            return {"kind": "resolve-chunk", "started_nanos": 1, "finished_nanos": 1_000_001,
+                    "count": size, "case": case,
+                    "observations": [{"elapsed_nanos": t} for t in times]}
+        totals = summarize({"samples": [
+            chunk(100, "named", 1500, 3600), chunk(100, "named", 2000),
+            chunk(100, "missing", 400), chunk(100_000, "named", 23_000)]})
+        self.assertEqual(totals["resolve_ms"], 4)
+        rows = totals["lookup_us"]
+        self.assertEqual(rows["100"]["named"]["samples"], 3)
+        self.assertEqual(rows["100"]["named"]["p50"], 2)
+        self.assertEqual(rows["100"]["missing"]["p99"], .4)
+        self.assertEqual(rows["100000"]["named"]["max"], 23)
+
     def test_in_flight_catalog_reply_retains_its_own_revision(self):
         from tools.performance.catalog_service import verify_pins
         old, new = (3, 'a'), (4, 'b')

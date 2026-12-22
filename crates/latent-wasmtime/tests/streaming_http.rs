@@ -10,6 +10,8 @@ mod packages;
 mod phase_component;
 #[path = "streaming_http/phases.rs"]
 mod phases;
+#[path = "streaming_http/pressure.rs"]
+mod pressure;
 #[path = "generic_backend/support.rs"]
 #[allow(dead_code)]
 mod support;

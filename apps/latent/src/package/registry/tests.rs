@@ -106,9 +106,13 @@ fn copy_budget_and_complete_push_association_are_checked_before_transfer() {
         prepared.package.value.manifest().as_bytes(),
         package.manifest_bytes()
     );
-    assert!(data::copy_package(&prepared.package.value, &budget::Budget::new(1)).is_err());
-    let copy = data::copy_package(&prepared.package.value, &budget).unwrap();
-    assert_eq!(copy.value.layout().digest(), package.layout().digest());
+    assert!(data::inspection_budget(&prepared.package.value, &budget::Budget::new(1)).is_err());
+    let bytes = data::request_size(&prepared.package.value).unwrap();
+    let exact = budget::Budget::new(bytes);
+    let held = data::inspection_budget(&prepared.package.value, &exact).unwrap();
+    assert!(exact.reserve(1).is_err());
+    drop(held);
+    assert!(exact.reserve(bytes).is_ok());
     let mut changed = evidence(&package);
     let mut manifest =
         format::decode_referrer(&changed.manifest, super::super::limits().package).unwrap();

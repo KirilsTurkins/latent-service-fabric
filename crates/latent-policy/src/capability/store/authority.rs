@@ -1,6 +1,6 @@
 use super::super::{
-    capacity, denied, identifier, invalid, operation, publication, unavailable, CapabilityCeiling,
-    GrantRestriction, ResourceTarget,
+    capacity, denied, identifier, invalid, language::EvaluatedGrant, operation, publication,
+    resources::CheckedTarget, unavailable, CapabilityCeiling, GrantRestriction, ResourceTarget,
 };
 use super::{
     mutation::check_deadline,
@@ -389,19 +389,19 @@ impl PolicySnapshot {
         }
         Ok(())
     }
-    fn evaluate(
+    fn evaluate<'a>(
         &self,
-        input: &EvaluationInput<'_>,
-    ) -> Option<super::super::language::EvaluatedGrant> {
+        input: &'a EvaluationInput<'_>,
+    ) -> Option<(EvaluatedGrant, CheckedTarget<'a>)> {
         if input.principal.tenant.as_ref() != Some(self.tenant())
             || !identifier(&input.principal.subject)
             || !identifier(input.service)
             || !publication(input.publication)
             || !operation(input.capability, input.operation)
-            || !input.resource.valid()
         {
             return None;
         }
+        let resource = input.resource.checked()?;
         let mut ceiling: Option<CapabilityCeiling> = None;
         let mut require_audit = false;
         for pinned in self.policies.iter() {
@@ -414,7 +414,7 @@ impl PolicySnapshot {
                 input.publication,
                 input.capability,
                 input.operation,
-                &input.resource,
+                resource,
             )?;
             ceiling = Some(ceiling.map_or(allowed.ceiling, |old| old.intersect(allowed.ceiling)));
             require_audit |= allowed.require_audit;
@@ -427,11 +427,14 @@ impl PolicySnapshot {
         }
         let ceiling = binding
             .restriction()
-            .narrow(input.operation, &input.resource, ceiling?)?;
-        Some(super::super::language::EvaluatedGrant {
-            ceiling,
-            require_audit,
-        })
+            .narrow(input.operation, resource, ceiling?)?;
+        Some((
+            EvaluatedGrant {
+                ceiling,
+                require_audit,
+            },
+            resource,
+        ))
     }
     /// A redacted read-only observation, explicitly not execution authority.
     #[must_use]
@@ -491,11 +494,11 @@ impl PolicySnapshot {
         {
             return Err(denied());
         }
-        let evaluated = self.evaluate(&input).ok_or_else(denied)?;
+        let (evaluated, resource) = self.evaluate(&input).ok_or_else(denied)?;
         let mut ceiling = evaluated.ceiling;
         for extra in [restrictions.deployment, restrictions.provider_configuration] {
             ceiling = extra
-                .narrow(input.operation, &input.resource, ceiling)
+                .narrow(input.operation, resource, ceiling)
                 .ok_or_else(denied)?;
         }
         ceiling = ceiling.intersect(restrictions.remaining);

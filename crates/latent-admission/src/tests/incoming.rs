@@ -7,6 +7,38 @@ use latent_core::{
 
 use super::*;
 
+#[test]
+fn borrowed_admission_keeps_the_rejected_pin_and_only_retains_execution_identity() {
+    let h = Harness::standard();
+    let clock = TestClock::new(h.sample);
+    let mut request = Harness::request("borrowed");
+    request
+        .revision
+        .attributes
+        .insert("lsf.deployment".into(), "untrusted".into());
+    let saved = request.clone();
+    let admit = |r: &AdmissionRequest| h.controller.admit_view_with_clock(r.view(), None, &clock);
+    let permit = admit(&request).unwrap();
+    let mut expected = saved.revision.clone();
+    expected.attributes.clear();
+    assert_eq!(permit.revision(), &expected);
+    assert_eq!(permit.obligations().trust_class, "sandbox");
+    assert!(admit(&request).is_err());
+    assert_eq!(request, saved);
+    drop(permit);
+    h.assert_empty();
+
+    request
+        .revision
+        .attributes
+        .insert("bad key".into(), "not a policy".into());
+    assert!(admit(&request).is_err());
+    request.revision.attributes.clear();
+    request.principal.tenant = None;
+    assert!(admit(&request).is_err());
+    h.assert_empty();
+}
+
 struct TestClock {
     sample: ClockSample,
     now: Mutex<Instant>,

@@ -4,7 +4,7 @@ use hickory_proto::{
     rr::{rdata::A, RData, Record, RecordType},
 };
 use tokio::net::UdpSocket;
-fn answer(packet: &[u8], ip: &str, ttl: u32) -> Vec<u8> {
+pub(super) fn answer(packet: &[u8], ip: &str, ttl: u32) -> Vec<u8> {
     let query = Message::from_vec(packet).unwrap();
     let question = query.queries[0].clone();
     let mut reply = Message::new(query.metadata.id, MessageType::Response, OpCode::Query);

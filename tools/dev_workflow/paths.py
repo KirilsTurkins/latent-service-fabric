@@ -122,6 +122,25 @@ def read(root: Path, name: str, maximum: int = MAX_FILE) -> bytes:
         raise DevError("source-file-unavailable-or-unsafe") from error
 
 
+def _blocks(descriptor: int, expected: int):
+    """Stream regular files through one bounded buffer, consumed before reuse."""
+    block = 1024 * 1024
+    if expected < block:
+        # Keep the second read for EOF even for empty and short inputs.
+        remaining = expected
+        while raw := os.read(descriptor, max(1, remaining + 1)):
+            yield raw
+            remaining -= len(raw)
+            if remaining < 0:
+                return
+    else:
+        import io
+        memory = memoryview(bytearray(block))
+        with io.FileIO(descriptor, 'rb', closefd=False) as reader:
+            while length := reader.readinto(memory):
+                yield memory[:length]
+
+
 def digest_file(root: Path, name: str, maximum: int = MAX_FILE, *, check=None) -> tuple[str, int]:
     import hashlib
     if check is not None:
@@ -130,7 +149,7 @@ def digest_file(root: Path, name: str, maximum: int = MAX_FILE, *, check=None) -
         before = os.fstat(descriptor)
         require(before.st_size <= maximum, "file-byte-limit")
         checksum, size = hashlib.sha256(), 0
-        while raw := os.read(descriptor, 1024 * 1024):
+        for raw in _blocks(descriptor, before.st_size):
             if check is not None:
                 check()
             size += len(raw)
@@ -163,7 +182,7 @@ def reuse_file(root, entry, target, check):
             size = 0
             checksum = hashlib.sha256()
             if before.st_size == entry['size']:
-                while raw := os.read(descriptor, 1024 * 1024):
+                for raw in _blocks(descriptor, before.st_size):
                     check()
                     size += len(raw)
                     if size > entry['size']:
