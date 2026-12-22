@@ -37,6 +37,22 @@ impl ProtectedStoreView {
         self.retained.retirement_witness()
     }
 
+    /// Retire the view and its completed operation on the same physical
+    /// worker. A mismatched operation stays with the caller for separate
+    /// retirement. The caller must first finish every non-view cleanup.
+    pub fn retire_with_operation(
+        mut self,
+        operation: &mut Option<super::ProtectedStoreOperation>,
+    ) -> StoreIoRetirement {
+        if operation
+            .as_mut()
+            .is_some_and(|pin| pin.retire_after(&mut self.retained))
+        {
+            operation.take();
+        }
+        self.retire()
+    }
+
     /// Observe actual native view destruction on the fixed storage workers.
     /// Dropping this receipt detaches observation without cancelling cleanup.
     pub fn retire(self) -> StoreIoRetirement {

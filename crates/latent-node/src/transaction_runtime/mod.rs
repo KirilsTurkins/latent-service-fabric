@@ -213,7 +213,7 @@ impl StateTransactionHost {
             .take();
         if let Some(owned) = owned {
             drop(owned.payload);
-            owned.view.retire().await;
+            self.retire_session_view(owned.view).await;
         }
         if !self.witness.has_retired() {
             return Err(StateFailure::Unavailable);
@@ -251,6 +251,32 @@ impl StateTransactionHost {
             work.retire();
         }
         Ok(())
+    }
+
+    fn retire_session_view(
+        &self,
+        view: ProtectedStoreView,
+    ) -> latent_state::store_io::StoreIoRetirement {
+        // Commands, deferred payloads and detached views keep the full
+        // standalone operation fence. Only the closed, owned query session
+        // can hand its empty pin to its own native snapshot.
+        #[cfg(target_os = "linux")]
+        if self.local_payloads.is_some() {
+            return view.retire();
+        }
+        if self.mode == Mode::Query {
+            let query = self
+                .physical
+                .lock()
+                .ok()
+                .and_then(|owner| owner.as_ref()?.query_operation.clone());
+            if let Some(query) = query {
+                if let Ok(mut operation) = query.0.lock() {
+                    return view.retire_with_operation(&mut operation);
+                }
+            }
+        }
+        view.retire()
     }
 
     pub(super) fn retire_command_role(&self) -> Result<(), latent_commit::atomic::AtomicError> {

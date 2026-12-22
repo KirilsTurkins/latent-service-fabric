@@ -23,13 +23,21 @@ impl<S> Drop for PhysicalReservation<S> {
     }
 }
 
+// An ordinary native snapshot may have one already-paid empty operation
+// pin on the same worker partition. It never needs a second queue trip.
+enum After<S> {
+    Ordinary,
+    Custody(u64),
+    Operation(Box<Retained<S, ()>>),
+}
+
 struct Retained<S, T> {
     value: Option<T>,
     owner: Option<Arc<dyn Any + Send + Sync>>,
     reservation: PhysicalReservation<S>,
     retired: Arc<RetirementSignal>,
     witness_issued: bool,
-    custody: Option<u64>,
+    after: After<S>,
 }
 
 impl<S: Send + 'static, T: Send + 'static> Retirement for Retained<S, T> {
@@ -40,7 +48,7 @@ impl<S: Send + 'static, T: Send + 'static> Retirement for Retained<S, T> {
             reservation,
             retired,
             witness_issued: _,
-            custody,
+            after,
         } = *self;
         let control = Arc::clone(&reservation.0.control);
         // Native handle destruction precedes physical ownership/byte refund.
@@ -51,11 +59,15 @@ impl<S: Send + 'static, T: Send + 'static> Retirement for Retained<S, T> {
             control.fail(StoreIoError::RecoveryRequired);
             std::mem::forget(owner);
             std::mem::forget(reservation);
+            std::mem::forget(after);
             return;
         }
+        // A panicking keeper must also leave a following pin charged.
+        let after = std::mem::ManuallyDrop::new(after);
         drop(owner);
         drop(reservation);
-        if let Some(sequence) = custody {
+        let after = std::mem::ManuallyDrop::into_inner(after);
+        if let After::Custody(sequence) = after {
             {
                 let mut state = control
                     .state
@@ -69,6 +81,10 @@ impl<S: Send + 'static, T: Send + 'static> Retirement for Retained<S, T> {
                 state.release_retired_custody();
             }
             control.notify();
+        } else if let After::Operation(operation) = after {
+            // The first witness also covers the physical pin. Losing the
+            // waiter never bypasses destruction or authorizes early refund.
+            operation.retire();
         }
         retired.complete();
     }
@@ -161,7 +177,7 @@ impl<S: Send + Sync + 'static> StoreIoOwner<S> {
             }),
             retired: Arc::new(RetirementSignal::default()),
             witness_issued: false,
-            custody,
+            after: custody.map_or(After::Ordinary, After::Custody),
         });
         Ok(StoreIoRetained {
             control: Arc::clone(control),
@@ -246,7 +262,30 @@ impl<S: Send + 'static, T: Send + 'static> StoreIoRetained<S, T> {
     }
 
     pub(crate) fn custody_sequence(&self) -> Option<u64> {
-        self.retained.as_ref()?.custody
+        match self.retained.as_ref()?.after {
+            After::Custody(sequence) => Some(sequence),
+            _ => None,
+        }
+    }
+
+    /// Transfer one empty operation pin to an attached view. Both charges
+    /// and keepers remain independent until native retirement. No chains,
+    /// custody, cross-store or cross-partition transfers.
+    pub(crate) fn release_pin_after(&mut self, operation: &mut StoreIoRetained<S, ()>) -> bool {
+        let (Some(view), Some(pin)) = (self.retained.as_mut(), operation.retained.as_ref()) else {
+            return false;
+        };
+        if !Arc::ptr_eq(&self.control, &operation.control)
+            || view.value.is_none()
+            || pin.value.is_some()
+            || !matches!(view.after, After::Ordinary)
+            || !matches!(pin.after, After::Ordinary)
+            || view.reservation.0.recovery != pin.reservation.0.recovery
+        {
+            return false;
+        }
+        view.after = After::Operation(operation.retained.take().expect("checked physical pin"));
+        true
     }
 
     pub(crate) fn belongs_to(&self, owner: &StoreIoOwner<S>) -> bool {

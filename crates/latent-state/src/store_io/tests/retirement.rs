@@ -473,6 +473,99 @@ fn dropping_drain_cannot_extend_original_deadline_or_make_late_retirement_clean(
 }
 
 #[test]
+fn view_and_operation_retire_in_order_despite_a_detached_waiter() {
+    struct Pin {
+        after: Arc<AtomicBool>,
+        notice: mpsc::Sender<std::thread::ThreadId>,
+    }
+    impl Drop for Pin {
+        fn drop(&mut self) {
+            assert!(self.after.load(Ordering::SeqCst));
+            self.notice.send(std::thread::current().id()).unwrap();
+        }
+    }
+
+    let (physical, _, _) = store();
+    let owner = StoreIoOwner::new(physical, limits(), |_| Ok(())).unwrap();
+    let (other, _, _) = store();
+    let foreign = StoreIoOwner::new(other, limits(), |_| Ok(())).unwrap();
+    let mut native = owner.reserve_retained::<KeptNative>(512).unwrap();
+    let mut pin = owner.reserve_retained::<()>(512).unwrap();
+    let rendezvous = Rendezvous::new(1);
+    let (notice, receiver) = mpsc::channel();
+    let destroyed = Arc::new(AtomicBool::new(false));
+    let (sender, received) = mpsc::channel();
+    pin.retain_owner(Arc::new(Pin {
+        after: Arc::clone(&destroyed),
+        notice: sender,
+    }))
+    .unwrap();
+    assert!(!native.release_pin_after(&mut pin));
+    assert!(native
+        .attach(KeptNative {
+            pause: rendezvous.clone(),
+            notice,
+            bytes: vec![0; 512],
+            destroyed,
+        })
+        .is_ok());
+    let mut other_pin = foreign.reserve_retained::<()>(512).unwrap();
+    assert!(!native.release_pin_after(&mut other_pin));
+    wait(other_pin.retire());
+    assert!(finish(&foreign).clean);
+    let view_done = native.retirement_witness().unwrap();
+    let pin_done = pin.retirement_witness().unwrap();
+    assert!(native.release_pin_after(&mut pin));
+    drop(pin);
+    drop(native.retire());
+    let (_, ticket) = ready(&receiver);
+    owner.close();
+    assert!(!view_done.has_retired() && !pin_done.has_retired());
+    assert_eq!(owner.snapshot().unwrap().physical_owners, 2);
+    assert!(received.try_recv().is_err());
+    rendezvous.release(ticket).unwrap();
+    assert!(finish(&owner).clean);
+    assert_ne!(
+        received.recv_timeout(WATCHDOG).unwrap(),
+        std::thread::current().id()
+    );
+    assert!(view_done.has_retired() && pin_done.has_retired());
+}
+
+#[test]
+fn failed_view_destruction_cannot_release_a_following_pin() {
+    struct Native;
+    impl Drop for Native {
+        fn drop(&mut self) {
+            panic!("controlled unknown native retirement");
+        }
+    }
+    let (store, _, _) = store();
+    let owner = StoreIoOwner::new(store, limits(), |_| Ok(())).unwrap();
+    let mut view = owner.reserve_retained::<Native>(512).unwrap();
+    let mut pin = owner.reserve_retained::<()>(512).unwrap();
+    let keeper = Arc::new(());
+    let weak = Arc::downgrade(&keeper);
+    pin.retain_owner(keeper).unwrap();
+    let first = view.retirement_witness().unwrap();
+    let second = pin.retirement_witness().unwrap();
+    assert!(view.attach(Native).is_ok());
+    assert!(view.release_pin_after(&mut pin));
+    drop(view.retire());
+    let control = &owner.inner.control;
+    let state = control.state.lock().unwrap();
+    let (state, timeout) = control
+        .changed
+        .wait_timeout_while(state, WATCHDOG, |state| !state.quarantined)
+        .unwrap();
+    assert!(!timeout.timed_out());
+    assert_eq!(state.physical_owners, 2);
+    assert_eq!(state.accepted, 2);
+    assert!(!first.has_retired() && !second.has_retired());
+    assert!(weak.upgrade().is_some());
+}
+
+#[test]
 fn ordinary_native_destructor_panic_keeps_original_owner_and_no_retirement_proof() {
     struct Native;
     impl Drop for Native {
