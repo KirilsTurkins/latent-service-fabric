@@ -903,6 +903,11 @@ eight held effects across restart. The result includes the component,
 helper and kit identities, build, deployment, observation and recovery
 times. These two builds can differ. Use this row for the full installed
 journey and the fixed greeting and shipping rows for node attribution.
+After each restart the operator checks and prepares the original publication
+before the next application request. Both the main result and the paused
+backlog include this work in `restartNs`, with `restartPreparationNs` as an
+overlapping breakdown. The application still uses its original caller and
+request deadline. The backlog stays paused through preparation.
 
 The C job also stores `foreground` on each side. Eight extra sessions
 alternate which build goes first. They report the 112 live edits and

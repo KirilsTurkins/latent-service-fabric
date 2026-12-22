@@ -9,6 +9,7 @@ from tools.dev_workflow.client import successful
 from tools.dev_workflow.common import decode, require
 from tools.dev_workflow.node_transaction_command import COMMITTED, summarize
 from .draft_client import Client
+from .draft_deploy import restart
 
 
 def status(operator):
@@ -113,8 +114,7 @@ def run(draft, admission, broker, sink, qualification, first, version, *, foregr
     before = status(operator)
     require(before["paused"] and int(before["pendingEffects"]) == expected, "wrong paused backlog")
     results.update(pending=expected, oldestMillis=before["oldestUnresolvedAgeMillis"])
-    draft.call("down")
-    draft.call("up")
+    restart(draft, admission, results)
     client = Client(draft, admission)
     after = status(operator)
     require(after["paused"] and int(after["pendingEffects"]) == expected, "queue lost across restart")

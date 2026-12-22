@@ -222,6 +222,26 @@ def restart_delay(previous: dict) -> float:
     return max(0, lease * 1_000_000_000 - max(0, elapsed)) / 1_000_000_000
 
 
+def restart_wait(root: Path, previous: dict) -> float:
+    """An offline inspection can reserve a new lease after the last node stopped."""
+    delay = restart_delay(previous)
+    if delay >= 5:
+        return delay
+    # The floor can only extend the scheduling hint. Only the node validates
+    # policy ownership and the ledger, and rejects rollback at actual startup.
+    try:
+        floor = decode(paths.read(root / "runtime/data/supply-chain", "floor.json", 4096), 4096)
+    except (DevError, OSError):
+        return 5
+    if not isinstance(floor, dict) or type(floor.get("formatVersion")) is not int or floor["formatVersion"] != 1:
+        return 5
+    until = floor.get("restartNotBefore")
+    if type(until) is not int or not 0 < until < 2**64:
+        return 5
+    remaining = until * 1_000_000_000 - time.time_ns()
+    return max(delay, min(5_000_000_000, remaining) / 1_000_000_000)
+
+
 def wait_for_restart_lease(root: Path, node_config: dict) -> None:
     if node_config["supplyChain"]["mode"] != "enforced" or not (root / "lifecycle.json").exists():
         return
@@ -232,7 +252,8 @@ def wait_for_restart_lease(root: Path, node_config: dict) -> None:
         previous = state.load(root, "lifecycle.json")
         require(previous["state"] == "stopped" and previous.get("reaped") is True,
                 "confirm-stopped-owner-before-enforced-restart")
-        deadline = time.monotonic() + restart_delay(previous)
+        delay = restart_wait(root, previous)
+        deadline = time.monotonic() + delay
         while (remaining := deadline - time.monotonic()) > 0:
             time.sleep(min(0.1, remaining))
 
