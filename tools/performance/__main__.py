@@ -63,10 +63,23 @@ def execute(args):
             metrics = source.METRICS
         data = {"schema": "lsf.performance.pairs.v1", "candidate": inputs["candidate"]["commit"],
                 "pairs": args.pairs, "rows": source.observations(inputs)}
+        if args.mode == "full" and len(args.cases) < len(WARM):
+            require(len(data["rows"]) == 2 * len(args.cases) * args.pairs, "missing warm observation")
+            print(json.dumps({"decision": "partial", "cases": args.cases, "pairs": args.pairs,
+                              "reason": "all three cases are required to score warm performance"}))
+            return 0
         summary = evaluate(data, family=metrics)
         print(json.dumps(summary, indent=2))
         return int(summary["decision"] != "partial")
     return 0
+
+
+def display(markdown, data, result):
+    if markdown and "metrics" in result:
+        from .table import render
+        print(render(data, result))
+    else:
+        print(json.dumps(result, indent=2))
 
 
 def main():
@@ -93,7 +106,10 @@ def main():
     parser.add_argument("--input", type=Path)
     parser.add_argument("--applications", type=Path, help="directory with the twelve installed application reports")
     parser.add_argument("--campaigns", type=Path, nargs=3, metavar=("WARM", "STATE", "COLD"))
+    parser.add_argument("--markdown", action="store_true", help="format the score or combine result as a table")
     args = parser.parse_args()
+    if args.markdown and args.mode not in ("combine", "score"):
+        parser.error("--markdown requires combine or score")
     if args.mode == "plan":
         print(json.dumps(manifest(), indent=2))
         return 0
@@ -104,15 +120,16 @@ def main():
             parser.error("combine needs --applications and a fresh --output")
         combined = combine(args.applications, args.campaigns or ())
         result = evaluate(combined, family=None if args.campaigns else ("unchanged_ms", "edit_ms"))
-        print(json.dumps(result, indent=2))
+        display(args.markdown, combined, result)
         if "reason" not in result:
             checkpoint(args.output, combined)
         return int(result["decision"] != ("pass" if args.campaigns else "partial"))
     if args.mode == "score":
         if not args.input:
             parser.error("score requires --input")
-        result = evaluate(read(args.input))
-        print(json.dumps(result, indent=2))
+        data = read(args.input)
+        result = evaluate(data)
+        display(args.markdown, data, result)
         return int(result["decision"] != "pass")
     if args.mode == "prepare":
         if not args.reference or args.output:

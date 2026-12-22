@@ -127,11 +127,39 @@ per campaign. An incorrect result or a fixed-load product failure stops
 the run. Each retained pair needs both arms and matching limits.
 Investigate uncertain boundaries on a quiet host.
 
+For separate warm campaigns, decide before collecting any candidate
+results to run one campaign per workload. Pass `--cases echo`,
+`--cases transform` and `--cases http` to three otherwise identical
+`full` commands, with a different output path for each. Use the same
+boot, placement, calibration, signed node and comparison driver. Join
+the complete campaigns for the warm summary and the final comparison.
+
+```sh
+python3 -m tools.performance.join --echo "$runs/echo.json" \
+  --transform "$runs/transform.json" --http "$runs/http.json" \
+  --output "$runs/paired.json"
+```
+
+The same limit of three replacement pairs applies to each campaign.
+Keep the first complete result for every case, including all excluded pairs.
+Do not extract successful pairs from an interrupted campaign, mix subsets
+from different runs or discard a completed comparison that misses a target.
+A fixed-load product failure still requires investigation. A single case
+is a partial measurement. The join checks provenance, arm order, sample
+counts, exclusions and service limits before scoring the warm family.
+
 ## Interpret results
 
 The score command consumes compact observations as exercised by
 [the deterministic examples](../../tools/tests/test_performance.py).
 Use `python3 -m tools.performance score --input "$runs/results.json"`.
+Append `--markdown` to `score` or `combine` for one table of per-case results,
+including the absolute CPU and memory figures at matched work. The table
+shows medians of the per-window percentiles. Counts add useful completions
+and offers across retained pairs. The first run of the developer command
+includes the build on a fresh project with the kit already installed.
+A dash means no distribution was measured or retained for that field.
+
 The scorer divides candidate by reference within each pair, takes the median
 of those ratios per case and the equal-weight geometric mean across cases
 for each metric and host. It reports the observed range and the effect of

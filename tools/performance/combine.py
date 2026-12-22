@@ -51,7 +51,8 @@ def installed(data, candidate, pairs):
                 "machine": fingerprint([data["host"], run["runner"]]), "product": fingerprint(version),
                 "workload": fingerprint([case, stage, PLAN["developer"]]), "limits": fingerprint(PLAN["developer"]),
                 "driver": run["driver"], "valid": True, "value": timed["elapsedNs"] / 1e6, "resolution": .001,
-                "cpu_ns_per_result": usage["cpuNs"], "peak_charged_bytes": usage["peakBytes"]}
+                "cpu_ns_per_result": usage["cpuNs"], "peak_charged_bytes": usage["peakBytes"],
+                "initial_ms": trial["initial"].get("elapsedMillis")}
     return [{"case": case, "host": host, "metric": stage + "_ms", "unit": "ms", "pair": index,
              "order": list(assignment(index)), **sides} for (stage, index), sides in rows.items()]
 
