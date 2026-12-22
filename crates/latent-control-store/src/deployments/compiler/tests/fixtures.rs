@@ -79,6 +79,22 @@ pub(super) fn compile(
     generation: u64,
     previous: Option<&CompiledCatalog>,
 ) -> Result<CompiledCatalog, PlatformError> {
+    compile_with(
+        releases,
+        deployments,
+        generation,
+        previous,
+        DirectoryDeploymentRepositoryConfig::default(),
+    )
+}
+
+pub(super) fn compile_with(
+    releases: &Releases,
+    deployments: Vec<DeploymentManifest>,
+    generation: u64,
+    previous: Option<&CompiledCatalog>,
+    limits: DirectoryDeploymentRepositoryConfig,
+) -> Result<CompiledCatalog, PlatformError> {
     let desired = deployments
         .into_iter()
         .map(|value| (value.id.clone(), Arc::new(value)))
@@ -91,7 +107,7 @@ pub(super) fn compile(
         RouteGeneration(generation),
         generation * 10,
         releases,
-        DirectoryDeploymentRepositoryConfig::default(),
+        limits,
         previous,
         &mut work,
     );
