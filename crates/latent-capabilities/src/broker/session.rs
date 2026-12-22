@@ -4,11 +4,14 @@ use super::{
 };
 use latent_artifacts::ReleaseUseEligibility;
 use latent_core::{ActivationBudget, ActivationId, InvocationPrincipal, Metadata, PrincipalKind};
-use latent_executor::{ExecutionCancellation, ExecutionCancellationProbe, ExecutionRequest};
+use latent_executor::{
+    ExecutionCancellation, ExecutionCancellationProbe, ExecutionRequest, PreparedComponent,
+};
 use latent_policy::capability::{
     CallRestrictions, CapabilityCeiling, EvaluationInput, ResourceRequest, ResourceTarget,
     SealedPolicyDecision,
 };
+use std::borrow::Borrow;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     Arc, Mutex, RwLock, Weak,
@@ -454,7 +457,7 @@ impl CapabilitySessionObserver {
 }
 fn check_envelope(
     plan: &CompiledCapabilityPlan,
-    request: &ExecutionRequest,
+    request: &ExecutionRequest<impl Borrow<PreparedComponent>>,
     cancellation: &dyn ExecutionCancellation,
     publication: &ReleaseUseEligibility,
     budget: &ActivationBudget,
@@ -466,10 +469,11 @@ fn check_envelope(
         .as_ref()
         .ok_or_else(denied)?;
     let actor = &request.activation.principal;
+    let prepared = request.prepared.borrow();
     if !plan.target.matches(revision)
         || revision.target != request.activation.target
-        || request.prepared.key.publication.as_ref() != Some(publication.publication())
-        || &request.prepared.key.release != publication.release()
+        || prepared.key.publication.as_ref() != Some(publication.publication())
+        || &prepared.key.release != publication.release()
         || actor.tenant.as_ref() != Some(&plan.target.tenant)
         || actor.kind == PrincipalKind::Anonymous
         || !token(&actor.subject)
@@ -501,9 +505,9 @@ fn check_envelope(
 // Web metadata includes core invocation context, which has no provider binding.
 // Only the sealed web projection selects this form; provider imports still match
 // the exact compiled plan once each, with no unknown or duplicate imports.
-pub(super) fn imports_match(
+pub(super) fn imports_match<D>(
     plan: &CompiledCapabilityPlan,
-    request: &ExecutionRequest,
+    request: &ExecutionRequest<D>,
     web_projection: bool,
 ) -> bool {
     const CONTEXT: &str = "latent:context/context@0.1.0";
@@ -571,7 +575,7 @@ impl ActivationCapabilityBroker {
     pub fn open_session(
         &self,
         plan: Arc<CompiledCapabilityPlan>,
-        request: &ExecutionRequest,
+        request: &ExecutionRequest<impl Borrow<PreparedComponent>>,
         cancellation: &dyn ExecutionCancellation,
         publication: &ReleaseUseEligibility,
     ) -> Result<CapabilitySession, PlatformError> {

@@ -39,6 +39,12 @@ impl PreparedUse {
         &self.descriptor
     }
 
+    /// Sharing this description does not extend the lifetime of the owner.
+    #[must_use]
+    pub fn shared_descriptor(&self) -> Arc<PreparedComponent> {
+        Arc::clone(&self.descriptor)
+    }
+
     /// Recovers a backend's own guard. A type mismatch returns the intact owner;
     /// dropping that error still reclaims its original guard exactly once.
     pub fn into_parts<T: Any + Send + Sync>(self) -> Result<(PreparedComponent, T), Self> {
@@ -120,12 +126,17 @@ mod tests {
         assert!(imports.is_empty());
         assert!(Arc::ptr_eq(&descriptor, &original));
         let prepared = PreparedUse::new_shared(descriptor, owner);
+        let shared = prepared.shared_descriptor();
+        assert!(Arc::ptr_eq(&shared, &original));
         let (descriptor, owner) = prepared.into_shared_parts::<Owner>().unwrap();
         assert!(Arc::ptr_eq(&descriptor, &original));
         drop(descriptor);
-        assert_eq!(Arc::strong_count(&original), 1);
+        assert_eq!(Arc::strong_count(&original), 2);
         assert_eq!(drops.load(Ordering::Relaxed), 0);
         drop(owner);
+        assert_eq!(shared.key, original.key);
+        drop(shared);
+        assert_eq!(Arc::strong_count(&original), 1);
         assert_eq!(drops.load(Ordering::Relaxed), 1);
     }
 

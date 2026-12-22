@@ -3,7 +3,8 @@
 use std::mem::size_of;
 
 use latent_core::{Metadata, PlatformError, PlatformErrorCode};
-use latent_executor::ExecutionRequest;
+use latent_executor::{ExecutionRequest, PreparedComponent};
+use std::borrow::Borrow;
 
 use super::ActivationHostContext;
 use crate::containment::platform_error;
@@ -22,17 +23,19 @@ pub(super) fn string_bytes(length: usize) -> Option<usize> {
 }
 
 pub(crate) fn validate_request_context(
-    request: &ExecutionRequest,
+    request: &ExecutionRequest<impl Borrow<PreparedComponent>>,
     maximum_bytes: usize,
 ) -> Result<(), PlatformError> {
     context_charge(request, maximum_bytes).map(|_| ())
 }
 
 pub(crate) fn context_charge(
-    request: &ExecutionRequest,
+    request: &ExecutionRequest<impl Borrow<PreparedComponent>>,
     maximum_bytes: usize,
 ) -> Result<InvocationContextCharge, PlatformError> {
     let mut budget = ContextBudget(maximum_bytes);
+    // The full owned request remains the charge for both representations.
+    let prepared = request.prepared.borrow();
     budget.charge(size_of::<ExecutionRequest>() + size_of::<ActivationHostContext>())?;
     let activation = &request.activation;
     for value in [
@@ -67,7 +70,7 @@ pub(crate) fn context_charge(
         &activation.principal.claims,
         &activation.trace.baggage,
         &activation.metadata,
-        &request.prepared.metadata,
+        &prepared.metadata,
         &request.cell.metadata,
     ] {
         budget.metadata(metadata)?;
@@ -97,19 +100,19 @@ pub(crate) fn context_charge(
         budget.metadata(&revision.attributes)?;
     }
     for value in [
-        request.prepared.backend.as_str(),
-        request.prepared.opaque_handle.as_str(),
-        request.prepared.key.release.0.as_str(),
-        request.prepared.key.engine_version.as_str(),
-        request.prepared.key.engine_configuration_digest.as_str(),
-        request.prepared.key.target_triple.as_str(),
-        request.prepared.key.cpu_feature_set.as_str(),
+        prepared.backend.as_str(),
+        prepared.opaque_handle.as_str(),
+        prepared.key.release.0.as_str(),
+        prepared.key.engine_version.as_str(),
+        prepared.key.engine_configuration_digest.as_str(),
+        prepared.key.target_triple.as_str(),
+        prepared.key.cpu_feature_set.as_str(),
         request.cell.id.0.as_str(),
         request.cell.class.as_str(),
     ] {
         budget.string(value)?;
     }
-    if let Some(publication) = &request.prepared.key.publication {
+    if let Some(publication) = &prepared.key.publication {
         budget.string(publication.as_str())?;
     }
     if let Some(publication) = super::web_identity::selected(request) {

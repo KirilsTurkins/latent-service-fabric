@@ -25,6 +25,13 @@ fn diagnostic_charge_matches_the_existing_validator_at_its_exact_boundary() {
     let diagnostic = context_charge(&request, exact.maximum_bytes - 1).unwrap_err();
     let validation = validate_request_context(&request, exact.maximum_bytes - 1).unwrap_err();
     assert_eq!(diagnostic, validation);
+
+    let shared = latent_executor::SharedExecutionRequest::from(request);
+    assert_eq!(context_charge(&shared, exact.maximum_bytes).unwrap(), exact);
+    assert_eq!(
+        validate_request_context(&shared, exact.maximum_bytes - 1).unwrap_err(),
+        validation
+    );
 }
 
 const LIMIT: usize = 16 * 1024;

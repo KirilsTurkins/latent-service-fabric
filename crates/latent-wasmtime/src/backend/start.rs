@@ -1,7 +1,7 @@
 //! Bounded currentness observations before any Store or guest is created.
 
 use latent_core::{BudgetConsumption, PlatformError};
-use latent_executor::{ExecutionCancellation, ExecutionRequest, GuestOutcome};
+use latent_executor::{ExecutionCancellation, GuestOutcome, SharedExecutionRequest};
 
 use super::admission::ExecutionEligibility;
 use super::{cancellation_before_execution, PreparedRuntime, WasmtimeBackend};
@@ -11,7 +11,7 @@ impl WasmtimeBackend {
     pub(super) async fn execution_eligibility(
         &self,
         runtime: &PreparedRuntime,
-        request: &ExecutionRequest,
+        request: &SharedExecutionRequest,
         cancellation: &dyn ExecutionCancellation,
         stop: &StopControl,
     ) -> Result<Result<ExecutionEligibility, GuestOutcome>, PlatformError> {
@@ -26,7 +26,7 @@ impl WasmtimeBackend {
     pub(super) async fn capability_session(
         &self,
         runtime: &PreparedRuntime,
-        request: &ExecutionRequest,
+        request: &SharedExecutionRequest,
         cancellation: &dyn ExecutionCancellation,
         stop: &StopControl,
         deadline: &latent_core::EffectiveDeadline,
@@ -57,7 +57,7 @@ impl WasmtimeBackend {
 
     async fn before_guest_currentness<T>(
         &self,
-        request: &ExecutionRequest,
+        request: &SharedExecutionRequest,
         cancellation: &dyn ExecutionCancellation,
         stop: &StopControl,
         mut check: impl FnMut() -> Result<T, PlatformError>,

@@ -13,9 +13,9 @@ use crate::broker::{
 };
 use crate::namespace::{INTENT_CONTRACT, STATE_CONTRACT};
 
-pub(super) fn matches(
+pub(super) fn matches<D>(
     plan: &CompiledCapabilityPlan,
-    request: &ExecutionRequest,
+    request: &ExecutionRequest<D>,
     web_projection: bool,
     cancellation: &dyn ExecutionCancellation,
     budget: &ActivationBudget,

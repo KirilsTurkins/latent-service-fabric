@@ -6,8 +6,8 @@ use std::time::Instant;
 use latent_artifacts::CapsuleArtifact;
 use latent_core::{PlatformError, PlatformErrorCode, ReleaseDigest};
 use latent_executor::{
-    ExecutionCancellation, ExecutionReport, ExecutionRequest, PreparationKey, PreparedActivation,
-    PreparedUse,
+    ExecutionCancellation, ExecutionReport, PreparationKey, PreparedActivation, PreparedUse,
+    SharedExecutionRequest,
 };
 
 use super::{elapsed_micros, PreparedRuntime, SharedRuntime, WasmtimeBackend};
@@ -106,7 +106,7 @@ impl WasmtimeBackend {
 
     pub(super) async fn invoke_owned(
         &self,
-        request: ExecutionRequest,
+        request: SharedExecutionRequest,
         prepared: PreparedUse,
         cancellation: &dyn ExecutionCancellation,
     ) -> ExecutionReport {
@@ -126,7 +126,7 @@ impl WasmtimeBackend {
 
     fn validate_owned(
         &self,
-        request: &ExecutionRequest,
+        request: &SharedExecutionRequest,
         prepared: PreparedUse,
     ) -> Result<WasmtimePreparedUse, PlatformError> {
         let (descriptor, ownership) = prepared
@@ -134,7 +134,7 @@ impl WasmtimeBackend {
             .map_err(|_| invalid_owner())?;
         if !Arc::ptr_eq(&ownership.shared, &self.shared)
             || !Arc::ptr_eq(&descriptor, &ownership.runtime.descriptor)
-            || *descriptor != request.prepared
+            || descriptor != request.prepared
         {
             return Err(invalid_owner());
         }

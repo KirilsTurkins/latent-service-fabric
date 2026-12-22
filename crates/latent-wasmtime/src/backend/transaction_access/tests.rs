@@ -202,7 +202,9 @@ async fn refused_context_and_foreign_backend_close_actual_pre_store_guest_access
         if invalid_context {
             request.activation.trace.trace_id.0 = "x".repeat(context_bytes + 1);
         }
-        let report = backend.invoke_inner(request, &cancellation, None).await;
+        let report = backend
+            .invoke_inner(request.into(), &cancellation, None)
+            .await;
         let error = report.outcome.unwrap_err();
         if invalid_context {
             assert_eq!(

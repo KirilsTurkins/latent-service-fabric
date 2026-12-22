@@ -14,7 +14,7 @@ use latent_core::{
 };
 use latent_executor::{
     ExecutionBackend, ExecutionCancellation, ExecutionReport, ExecutionRequest, GuestOutcome,
-    PreparationKey, PreparedActivation, PreparedComponent,
+    PreparationKey, PreparedActivation, PreparedComponent, SharedExecutionRequest,
 };
 use sha2::{Digest, Sha256};
 use wasmtime::component::{InstancePre, Val};
@@ -474,7 +474,7 @@ impl WasmtimeBackend {
     )]
     async fn invoke_inner_timed(
         &self,
-        mut request: ExecutionRequest,
+        mut request: SharedExecutionRequest,
         ownership: transaction_access::InvocationOwnership<'_>,
         timing: &mut Phase0InvocationTiming,
         prepared: Option<WasmtimePreparedUse>,
@@ -822,7 +822,7 @@ impl WasmtimeBackend {
     fn requested_function<'a>(
         &self,
         runtime: &'a PreparedRuntime,
-        request: &ExecutionRequest,
+        request: &SharedExecutionRequest,
     ) -> Result<&'a surface::Function, PlatformError> {
         if runtime.descriptor.key != request.prepared.key {
             return Err(platform_error(
@@ -863,7 +863,7 @@ impl WasmtimeBackend {
     fn invocation_store<'a>(
         &self,
         sample: Sample,
-        request: ExecutionRequest,
+        request: SharedExecutionRequest,
         stop: &Arc<StopControl>,
         accounting: InvocationAccounting,
         capabilities: Option<latent_capabilities::broker::CapabilitySession>,
@@ -1197,6 +1197,15 @@ impl ExecutionBackend for WasmtimeBackend {
         prepared: latent_executor::PreparedUse,
         cancellation: &'a dyn ExecutionCancellation,
     ) -> BoxFuture<'a, ExecutionReport> {
+        self.invoke_shared_prepared(request.into(), prepared, cancellation)
+    }
+
+    fn invoke_shared_prepared<'a>(
+        &'a self,
+        request: SharedExecutionRequest,
+        prepared: latent_executor::PreparedUse,
+        cancellation: &'a dyn ExecutionCancellation,
+    ) -> BoxFuture<'a, ExecutionReport> {
         Box::pin(async move { self.invoke_owned(request, prepared, cancellation).await })
     }
 
@@ -1213,7 +1222,11 @@ impl ExecutionBackend for WasmtimeBackend {
         request: ExecutionRequest,
         cancellation: &'a dyn ExecutionCancellation,
     ) -> BoxFuture<'a, Result<GuestOutcome, PlatformError>> {
-        Box::pin(async move { self.invoke_inner(request, cancellation, None).await.outcome })
+        Box::pin(async move {
+            self.invoke_inner(request.into(), cancellation, None)
+                .await
+                .outcome
+        })
     }
 
     fn invoke_contained<'a>(
@@ -1228,7 +1241,7 @@ impl ExecutionBackend for WasmtimeBackend {
                 return ExecutionReport::reusable(Err(error));
             }
             let activation_id = request.activation.activation_id.clone();
-            let report = self.invoke_inner(request, cancellation, None).await;
+            let report = self.invoke_inner(request.into(), cancellation, None).await;
             let proof_started = Instant::now();
             self.lock_timings()
                 .update_reusable_proof(&activation_id.0, elapsed_micros(proof_started));

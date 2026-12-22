@@ -2,7 +2,7 @@
 
 use latent_artifacts::ReleaseUseEligibility;
 use latent_core::{PlatformError, PlatformErrorCode, ReleaseDigest};
-use latent_executor::ExecutionRequest;
+use latent_executor::SharedExecutionRequest;
 
 use super::{PreparationContext, PreparedRuntime};
 use crate::containment::platform_error;
@@ -63,10 +63,10 @@ impl PreparationContext {
     pub(super) fn start_execution(
         &self,
         runtime: &PreparedRuntime,
-        request: &ExecutionRequest,
+        request: &SharedExecutionRequest,
     ) -> Result<ExecutionEligibility, PlatformError> {
         self.check_runtime(runtime)?;
-        if runtime.descriptor() != &request.prepared {
+        if runtime.descriptor() != request.prepared.as_ref() {
             return Err(denied("prepared-admission-descriptor-mismatch"));
         }
         if request
