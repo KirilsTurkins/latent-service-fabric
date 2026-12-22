@@ -205,7 +205,7 @@ impl LocalAdmissionController {
                 release: pin.release.clone(),
                 publication: pin.publication.clone(),
                 route_generation: pin.route_generation,
-                attributes: Default::default(),
+                attributes: latent_core::Metadata::new(),
             },
             grant,
             obligations,

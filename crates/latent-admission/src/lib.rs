@@ -60,6 +60,7 @@ pub struct AdmissionView<'a> {
 }
 
 impl AdmissionRequest {
+    #[must_use]
     pub fn view(&self) -> AdmissionView<'_> {
         AdmissionView {
             activation_id: &self.activation_id,
