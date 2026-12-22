@@ -18,11 +18,11 @@ LAUNCH = r"""
 import json, os, sys
 from pathlib import Path
 os.umask(0o077)
-helper, probe, store, language = sys.argv[1:]
+helper, probe, store, language, mode = sys.argv[1:]
 sys.path[:0] = [helper, probe + '/tools']
 from performance.draft import measure
 result = measure(Path(store), Path(probe).with_name('transaction-nats.tar.gz').read_bytes(),
-                 language, disconnected=True, backlog=True)
+                 language, disconnected=True, backlog=True, foreground=mode == 'foreground')
 print(json.dumps(result, sort_keys=True))
 """
 
@@ -41,14 +41,15 @@ def installed(store, source, language):
     return kit, raw
 
 
-def trial(probe, app, language):
+def trial(probe, app, language, *, mode='standard'):
     require(os.geteuid() and app.backend == 'linux', 'expected unprivileged Linux guest comparison')
     kit, raw = installed(app.store, app.source, language)
     env = {k: v for k, v in app.env.items() if not k.startswith('GH_') and k != 'LSF_TIMINGS'}
     with tempfile.TemporaryDirectory() as work:
         helper = Path(work) / 'helper.pyz'
         paths.write_new(helper, raw)
-        result = subprocess.run([sys.executable, '-I', '-B', '-c', LAUNCH, helper, probe, app.store, language],
+        result = subprocess.run([sys.executable, '-I', '-B', '-c', LAUNCH, helper, probe, app.store,
+                                 language, mode],
                                 cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 timeout=app.timeout, check=True)
     data = decode(result.stdout)
@@ -64,4 +65,14 @@ def run(support, clients, folders, language):
                  approve=('download',))
         results[side] = trial(support / 'experience.pyz', app, language)
         print(language, side, 'checked installed Order Draft', flush=True)
+    if language == 'c':
+        from tools.performance.draft_pressure import SESSIONS, summarize
+        samples = {side: [] for side in clients}
+        for pair in range(SESSIONS):
+            for side in list(clients)[::1 if pair % 2 == 0 else -1]:
+                sample = trial(support / 'experience.pyz', clients[side], language, mode='foreground')
+                samples[side].append(sample)
+                print(language, pair, side, 'checked foreground delivery', flush=True)
+        for side, trials in samples.items():
+            results[side]['foreground'] = summarize(trials)
     return results

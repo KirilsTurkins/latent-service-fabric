@@ -7,7 +7,6 @@ import struct
 import time
 from pathlib import Path
 
-from tools.dev_workflow import paths, service
 from tools.dev_workflow.common import decode, encode, require
 
 # Four paused updates plus these and the original winner fit below the
@@ -18,6 +17,7 @@ SESSIONS = 8
 
 def supervised(root):
     """Resolve just this private helper's node without retaining a PID in results."""
+    from tools.dev_workflow import paths, service
     paths.private_root(root)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.settimeout(5)

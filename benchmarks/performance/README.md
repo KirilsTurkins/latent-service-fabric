@@ -895,3 +895,11 @@ eight held effects across restart. The result includes the component,
 helper and kit identities, build, deployment, observation and recovery
 times. These two builds can differ. Use this row for the full installed
 journey and the fixed greeting and shipping rows for node attribution.
+
+The C job also stores `foreground` on each side. Eight extra sessions
+alternate which build goes first. They report the 112 live edits and
+fresh reads per build separately from the four paused edits per session.
+Compare node CPU ticks divided by clock frequency and elapsed seconds
+before creating the backlog and after every acknowledgement. The
+recipient delays and restarts are part of this test. They do not enter
+the independent storage or warm request scores.
