@@ -55,7 +55,11 @@ CONTROLS = (('original-host-memory',
  ('actual-host-codec',
   'latent-wasmtime',
   'values::tests::host_memory::',
-  ('values::tests::host_memory::host_codec_actual_malformed_string_lift_keeps_the_original_envelope',
+  ('values::tests::host_memory::byte_list_books_exact_memory_before_growing_and_refunds_on_refusal',
+   'values::tests::host_memory::byte_lists_preserve_limits_across_partial_chunks_and_reject_bad_elements',
+   'values::tests::host_memory::byte_replies_preserve_decimal_spelling_and_exact_limits',
+   'values::tests::host_memory::byte_reply_rejects_mismatched_values_after_growth',
+   'values::tests::host_memory::host_codec_actual_malformed_string_lift_keeps_the_original_envelope',
    'values::tests::host_memory::host_codec_actual_pending_call_cancellation_keeps_envelope_until_native_drop',
    'values::tests::host_memory::host_codec_encoder_refuses_original_memory_without_losing_live_values',
    'values::tests::host_memory::host_codec_failed_and_abandoned_lifts_keep_conservative_capacity_attribution',
@@ -72,7 +76,9 @@ CONTROLS = (('original-host-memory',
    'values::tests::dynamic_memory::actual_nested_names_flags_and_variant_box_hold_original_memory_until_values_die',
    'values::tests::dynamic_memory::actual_parameter_copy_refunds_and_cancelled_post_return_cannot_credit_a_new_result',
    'values::tests::dynamic_memory::actual_partial_failed_lift_reports_only_allocated_tree_and_retires_after_native_unwind',
-   'values::tests::dynamic_memory::actual_utf8_utf16_latin1_prepass_preserves_exact_original_fuel_and_capacity')),
+   'values::tests::dynamic_memory::actual_utf8_utf16_latin1_prepass_preserves_exact_original_fuel_and_capacity',
+   'values::tests::dynamic_memory::byte_list_refuses_exhausted_fuel_or_memory_and_refunds_the_parameter_copy',
+   'values::tests::dynamic_memory::dynamic_byte_lists_match_ordinary_lift_fuel_and_release_all_charges')),
  ('raw-input-lifetime',
   'latent-wasmtime',
   'backend::input::tests::',
@@ -421,7 +427,7 @@ CONTROLS = (('original-host-memory',
   'rust_sync_private_dispatch_executes_production_helper_and_preserves_source_fallback',
   ('component_threading::tests::rust_sync_private_dispatch_executes_production_helper_and_preserves_source_fallback',)))
 
-CONTROL_COUNT = 272
+CONTROL_COUNT = 278
 NATIVE_COHORT = 'wasmtime-48.0.8-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-retained-capability-directories-blob-streaming-shared-tables-runtime-timer-strong-weak-session-core-stats-c-canonical-system-stack-native-only-cumulative-retirement-physical-result-owner-box-handle-owned-text-call-buffers-rust-context40-authenticated-original-memory-v16'
 
 PRODUCTS = ('latent', 'latentd', 'examples/package', 'examples/capsule_contracts', 'examples/capsule_authoring')

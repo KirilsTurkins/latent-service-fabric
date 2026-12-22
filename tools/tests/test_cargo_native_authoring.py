@@ -17,22 +17,21 @@ from tools.tests import test_rust_dependency_authoring as fixture
 
 
 class CargoResolverSelection(unittest.TestCase):
-    def test_worker_executor_and_sdk_agree_on_the_cargo_build_script(self):
-        # rustix and num_cpus share libc. Resolving a stale worker lock would
-        # attribute its build script to the application at the next review.
+    def test_worker_syscalls_and_executor_match_the_reviewed_offline_graph(self):
         from tools.rust_capsule_project import binding_lock, ROOT
 
-        def libc(raw):
-            rows = [row for row in tomllib.loads(raw)['package'] if row['name'] == 'libc']
-            self.assertEqual(len(rows), 1)
-            row = rows[0]
-            return row['version'], row['source'], row['checksum']
+        def syscalls(raw):
+            rows = [row for row in tomllib.loads(raw)['package'] if row['name'] in ('libc', 'rustix')]
+            self.assertEqual(len(rows), 2)
+            return {row['name']: (row['version'], row['source'], row['checksum']) for row in rows}
 
-        expected = libc(binding_lock())
-        self.assertEqual(libc(binding_lock(worker=True)), expected)
-        self.assertEqual(libc((ROOT / 'tools/rust_worker_registry.lock').read_text()), expected)
+        sdk = syscalls(binding_lock())
+        worker = syscalls(binding_lock(worker=True))
+        self.assertEqual({name: row[0] for name, row in sdk.items()}, {'libc': '0.2.192', 'rustix': '1.1.7'})
+        self.assertEqual({name: row[0] for name, row in worker.items()}, {'libc': '0.2.191', 'rustix': '1.1.6'})
+        self.assertEqual(syscalls((ROOT / 'tools/rust_worker_registry.lock').read_text()), worker)
 
-    def test_worker_cache_fetches_only_the_locked_executor_timer_and_generator(self):
+    def test_worker_cache_fetches_the_locked_executor_timer_generator_and_syscalls(self):
         from tools import dev_rust_thread_runtime as runtime, rust_standard_thread_profile as profile
         from tools import rust_standard_timer_profile as timer
         commands = []
@@ -42,7 +41,7 @@ class CargoResolverSelection(unittest.TestCase):
             self.assertEqual(args[:-1], ('fetch', '--locked', '--manifest-path'))
             self.assertEqual(tomllib.loads(manifest.read_text())['dependencies'], {
                 profile.EXECUTOR: {'version': '=' + profile.EXECUTOR_VERSION, 'features': ['thread-pool']},
-                timer.PACKAGE: '=' + timer.VERSION, 'wit-bindgen': '=0.63.0'})
+                timer.PACKAGE: '=' + timer.VERSION, 'wit-bindgen': '=0.63.0', 'rustix': '=1.1.6'})
             commands.append((label, cargo, manifest.with_name('Cargo.lock').read_bytes()))
 
         packages = runtime.fetch_worker_registry('installed-cargo', capture)
