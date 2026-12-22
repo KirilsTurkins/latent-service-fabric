@@ -12,7 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Latent.Sdk/Latent.Sdk.csproj" />
-    <PackageReference Include="Google.Protobuf" Version="3.37.0" />
+    <PackageReference Include="Google.Protobuf" Version="3.37.1" />
     <PackageReference Include="Grpc.Core.Api" Version="2.85.0" />
     <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="All" />
     <Protobuf Include="../../../api/proto/latent/control/v1/common.proto" ProtoRoot="../../../api/proto" GrpcServices="None" Access="Internal" />

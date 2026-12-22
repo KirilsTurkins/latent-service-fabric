@@ -11,8 +11,8 @@ COORDINATES = [
     *(f"io.grpc:{artifact}:1.86.0" for artifact in (
         "grpc-api", "grpc-core", "grpc-context", "grpc-util", "grpc-stub",
         "grpc-protobuf", "grpc-protobuf-lite", "grpc-netty-shaded")),
-    "com.google.protobuf:protobuf-java:4.37.0",
-    "com.google.api.grpc:proto-google-common-protos:2.84.0",
+    "com.google.protobuf:protobuf-java:4.37.1",
+    "com.google.api.grpc:proto-google-common-protos:2.85.0",
     "com.google.guava:guava:33.8.0-android",
     "com.google.guava:failureaccess:1.0.3",
     "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava",
@@ -44,7 +44,7 @@ def entry(coordinate, classifier=None):
 def main():
     entries = [entry(coordinate) for coordinate in COORDINATES]
     for platform in ("windows-x86_64", "linux-x86_64"):
-        entries.append(entry("com.google.protobuf:protoc:4.37.0", platform))
+        entries.append(entry("com.google.protobuf:protoc:4.37.1", platform))
         entries.append(entry("io.grpc:protoc-gen-grpc-java:1.86.0", platform))
     content = json.dumps({"schemaVersion": 1, "maven": MAVEN, "artifacts": entries}, indent=2) + "\n"
     path = "sdk/java-client/dependencies.lock.json"

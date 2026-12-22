@@ -313,7 +313,7 @@ class ScratchQualification(unittest.TestCase):
             self.assertLess(rust[0][0], cache[0][0])
             self.assertLess(cache[0][0], compiler)
             self.assertEqual(rust[0][1]['uses'],
-                             'dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5')
+                             'dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4')
             self.assertEqual(rust[0][1]['with']['targets'], 'wasm32-unknown-unknown')
             selected[name] = (rust[0][1], cache[0][1])
         self.assertEqual(selected['scratch-refusals'], selected['toolchain'])

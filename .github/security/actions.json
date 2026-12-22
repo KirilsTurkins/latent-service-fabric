@@ -69,9 +69,9 @@
       "snapshot": ".github/security/actions/bytecodealliance--actions--wasm-tools--setup-9152e710e9f7.yml.snapshot",
       "sha256": "69066705f008bae4cc14ad69328d6e7d87562e6651b8ae713ff45be2ff1eb5b1"
     },
-    "dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5": {
-      "snapshot": ".github/security/actions/dtolnay--rust-toolchain-4716b85f2fac.yml.snapshot",
-      "sha256": "79f143939c626525fa9e8f73156a1ac8c459a9ddb1ba2e56d48a9cb1363d226e"
+    "dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4": {
+      "snapshot": ".github/security/actions/dtolnay--rust-toolchain-da2b554c362a.yml.snapshot",
+      "sha256": "cf3413d999fdcec77c61a7b014fe8ba2080bae061dcc718f0847983921b5161b"
     },
     "mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29": {
       "snapshot": ".github/security/actions/mlugg--setup-zig-d1434d08867e.yml.snapshot",

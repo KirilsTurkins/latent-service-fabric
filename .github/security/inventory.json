@@ -255,7 +255,7 @@
       ],
       "kind": "nuget-locked",
       "lock": "sdk/dotnet/Latent.Sdk.Transport/packages.lock.json",
-      "manifest_sha256": "cf3b553561118166458059e55588d48b49ff4dd2cea7e18de37b9ca4edd9ef8c",
+      "manifest_sha256": "06b78cf127c33de2df7acbe831c5f11e8c23af6a99a9e36c750d1b71ae5f11ea",
       "path": "sdk/dotnet/Latent.Sdk.Transport/Latent.Sdk.Transport.csproj",
       "runtime_identifier": "linux-x64"
     },

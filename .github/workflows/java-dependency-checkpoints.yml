@@ -40,7 +40,7 @@ jobs:
       - name: Fetch the immutable native producer source without rebuilding
         if: github.event_name == 'push' || inputs.native-origin == 'historical'
         run: git fetch --no-tags --depth=1 origin b422af24d86344ac7abb8b8fa56c3782aab63915
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4 # 1.97.1
         if: inputs.native-origin == 'current'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: inputs.native-origin == 'current'

@@ -242,7 +242,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.13.17
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4 # 1.97.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.22.3
@@ -391,7 +391,7 @@ jobs:
           printf 'LD_LIBRARY_PATH=%s\n' "$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
           printf 'pythonLocation=%s\nPython_ROOT_DIR=%s\nPython2_ROOT_DIR=%s\nPython3_ROOT_DIR=%s\n' "$python_root" "$python_root" "$python_root" "$python_root" >> "$GITHUB_ENV"
           printf 'PKG_CONFIG_PATH=%s\n' "$python_root/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4 # 1.97.1
         with:
           targets: wasm32-unknown-unknown
       - name: Install the verified wasm-tools release asset
@@ -905,7 +905,7 @@ jobs:
         run: python -m pip install --require-hashes -r tools/dev-frontend-windows.lock
       - name: Build native frontend and isolated Linux helper
         run: python tools/build_dev_frontend.py --output target/dev-candidate
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4 # 1.97.1
         with:
           targets: wasm32-wasip2,wasm32-unknown-unknown
           components: clippy,rustfmt
@@ -1030,7 +1030,7 @@ jobs:
           set -euo pipefail
           isolated="$(mktemp -d "$RUNNER_TEMP/lsf-linux-portable-rustup.XXXXXX")"
           printf 'RUSTUP_HOME=%s\n' "$isolated" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4 # 1.97.1
         with:
           components: clippy,rustfmt
           targets: wasm32-wasip2,wasm32-unknown-unknown
@@ -1191,7 +1191,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.13.17
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4 # 1.97.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: developer-windows-inputs-${{ github.sha }}

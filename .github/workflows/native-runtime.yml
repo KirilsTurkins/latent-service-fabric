@@ -80,7 +80,7 @@ jobs:
           python3 -m unittest tools.tests.test_native_runtime tools.tests.test_native_runtime_cgroups tools.tests.test_native_runtime_container tools.tests.test_native_release_gate
           python3 tools/validate_workflow_actions.py
           python3 tools/validate_docs.py
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4 # 1.97.1
         with:
           targets: wasm32-wasip2,wasm32-unknown-unknown
           components: llvm-tools-preview
