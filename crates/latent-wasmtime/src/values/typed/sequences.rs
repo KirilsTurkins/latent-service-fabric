@@ -53,6 +53,9 @@ pub(super) fn list<'de, A: SeqAccess<'de>>(
     depth: usize,
 ) -> Result<Val, A::Error> {
     let ty = list.ty();
+    if matches!(ty, Type::U8) && depth < state.limits.max_depth {
+        return byte_list(state, sequence);
+    }
     let mut output = Vec::new();
     loop {
         if output.len() == state.limits.max_collection_items {
@@ -69,6 +72,44 @@ pub(super) fn list<'de, A: SeqAccess<'de>>(
             break;
         };
         state.push(&mut output, value)?;
+    }
+    Ok(Val::List(output))
+}
+
+/// A byte has no owned children. Decode a bounded chunk into stack storage,
+/// then book the actual number of nodes together before allocating their slots.
+/// Empty and short lists need no speculative grant, even at a tight limit.
+fn byte_list<'de, A: SeqAccess<'de>>(state: &mut State, mut sequence: A) -> Result<Val, A::Error> {
+    let mut output = Vec::new();
+    let mut bytes = [0_u8; 64];
+    let limit = state.limits.max_collection_items;
+    loop {
+        let room = bytes.len().min(limit - output.len());
+        let mut used = 0;
+        for slot in &mut bytes[..room] {
+            let Some(byte) = sequence.next_element::<u8>()? else {
+                break;
+            };
+            *slot = byte;
+            used += 1;
+        }
+        if used > 0 {
+            state.prepay(used)?;
+            let previous = output.len();
+            let required = previous + used;
+            if required > output.capacity() {
+                let capacity = required.next_power_of_two().max(4).min(limit);
+                state.reserve(&mut output, capacity - previous)?;
+            }
+            output.extend(bytes[..used].iter().copied().map(Val::U8));
+        }
+        if used < room {
+            break;
+        }
+        if output.len() == limit {
+            sequence.next_element_seed(RejectExtra)?;
+            break;
+        }
     }
     Ok(Val::List(output))
 }

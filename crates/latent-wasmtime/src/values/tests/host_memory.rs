@@ -60,6 +60,86 @@ fn host_codec_input_uses_original_memory_and_drops_values_before_refund() {
 }
 
 #[test]
+fn byte_lists_preserve_limits_across_partial_chunks_and_reject_bad_elements() {
+    let list = std::slice::from_ref(&types()["list"]);
+    for length in [0, 1, 4, 63, 64, 65, 127, 128, 129, 1024, 4096] {
+        let budget = original_budget();
+        let limits = ValueCodecLimits {
+            max_collection_items: length.max(1),
+            max_decoded_value_bytes: (length + 2) * signature::node_bytes(),
+            ..ValueCodecLimits::default()
+        };
+        let expected = vec![237_u8; length];
+        let input = serde_json::to_vec(&[expected]).unwrap();
+        let values = decode_params_accounted(list, &input, MEDIA_TYPE, limits, &budget).unwrap();
+        let Val::List(decoded) = &values.as_slice()[0] else {
+            panic!("list required")
+        };
+        assert_eq!(decoded.len(), length);
+        assert!(decoded.iter().all(|v| matches!(v, Val::U8(237))));
+        let occupied = budget.host_memory_bytes();
+        assert!(occupied > 0);
+        assert_eq!(
+            peak(&budget),
+            u64::try_from(limits.max_decoded_value_bytes + input.len() * 4 + 256).unwrap()
+        );
+        drop(values);
+        assert_eq!(budget.host_memory_bytes(), 0);
+        if length > 1 {
+            let tighter = ValueCodecLimits {
+                max_collection_items: length - 1,
+                ..limits
+            };
+            let old = decode_params_legacy(list, &input, MEDIA_TYPE, tighter).unwrap_err();
+            let new = decode_params_accounted(list, &input, MEDIA_TYPE, tighter, &budget)
+                .err()
+                .unwrap();
+            assert_eq!(new, old);
+            assert_eq!(budget.outstanding_reservations(), 0);
+        }
+    }
+    let budget = original_budget();
+    for bad in ["-1", "256", "true", "1.0", "null", "[]", "{}", "\"1\"", ""] {
+        let input = format!("[[{}{bad}]]", "255,".repeat(64));
+        let limits = ValueCodecLimits::default();
+        let old = decode_params_legacy(list, input.as_bytes(), MEDIA_TYPE, limits).unwrap_err();
+        let new = decode_params_accounted(list, input.as_bytes(), MEDIA_TYPE, limits, &budget)
+            .err()
+            .unwrap();
+        assert_eq!(new, old);
+        assert_eq!(budget.host_memory_bytes(), 0);
+    }
+}
+
+#[test]
+fn byte_list_books_exact_memory_before_growing_and_refunds_on_refusal() {
+    let list = std::slice::from_ref(&types()["list"]);
+    let input = format!("[[{}-0]]", "255,".repeat(64));
+    let limits = ValueCodecLimits::default();
+    for shortfall in [0, 1] {
+        let budget = original_budget();
+        let exact = 67 * signature::node_bytes() + input.len() * 4 + 256;
+        let unavailable = budget.granted().memory_bytes - u64::try_from(exact).unwrap() + shortfall;
+        let held = budget.reserve_host_memory(unavailable).unwrap();
+        let result = decode_params_accounted(list, input.as_bytes(), MEDIA_TYPE, limits, &budget);
+        if shortfall == 0 {
+            let values = result.unwrap();
+            assert!(
+                matches!(&values.as_slice()[0],Val::List(v) if matches!(v.last(), Some(Val::U8(0))))
+            );
+        } else {
+            assert_eq!(
+                result.err().unwrap().code,
+                PlatformErrorCode::ResourceExhausted
+            );
+        }
+        assert_eq!(budget.host_memory_bytes(), unavailable);
+        drop(held);
+        assert_eq!(budget.outstanding_reservations(), 0);
+    }
+}
+
+#[test]
 fn host_codec_original_refusal_cannot_retry_the_legacy_allocator() {
     let budget = original_budget();
     let held = budget
