@@ -53,7 +53,7 @@ def recover(client, winner, originals, version, timings):
     require(version == fresh(client, winner, originals[winner]), "unexpected draft version after replay")
 
 
-def journey(draft, admission, broker, sink, qualification, disconnected, backlog):
+def journey(draft, admission, broker, sink, qualification, disconnected, backlog, *, foreground=False):
     measurements = draft.measurements
     scenario(draft, "0")
     scenario(draft, "edit", withheld=True)
@@ -87,11 +87,12 @@ def journey(draft, admission, broker, sink, qualification, disconnected, backlog
         require(previous.keys() == current.keys() and changed <= {"retention"}, "effect changed across restart")
     observed(broker, sink, qualification, committed["effectIds"], disconnected)
     if backlog:
-        measurements["backlog"] = draft_backlog.run(draft, admission, broker, sink, qualification, committed, version)
+        measurements["backlog"] = draft_backlog.run(
+            draft, admission, broker, sink, qualification, committed, version, foreground=foreground)
     measurements.update(commits=1, staleEdits=1, rejected=1, replays=1, acknowledged=len(effects))
 
 
-def measure(store, archive, language, disconnected, *, backlog=False):
+def measure(store, archive, language, disconnected, *, backlog=False, foreground=False):
     start = time.monotonic_ns()
     timings = {"language": language}
     with tempfile.TemporaryDirectory() as work:
@@ -99,8 +100,8 @@ def measure(store, archive, language, disconnected, *, backlog=False):
             inputs = prepare(draft, archive)
             staged, _, admission = deploy(draft, *inputs)
             qualification = staged["providers"]["events"]["deferred"][0]["qualification"]
-            with recipients(draft.outside, inputs[2], disconnect=disconnected) as (broker, sink):
-                journey(draft, admission, broker, sink, qualification, disconnected, backlog)
+            with recipients(draft.outside, inputs[2], disconnect=disconnected, delayed_post=foreground) as (broker, sink):
+                journey(draft, admission, broker, sink, qualification, disconnected, backlog, foreground=foreground)
             retired = time.monotonic_ns()
     timings["retirementNs"] = time.monotonic_ns() - retired
     timings["totalNs"] = time.monotonic_ns() - start
@@ -116,9 +117,19 @@ def main():
     parser.add_argument("--language", choices=("c", "rust", "typescript", "go", "java", "dotnet"), required=True)
     parser.add_argument("--disconnect", action="store_true", help="drop one HTTPS reply after acceptance")
     parser.add_argument("--backlog", action="store_true", help="hold eight effects across a paused restart")
+    parser.add_argument("--foreground", action="store_true", help="repeat live edits during throttled delivery")
     args = parser.parse_args()
     require(not args.output.exists() and not args.output.is_symlink(), "new numeric output required")
-    write(args.output, measure(args.store, args.archive.read_bytes(), args.language, args.disconnect, backlog=args.backlog))
+    archive = args.archive.read_bytes()
+    if args.foreground:
+        from .draft_pressure import SESSIONS, summarize as summarize_pressure
+
+        trials = [measure(args.store, archive, args.language, args.disconnect, backlog=True, foreground=True)
+                  for _ in range(SESSIONS)]
+        result = summarize_pressure(trials)
+    else:
+        result = measure(args.store, archive, args.language, args.disconnect, backlog=args.backlog)
+    write(args.output, result)
 
 
 if __name__ == "__main__":

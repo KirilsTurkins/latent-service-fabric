@@ -73,6 +73,7 @@ class MixedReportTests(unittest.TestCase):
             with patch.object(density.shutil, "disk_usage", return_value=SimpleNamespace(free=2**31)):
                 population = density.prepare(folder, packages, settings, 8)
             self.assertEqual((len(packages), population["count"], len(population["checks"])), (9, 8, 3))
+            self.assertEqual(settings["audit"], {"mode": "durable", "records": 8192})
             self.assertEqual(settings["catalogs"], {"releaseEntries": 9, "deployments": 16})
             self.assertEqual(len({density.file_id(pkg["component"]) for pkg in packages}), 9)
             for pkg in packages[1:]:

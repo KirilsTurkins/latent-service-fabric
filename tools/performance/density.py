@@ -25,6 +25,9 @@ def prepare(directory: Path, packages, settings, count):
     deployment = json.loads(source["deployment"].read_bytes())
     require(manifest["metadata"]["tenant"] == deployment["metadata"]["tenant"] == tenant,
             "unexpected dormant service owner")
+    # Each publish and deployment needs an attempt and outcome. The
+    # development node's in-memory journal fills after 128 pairs.
+    settings["audit"] = {"mode": "durable", "records": 8192}
     for field in ("releaseEntries", "deployments"):
         settings["catalogs"][field] = max(settings["catalogs"][field], len(packages) + count)
     name = b"lsf-dormant-service-v1"

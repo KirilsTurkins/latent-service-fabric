@@ -559,6 +559,23 @@ clock and includes the foreground edit, query and receipt lookups.
 Neither is a wire-only round trip. Compare the same kit, provider
 settings and flags in each run, and use a separate output file each time.
 
+For foreground latency, use `--foreground --disconnect` on a Linux host
+with access to its own child processes under `/proc`. This includes the
+paused restart. In eight fresh installations of the example, the HTTPS
+peer waits 120 ms before replying to a POST. The JetStream peer does not
+wait. Each session resumes with eight effects pending, then serially
+edits and queries the draft 14 times while the dispatcher drains. Each
+successful edit creates two more effects. Use the same input archive,
+credentials policy and kit throughout.
+
+The p50, p95 and p99 use all 112 live edits and all 112 fresh queries,
+excluding the four paused updates per session. Timings include CLI launch.
+Every session must reconcile the full history with both recipients.
+`idleBefore` and `idleAfter` measure the entire node over two otherwise
+quiet seconds before pausing and after drain. Divide `nodeTicks` by
+`ticksPerSecond` to get CPU seconds. Tick resolution limits the precision
+of small values.
+
 To separate dispatcher work from recipient latency, use the two-tenant,
 32-row protected-store control on its own.
 
@@ -731,7 +748,10 @@ sum them or treat the process RSS high water as live guest memory.
 Use `--dense --soak` on both arms for the sustained comparison. Before
 the first request, `--dense` adds 1,000 distinct dormant services under
 the last RPC tenant. Each gets the same executable code and a different
-custom section. Only release and deployment catalog slots increase.
+custom section. This profile sizes the release and deployment catalogs
+for the full population and uses durable audit with 8,192 records on both
+arms. Publishing and applying 1,000 services needs at least 4,000 audit
+records. The development node’s in-memory journal fills after 128 services.
 The driver checks the same inventory digest across arms, samples three
 deployments before and after the traffic and never invokes them. Keep
 the separate 100,000-service catalog test for measuring idle cost at scale.

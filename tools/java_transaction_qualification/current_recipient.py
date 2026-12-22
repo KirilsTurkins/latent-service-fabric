@@ -279,8 +279,9 @@ def stopped_observation(value: dict, incarnation: str) -> dict:
 
 
 def run(root: Path, tls: Path, declaration_path: Path, credential_path: Path, deadline: float, session: int,
-        *, profile: str = "java"):
+        *, profile: str = "java", delayed_post: bool = False):
     import fcntl
+    require(not delayed_post or profile == "order-draft", "delayed-post-profile")
     require(0 < deadline - time.monotonic() <= 1200 and type(session) is int and 1 <= session <= 3,
             "current-recipient-finite-lifetime")
     declaration = decode(read_file(declaration_path, 8192), 8192)
@@ -333,10 +334,13 @@ def run(root: Path, tls: Path, declaration_path: Path, credential_path: Path, de
                 try:
                     with context.wrap_socket(accepted, server_side=True) as connection:
                         try:
-                            status, body, disconnected = peer.handle(*request(connection, deadline, profile=profile))
+                            incoming = request(connection, deadline, profile=profile)
+                            status, body, disconnected = peer.handle(*incoming)
                         finally:
                             peer.publish_observation()
                         if not disconnected:
+                            if delayed_post and incoming[0] == "POST":
+                                time.sleep(0.120)
                             connection.sendall(response(status, body, peer.incarnation))
                 except (ValueError, OSError):
                     refused += 1
@@ -355,8 +359,10 @@ def main():
     parser.add_argument("--deadline", type=float, required=True)
     parser.add_argument("--session", type=int, default=1)
     parser.add_argument("--profile", choices=tuple(PROFILE_LIMITS), default="java")
+    parser.add_argument("--delayed-post", action="store_true")
     args = parser.parse_args()
-    run(args.root, args.tls, args.declaration, args.credential_file, args.deadline, args.session, profile=args.profile)
+    run(args.root, args.tls, args.declaration, args.credential_file, args.deadline, args.session,
+        profile=args.profile, delayed_post=args.delayed_post)
 
 
 if __name__ == "__main__":

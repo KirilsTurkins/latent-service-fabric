@@ -8,6 +8,7 @@ import unittest
 
 from tools.dev_workflow.common import DevError
 from tools.dev_workflow.node_transaction_command import ABORTED, COMMITTED, REJECTED, summarize
+from tools.performance import draft_pressure
 from tools.performance.draft_race import KEYS, rejected, settled
 from tools.performance.draft_backlog import delivery, verify_recipients
 
@@ -25,6 +26,36 @@ def originals():
 def answers(records):
     return [{"category": "success" if i == 0 else "platform-failure", "error": {"code": "state-conflict"},
              "data": {"command": copy.deepcopy(row), "replayed": False}} for i, row in enumerate(records)]
+
+
+class DeliveryPressure(unittest.TestCase):
+    def setUp(self):
+        self.trials = []
+        for n in range(draft_pressure.SESSIONS):
+            values = [10**9] * 4 + list(range(n * 14 + 1, n * 14 + 15))
+            self.trials.append({"backlog": dict(acknowledged=36, remaining=0,
+                                                editNs=values, queryNs=values.copy())})
+
+    def test_only_live_edits_and_reads_contribute_to_percentiles(self):
+        result = draft_pressure.summarize(self.trials)
+        self.assertEqual(result["observations"], 112)
+        self.assertEqual(result["editNs"], {"p50": 56, "p95": 107, "p99": 111})
+        self.assertEqual(result["editNs"], result["queryNs"])
+
+    def test_requires_full_windows_and_drain(self):
+        with self.assertRaises(DevError):
+            draft_pressure.summarize(self.trials[:-1])
+        for key, bad in (("editNs", [1]), ("queryNs", [0] * 18), ("acknowledged", 35), ("remaining", 1)):
+            changed = copy.deepcopy(self.trials)
+            changed[0]["backlog"][key] = bad
+            with self.subTest(key=key), self.assertRaises(DevError):
+                draft_pressure.summarize(changed)
+
+    def test_node_ticks_ignore_spaces_and_parentheses_in_task_name(self):
+        with tempfile.TemporaryDirectory() as work:
+            fields = ["S", *(str(i) for i in range(4, 25))]
+            (Path(work) / "stat").write_text("1 (node (test)) " + " ".join(fields))
+            self.assertEqual(draft_pressure.ticks(Path(work)), (22, 29))
 
 
 class DraftOutcomes(unittest.TestCase):
