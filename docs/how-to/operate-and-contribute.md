@@ -49,6 +49,11 @@ For your own calls, choose and save a new activation ID before dispatch. If the
 response is lost, inspect that original ID instead of invoking again to discover
 the old result.
 
+If the reply is correct but slow, start with the
+[resource measurement guide](../testing/resource-measurement.md#find-the-slow-step).
+It separates a first preparation from a warm call, a delayed provider
+and time waiting for a cell. Keep real request IDs and payloads private.
+
 ## 3. Understand an explicit cancellation
 
 The echo call has already finished. Cancelling it demonstrates the

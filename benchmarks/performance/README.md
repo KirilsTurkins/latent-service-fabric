@@ -2,9 +2,10 @@
 
 Use `python3 -m tools.performance plan` from the repository root to inspect the
 [workload definition](standalone-v1.json), payload identities, reference commit
-and targets. Changing any input creates a new comparison. The older
-[optimization driver](../optimization/README.md) still accepts its original
-plans. Only the new paced schedule uses client plan v2.
+and targets. Changing any input creates a new comparison. The
+[optimization driver](../optimization/README.md) accepts its fixed client plans.
+The paced schedule uses client plan v2. To investigate a slow call, start
+with the [symptom table](../../docs/testing/resource-measurement.md#find-the-slow-step).
 
 ## Run a comparison
 

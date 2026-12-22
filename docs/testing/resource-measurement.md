@@ -11,7 +11,8 @@ deadline, cell count and queue limits fixed. Choose a control from the
 | Observation | Check first | Follow up |
 | --- | --- | --- |
 | The first call is slow | Time readiness and the first portable request separately. Check preparation misses. | Compare another fresh process, a prepared hit and an isolated AOT load. |
-| Latency rises under load | Compare planned arrival, actual send and completion. Inspect sender lag, in-flight work and drain time. | Lower the load for diagnosis. Keep refusals, timeouts and missed offers in the original result. |
+| The median looks good but p99 rises | Compare planned arrival, actual send and completion. Inspect sender lag, in-flight work and drain time. | Compare the busiest interval with a lower load. Keep refusals, timeouts and missed offers in the original result. |
+| A slow provider holds up an edit | Compare [foreground edits during dispatch](../../benchmarks/performance/README.md#exercise-the-installed-order-draft) with the oldest pending age, claim delay, provider acknowledgement and durable receipt. | Inspect pause and retry state. Reconcile uncertain delivery before considering a retry. |
 | Writes interfere with reads | Compare fresh reads alone and during independent writes. Inspect the store queue and immediate commit time. | Repeat on one hot key. Reopen the store and check the original results before counting commits. |
 | One tenant slows during a burst | Check the quiet tenant's worst interval and each recovery window. | Inspect live cells, queued work, provider time and post-burst follow-ups. |
 | Memory stays high | Compare live owners after drain with charged pages, file cache and address space. | Repeat the same cycle and check for growth in live owners or descriptors. |
@@ -20,6 +21,15 @@ deadline, cell count and queue limits fixed. Choose a control from the
 Use the diagnostic build to locate the cost and an ordinary release build
 to measure the change. Keep request identifiers, tokens and raw traces local.
 Do not raise a deadline or memory limit to make a comparison pass.
+
+Save a copy of the active configuration before changing a limit. A larger
+queue can absorb a short burst only when the measured wait still fits the
+request deadline. It cannot fix a sustained arrival rate above capacity.
+Use the [mixed recovery test](../../benchmarks/performance/README.md#mixed-pressure-and-recovery)
+to check the quiet tenant and the next burst. Retest the original workload
+after one change. If it gets worse, drain the test node, restore the saved
+configuration and restart it. For compiler or allocator changes, follow the
+[engine comparison procedure](../reference/standalone-node.md#choose-an-engine-setting).
 
 ## Ownership and populations
 
