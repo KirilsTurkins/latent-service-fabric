@@ -41,13 +41,24 @@ def process(owner):
             "fds": len(files), "sockets": sockets}
 
 
+def memory_bytes(stat):
+    """Keep byte counters distinct from cumulative memory events."""
+    fields = ("anon", "file", "kernel", "kernel_stack", "pagetables", "sock", "shmem",
+              "file_mapped", "file_dirty", "file_writeback", "slab_reclaimable", "slab_unreclaimable")
+    counters = dict(row.split() for row in stat.splitlines())
+    sizes = {name: int(counters[name]) for name in fields if name in counters}
+    require("file" in sizes and "anon" in sizes and all(n >= 0 for n in sizes.values()),
+            "invalid cgroup memory counters")
+    return sizes
+
+
 def snapshot(host, serial, *, drained=False):
     observed = harness.cli(host.control, host.config, ["node", "get", "optimization-node"],
                            host.path / f"inspect-{serial}.json")["data"]["inventory"]
-    memory = dict(row.split() for row in (host.group / "memory.stat").read_text().splitlines())
+    memory = memory_bytes((host.group / "memory.stat").read_text())
     return {"owners": campaign.check_quiet(observed) if drained else None,
             "process": process(host.owner), "cells": observed["cellCapacity"], "cache": observed["cacheSummary"],
-            "usage": observed["quotas"]["usage"], "file_bytes": int(memory["file"]),
+            "usage": observed["quotas"]["usage"], "file_bytes": memory["file"], "memory_bytes": memory,
             "charged": int((host.group / "memory.current").read_text())}
 
 

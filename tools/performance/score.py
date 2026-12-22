@@ -55,8 +55,12 @@ def inspect(row, expected, candidate, controls):
             require(arm["status"] == "bracketed", "capacity not bounded on both sides")
     for field in conditions:
         require(arms[0][field] == arms[1][field], f"unmatched {field}")
+    family = "developer" if row["metric"] in ("unchanged_ms", "edit_ms") else "node"
+    # The standalone campaigns share one driver. Installed commands use
+    # their own conductor on both developer hosts.
+    driver = ("driver", family)
+    require(controls.setdefault(driver, arms[0]["driver"]) == arms[0]["driver"], "changed driver across cases")
     for arm in arms:
-        family = "developer" if row["metric"] in ("unchanged_ms", "edit_ms") else "node"
         identity = row["host"], family, arm["commit"]
         require(controls.setdefault(identity, arm["product"]) == arm["product"], "changed build")
         # An installed language pair and its repeats share one clean runner.
