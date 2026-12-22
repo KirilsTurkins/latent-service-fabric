@@ -148,7 +148,7 @@ def fresh(directory: Path) -> Path:
 # The owned-worker catalogue authenticates the complete compiler WIT sections.
 # Its generator and encoder must move with a new authenticated worker graph.
 WORKER_BINDGEN = "0.63.0"
-WORKER_GRAPH = {"0.64.1": WORKER_BINDGEN, "0.264.0": "0.262.0", "0.2.192": "0.2.191"}
+WORKER_GRAPH = {"0.64.1": WORKER_BINDGEN, "0.264.0": "0.262.0"}
 
 
 def binding_lock(*, worker=False) -> str:

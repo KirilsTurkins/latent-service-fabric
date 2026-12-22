@@ -17,6 +17,21 @@ from tools.tests import test_rust_dependency_authoring as fixture
 
 
 class CargoResolverSelection(unittest.TestCase):
+    def test_worker_executor_and_sdk_agree_on_the_cargo_build_script(self):
+        # rustix and num_cpus share libc. Resolving a stale worker lock would
+        # attribute its build script to the application at the next review.
+        from tools.rust_capsule_project import binding_lock, ROOT
+
+        def libc(raw):
+            rows = [row for row in tomllib.loads(raw)['package'] if row['name'] == 'libc']
+            self.assertEqual(len(rows), 1)
+            row = rows[0]
+            return row['version'], row['source'], row['checksum']
+
+        expected = libc(binding_lock())
+        self.assertEqual(libc(binding_lock(worker=True)), expected)
+        self.assertEqual(libc((ROOT / 'tools/rust_worker_registry.lock').read_text()), expected)
+
     def test_worker_cache_fetches_only_the_locked_executor_timer_and_generator(self):
         from tools import dev_rust_thread_runtime as runtime, rust_standard_thread_profile as profile
         from tools import rust_standard_timer_profile as timer
