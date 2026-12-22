@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 import stat
 import unicodedata
 
-from .common import DevError, MAX_FILE, require
+from .common import DevError, MAX_FILE, require, work_units
 
 FORBIDDEN = {".git", ".latent", ".devcontainer", ".ssh", ".aws", ".azure", ".env", "node_modules", "target", "__pycache__"}
 RESERVED = {"con", "prn", "aux", "nul", *(f"com{n}" for n in range(10)), *(f"lpt{n}" for n in range(10))}
@@ -211,9 +211,11 @@ def verify_files(root, entries, limit, error, *, check=None):
         require(digest_file(root, entry["path"], limit, check=observe) == (entry["sha256"], entry["size"]), error)
 
     threshold = 2 * 1024**2
-    if sum(item["size"] for item in entries) < 32 * 1024**2:
+    total = sum(item["size"] for item in entries)
+    if total < 32 * 1024**2:
         for entry in entries:
             verify(entry, check)
+        work_units("verified-files", len(entries), total)
         return
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_EXCEPTION
     from threading import Event
@@ -241,6 +243,7 @@ def verify_files(root, entries, limit, error, *, check=None):
                 future.cancel()
     if check:
         check()
+    work_units("verified-files", len(entries), total)
 
 
 def new_directory(path: Path) -> None:

@@ -14,7 +14,7 @@ import time
 from tools import build_process
 from tools.build_process_signals import owned_cancellation
 from . import process, protocol
-from .common import DevError, decode, encode, require
+from .common import DevError, decode, encode, require, work_units
 
 MAXIMUM = 4 * 1024 * 1024
 MAX_CALLS = 32
@@ -107,9 +107,9 @@ class Channel:
         self.failed = False
         return result[0]
 
-    def call(self, request, timeout):
+    def call(self, raw, timeout):
         self.remaining -= 1
-        return self.exchange(encode(request), timeout)
+        return self.exchange(raw, timeout)
 
     def close(self):
         child = self.owner.process
@@ -146,6 +146,7 @@ def connect(backend):
             except DevError:
                 raise DevError("helper-identity-or-startup-failed") from None
             require(banner in (READY, LEGACY), "helper-handshake")
+            work_units("session-starts", 1, 0)
             if banner == READY:
                 # A fresh pipe always starts with its own protocol handshake.
                 backend.negotiated = False

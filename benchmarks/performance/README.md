@@ -252,6 +252,18 @@ build key and component digest. Include all pre-dispatch decisions and stop
 the timer after process exit. Report setup, first build and cleanup separately.
 A changed command must rebuild. An unchanged command must reuse its build.
 
+With `LSF_TIMINGS=1`, the installed controller also reports successful
+`lsf.work` counters to standard error. The application benchmark groups
+them under `controllerWork`. The two request counters measure encoded RPC
+bodies separately for the foreground pipe and one-shot helpers. Session
+starts count accepted handshakes. Snapshot file counts and bytes cover
+the unencoded file contents sent by the build controller. Verified files
+count completed controller-side inventory passes, including rechecks. These
+are overlapping measures of logical work. They exclude transport framing
+and any hashing done in a separate guest process. The `stop` timing measures
+the shutdown request. Compare total command time separately. An absent
+counter in an older installation is unknown.
+
 For a closed, single-threaded C project with the default headers and no
 dependency graph, the installed compiler links the WASI reactor startup
 object, libc, Zig C support and compiler runtime from the signed kit. The kit

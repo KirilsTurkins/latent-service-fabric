@@ -15,6 +15,12 @@ def timing(stage, started, *, payload=0, reused=0):
               file=sys.stderr, flush=True)
 
 
+def work_units(name, count, size):
+    """Report only a fixed metric label, the item count and logical bytes."""
+    if os.environ.get('LSF_TIMINGS') == '1':
+        print('lsf.work', name, count, size, file=sys.stderr, flush=True)
+
+
 MAX_DOCUMENT = 262144
 MAX_FILES = 2048
 MAX_FILE = 16 * 1024 * 1024

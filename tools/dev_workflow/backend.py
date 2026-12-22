@@ -9,7 +9,7 @@ import shlex
 import sys
 
 from . import paths, process, protocol
-from .common import DevError, MAX_SNAPSHOT, decode, digest, encode, members, require, sha
+from .common import DevError, MAX_SNAPSHOT, decode, digest, encode, members, require, sha, work_units
 
 HELPER = "/opt/latent-dev/helper.pyz"
 GUEST_PYTHON = "/usr/local/bin/python3.13"
@@ -139,11 +139,14 @@ class Backend:
             require(operation in getattr(self, "features", ()), "update-backend-to-use-this-operation")
         request = protocol.request(operation, self.workspace, arguments)
         try:
+            raw = encode(request)
             if self.channel is not None and check is None:
                 from .helper_channel import OPERATIONS, MAXIMUM
                 if (operation in OPERATIONS and not self.channel.failed and self.channel.remaining
-                        and len(encode(request)) <= MAXIMUM):
-                    return protocol.result(self.channel.call(request, timeout), request)
+                        and len(raw) <= MAXIMUM):
+                    result = protocol.result(self.channel.call(raw, timeout), request)
+                    work_units("framed-requests", 1, len(raw))
+                    return result
             with ExitStack() as held:
                 if self.config["kind"] == "ssh":
                     for key in ("identityFile", "knownHosts"):
@@ -158,11 +161,13 @@ class Backend:
                     # Use the private controller directory, never ambient system configuration.
                     env["ProgramData"] = str(self.cwd)
                 completed = process.run(command(self.config), self.cwd, timeout=timeout, env=env,
-                                        stdin=encode(request), maximum=4 * 1024 * 1024, check=check,
+                                        stdin=raw, maximum=4 * 1024 * 1024, check=check,
                                         graceful=12 if operation == "build" else 0)
             require(completed.returncode != 126, "helper-identity-mismatch-before-execution")
             require(completed.returncode == 0, "backend-helper-exit")
-            return protocol.result(decode(completed.stdout, 4 * 1024 * 1024), request)
+            result = protocol.result(decode(completed.stdout, 4 * 1024 * 1024), request)
+            work_units("standalone-requests", 1, len(raw))
+            return result
         except (DevError, OSError) as error:
             if isinstance(error, DevError) and error.code not in {"backend-helper-exit", "owned-process-failed",
                     "owned-process-command-deadline", "owned-process-command-output-limit"}:

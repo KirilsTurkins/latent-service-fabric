@@ -11,7 +11,7 @@ import time
 from . import (build_client, candidate_setup, candidate_workspace, cli, compact_project as project,
                compact_recovery, compact_revisions,
                compact_store as store, compact_tests, foreground, paths, state, tool_install)
-from .common import DevError, MAX_DEPLOY_SECONDS, decode, digest, encode, require
+from .common import DevError, MAX_DEPLOY_SECONDS, decode, digest, encode, require, timing
 
 PROVIDER_FREE = ('c', 'rust')
 SESSION = 'session.json'
@@ -205,7 +205,6 @@ class Session:
             yield
         finally:
             self.timings[action] = round((time.monotonic() - started) * 1000)
-            from .common import timing
             timing(action, started)
 
     def needs_fresh(self, item):
@@ -550,7 +549,9 @@ class Session:
                                 self.promote()
                         finally:
                             self.progress('stop')
+                            stopping = time.monotonic()
                             down = self.connection.call('down', {}, timeout=180)
+                            timing('stop', stopping)
                             require(stopped(down, allow_idle=not self.node_started), 'node shutdown unconfirmed')
                 self.save('stopped', passed=result['passed'])
                 return result

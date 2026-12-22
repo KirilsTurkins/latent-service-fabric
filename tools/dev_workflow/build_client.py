@@ -7,7 +7,7 @@ import tempfile
 import time
 
 from . import diagnostics, project, snapshot, state
-from .common import DevError, require
+from .common import DevError, require, work_units
 
 
 def selection(source: Path, *, test_selection: list[str] | None = None) -> tuple[str, str]:
@@ -93,7 +93,9 @@ def synchronize(connection, source, descriptor, identity, record, content, share
             arguments['captureAsset'] = completed['identity']
         require(selection(source) == expected, 'captured-inputs-changed-before-association')
     synchronized = connection.call("snapshot", arguments, timeout=120)
-    return synchronized, sum(len(content[k]) for k in arguments['content'])
+    sent = sum(len(content[k]) for k in arguments['content'])
+    work_units('snapshot-files', len(arguments['content']), sent)
+    return synchronized, sent
 
 
 def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, editor_diagnostics: bool,

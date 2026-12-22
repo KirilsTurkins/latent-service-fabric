@@ -190,8 +190,18 @@ def events(raw):
         totals['downloadBytes'] += int(amount)
         totals['reusedBytes'] += int(reused)
     scratch = [int(size) for size in re.findall(rb'lsf\.snapshot (\d+)', raw)]
-    return {'stagesMillis': dict(phases), 'downloadBytes': totals['downloadBytes'], 'reusedBytes': totals['reusedBytes'],
-            'temporarySnapshots': len(scratch), 'largestSnapshotBytes': max(scratch, default=0)}
+    result = {'stagesMillis': dict(phases), 'downloadBytes': totals['downloadBytes'], 'reusedBytes': totals['reusedBytes'],
+              'temporarySnapshots': len(scratch), 'largestSnapshotBytes': max(scratch, default=0)}
+    work = {}
+    for name, items, size in re.findall(
+            rb'(?m)^lsf\.work (framed-requests|standalone-requests|session-starts|snapshot-files|verified-files) '
+            rb'([0-9]{1,12}) ([0-9]{1,16})\r?$', raw):
+        row = work.setdefault(name.decode(), {'count': 0, 'bytes': 0})
+        row['count'] += int(items)
+        row['bytes'] += int(size)
+    if work:
+        result['controllerWork'] = work
+    return result
 
 
 def host():

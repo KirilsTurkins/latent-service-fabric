@@ -23,6 +23,29 @@ def framed(*documents):
 
 
 class ForegroundCalls(unittest.TestCase):
+    def test_channel_receives_the_checked_bytes_once_and_reports_only_counts(self):
+        config = {"kind": "linux", "helper": str(Path(__file__).absolute()),
+                  "python": sys.executable, "helperSha256": common.digest(b"unit")}
+        client = backend.Backend(config, "test-one", Path.cwd())
+        client.channel = channel.Channel(None, None)
+        received = []
+
+        def exchange(raw, timeout):
+            request = common.decode(raw)
+            received.append(raw)
+            return protocol.response(request, {"ok": True})
+
+        with (patch.object(client.channel, 'exchange', side_effect=exchange),
+              patch.object(backend, 'encode', wraps=common.encode) as encode,
+              patch.object(backend, 'work_units') as metric,
+              patch.object(backend.process, 'run') as launch):
+            self.assertEqual(client.call('hello', {}), {"ok": True})
+        launch.assert_not_called()
+        encode.assert_called_once()
+        self.assertEqual(client.channel.remaining, channel.MAX_CALLS - 1)
+        self.assertEqual(len(received), 1)
+        metric.assert_called_once_with('framed-requests', 1, len(received[0]))
+
     def test_one_reply_per_request_and_one_identity_check_per_action(self):
         requests = [protocol.request(operation, "test-one", {}) for operation in ("hello", "status", "down")]
         checks = []
