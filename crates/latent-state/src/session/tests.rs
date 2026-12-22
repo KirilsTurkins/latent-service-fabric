@@ -5,6 +5,7 @@ use std::fs::OpenOptions;
 
 mod entities;
 mod history;
+mod read_cost;
 
 struct Fixture {
     store: EmbeddedStore,

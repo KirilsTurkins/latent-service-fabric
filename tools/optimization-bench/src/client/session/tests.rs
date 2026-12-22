@@ -42,7 +42,7 @@ fn exact_small_populations_and_rotated_position_orders() {
         for position in 0..3 {
             assert_eq!(
                 groups[2 * position].arm,
-                if (pair as usize + position) % 2 == 0 {
+                if (pair as usize + position).is_multiple_of(2) {
                     "lsf"
                 } else {
                     "native"
@@ -147,16 +147,13 @@ fn every_control_step_requires_exact_nullable_shape_and_association() {
     let sequence = control::sequence(&plan);
     for (ordinal, expected) in sequence.iter().enumerate() {
         let raw = command(expected, ordinal);
+        let ordinal = u32::try_from(ordinal).unwrap();
         let parsed: Command = serde_json::from_value(raw.clone()).unwrap();
-        parsed
-            .validate(expected, ordinal as u32, "sha256:bound")
-            .unwrap();
+        parsed.validate(expected, ordinal, "sha256:bound").unwrap();
         assert!(parsed
-            .validate(expected, ordinal as u32 + 1, "sha256:bound")
+            .validate(expected, ordinal + 1, "sha256:bound")
             .is_err());
-        assert!(parsed
-            .validate(expected, ordinal as u32, "sha256:other")
-            .is_err());
+        assert!(parsed.validate(expected, ordinal, "sha256:other").is_err());
         for key in ["group", "phase", "barrier", "targets"] {
             let mut changed = raw.clone();
             changed.as_object_mut().unwrap().remove(key);

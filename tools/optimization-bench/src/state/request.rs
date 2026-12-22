@@ -63,6 +63,15 @@ impl Client {
     }
 
     pub(super) async fn execute(&self, call: Call, view: Option<View>) -> Result<Reply> {
+        self.validate(self.exchange(call, view, None).await?)
+    }
+
+    pub(super) async fn exchange(
+        &self,
+        call: Call,
+        view: Option<View>,
+        retry_attempt: Option<t::RetryAttempt>,
+    ) -> Result<phase4::Response> {
         let mut client = TransactionServiceClient::new(self.channel.clone())
             .max_decoding_message_size(phase4::MAX_RESPONSE_BYTES)
             .max_encoding_message_size(phase4::MAX_REQUEST_BYTES);
@@ -81,7 +90,7 @@ impl Client {
                 } else {
                     Vec::new()
                 },
-                retry_attempt: None,
+                retry_attempt,
             }
             .into(),
             Kind::Query => t::QueryRequest {
@@ -109,19 +118,19 @@ impl Client {
             phase4::Request::InvokeCommand(v) => client
                 .invoke_command(self.authorized(*v))
                 .await
-                .map_err(status)?
+                .map_err(|error| status(&error))?
                 .into_inner()
                 .into(),
             phase4::Request::Query(v) => client
                 .query(self.authorized(*v))
                 .await
-                .map_err(status)?
+                .map_err(|error| status(&error))?
                 .into_inner()
                 .into(),
             phase4::Request::LookupCommand(v) => client
                 .lookup_command(self.authorized(*v))
                 .await
-                .map_err(status)?
+                .map_err(|error| status(&error))?
                 .into_inner()
                 .into(),
             _ => return Err("unexpected-request"),
@@ -129,11 +138,11 @@ impl Client {
         reply
             .validate_association(&expected)
             .map_err(|_| "invalid-association")?;
-        self.validate(reply)
+        Ok(reply)
     }
 }
 
-fn status(s: tonic::Status) -> &'static str {
+fn status(s: &tonic::Status) -> &'static str {
     match s.code() {
         tonic::Code::ResourceExhausted => "capacity",
         tonic::Code::Aborted => "conflict",

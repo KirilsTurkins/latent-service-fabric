@@ -1,8 +1,7 @@
 """Exercise an application upgrade between independently authenticated SDKs.
 
-The beta.0 setup tool predates the compact launcher. Its verified input
-directory is registered by the installed app frontend, outside the checkout.
-No beta.0 frontend is asked to parse a compact lock.
+Register the last published toolkit outside the checkout, then exercise
+staging, deliberate failure and rollback through the current frontend.
 """
 from __future__ import annotations
 
@@ -17,10 +16,10 @@ from tools.dev_workflow.common import digest, encode, require
 from . import invocations, journey, measure
 
 REPO = 'KirilsTurkins/latent-service-fabric'
-TAG = '0.1.0-beta.0'
-RELEASE = 'dbf87d65216ff4a3718fef11d8f2034b8cfec86c'
-SOURCE = 'f87e92303dc9e8c8e3fc59211eca8fec0e42f29a'
-SETUP = '4380e205fc4236fea6b20b665d49d1d2c5d63cfbb0bb9e7bf26d16f334803c7f'
+TAG = '0.1.0-beta.1'
+RELEASE = '72f02e3405c504370c7175750ec996f8f0dee578'
+SOURCE = 'a698aa1e92ce23fed6dbc3adcf15567f5a2408e7'
+SETUP = '3e902427d8d9dfa084165f0dc5522fb2503c7161bf620bf722b875330a40cec5'
 
 
 def predecessor(app, destination):
@@ -34,7 +33,7 @@ def predecessor(app, destination):
     subprocess.run(['gh', 'release', 'download', TAG, '--repo', REPO, '--pattern', 'dev-setup-' + path.name,
                     '--output', path], check=True, timeout=180, cwd=destination, env=app.env)
     require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 4194304 and
-            hashlib.sha256(path.read_bytes()).hexdigest() == SETUP, 'wrong beta.0 installer')
+            hashlib.sha256(path.read_bytes()).hexdigest() == SETUP, 'wrong beta.1 installer')
     approved = destination / 'approved.json'
     approved.write_bytes(encode(policies))
     result = subprocess.run([sys.executable, '-I', '-B', path, '--policies', approved, '--release-commit', RELEASE,
@@ -42,7 +41,7 @@ def predecessor(app, destination):
         check=True, timeout=1200, cwd=destination, env=app.env, stdout=subprocess.PIPE)
     receipt = json.loads(result.stdout)
     require(receipt['version'] == TAG and receipt['sourceCommit'] == SOURCE and receipt['releaseCommit'] == RELEASE,
-            'wrong beta.0 release selection')
+            'wrong beta.1 release selection')
     (destination / 'verified.json').write_bytes(encode(receipt))
 
 

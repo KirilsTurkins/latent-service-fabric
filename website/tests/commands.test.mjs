@@ -29,14 +29,15 @@ test('the installed CLI uses all six maintained language identifiers', () => {
   }
 });
 
-test('both host tabs use the exact reviewed wheel command for the source version', () => {
+test('both host tabs use the exact reviewed wheel command for the published release', () => {
   const page = name => readFileSync(new URL('../../docs/' + name, import.meta.url), 'utf8');
   const source = page('start/application-development.md');
   const command = source.match(/^```bash lsf-install\r?\n(.+)\r?\n```/m)[1].trim();
   assert.equal(installerCommand(command), command);
   assert.ok(page('how-to/install-lsf.md').includes(command));
-  const workspace = readFileSync(new URL('../../Cargo.toml', import.meta.url), 'utf8');
-  const version = workspace.match(/^version = "([^"]+)"$/m)[1];
+  // The workspace can advance before the next release has a signed installer.
+  const requirements = readFileSync(new URL('../../packaging/dev/lsf-requirements.txt', import.meta.url), 'utf8');
+  const version = requirements.match(/^https:\/\/github\.com\/KirilsTurkins\/latent-service-fabric\/releases\/download\/([^/]+)\/latent_service_fabric-[^ ]+\.whl --hash=sha256:[a-f0-9]{64}\r?$/m)[1];
   assert.ok(command.endsWith('/' + version + '/packaging/dev/lsf-requirements.txt'));
   for (const invalid of [command.replace('KirilsTurkins', 'mirror'), command.replace(version, 'main'),
     command + ' --extra-index-url https://example.invalid', command + '\nlsf run']) {

@@ -8,8 +8,8 @@ pub(in super::super) fn fixture() -> Plan {
         "tenant":"tests","services":["alpha","beta"],"contract":"optimization:benchmark/workloads@0.1.0",
         "route":null,"function":"echo","payload":["test"],"warmup_attempts":2,"measured_attempts":4,
         "batch_size":2,"concurrency":2,"runtime_workers":2,"schedule":{"mode":"closed-loop"},
-        "budget_millis":1000,"cpu_fuel":10000000,"memory_bytes":16777216,"log_bytes":0,
-        "connect_timeout_millis":1000,"response_timeout_millis":1000,"maximum_output_bytes":16777216
+        "budget_millis":1000,"cpu_fuel":10_000_000,"memory_bytes":16_777_216,"log_bytes":0,
+        "connect_timeout_millis":1000,"response_timeout_millis":1000,"maximum_output_bytes":16_777_216
     }))
     .unwrap()
 }
@@ -99,7 +99,7 @@ fn every_requested_short_budget_and_slack_budget_is_valid() {
 fn malformed_workload_and_unknown_plan_fields_are_rejected() {
     let mut plan = fixture();
     plan.function = "compute".into();
-    plan.payload = json!([1, 1000001]);
+    plan.payload = json!([1, 1_000_001]);
     assert_eq!(plan.prepare().err(), Some("invalid-workload-input"));
     let mut value = serde_json::to_value(plan).unwrap();
     value["retry_count"] = json!(1);

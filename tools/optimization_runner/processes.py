@@ -129,7 +129,9 @@ class OwnedProcess:
             # Required live observations and persistent access failures remain
             # fatal; neither path invents a zero or successful resource sample.
             if allow_exited:
-                deadline = min(self.deadline_ns, time.monotonic_ns() + 100_000_000)
+                # Releasing a multi-GiB catalog can outlast the 100 ms probe
+                # interval. Never extend the process's actual deadline.
+                deadline = min(self.deadline_ns, time.monotonic_ns() + 1_000_000_000)
                 while True:
                     if self.exited():
                         return self.after

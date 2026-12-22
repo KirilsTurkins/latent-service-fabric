@@ -10,7 +10,7 @@ use tower::{Layer, Service, ServiceExt};
 
 use super::auth;
 use super::io::ConnectionInfo;
-use super::owned::{ControlTask, OwnedRpc, ResponseFuture};
+use super::owned::{OwnedRpc, ResponseFuture};
 use super::state::{Kind, Shared};
 
 #[derive(Clone)]
@@ -99,6 +99,14 @@ where
         } else {
             None
         };
+        // Deployment publication compiles and persists an entire route snapshot.
+        // On a single control worker a synchronous poll can otherwise starve
+        // the host pressure sampler and the lease renewal task for seconds.
+        let publish = matches!(
+            request.uri().path(),
+            "/latent.control.v1.DeploymentService/ApplyDeployment"
+                | "/latent.control.v1.DeploymentService/DeleteDeployment"
+        );
         let future = OwnedRpc::new(
             Box::pin(self.inner.clone().oneshot(request)),
             guard,
@@ -106,7 +114,7 @@ where
             self.layer.shared.cancel.listen(),
         );
         if control {
-            Box::pin(ControlTask::new(self.layer.control_runtime.spawn(future)))
+            Box::pin(future.control(&self.layer.control_runtime, publish))
         } else {
             Box::pin(future)
         }

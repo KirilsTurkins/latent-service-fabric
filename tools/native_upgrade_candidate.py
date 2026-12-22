@@ -14,10 +14,19 @@ from tools.native_runtime.common import require
 REHEARSAL = "refs/heads/phase4/rehearse-alpha5-1217"
 
 
+# Push-built VM input from the exact beta.1 release commit. The published
+# archive for real upgrades has its own identity in compatibility.json.
+PERFORMANCE_REHEARSAL = {
+    "version": transition.PROJECT_VERSION,
+    "sourceCommit": "72f02e3405c504370c7175750ec996f8f0dee578",
+    "archiveSha256": "2894cc5269e923b7083063e11df3b06b6bba77526429fd483f2471f3b904ebb1",
+}
+
+
 def predecessor_ref(identity: dict) -> str:
     if (identity["version"], identity["sourceCommit"]) == (transition.STATELESS_VERSION, transition.STATELESS_COMMIT):
         return REHEARSAL
-    if identity == transition.PROJECT_REHEARSAL:
+    if identity in (transition.PROJECT_REHEARSAL, PERFORMANCE_REHEARSAL):
         return "refs/heads/release"
     return "refs/heads/development"
 

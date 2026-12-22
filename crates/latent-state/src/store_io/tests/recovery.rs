@@ -183,6 +183,39 @@ fn recovery_write_never_steals_a_live_writer_and_read_can_pass_its_backlog() {
 }
 
 #[test]
+fn shared_writer_release_wakes_the_other_partition_before_the_result_is_collected() {
+    use StoreIoKind::{Read, RecoveryRead, RecoveryWrite, Write};
+    for (first, next, probe) in [
+        (Write, RecoveryWrite, RecoveryRead),
+        (RecoveryWrite, Write, Read),
+    ] {
+        let (store, _, _) = store();
+        let owner = StoreIoOwner::new(store, recovery_limits(), |_| Ok(())).unwrap();
+        let rendezvous = Rendezvous::new(1);
+        let worker = rendezvous.clone();
+        let (notice, receiver) = mpsc::channel();
+        let held = owner
+            .submit(first, 0, move |store| {
+                pause(&worker, &notice, ());
+                store.writes.fetch_add(1, Ordering::SeqCst)
+            })
+            .unwrap();
+        let (_, ticket) = ready(&receiver);
+        let queued = owner
+            .submit(next, 0, |store| store.writes.fetch_add(1, Ordering::SeqCst))
+            .unwrap();
+        let read = owner
+            .submit(probe, 0, |store| store.writes.load(Ordering::SeqCst))
+            .unwrap();
+        assert_eq!(wait(read).unwrap(), 0);
+        rendezvous.release(ticket).unwrap();
+        assert_eq!(wait(queued).unwrap(), 1);
+        assert_eq!(wait(held).unwrap(), 0);
+        assert!(finish(&owner).clean);
+    }
+}
+
+#[test]
 fn absent_or_invalid_recovery_configuration_cannot_synthesize_reserved_admission() {
     let (store, _, _) = store();
     let owner = StoreIoOwner::new(store, limits(), |_| Ok(())).unwrap();

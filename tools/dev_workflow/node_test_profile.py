@@ -161,6 +161,25 @@ def require_task_fixtures(root: Path, descriptor: dict, fixtures: dict | None) -
                 "dotnet-task-delay-requires-prepare-test-with-app-task-delay-fixtures-json")
 
 
+FOREGROUND_LEASE_SECONDS = 2
+
+
+def signed_target(root: Path, signer: Path, node: dict) -> bool:
+    """Only the recorded foreground build can use the shorter enforced lease."""
+    expected = {"mode": "enforced", "policyFile": str(signer / "test-signing/policy.json")}
+    path = "test-profile-plan.json"
+    if (root / path).exists():
+        plan = state.load(root, path)
+        if plan.get("foreground") is True:
+            expected["clockLeaseSeconds"] = FOREGROUND_LEASE_SECONDS
+            return (root == signer and plan.get("admission") == "signed-fixture"
+                    and node.get("supplyChain") == expected
+                    and node.get("engine", {}).get("optimization") == "fast-compile"
+                    and digest(encode(node)) == plan["after"]
+                    == state.load(root, "test-profile.json")["configurationSha256"])
+    return node.get("supplyChain") == expected
+
+
 def foreground_engine(config):
     """The supervised process exits after one command. Prefer a short compile."""
     engine = config["engine"]
@@ -171,7 +190,7 @@ def foreground_engine(config):
     if policy["mode"] == "enforced":
         # A shorter valid lease limits the delay before the next start. The
         # runtime still persists and enforces the full anti-rollback ceiling.
-        policy.setdefault("clockLeaseSeconds", 2)
+        policy.setdefault("clockLeaseSeconds", FOREGROUND_LEASE_SECONDS)
 
 
 def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "trusted-local",

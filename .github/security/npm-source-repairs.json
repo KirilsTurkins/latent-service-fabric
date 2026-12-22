@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "source_sha256": "061c329731b6bd989a6e795ba7b58e94602a18507ac5fdeb23c053e95082f31f",
-  "builder_sha256": "fe4bad5350cdaaf0855266ee005382f4fbca5028b90e669216e7f88242037491",
+  "source_sha256": "1076697f677cf855026a47acafb3d88da6892b391641e8579cf7103d3af7222b",
+  "builder_sha256": "ddbb72726f373d1477805f327a2360b297064c861541ddf925101658c84e0a8b",
   "repairs": {
     "braces": {
       "version": "3.0.3",
@@ -36,7 +36,7 @@
     }
   },
   "bundle_repair": {
-    "profile": "npm-12.2.3-lsf-consumer-compat-v1",
-    "repair_sha256": "6554e3820c2885bf7f2da6ec709d3e3245e26c32c8295a00bcc7619bff96738a"
+    "profile": "npm-12.2.3-lsf-consumer-compat-v2",
+    "repair_sha256": "c8c5621c83433820d763da80cc31cf5deb7997a5da2107f1a4894d8c5a69a425"
   }
 }

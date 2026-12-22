@@ -191,9 +191,9 @@ struct Observation {
     original: Original,
     cell: Option<Cell>,
 }
-struct Candidate {
+struct Candidate<'a> {
     key: Vec<u8>,
-    encoded: Option<Vec<u8>>,
+    encoded: Option<&'a [u8]>,
 }
 
 /// No Clone and no commit: seal transfers a validated plan to the complete host
@@ -625,18 +625,13 @@ impl StateSession {
         };
         let physical_prefix = codec::physical_key(&self.scope, prefix)?;
         let space = &physical_prefix[..physical_prefix.len() - prefix.len()];
-        let mut seek = Vec::new();
+        let physical_after = after.as_deref().map(|key| [space, key].concat());
+        let mut rows = view.state_rows(&physical_prefix, physical_after.as_deref())?;
         let mut entries = Vec::new();
         let mut encoded_bytes = 0usize;
         loop {
-            let Some(candidate) = self.next_candidate(
-                view,
-                prefix,
-                space,
-                &physical_prefix,
-                after.as_deref(),
-                &mut seek,
-            )?
+            let Some(candidate) =
+                self.next_candidate(&mut rows, prefix, space.len(), after.as_deref())?
             else {
                 return Ok(StatePage {
                     entries,
@@ -654,6 +649,7 @@ impl StateSession {
             let key = candidate.key;
             if let Some(encoded) = candidate.encoded {
                 self.observe_raw(&key, Some(encoded.into()))?;
+                rows.advance();
             }
             if let Some(value) = self.value(&key)? {
                 let amount = key
@@ -685,33 +681,16 @@ impl StateSession {
         }
     }
 
-    fn next_candidate(
+    fn next_candidate<'a>(
         &mut self,
-        view: &ReadView,
+        rows: &'a mut crate::embedded::StateRows<'_>,
         prefix: &[u8],
-        space: &[u8],
-        physical_prefix: &[u8],
+        space: usize,
         after: Option<&[u8]>,
-        seek: &mut Vec<u8>,
-    ) -> Result<Option<Candidate>, StateError> {
-        let physical_after = after.map(|after| {
-            seek.clear();
-            seek.reserve(space.len() + after.len());
-            seek.extend_from_slice(space);
-            seek.extend_from_slice(after);
-            seek.as_slice()
-        });
-        let raw = view.scan_after(
-            Family::State,
-            physical_prefix,
-            physical_after,
-            1,
-            2 * 1024 * 1024 + 4096,
-        )?;
-        let engine = raw.rows.into_iter().next().map(|(mut key, value)| {
-            key.key.drain(..space.len());
-            (key.key, value)
-        });
+    ) -> Result<Option<Candidate<'a>>, StateError> {
+        let engine = rows
+            .front(2 * 1024 * 1024 + 4096)?
+            .map(|(key, value)| (&key[space..], value));
         if let Some((key, value)) = &engine {
             if key.is_empty() || key.len() > contract::KEY_BYTES || value.len() > codec::CELL_BYTES
             {
@@ -733,10 +712,12 @@ impl StateSession {
             .filter(|(key, _)| key.starts_with(prefix))
             .map(|(key, _)| key);
         Ok(match engine {
-            Some((key, value)) if overlay.is_none_or(|staged| key <= *staged) => Some(Candidate {
-                key,
-                encoded: Some(value),
-            }),
+            Some((key, value)) if overlay.is_none_or(|staged| key <= staged.as_slice()) => {
+                Some(Candidate {
+                    key: key.to_vec(),
+                    encoded: Some(value),
+                })
+            }
             _ => overlay.map(|key| Candidate {
                 key: key.clone(),
                 encoded: None,

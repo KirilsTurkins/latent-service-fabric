@@ -120,6 +120,9 @@ impl<S: Send + Sync + 'static> StoreIoOwner<S> {
         let workers = limits.workers;
         let control = Arc::new(Control {
             state: Mutex::new(State::new(limits, Box::new(finalizer))),
+            ordinary: Condvar::new(),
+            recovery: Condvar::new(),
+            #[cfg(test)]
             changed: Condvar::new(),
             clock,
         });
@@ -192,7 +195,7 @@ impl<S: Send + Sync + 'static> StoreIoOwner<S> {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .bootstrap = Bootstrap::Ready;
-        control.notify();
+        control.wake_all();
         Ok(owner)
     }
 
@@ -290,7 +293,7 @@ impl<S: Send + Sync + 'static> StoreIoOwner<S> {
             work: Box::new(work),
         });
         drop(state);
-        control.notify();
+        control.submitted(kind.is_recovery());
         Ok(StoreIoJob::new(completion))
     }
 

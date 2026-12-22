@@ -10,6 +10,9 @@ use tonic::metadata::{Ascii, MetadataValue};
 use tonic::transport::{Channel, Endpoint};
 use tonic::{Code, Request};
 
+#[path = "../cold_burst.rs"]
+mod cold_burst;
+
 type Result<T> = std::result::Result<T, &'static str>;
 const QUIET: &str = "perftenant01";
 const PRIMARY: &str = "optimization";
@@ -20,6 +23,7 @@ struct Plan {
     address: SocketAddrV4,
     primary: String,
     alternate: String,
+    burst: Option<cold_burst::Input>,
 }
 
 struct Principal {
@@ -244,6 +248,63 @@ async fn interrupt(
     Err("missing terminal state")
 }
 
+/// Compare the same two principals on one channel with and without readers.
+/// The previous terminal result has to survive the next admission intact.
+async fn status_traffic(
+    channel: &Channel,
+    primary: &Principal,
+    alternate: &Principal,
+    observe: bool,
+) -> Result<Value> {
+    let name = if observe { "observed" } else { "ordinary" };
+    let mut previous = format!("{name}-seed");
+    alternate.checked(channel, &previous).await?;
+    let mut times = Vec::with_capacity(128);
+    let mut reads = Vec::with_capacity(128);
+    for index in 0..128 {
+        let (current, prior) = if index % 2 == 0 {
+            (primary, alternate)
+        } else {
+            (alternate, primary)
+        };
+        let id = format!("{name}-{index}");
+        if observe {
+            let start = Instant::now();
+            let read = async {
+                let (a, b, c, foreign) = tokio::try_join!(
+                    prior.status(channel, &previous),
+                    prior.status(channel, &previous),
+                    prior.status(channel, &previous),
+                    current.status(channel, &previous),
+                )?;
+                let cost = elapsed(start)?;
+                let verified = a.as_ref().ok_or("lost terminal status")?;
+                if foreign.is_some()
+                    || a != b
+                    || a != c
+                    || verified.terminal_state.as_deref() != Some("completed")
+                    || verified.terminal_at_unix_millis.is_none()
+                    || verified.final_consumption.is_none()
+                    || !matches!(
+                        verified.terminal_outcome,
+                        Some(proto::activation_status::TerminalOutcome::Succeeded(_))
+                    )
+                {
+                    return Err("wrong tenant or inconsistent terminal accounting");
+                }
+                Ok(cost)
+            };
+            let (nanos, status_ns) = tokio::try_join!(current.checked(channel, &id), read)?;
+            times.push(nanos);
+            reads.push(status_ns);
+        } else {
+            times.push(current.checked(channel, &id).await?);
+        }
+        previous = id;
+    }
+    Ok(json!({"echoNs":times,"readerBatchNs":reads}))
+}
+
 async fn run(plan: Plan) -> Result<Value> {
     if !plan.address.ip().is_loopback() || plan.address.port() == 0 {
         return Err("loopback fixture required");
@@ -257,6 +318,9 @@ async fn run(plan: Plan) -> Result<Value> {
         .http2_adaptive_window(false)
         .connect_timeout(Duration::from_secs(3));
     let channel = endpoint.connect().await.map_err(|_| "dial")?;
+    if let Some(burst) = plan.burst {
+        return cold_burst::exercise(burst, channel).await;
+    }
     primary.checked(&channel, "warm-primary").await?;
     quiet.checked(&channel, "warm-quiet").await?;
     let mut malformed = primary.echo("malformed", "bad");
@@ -306,8 +370,12 @@ async fn run(plan: Plan) -> Result<Value> {
         let call = primary.checked(&socket, &format!("fresh-{index}")).await?;
         dialed.push(json!({"totalNs":elapsed(start)?,"callNs":call}));
     }
+    let ordinary = status_traffic(&channel, &primary, &quiet, false).await?;
+    let observed = status_traffic(&channel, &primary, &quiet, true).await?;
     primary.checked(&channel, "final-primary").await?;
-    Ok(json!({"served":complete,"abandoned":dropped,"interrupted":interrupted,"fresh":dialed}))
+    Ok(
+        json!({"served":complete,"abandoned":dropped,"interrupted":interrupted,"fresh":dialed,"ordinary":ordinary,"observed":observed}),
+    )
 }
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
@@ -319,7 +387,7 @@ async fn main() {
         .expect("plan");
     let plan: Plan = serde_json::from_slice(&raw).expect("local fixture");
     assert!(raw.len() <= 2048);
-    let result = tokio::time::timeout(Duration::from_secs(60), run(plan))
+    let result = tokio::time::timeout(Duration::from_mins(1), run(plan))
         .await
         .expect("loopback timeout")
         .expect("transport pressure");

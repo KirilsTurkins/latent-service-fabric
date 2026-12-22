@@ -5,7 +5,6 @@ import importlib.util
 import hashlib
 import math
 import os
-import re
 from pathlib import Path
 import re
 import shutil
@@ -18,7 +17,7 @@ from tools.build_process import BuildProcessError, run_bounded_result, run_bound
 from tools.java_guest.bindings import generate
 from tools.java_guest.surface import surface as wit_surface, matches as matching_wit_surface
 from tools.java_guest.sdk import install as install_sdk
-from tools.java_guest import c_failure_context, coroutine_patch, reachability
+from tools.java_guest import analysis_classes, c_failure_context, coroutine_patch, reachability
 from tools.rust_capsule_project import ROOT, canonical, digest, inventory, read_file, snapshot, write_json
 from tools.stage_runtime_wit import copy_wit_tree, dependencies
 
@@ -161,6 +160,7 @@ class Compiler:
         if type(compiler_methods) is not bool:
             raise ValueError('Java compiler method observations require an explicit boolean')
         self.compiler_methods = compiler_methods
+        self.private_cache = offline_cache is not None
         if offline_cache is not None and read_only_cache is not None:
             raise ValueError("Java dependency cache selections are mutually exclusive")
         selected_cache = read_only_dependency_cache(read_only_cache) if read_only_cache is not None else None
@@ -308,7 +308,8 @@ class Compiler:
             self.records.append(record)
             write_json(self.directory / (str(len(self.records) - 1) + "-c-preprocess.command.json"), record)
 
-    def prepare_method_analysis(self, project, destination, origin_sources, application_source_names, *, required):
+    def prepare_method_analysis(self, project, destination, origin_sources, application_source_names, *,
+                                required, passive_args=None):
         """Original strict activation inputs; passive-only failures stay unknown.
 
         This catches expected failures of these TWO diagnostic preparatory
@@ -336,7 +337,11 @@ class Compiler:
             write_json(destination / "source-origins.json", origins)
             if required:
                 coroutine_patch.record_original_classpath(project)
-            self.run("java-owned-classes", "gradle", "--no-daemon", *(["--offline"] if self.offline else []), "classes", cwd=project)
+            if not required and passive_args:
+                self.run("java-owned-classes", "java", *passive_args, cwd=project)
+            else:
+                self.run("java-owned-classes", "gradle", "--no-daemon",
+                         *(["--offline"] if self.offline else []), "classes", cwd=project)
             return origins, source_packages
         except BuildProcessError as error:
             if required or error.reason not in {'command-output-limit', 'command-deadline'}:
@@ -592,17 +597,24 @@ class Compiler:
                 application_source_names.add(name)
         from tools.java_guest.class_origin import checkpoint_index
         origins, source_packages = None, None
+        primary_classes = project / "build/classes/java/main"
+        diagnostic = project / "analysis-classes"
+        passive_args = None
+        if (self.compiler_methods and self.private_cache and not activation_profile and not server_profile
+                and not managed_services and not http_client_profile and not application_classpath
+                and application_resources is None and processor_stage is None and guest_tls is None):
+            passive_args = analysis_classes.arguments(self.sdk, self.dependency_cache, project, diagnostic)
         if activation_profile or self.compiler_methods:
             selected_analysis = self.prepare_method_analysis(project, destination, origin_sources,
-                application_source_names, required=activation_profile)
+                application_source_names, required=activation_profile, passive_args=passive_args)
             if selected_analysis is not None:
                 origins, source_packages = selected_analysis
         method_queries = None
         if self.compiler_methods and source_packages is not None:
             try:
-                owned_classes = set(checkpoint_index(project / "build/classes/java/main", source_packages,
-                                                     application_classpath).decode().splitlines())
-                payload, method_queries = reachability.queries(project / "build/classes/java/main", application_classpath,
+                classes = diagnostic if passive_args else primary_classes
+                owned_classes = set(checkpoint_index(classes, source_packages, application_classpath).decode().splitlines())
+                payload, method_queries = reachability.queries(classes, application_classpath,
                                                                application_classes=owned_classes)
                 query_resource = project / 'src/main/resources' / reachability.RESOURCE
                 query_resource.parent.mkdir(parents=True, exist_ok=True)
@@ -630,7 +642,11 @@ class Compiler:
         compiler_log = c_failure_context.teavm(self, project, failure_contexts)
         if method_queries is not None:
             try:
-                self.reachability_observation = reachability.observation(compiler_log, method_queries)
+                # The Gradle build always compiles its own classes. Only use
+                # observations for that exact set of class files.
+                if (not passive_args or analysis_classes.fingerprints(diagnostic)
+                        == analysis_classes.fingerprints(primary_classes)):
+                    self.reachability_observation = reachability.observation(compiler_log, method_queries)
             except Exception:
                 pass  # An absent/interrupted projection cannot certify elimination.
         if coroutine_profile is not None:

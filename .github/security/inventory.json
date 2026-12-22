@@ -49,7 +49,7 @@
       "absent_when_directory_missing": "sdk/typescript-guest",
       "kind": "no-external-packages",
       "path": "sdk/typescript-guest/package.json",
-      "sha256": "456451faa3250aeeffe3c145a01172da3cbe646423e858eb1ae090bdbbd6b339"
+      "sha256": "b7b3eca2c0fb8b304dd9bdd4cf9a437987e5ecb7c8971f99d5cc4fa613a1d9b9"
     },
     {
       "absent_when_directory_missing": "sdk/typescript-guest/tools",
@@ -71,7 +71,7 @@
     {
       "absent_when_directory_missing": "examples/framework-compatibility",
       "derived_libraries": {
-        "builder_sha256": "fe4bad5350cdaaf0855266ee005382f4fbca5028b90e669216e7f88242037491",
+        "builder_sha256": "ddbb72726f373d1477805f327a2360b297064c861541ddf925101658c84e0a8b",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -90,7 +90,7 @@
           }
         },
         "lock_sha256": "cd4b7edacdadf62fe4881cff731968dc196c13b6dc2af0f2aeba5b8f63bb68a5",
-        "source_sha256": "061c329731b6bd989a6e795ba7b58e94602a18507ac5fdeb23c053e95082f31f"
+        "source_sha256": "1076697f677cf855026a47acafb3d88da6892b391641e8579cf7103d3af7222b"
       },
       "kind": "npm",
       "lock": "examples/framework-compatibility/package-lock.json",
@@ -99,7 +99,7 @@
     {
       "absent_when_directory_missing": "website",
       "derived_libraries": {
-        "builder_sha256": "fe4bad5350cdaaf0855266ee005382f4fbca5028b90e669216e7f88242037491",
+        "builder_sha256": "ddbb72726f373d1477805f327a2360b297064c861541ddf925101658c84e0a8b",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -118,7 +118,7 @@
           }
         },
         "lock_sha256": "37ffe55380e4a24d7f326890089f1328e02c386f90f04b2a5f052f81016f5342",
-        "source_sha256": "061c329731b6bd989a6e795ba7b58e94602a18507ac5fdeb23c053e95082f31f"
+        "source_sha256": "1076697f677cf855026a47acafb3d88da6892b391641e8579cf7103d3af7222b"
       },
       "kind": "npm",
       "lock": "website/package-lock.json",
@@ -128,10 +128,10 @@
       "absent_when_directory_missing": "website/toolchain",
       "bundled_package": "npm",
       "derived_bundle": {
-        "builder_sha256": "fe4bad5350cdaaf0855266ee005382f4fbca5028b90e669216e7f88242037491",
-        "integrity": "sha512-eYCayawQj3NcPazGEPPtxSg5iW3RiEtNs8cxn6m5MLrlvB45XjnNMDfkofUvmth6xW5eDBP3dTvbmZRI5dYcag==",
-        "lock_sha256": "8516baa328e9f9cf4d636879db1cb3894d944f65aafd909d56affc55e645154b",
-        "source_sha256": "061c329731b6bd989a6e795ba7b58e94602a18507ac5fdeb23c053e95082f31f"
+        "builder_sha256": "ddbb72726f373d1477805f327a2360b297064c861541ddf925101658c84e0a8b",
+        "integrity": "sha512-WZc12iql11WPa6eWnU4kb9rZJGiEIZ0HXPtEwoiyxXOv1jl+pz4G2WuYG0cZMsZakDEKtzsffeaTIsPn4ajezw==",
+        "lock_sha256": "2f10e1fb2a514f1fc55d351102bcd83e2e3ef85a4beea3fe2d2be66dd7bfc29c",
+        "source_sha256": "1076697f677cf855026a47acafb3d88da6892b391641e8579cf7103d3af7222b"
       },
       "kind": "npm",
       "lock": "website/toolchain/package-lock.json",
@@ -185,7 +185,7 @@
       "kind": "maven-locked",
       "legacy_sha256": "ce07cded5f7ba84687df95129a62fef32c4ba55b4e1ef3fcca69c0c63b86dbdc",
       "lock": "sdk/java-client/dependencies.lock.json",
-      "manifest_sha256": "8ac64ebd7b55dd887ec33ad3d13ed3dd131572d5adfc99fcd4146ff6920e89dc",
+      "manifest_sha256": "c3b1faf6e0775130c763e7f06060fb0331b12929b50acf199e23ea656dff00f2",
       "path": "sdk/java-client/build.gradle.kts"
     },
     {
@@ -216,7 +216,7 @@
     {
       "kind": "no-external-packages",
       "path": "sdk/dotnet/Latent.Sdk/Latent.Sdk.csproj",
-      "sha256": "42903ece9108f92178e7d565edaa57741e1045c053f4d4de05782e5d05376296"
+      "sha256": "5bd5f1da2e76b2d521f299512aaac5bff4b4dfceda08fc1ee975ae8cdccf3186"
     },
     {
       "kind": "no-external-packages",
@@ -255,7 +255,7 @@
       ],
       "kind": "nuget-locked",
       "lock": "sdk/dotnet/Latent.Sdk.Transport/packages.lock.json",
-      "manifest_sha256": "f10223d5a27a64ae0875c18e8f8a9fc27eeb13327589e95743fb59ea596f4129",
+      "manifest_sha256": "cf3b553561118166458059e55588d48b49ff4dd2cea7e18de37b9ca4edd9ef8c",
       "path": "sdk/dotnet/Latent.Sdk.Transport/Latent.Sdk.Transport.csproj",
       "runtime_identifier": "linux-x64"
     },
@@ -304,13 +304,13 @@
       "absent_when_directory_missing": "tools/fixtures/rust-lettre",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/Cargo.lock.in",
-      "sha256": "0a3359287ec84c033b5f924605612a4e47e4429085596c9418c3e6de9eb83a46"
+      "sha256": "453d3a3d1f7b9a763eece95c941c6e9893cf7436632516542dded195332e48d5"
     },
     {
       "absent_when_directory_missing": "tools/fixtures/rust-lettre/starttls",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/starttls/Cargo.lock.in",
-      "sha256": "8e7eb41b83432c9671f04443b0f312931ea6d6df16d2896f7bdcbc9cbc1bd373"
+      "sha256": "1807a3df67bedf780f1d5af7d52d8e7ac34e809aec5277ed4ae8b0f7ecf60022"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control",

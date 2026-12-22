@@ -63,6 +63,26 @@ class CompletedSnapshotRaceTests(unittest.TestCase):
                 self.assertIs(owner.last_live, current)
                 self.assertEqual((owner.peak_rss, owner.last_sample_ns), (8192, 200))
 
+    def test_large_catalog_exit_may_outlast_a_probe_interval(self):
+        owner = self.owner()
+        owner.deadline_ns = 5_000_000_000
+        previous = owner.after
+        with patch.object(owner, "exited", side_effect=[False, False, True]), \
+             patch("optimization_runner.processes.snapshot", side_effect=PermissionError), \
+             patch("optimization_runner.processes.time.monotonic_ns", side_effect=[0, 200_000_000]), \
+             patch("optimization_runner.processes.time.sleep"):
+            self.assertIs(owner.sample(allow_exited=True), previous)
+        self.assertEqual((owner.peak_rss, owner.last_sample_ns), (1024, 100))
+
+    def test_periodic_exit_check_honors_the_original_deadline(self):
+        owner = self.owner()
+        owner.deadline_ns = 100
+        with patch.object(owner, "exited", return_value=False), \
+             patch("optimization_runner.processes.snapshot", side_effect=PermissionError), \
+             patch("optimization_runner.processes.time.monotonic_ns", return_value=100), \
+             self.assertRaises(PermissionError):
+            owner.sample(allow_exited=True)
+
     def test_live_identity_mismatch_is_not_tolerated(self):
         owner = self.owner()
         previous = owner.after

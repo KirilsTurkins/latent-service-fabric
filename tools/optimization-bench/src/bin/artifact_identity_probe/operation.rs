@@ -19,10 +19,10 @@ enum Owned {
         bytes: Vec<u8>,
         digest: ReleaseDigest,
     },
-    Artifact(DirectoryArtifactRepository),
+    Artifact(Box<DirectoryArtifactRepository>),
     Catalog {
         artifacts: Arc<DirectoryArtifactRepository>,
-        catalog: DirectoryDeploymentRepository,
+        catalog: Box<DirectoryDeploymentRepository>,
     },
 }
 
@@ -116,6 +116,7 @@ fn perform(args: &MeasureArgs, bytes: Option<Vec<u8>>) -> Result<Owned> {
             args.fixture.join("artifacts"),
             model::artifact_config(),
         )
+        .map(Box::new)
         .map(Owned::Artifact)
         .map_err(|error| error.code.wire_code()),
         Operation::CatalogOpen => {
@@ -133,7 +134,10 @@ fn perform(args: &MeasureArgs, bytes: Option<Vec<u8>>) -> Result<Owned> {
                 model::deployment_config(),
             ))?
             .map_err(|error| error.code.wire_code())?;
-            Ok(Owned::Catalog { artifacts, catalog })
+            Ok(Owned::Catalog {
+                artifacts,
+                catalog: Box::new(catalog),
+            })
         }
     }
 }
@@ -189,7 +193,7 @@ fn verify_catalog(catalog: &DirectoryDeploymentRepository, fixture: &Fixture) ->
     {
         return Err("catalog-recovery-mismatch");
     }
-    let resolver = catalog.pin().map_err(|error| error.code.wire_code())?;
+    let routes = catalog.pin().map_err(|error| error.code.wire_code())?;
     for route in [None, Some(fixture.deployment_id.clone())] {
         let target = InvocationTarget {
             tenant: tenant.clone(),
@@ -198,7 +202,7 @@ fn verify_catalog(catalog: &DirectoryDeploymentRepository, fixture: &Fixture) ->
             function: FunctionId(fixture.function.clone()),
             route,
         };
-        let resolved = resolver
+        let resolved = routes
             .resolve(&target, Some("identity-probe"))
             .map_err(|error| error.code.wire_code())?;
         if resolved.release.0 != fixture.component_digest

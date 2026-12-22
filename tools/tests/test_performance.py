@@ -89,6 +89,21 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(evaluate(data)["decision"], "inconclusive")
 
 
+class ColdBurstTests(unittest.TestCase):
+    def test_insertions_account_for_eviction_and_waiters(self):
+        from tools.performance.cold_burst import insertions
+
+        initial = dict(available=True, maximumConcurrentPreparations="1", maximumEntries="4",
+                       preparing="0", invalidations="0", entries="1", evictions="0", misses="1")
+        self.assertEqual(insertions(initial, dict(initial, entries="2", misses="9")), 1)
+        full = dict(initial, entries="4", evictions="5", misses="9")
+        self.assertEqual(insertions(initial, full), 8)
+        for changes in (dict(misses="8"), dict(invalidations="1"), dict(preparing="1"),
+                        dict(maximumConcurrentPreparations="2")):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                insertions(initial, dict(full, **changes))
+
+
 class ArrivalTests(unittest.TestCase):
     def test_clock_cost_and_bad_response(self):
         self.assertTrue(clock()["stable"])

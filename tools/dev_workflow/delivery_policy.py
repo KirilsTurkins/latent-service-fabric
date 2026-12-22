@@ -48,9 +48,10 @@ def isolated(test, config, endpoint, policy, evidence, data):
     require(re.fullmatch('test-[a-f0-9]{24}', root.name) and config == root / 'runtime/config/client/client.json'
             and policy == root / 'test-signing/policy.json' and evidence.is_relative_to(root / 'test-signing'),
             'disposable-evidence-needs-its-original-test-node')
+    from .node_test_profile import signed_target
     node = files.read(root, 'runtime/config/node.json')
     require(endpoint == 'http://' + node['bind'] and re.fullmatch(r'127\.0\.0\.1:\d+', node['bind']) and
-            node['supplyChain'] == {'mode': 'enforced', 'policyFile': str(policy)}, 'different-test-target')
+            signed_target(root, root, node), 'different-test-target')
     release = files.read(root, 'test-signing/release-set.json')
     require(release['trust'] == 'isolated-short-lived-demo-only' and release['expiresAtUnixSeconds'] > time.time()
             and release['policyDigest'] == paths.digest_file(policy.parent, policy.name)[0]

@@ -101,7 +101,7 @@ async fn collect(
     Ok(())
 }
 
-pub(super) async fn run(plan: Plan) -> Result<Vec<Row>> {
+pub(super) async fn run(plan: Plan) -> Result<super::Report> {
     let channel = Endpoint::from_shared(format!("http://{}", plan.address))
         .map_err(|_| "address")?
         .connect_timeout(Duration::from_secs(3))
@@ -119,21 +119,26 @@ pub(super) async fn run(plan: Plan) -> Result<Vec<Row>> {
         publication: plan.publication.clone(),
     };
     if plan.mode == super::Mode::Recovery {
-        return super::recovery::exercise(&client, plan.verify).await;
+        return super::recovery::exercise(&client, plan.verify)
+            .await
+            .map(super::Report::Series);
+    }
+    if plan.mode == super::Mode::Contention {
+        return super::contention::exercise(&client, plan.offers)
+            .await
+            .map(super::Report::Contention);
     }
     let mut rows = Vec::with_capacity(plan.offers as usize + 33);
     if plan.verify {
         audit(&client, &plan, &mut rows).await?;
-        return Ok(rows);
+        return Ok(super::Report::Series(rows));
     }
     let warmup = Instant::now();
     let mut view = None;
     for index in 0..ENTITIES {
         let row = issue(client.clone(), seed(index), None, warmup, elapsed(warmup)).await;
         newest(&mut view, &row);
-        if let Err(reason) = row.result {
-            return Err(reason);
-        }
+        row.result.as_ref().map_err(|error| *error)?;
         rows.push(row);
     }
     let mut tasks = JoinSet::new();
@@ -149,7 +154,7 @@ pub(super) async fn run(plan: Plan) -> Result<Vec<Row>> {
             // Wake early on virtualized hosts and cover the last fraction of
             // the interval on the dedicated client, outside the node cgroup.
             if wait > Duration::from_micros(700) {
-                std::thread::sleep(wait - Duration::from_micros(650));
+                std::thread::sleep(wait.saturating_sub(Duration::from_micros(650)));
             }
             while Instant::now() < target {
                 std::hint::spin_loop();
@@ -184,5 +189,5 @@ pub(super) async fn run(plan: Plan) -> Result<Vec<Row>> {
     while !tasks.is_empty() {
         collect(&mut tasks, &mut view, &mut rows).await?;
     }
-    Ok(rows)
+    Ok(super::Report::Series(rows))
 }

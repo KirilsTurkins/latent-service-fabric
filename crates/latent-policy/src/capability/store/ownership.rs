@@ -35,17 +35,18 @@ impl Owner {
         self.rejection.expose()
     }
     pub fn lease(self: &Arc<Self>) -> Result<PolicyReadLease, PlatformError> {
+        self.snapshot_lease().map(Lease::shared)
+    }
+    pub(super) fn snapshot_lease(self: &Arc<Self>) -> Result<Lease, PlatformError> {
         self.check()?;
         self.readers
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| {
                 (value < self.maximum_readers).then_some(value + 1)
             })
             .map_err(|_| capacity())?;
-        Ok(PolicyReadLease {
-            _inner: Arc::new(Lease {
-                owner: Arc::clone(self),
-                mutation: false,
-            }),
+        Ok(Lease {
+            owner: Arc::clone(self),
+            mutation: false,
         })
     }
     pub fn mutation_lease(self: &Arc<Self>) -> Result<PolicyReadLease, PlatformError> {
@@ -100,9 +101,18 @@ impl Stamp {
 pub struct PolicyReadLease {
     _inner: Arc<Lease>,
 }
-struct Lease {
-    owner: Arc<Owner>,
+pub(super) struct Lease {
+    pub(super) owner: Arc<Owner>,
     mutation: bool,
+}
+impl Lease {
+    // A snapshot has one owner. Only a response needs to share its existing
+    // reservation across serialization and delivery.
+    pub(super) fn shared(self) -> PolicyReadLease {
+        PolicyReadLease {
+            _inner: Arc::new(self),
+        }
+    }
 }
 impl Drop for Lease {
     fn drop(&mut self) {

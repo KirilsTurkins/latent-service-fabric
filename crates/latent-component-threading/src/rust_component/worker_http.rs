@@ -22,9 +22,19 @@ mod current {
         digest: [u8; 32],
     }
 
-    // The 0.64.1 HTTP adapter contributes 338704 bytes. Preserve each prior
+    // The beta.2 adapter contributes 338711 bytes. Preserve each prior
     // SDK's complete envelope and independently validate the selected guest.
     const OUTER: Shell = Shell {
+        offset: 340595,
+        kind: 4,
+        bytes: 362981,
+        digest: [
+            0xfd, 0x91, 0x41, 0x49, 0x48, 0x08, 0xd8, 0x9f, 0x80, 0xd6, 0xa0, 0x75, 0x1a, 0x9f,
+            0xe4, 0xb5, 0xcf, 0xee, 0x44, 0x39, 0x28, 0xd1, 0x7a, 0x43, 0xdb, 0xdd, 0xa8, 0x28,
+            0xcb, 0xa4, 0xfe, 0x1a,
+        ],
+    };
+    const BINDGEN_064_PREVIEW: Shell = Shell {
         offset: 340588,
         kind: 4,
         bytes: 362974,
@@ -155,6 +165,7 @@ mod current {
     pub fn verify(wrapped: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
         let (component, delta) = rust_original_delta::split_unverified(wrapped)?;
         let application = child(component, &OUTER)
+            .or_else(|_| child(component, &BINDGEN_064_PREVIEW))
             .or_else(|_| child(component, &BETA_1_OUTER))
             .or_else(|_| child(component, &BETA_0_OUTER))
             .or_else(|_| child(component, &PRE_BETA_OUTER))

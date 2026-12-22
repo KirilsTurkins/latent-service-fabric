@@ -35,11 +35,15 @@ root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.1 and TypeScript 7.1
 are exact pins, not floating recommendations. There is no root npm workspace.
 
 The [package manager inputs](../../website/toolchain/source.json) define
-`npm-12.2.3-lsf-bundle-v9`. Preparation verifies 16 registry archives
+`npm-12.2.3-lsf-bundle-v10`. Preparation verifies 16 registry archives
 and four local change descriptions before writing deterministic TARs
 under `target/`. It executes no downloaded code. The toolchain lock
 authenticates the whole npm archive. The website and framework locks
 select the same reviewed HTTP cache, braces and deepmerge sources.
+
+Use this npm distribution for existing projects. It omits the interactive
+project initializer and its template evaluator. The command `npm init` exits
+with an error before writing a project or executing a generator.
 
 The bundle uses upstream glob 14.0.9 and minimatch 11.0.13. The glob
 stream API is required for the cancellation checks. Pattern expansion

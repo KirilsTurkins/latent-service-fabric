@@ -40,7 +40,12 @@ def archive(files, *, stamp=12):
 
 class PreparationTests(unittest.TestCase):
     def setUp(self):
-        self.base = [('package/package.json', {'name': 'npm', 'version': '12.2.3'}),
+        self.base = [('package/package.json', {'name': 'npm', 'version': '12.2.3',
+                                               'dependencies': {'init-package-json': '^9.0.0'},
+                                               'bundleDependencies': ['init-package-json']}),
+                     ('package/node_modules/init-package-json/package.json',
+                      {'name': 'init-package-json', 'version': '9.0.0'}),
+                     ('package/node_modules/promzard/package.json', {'name': 'promzard', 'version': '4.0.0'}),
                      ('package/bin/npm-cli.js', b'never executed'),
                      ('package/node_modules/tar/package.json', {'name': 'tar', 'version': '7.5.22'}),
                      ('package/node_modules/ip-address/package.json', {'name': 'ip-address', 'version': '10.5.0'}),
@@ -88,6 +93,17 @@ class PreparationTests(unittest.TestCase):
             raw = archive(files)
             self.patches.append(({'name': name, 'from': old, 'version': new, 'integrity': prepare.integrity(raw),
                                   'dependencies': manifest.get('dependencies', {})}, raw))
+
+    def test_initializer_is_absent_and_shadow_copies_are_refused(self):
+        files = prepare.unpack(archive(self.base))
+        trimmed = prepare.without_project_initializer(files)
+        self.assertEqual(prepare.package(trimmed)['dependencies'], {})
+        self.assertEqual(prepare.package(trimmed)['bundleDependencies'], [])
+        for name in ('init-package-json', 'promzard'):
+            self.assertFalse(any(f'/node_modules/{name}/' in path for path in trimmed))
+            extra = f'package/node_modules/other/node_modules/{name}/index.js'
+            with self.assertRaisesRegex(ValueError, 'initializer dependency'):
+                prepare.without_project_initializer({**files, extra: (b'extra', 0o644)})
 
     def test_deterministic_tar_ignores_input_order_timestamps_and_gzip(self):
         a = prepare.compose(archive(self.base), self.patches)
@@ -241,7 +257,7 @@ class PreparationTests(unittest.TestCase):
     def test_bundle_repair_requires_every_entry_and_exact_source(self):
         files = prepare.unpack(archive(self.base))
         pin = {'name': 'npm', 'version': '12.2.3', 'integrity': 'exact upstream'}
-        repair = {'schema': 1, 'profile': 'npm-12.2.3-lsf-consumer-compat-v1',
+        repair = {'schema': 1, 'profile': 'npm-12.2.3-lsf-consumer-compat-v2',
                   'name': 'npm', 'version': '12.2.3', 'upstreamIntegrity': pin['integrity'],
                   'files': [{'path': path, 'beforeSha256': hashlib.sha256(b'fixture original bytes').hexdigest(),
                              'afterSha256': hashlib.sha256(b'fixture repaired bytes').hexdigest(),
@@ -370,7 +386,7 @@ class PreparationTests(unittest.TestCase):
             config = {'schema': 1, 'profile': prepare.PROFILE,
                       'base': {'name': 'npm', 'version': '12.2.3', 'integrity': prepare.integrity(base)},
                       'patches': [pin for pin, _ in self.patches], 'libraries': libraries, 'repairs': repairs}
-            bundle_document = {'schema': 1, 'profile': 'npm-12.2.3-lsf-consumer-compat-v1',
+            bundle_document = {'schema': 1, 'profile': 'npm-12.2.3-lsf-consumer-compat-v2',
                 'name': 'npm', 'version': '12.2.3', 'upstreamIntegrity': prepare.integrity(base),
                 'files': [{'path': path, 'beforeSha256': hashlib.sha256(b'fixture original bytes').hexdigest(),
                     'afterSha256': hashlib.sha256(b'fixture repaired bytes').hexdigest(),

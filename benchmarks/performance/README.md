@@ -193,6 +193,13 @@ the observation of terminal resource use. This includes polling time. A
 completion racing cancellation stays in the inventory and contributes no
 cancellation sample. Inspect the final cell counts before using these timings.
 
+The status comparison runs 128 alternating, authenticated Echo calls per
+arm. In the second arm each call overlaps three readers of the preceding
+terminal result and a lookup from the other tenant that must return no
+record. The three authorized results must agree on identity, disposition,
+timestamps and final consumption. `readerBatchMs` ends at the slowest of
+the four status RPCs. The ordinary and observed columns time Echo alone.
+
 ## Installed developer loop
 
 Use the [packaged qualification workflow](../../.github/workflows/developer-packaged-qualification.yml)
@@ -220,6 +227,22 @@ the file, restore its timestamp and run again. Check the exact response,
 build key and component digest. Include all pre-dispatch decisions and stop
 the timer after process exit. Report setup, first build and cleanup separately.
 A changed command must rebuild. An unchanged command must reuse its build.
+
+For a closed, single-threaded C project with the default headers and no
+dependency graph, the installed compiler links the WASI reactor startup
+object, libc, Zig C support and compiler runtime from the signed kit. The kit
+builder compiles those four inputs with the pinned Zig distribution. Each
+build records and rechecks their digests and recompiles the application and
+its bindings. The original source toolchain remains available for captured
+dependencies, other profiles and standalone builds. No application object or
+Zig cache is shared between projects.
+
+For offline Java builds without additional application inputs, a short
+`javac` invocation can collect the classes for method analysis. Only the
+three pinned TeaVM API jars are on its classpath. Gradle and TeaVM still
+compile the actual guest. The tooling compares the names and digests of
+every class before reporting the method analysis. Activation checkpoints
+continue to use the original Gradle classes task.
 
 For a Rust project that only exports the generated service, the installed
 compiler can use its pinned `wit-bindgen` CLI to emit the export bindings.
@@ -274,6 +297,28 @@ driver verifies the activation, digest, exact greeting value and deadline.
 The second invocation checks prepared reuse. Startup, connection and prepared
 latency are separate observations. Compare paired medians for the first
 invocation across independent resets.
+
+### Compete for one cold compiler
+
+Run this diagnostic with the ordinary four-entry cache, one preparation
+slot and eight authenticated first requests. The two arms use the same
+driver and capsules. Each runs in a fresh process in both orders.
+
+```sh
+cargo build --locked --release -p latent-optimization-bench --bin optimization-transport --bin optimization-client
+python3 -m tools.performance.cold_burst --reference "$beta1/target/release" \
+  --candidate "$candidate/target/release" --driver "$PWD/target/release/optimization-client" \
+  --capsules "$beta1/target/capsules" --engine latency --output "$results/cold-burst.json"
+```
+
+A separate tenant offers 120 prepared Echo requests/s for two seconds.
+After 350 ms the transport driver issues eight calls on one established
+channel for one key or eight distinct keys. Each tenant has its own caller and component
+identity. Cache growth plus evictions counts completed insertions.
+Misses alone include unsuccessful lookups. Keep each refusal in the
+burst results. The separate sequential pass compares eight useful
+answers, including any eviction work, followed by 50 quiet-tenant
+requests and an empty admission and preparation check.
 
 ### Check isolated native reuse separately
 
@@ -342,6 +387,13 @@ application keys within one namespace. They do not select runtime entity lanes.
   reopening, the client looks up the original, replays its key, changes the
   input on that key and submits the same stale absent-key edit twice. The
   original remains the only mutation. An aborted command can retain metadata.
+* The contention control releases three or seven identical commands and
+  an unrelated query together. Count the original, returned replays and
+  bounded refusals separately. An absent-key edit then fails against the
+  committed key. The client submits an explicit retry with the proven abort
+  and repeats the same retry identity. The two aborts must belong to the same
+  command with distinct fences. The repeated retry must select attempt two.
+  Final reads must still return one and zero. These calls earn no capacity credit.
 
 The independent model checks every value against the returned generation,
 including reads overlapping writes. A successful command must have its own
@@ -349,6 +401,84 @@ digest and version. A conflict can count only as a miss with no retained
 command. Recovery reads must reproduce every successful identity, one replay
 and the final 16 counts without changing command or effect counts. The
 operator token and raw replies remain inside the disposable workspace.
+
+### Check fresh reads and scans
+
+```sh
+LSF_MEASURE_STATE_SCANS=1 cargo test --release --locked -p latent-state --lib \
+  fresh_reads_cover_point_size -- --nocapture
+```
+
+This storage diagnostic keeps an old view open across commits, checks it
+remains empty and times fresh views over the new data. Each `fresh-read`
+line gives the case, count, logical read charge per session, elapsed
+nanoseconds, p50 and p99 in nanoseconds. Compare like-sized views. The
+96-key scans cover one wide page and twelve eight-entry pages. Logical
+charges must match even when fewer buffers are allocated. Use the installed
+trace above for queuing, minimum versions and concurrent command latency.
+
+### Recover a transactional JetStream delivery
+
+Use the same Linux installation, counter build prerequisites and test signer
+as the signed state trials. Supply the reviewed NATS Server 2.14.6 Linux
+x86-64 archive. Only run this on a disposable test host.
+
+```sh
+python3 -m tools.performance.inbox --installation "$runtime/current" \
+  --node "$candidate/target/release/latentd" --control "$beta1/target/release/latent" \
+  --archive "$archive" --signer "$kit/sdk/bin/capsule-test-signer" \
+  --output "$results/inbox.json"
+```
+
+The test enrolls a fresh source, publishes a single increment of seven
+and withholds the broker permission to acknowledge it. It reads the new
+value through the application credential and checks the retained commit
+after stopping. It restores that permission on the same durable consumer
+and restarts both owners. Expect two deliveries, one backend start, one
+recovered result and a final value of seven. A stopped-node inspection
+checks both acknowledgement positions and the original attempt.
+
+The local intervals end at an observed reply. They include client work and
+polling. Restart time excludes the required stopped-node lease wait. The
+delivery-error count includes an outstanding pull cancelled during shutdown.
+The last delivery must independently report the expected disposition.
+
+### Exercise the installed Order Draft
+
+On Linux x86-64, use a private, disposable LSF state root with a verified
+transaction kit for the requested language. Run from the repository root
+with the matching Python toolchain and the installed `lsf` on PATH. Supply
+the pinned Linux amd64 NATS Server 2.14.6 archive. The driver checks the
+archive and executable against the packaged transaction example.
+
+```sh
+umask 077
+lsf restore --lang c --template order-draft --state-root "$STORE" --from "$INPUTS" --offline --json
+python3 -m tools.performance.draft --store "$STORE" --language c \
+  --archive "$NATS_ARCHIVE" --disconnect --backlog --output "$RUN/draft.json"
+```
+
+This creates a temporary signed test workspace, local credentials, two
+loopback TLS recipients and an empty namespace. The driver compiles the
+maintained counter for configuration inspection and then builds the Order
+Draft against those exact destinations. Both builds, deployment, CLI startup,
+reopen and removal are part of the application time. Keep these separate
+from the storage-only comparison.
+
+Two application clients edit the same absent draft with different unit
+counts. Exactly one commits. A confirmed abort, a declared rejection and a
+same-key replay must leave no extra revision or delivery. `--disconnect`
+loses the HTTPS reply after acceptance. `--backlog` holds eight effects
+across a paused restart, resumes delivery and issues another edit and
+fresh query. The check links each stored payload and idempotency key to
+the original command. The first edit and the additional backlog have
+separate counts.
+
+`commitToRecordMillis` is the difference between persisted timestamps.
+It includes paused time. `resumeThroughObservationNs` uses a monotonic
+clock and includes the foreground edit, query and receipt lookups.
+Neither is a wire-only round trip. Compare the same kit, provider
+settings and flags in each run, and use a separate output file each time.
 
 ## Catalog, web and provider workloads
 

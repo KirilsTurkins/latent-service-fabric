@@ -1,6 +1,6 @@
 {
   "name": "@latent/sdk",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "license": "Elastic-2.0",
   "description": "Typed LSF interfaces and an explicitly bounded Node.js RPC client",
   "type": "module",

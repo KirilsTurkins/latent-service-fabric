@@ -6,7 +6,6 @@ use super::{
 };
 use crate::capability::ResourceRequest;
 use latent_core::{InvocationPrincipal, Metadata, PlatformError};
-use std::sync::Arc;
 
 struct Input {
     principal: InvocationPrincipal,
@@ -107,11 +106,10 @@ impl PolicyStore {
         let mut captured = None;
         self.with_current(decision, &mut |actual, ceiling| {
             let original = decision.snapshot;
-            let lease = original.owner.lease()?;
+            let lease = original.lease.owner.snapshot_lease()?;
             let resource = own_resource(actual.resource);
             captured = Some(OwnedPolicyDecision {
                 snapshot: PolicySnapshot {
-                    owner: Arc::clone(&original.owner),
                     policies: original.policies.clone(),
                     binding: original.binding.clone(),
                     lease,

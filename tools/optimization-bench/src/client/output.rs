@@ -86,6 +86,30 @@ struct Limited {
     maximum: u64,
 }
 
+impl Write for Limited {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let needed = self
+            .bytes
+            .len()
+            .checked_add(bytes.len())
+            .filter(|n| *n as u64 <= self.maximum)
+            .ok_or_else(|| std::io::Error::other("output-byte-limit"))?;
+        if needed > self.bytes.capacity() {
+            let capacity = needed
+                .max(self.bytes.capacity().saturating_mul(2))
+                .min(usize::try_from(self.maximum).unwrap_or(usize::MAX));
+            self.bytes
+                .try_reserve_exact(capacity - self.bytes.len())
+                .map_err(std::io::Error::other)?;
+        }
+        self.bytes.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,28 +141,5 @@ mod tests {
         assert!(create(&path).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"original");
         std::fs::remove_file(path).unwrap();
-    }
-}
-impl Write for Limited {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        let needed = self
-            .bytes
-            .len()
-            .checked_add(bytes.len())
-            .filter(|n| *n as u64 <= self.maximum)
-            .ok_or_else(|| std::io::Error::other("output-byte-limit"))?;
-        if needed > self.bytes.capacity() {
-            let capacity = needed
-                .max(self.bytes.capacity().saturating_mul(2))
-                .min(self.maximum as usize);
-            self.bytes
-                .try_reserve_exact(capacity - self.bytes.len())
-                .map_err(std::io::Error::other)?;
-        }
-        self.bytes.extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
     }
 }

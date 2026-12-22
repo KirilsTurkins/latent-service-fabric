@@ -127,7 +127,8 @@ def compile_c(payload: Path, project: Path, output: Path, check) -> None:
     zig = unpack_zig(sdk / "zig.tar.xz", cache / "zig", check)
     build(project, output, sdk / "bin/capsule-contracts", None,
           "https://github.com/KirilsTurkins/latent-service-fabric",
-          installed={"zig": zig, "wit-bindgen": sdk / "bin/wit-bindgen", "wasm-tools": sdk / "bin/wasm-tools"})
+          installed={"zig": zig, "wit-bindgen": sdk / "bin/wit-bindgen", "wasm-tools": sdk / "bin/wasm-tools"},
+          kit_reactor=True)
     check()
 
 

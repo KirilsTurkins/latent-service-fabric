@@ -212,3 +212,42 @@ fn entire_control_future_stays_owned_after_waiter_abort_during_a_poll() {
         assert_eq!(shared.snapshot().active_rpcs, 0);
     });
 }
+
+#[test]
+fn synchronous_catalog_publish_keeps_one_control_worker_available_for_sampling() {
+    run(|control| async move {
+        for method in ["ApplyDeployment", "DeleteDeployment"] {
+            let shared = ready_shared();
+            let service = tower::service_fn({
+                let shared = Arc::clone(&shared);
+                move |_| {
+                    let shared = Arc::clone(&shared);
+                    async move {
+                        let (resume, wait) = std::sync::mpsc::sync_channel(1);
+                        let sample = tokio::spawn(async move {
+                            tokio::time::sleep(Duration::from_millis(5)).await;
+                            assert_eq!(shared.snapshot().active_control_jobs, 1);
+                            assert_eq!(shared.snapshot().active_rpcs, 1);
+                            resume.send(()).unwrap();
+                        });
+                        // Simulate the synchronous compile and durable write in
+                        // a single poll. A starved sampler cannot release it.
+                        wait.recv_timeout(Duration::from_secs(2)).unwrap();
+                        sample.await.unwrap();
+                        Ok::<_, Infallible>(Response::new(Body::empty()))
+                    }
+                }
+            });
+            let path = format!("/latent.control.v1.DeploymentService/{method}");
+            let response = layer(&shared, control.clone())
+                .layer(service)
+                .oneshot(request(&path))
+                .await
+                .unwrap();
+            assert!(response.status().is_success());
+            assert_eq!(shared.snapshot().active_control_jobs, 0);
+            drop(response);
+            assert_eq!(shared.snapshot().active_rpcs, 0);
+        }
+    });
+}

@@ -195,6 +195,14 @@ class NpmSourceRepairTests(unittest.TestCase):
                       "package/node_modules/util-deprecate/package.json": (b'{"name":"util-deprecate","version":"1.0.2"}', 0o644)}
         base_files.update({"package/" + path: (b"fixture original bytes", 0o644) for path in sources.BUNDLE_REPAIR_FILES})
         derived = base_files.copy()
+        manifest = {"name": "npm", "version": "12.2.3", "dependencies": {}, "bundleDependencies": []}
+        derived["package/package.json"] = (json.dumps(manifest, indent=2) + "\n").encode(), 0o644
+        manifest["dependencies"]["init-package-json"] = "^9.0.0"
+        manifest["bundleDependencies"].append("init-package-json")
+        base_files["package/package.json"] = json.dumps(manifest).encode(), 0o644
+        for name, version in (("init-package-json", "9.0.0"), ("promzard", "4.0.0")):
+            base_files[f"package/node_modules/{name}/package.json"] = (
+                json.dumps({"name": name, "version": version}).encode(), 0o644)
         del derived["package/node_modules/cssesc/package.json"]
         for name, version, deps in (("@isaacs/fs-minipass", "4.0.1", {"minipass": "^7.0.4"}),
                                     ("chownr", "3.0.0", {}), ("yallist", "5.0.0", {})):
@@ -212,7 +220,7 @@ class NpmSourceRepairTests(unittest.TestCase):
             derived.update({prefix + name.removeprefix("package/"): value for name, value in material[pin["name"]].items()})
         raw_inputs["npm"] = tarball(base_files)
         base_pin = {"name": "npm", "version": "12.2.3", "integrity": sources.integrity(raw_inputs["npm"])}
-        bundle_repair = {"schema": 1, "profile": "npm-12.2.3-lsf-consumer-compat-v1",
+        bundle_repair = {"schema": 1, "profile": "npm-12.2.3-lsf-consumer-compat-v2",
             "name": "npm", "version": "12.2.3", "upstreamIntegrity": base_pin["integrity"],
             "files": [{"path": path, "beforeSha256": sources.digest(b"fixture original bytes"),
                        "afterSha256": sources.digest(b"fixture repaired bytes"),
@@ -221,7 +229,7 @@ class NpmSourceRepairTests(unittest.TestCase):
         encoded_bundle = (json.dumps(bundle_repair) + "\n").encode()
         (root / "website/toolchain/repairs/npm-consumers.json").write_bytes(encoded_bundle)
         derived = sources.bundle_source_repair(derived, bundle_repair, base_pin)
-        source = {"schema": 1, "profile": "npm-12.2.3-lsf-bundle-v9", "patches": patches,
+        source = {"schema": 1, "profile": "npm-12.2.3-lsf-bundle-v10", "patches": patches,
                   "libraries": libraries, "repairs": repairs,
                   "base": base_pin,
                   "bundleRepair": {"path": "repairs/npm-consumers.json", "sha256": sources.digest(encoded_bundle)}}
