@@ -70,6 +70,29 @@ class DraftOutcomes(unittest.TestCase):
         with self.assertRaises(DevError):
             delivery([record], rows)
 
+    def test_clients_wait_after_the_executor_delivers_each_edit(self):
+        from unittest.mock import patch
+        from tools.performance import draft_race
+
+        events = []
+
+        class Line:
+            def wait(self, *, timeout):
+                events.append(("wait", timeout))
+
+        class Client:
+            def edit(self, key, *, units):
+                events.append((key, units))
+                return "submitted"
+
+        with patch.object(draft_race, "_start_line", None):
+            draft_race._ready(Line())
+            self.assertEqual(events, [])
+            start, end, result = draft_race._edit(Client(), 1)
+        self.assertEqual(events, [("wait", 30), (KEYS[1], 10)])
+        self.assertGreaterEqual(end, start)
+        self.assertEqual(result, "submitted")
+
     def test_only_one_settled_winner(self):
         rows = originals()
         self.assertEqual(settled(answers(rows), rows), 0)

@@ -12,12 +12,20 @@ KEYS = ("draft-bench-left", "draft-bench-right")
 UNITS = (9, 10)
 
 
+# A multiprocessing barrier must be shared at spawn. The initializer
+# runs in each child before the executor sends it the actual client.
+_start_line = None
+
+
 def _ready(barrier):
-    # Both processes have an independent CLI and main-thread deadline handling.
-    barrier.wait(timeout=30)
+    global _start_line
+    _start_line = barrier
 
 
 def _edit(client, index):
+    # Rendezvous after both tasks have been received and deserialized.
+    # Otherwise one worker can run both edits while its peer is starting.
+    _start_line.wait(timeout=30)
     start = time.monotonic_ns()
     result = client.edit(KEYS[index], units=UNITS[index])
     return start, time.monotonic_ns(), result
