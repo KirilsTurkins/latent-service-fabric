@@ -110,7 +110,7 @@ def summarize(intervals):
                        for key in ("hot", "web")}}
 
 
-def pressure(args, host, placement, fixture, seed, case):
+def pressure(args, host, placement, fixture, seed, case, *, offset=0):
     rate = 24
     count = 288 if args.smoke else 1536
     steps = (args.node / "latentd", args.node / "latent", fixture)
@@ -133,7 +133,7 @@ def pressure(args, host, placement, fixture, seed, case):
                         # Include drain and both client launch costs in the conservative bound.
                         offered_end = time.monotonic_ns() + 1_000_000_000 * (1 if args.smoke else step[1])
                     row = interval(monitor, pool, args.driver / "optimization-client", case, step,
-                                   len(result["intervals"]) + 1, order, args.smoke)
+                                   offset + len(result["intervals"]) + 1, order, args.smoke)
                     row["cycle"] = cycle
                     if step[0] == "recover":
                         row["since_overload_ns"] = time.monotonic_ns() - offered_end
@@ -159,23 +159,49 @@ def pressure(args, host, placement, fixture, seed, case):
     return result
 
 
+def sustained(args, host, placement, path, seed, case, engine):
+    """Keep the service process live. Restart and audit an independent counter each round."""
+    results = []
+    rounds = (2 if args.smoke else 4) if args.soak else 1
+    cycles = 2 if args.smoke else 3
+    started = time.monotonic_ns()
+    for index in range(rounds):
+        segment = path / f"round-{index}"
+        segment.mkdir(mode=0o700)
+        state_path = segment / "state"
+        state_path.mkdir(mode=0o700)
+        fixture = installed.clone(args.source, state_path, state=True)
+        product.select(fixture, engine)
+        current = copy(host)
+        current.path = segment
+        result = pressure(args, current, placement, fixture, seed + index * cycles, case,
+                          offset=index * cycles * len(CYCLE))
+        result["owners"] = campaign.verify_quiet(current)
+        result["through_round_ns"] = time.monotonic_ns() - started
+        results.append(result)
+    report = results[0]
+    report["additional_rounds"] = results[1:]
+    return report
+
+
 def compare(args):
     machine_id, cpus, client = campaign.environment(args.output.parent, True)
     seed, case = CASES[args.schedule]
     with tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
         path = Path(temp)
-        for part in ("services", "state"):
-            (path / part).mkdir(mode=0o700)
-        fixture = installed.clone(args.source, path / "state", state=True)
+        (path / "services").mkdir(mode=0o700)
+        dormant = (8 if args.smoke else 1000) if args.dense else 0
         engine = product.configuration(vars(args))
-        product.select(fixture, engine)
-        with server(args.node, args.capsules, path / "services", web=True, peers=args.peers,
+        with server(args.node, args.capsules, path / "services", web=True, peers=args.peers, dormant=dormant,
                     binaries=args.node, options=engine, cpus=cpus, enforce=True) as host, machine.affinity(client):
             start = snapshot(host, "start")
             first = rpc(host, args.driver / "optimization-client", case, 0, 2, warmup=1, peer=1)
             require(first["useful"] == 2, "initial hot request failed")
             layout = dict(enforce=True, cpus=cpus, client_cpus=client, shared_group=host.group)
-            report = pressure(args, host, layout, fixture, seed, case)
+            report = sustained(args, host, layout, path, seed, case, engine)
+            report["population"] = host.population
+            report["soak"] = args.soak
+            report["ready_ns"] = host.ready_ns
             again = rpc(host, args.driver / "optimization-client", case, 0, 4, warmup=1, peer=1)
             web = http_load.post(host, 80, 8, warmup=2)
             require(again["useful"] == 4 and web["useful"] == 8, "could not serve follow-ups")
@@ -206,7 +232,7 @@ def run(args):
         if args.candidate_first:
             order.reverse()
         runs = {name: compare(reference if name == "reference" else candidate) for name in order}
-        for key in ("host", "cpus", "client_cpus", "seed", "schedule", "peers", "smoke"):
+        for key in ("host", "cpus", "client_cpus", "seed", "schedule", "peers", "smoke", "population", "soak"):
             require(runs["reference"][key] == runs["candidate"][key], f"mixed workload changed {key}")
         return {"schema": "lsf.performance.mixed.v1", "order": order, "inputs": inputs, **runs}
 
@@ -221,6 +247,8 @@ def main():
     for name in ("node", "capsules", "driver", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--dense", action="store_true", help="add 1,000 dormant services (eight in smoke)")
+    parser.add_argument("--soak", action="store_true", help="four rounds on one service node (two in smoke)")
     parser.add_argument("--stream-driver", type=Path, help="fixed streaming_http libtest executable")
     parser.add_argument("--engine", choices=("default", "latency"), default="default")
     parser.add_argument("--peers", type=int, choices=(5, 24), required=True)

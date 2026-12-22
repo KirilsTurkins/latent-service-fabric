@@ -728,6 +728,25 @@ an audit of all original results. `--smoke` runs two shorter cycles.
 Resource deltas from overlapping callers include competing work. Do not
 sum them or treat the process RSS high water as live guest memory.
 
+Use `--dense --soak` on both arms for the sustained comparison. Before
+the first request, `--dense` adds 1,000 distinct dormant services under
+the last RPC tenant. Each gets the same executable code and a different
+custom section. Only release and deployment catalog slots increase.
+The driver checks the same inventory digest across arms, samples three
+deployments before and after the traffic and never invokes them. Keep
+the separate 100,000-service catalog test for measuring idle cost at scale.
+
+`--soak` keeps the service node live for four rounds of three cycles,
+at least four minutes of scheduled traffic per arm. Each round starts
+a fresh counter from the original installation, audits it after restart
+and checks the live service node for remaining work. Read the first round
+and the three entries in `additional_rounds`. Compare their
+`through_round_ns` (elapsed since the start of the first round), interval
+results and after-cycle counts against `start` and `finish`. The same
+cgroup limits, request deadlines, ownership checks and required follow-up
+calls apply throughout. With `--smoke`, the dense population is eight
+and the sustained run lasts two short rounds.
+
 Read `quiet_worst` before comparing totals. An interval missing enough
 on-time replies to estimate p99 ranks below every interval with a finite
 p99. Each `recoveries` entry distinguishes a complete response count from

@@ -19,7 +19,11 @@ from .windows import NS, Offer, window
 
 @contextlib.contextmanager
 def server(source: Path, capsules: Path, directory: Path, *, native=False, web=False, churn=False,
-           enforce=False, cpus=None, options=None, peers=0, profile="release", target=None, env=None, binaries=None, web_profile=None):
+           enforce=False, cpus=None, options=None, peers=0, profile="release", target=None, env=None,
+           binaries=None, web_profile=None, dormant=0):
+    population = None
+    if dormant and (native or not web or not peers):
+        raise ValueError("dormant comparison requires a mixed service node")
     target = target or source / "target"
     control, binary = ((binaries or target / profile) / name for name in ("latent", "latentd"))
     arm = "native" if native else "lsf"
@@ -52,9 +56,12 @@ def server(source: Path, capsules: Path, directory: Path, *, native=False, web=F
             if peers:
                 from .tenants import provision
                 packages.extend(provision(directory, packages[0], settings, peers))
+        if dormant:
+            from . import density
+            population = density.prepare(directory, packages, settings, dormant)
         fixtures.write(config, settings)
         config.chmod(0o600)
-        harness.seed(binary, control, config, packages, directory)
+        harness.seed(binary, control, config, packages, directory, dormant=dormant)
         if web_profile:
             # The signed admission clock floor survives the seed process.
             time.sleep(6)
@@ -77,7 +84,12 @@ def server(source: Path, capsules: Path, directory: Path, *, native=False, web=F
                 if web:
                     http.attach(instance, event["record"], web_profile)
             instance.ready_ns = time.monotonic_ns() - owner.started_ns
+            instance.population = population
+            if population:
+                density.verify(instance, packages[-1]["credentials"], population, "initial")
             yield instance
+            if population:
+                density.verify(instance, packages[-1]["credentials"], population, "final")
             owner.stop()
         finally:
             owner.close()
