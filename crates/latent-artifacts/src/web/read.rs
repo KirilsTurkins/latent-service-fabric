@@ -2,8 +2,9 @@ use super::{CheckedWebLayout, WebUseEligibility};
 use crate::{AdmissionRecheck, PublicationRef};
 use latent_core::PublicationId;
 use latent_core::{PlatformError, TenantId};
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
+
+const MAXIMUM_READS: usize = 32;
 
 /// Shared catalog response/read ownership. Per-asset/render limits still apply;
 /// dormant publications have no read slot, buffer, worker or timer.
@@ -15,7 +16,7 @@ pub struct WebReadLimits {
 impl Default for WebReadLimits {
     fn default() -> Self {
         Self {
-            maximum_reads: 32,
+            maximum_reads: MAXIMUM_READS,
             maximum_bytes: 64 * 1024 * 1024,
         }
     }
@@ -46,7 +47,9 @@ pub(crate) struct WebReadBudget {
 #[derive(Default)]
 struct WebReadState {
     snapshot: WebReadSnapshot,
-    references: BTreeMap<PublicationId, usize>,
+    // One entry per live publication read, including simultaneous reads
+    // of the same publication. No allocation or callbacks under this lock.
+    references: [Option<Arc<PublicationId>>; MAXIMUM_READS],
 }
 impl WebReadBudget {
     pub(crate) fn new(limits: WebReadLimits) -> Result<Self, PlatformError> {
@@ -68,7 +71,7 @@ impl WebReadBudget {
         bytes: usize,
         publication: &PublicationId,
     ) -> Result<Arc<WebReadPermit>, PlatformError> {
-        // Includes the key, one map node, and its bounded allocation overhead.
+        // Preserve the key and tracking overhead charge for every owner.
         let bytes = bytes
             .checked_add(PublicationId::TEXT_BYTES + 256)
             .ok_or_else(super::exhausted)?;
@@ -78,17 +81,28 @@ impl WebReadBudget {
         &self,
         publications: &[crate::PublicationRef],
     ) -> Result<bool, PlatformError> {
-        let state = self.state.try_lock().map_err(|_| super::exhausted())?;
+        // Observe the set at one point, then scan the caller's list outside
+        // the bookkeeping lock so it never delays another read reservation.
+        let references = self
+            .state
+            .try_lock()
+            .map_err(|_| super::exhausted())?
+            .references
+            .clone();
         Ok(publications
             .iter()
-            .any(|p| state.references.contains_key(&p.id)))
+            .any(|p| references.iter().flatten().any(|id| id.as_ref() == &p.id)))
     }
     fn reserve_inner(
         self: &Arc<Self>,
         bytes: usize,
         publication: Option<PublicationId>,
     ) -> Result<Arc<WebReadPermit>, PlatformError> {
-        let mut state = self.state.try_lock().map_err(|_| super::exhausted())?;
+        let publication = publication.map(Arc::new);
+        // Serialize only the fixed-size counters and slot changes. A competing
+        // reader can update those while another thread prepares an asset. Do
+        // not wait for capacity to become available, or for any I/O.
+        let mut state = self.state.lock().map_err(|_| super::exhausted())?;
         let retained_bytes = state
             .snapshot
             .retained_bytes
@@ -100,15 +114,24 @@ impl WebReadBudget {
         {
             return Err(super::exhausted());
         }
+        let slot = if let Some(id) = publication {
+            let index = state
+                .references
+                .iter()
+                .position(Option::is_none)
+                .ok_or_else(super::exhausted)?;
+            state.references[index] = Some(id);
+            Some(index)
+        } else {
+            None
+        };
         state.snapshot.active_reads += 1;
         state.snapshot.retained_bytes = retained_bytes;
-        if let Some(id) = &publication {
-            *state.references.entry(id.clone()).or_default() += 1;
-        }
+        drop(state);
         Ok(Arc::new(WebReadPermit {
             owner: Arc::clone(self),
             bytes,
-            publication,
+            slot,
         }))
     }
     pub(crate) fn snapshot(&self) -> Result<WebReadSnapshot, PlatformError> {
@@ -121,7 +144,7 @@ impl WebReadBudget {
 pub(crate) struct WebReadPermit {
     owner: Arc<WebReadBudget>,
     bytes: usize,
-    publication: Option<PublicationId>,
+    slot: Option<usize>,
 }
 impl Drop for WebReadPermit {
     fn drop(&mut self) {
@@ -132,15 +155,10 @@ impl Drop for WebReadPermit {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         state.snapshot.active_reads -= 1;
         state.snapshot.retained_bytes -= self.bytes;
-        if let Some(id) = &self.publication {
-            let count = state
-                .references
-                .get_mut(id)
-                .expect("owned web read reference");
-            *count -= 1;
-            if *count == 0 {
-                state.references.remove(id);
-            }
+        if let Some(slot) = self.slot {
+            let retired = state.references[slot].take();
+            drop(state);
+            debug_assert!(retired.is_some());
         }
     }
 }
@@ -209,6 +227,60 @@ impl WebBlobRead {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concurrent_readers_share_accounting_without_waiting_for_a_free_permit() {
+        let limits = WebReadLimits {
+            maximum_reads: 8,
+            ..WebReadLimits::default()
+        };
+        let owner = Arc::new(WebReadBudget::new(limits).unwrap());
+        let id: PublicationId = format!("publication:sha256:{}", "a".repeat(64))
+            .parse()
+            .unwrap();
+        let start = std::sync::Barrier::new(limits.maximum_reads);
+        let mut pins = std::thread::scope(|scope| {
+            let readers: Vec<_> = (0..limits.maximum_reads)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        owner.reserve_publication(1, &id).unwrap()
+                    })
+                })
+                .collect();
+            readers
+                .into_iter()
+                .map(|r| r.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(owner.snapshot().unwrap().active_reads, limits.maximum_reads);
+        assert!(owner.reserve_publication(1, &id).is_err());
+        let retained = Arc::clone(&pins[0]);
+        pins.clear();
+        assert_eq!(owner.snapshot().unwrap().active_reads, 1);
+        assert_eq!(
+            owner
+                .state
+                .lock()
+                .unwrap()
+                .references
+                .iter()
+                .flatten()
+                .count(),
+            1
+        );
+        let replacement = owner.reserve_publication(1, &id).unwrap();
+        drop(retained);
+        drop(replacement);
+        assert_eq!(owner.snapshot().unwrap(), WebReadSnapshot::default());
+        assert!(owner
+            .state
+            .lock()
+            .unwrap()
+            .references
+            .iter()
+            .all(Option::is_none));
+    }
 
     #[test]
     fn read_capacity_is_retained_until_the_last_consumer_finishes() {
