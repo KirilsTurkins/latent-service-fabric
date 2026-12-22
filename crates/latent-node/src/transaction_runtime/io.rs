@@ -60,148 +60,40 @@ impl StateTransactionHost {
                 return Err(error);
             }
         };
-        let budget = &authorization.budget;
-        let memory = if let Ok(memory) = budget.reserve_host_memory(retained_bytes) {
-            Arc::new(memory)
-        } else {
-            retire_unstarted(command.take());
-            return Err(StateFailure::ReadBudgetExhausted);
-        };
-        let retained_memory = Arc::clone(&memory);
-        let keeper: Arc<dyn std::any::Any + Send + Sync> =
-            Arc::new((memory.clone(), Arc::clone(&authorization)));
-        let reserved = if mode == latent_executor::transaction::Mode::Query {
-            store.reserve_operation_retaining(Arc::clone(&keeper))
-        } else {
-            store.reserve_operation()
-        };
-        let mut operation = match reserved {
-            Ok(operation) => Some(operation),
-            Err(error) => {
-                retire_unstarted(command.take());
-                return Err(protected_error(error));
-            }
-        };
-        // Attach the same query operation before opening. The fixed view worker
-        // releases its copy only after actual native destruction.
-        let query_operation = if mode == latent_executor::transaction::Mode::Query {
-            Some(Arc::new(QueryOperation(Mutex::new(operation.take()))))
-        } else {
-            None
-        };
-        let physical_memory: Arc<dyn std::any::Any + Send + Sync> =
-            Arc::new((keeper, query_operation.clone()));
-        let auth = Arc::clone(&authorization);
         let selected = scope.clone();
-        let job = store.initialize_view_retaining(physical_memory, retained_bytes, move |view| {
-            super::initialization::initialize(
-                view,
-                selected,
-                limits,
-                mode,
-                &super::initialization::ViewPreconditions {
-                    records: &conditions,
-                    minimum: minimum_view.as_deref(),
-                },
-                &auth,
-                memory,
-            )
-        });
-        let (opening, witness) = match job {
-            Ok(opening) => opening,
-            Err(error) => {
-                if let Some(operation) = operation.take() {
-                    operation.retire().await;
-                }
-                retire_unstarted(command.take());
-                return Err(protected_error(error));
-            }
-        };
-        let result = match opening.await {
-            Ok(result) => result.map_err(protected_error),
-            Err(_) => Err(StateFailure::Unavailable),
-        };
-        let owned = match result {
-            Ok((view, Ok(Ok(payload)))) => OwnedSession { view, payload },
-            Ok((view, Ok(Err(error)))) => {
-                view.retire().await;
-                if let Some(operation) = operation.take() {
-                    operation.retire().await;
-                }
-                retire_unstarted(command.take());
-                return Err(error);
-            }
-            Ok((view, Err(error))) => {
-                view.retire().await;
-                if let Some(operation) = operation.take() {
-                    operation.retire().await;
-                }
-                retire_unstarted(command.take());
-                return Err(protected_error(error));
-            }
-            Err(error) => {
-                if let Some(operation) = operation.take() {
-                    operation.retire().await;
-                }
-                // A rejected/detached job may already own native retirement.
-                // Its actual issued witness, never the waiter's failure, is
-                // the only permission to retire this physical attempt guard.
-                if witness.has_retired() {
-                    retire_unstarted(command.take());
-                }
-                return Err(error);
-            }
-        };
-        let view_token = owned.payload.view_token.clone();
-        let (context, info, work, staging_identity) =
-            command.map_or((None, None, None, None), |mut command| {
-                command.info.view = latent_executor::transaction::ViewIdentity {
-                    namespace: scope.namespace.0.clone(),
-                    incarnation: scope.incarnation.to_string(),
-                    version: view_token.clone(),
-                    state_schema: scope.state_schema.clone(),
-                };
-                (
-                    Some(command.context),
-                    Some(command.info),
-                    Some(command.work),
-                    Some(command.staging_identity),
-                )
-            });
-        Ok(Arc::new(Self {
-            activation,
-            mode,
-            scope,
-            view_token,
-            authorization,
-            #[cfg(target_os = "linux")]
-            local_payloads: read_payload
-                .as_ref()
-                .map(|_| Arc::new(Mutex::new(Default::default()))),
-            read_payload,
+        let auth = Arc::clone(&authorization);
+        HostOpening {
             store,
-            session: Mutex::new(Some(owned)),
-            witness,
-            physical: Mutex::new(Some(Physical {
-                operation,
-                query_operation,
-                work,
-            })),
-            acquired: AtomicU8::new(0),
-            released: AtomicBool::new(false),
-            guest_closed: AtomicBool::new(false),
-            technical_fault: AtomicBool::new(false),
-            result_unavailable_after_return: AtomicBool::new(false),
-            deferred_guest_cleanup: Mutex::new(None),
-            context,
-            command: info,
-            staging_identity,
-            staging_observer: Mutex::new(None),
+            activation,
+            scope,
+            command,
             effects,
             time,
+            read_payload,
+        }
+        .initialize(
+            &authorization.budget,
             retained_bytes,
-            memory: retained_memory,
-        }))
+            0,
+            Arc::clone(&authorization),
+            move |view, memory| {
+                super::initialization::initialize(
+                    view,
+                    selected,
+                    limits,
+                    mode,
+                    &super::initialization::ViewPreconditions {
+                        records: &conditions,
+                        minimum: minimum_view.as_deref(),
+                    },
+                    &auth,
+                    memory,
+                )
+                .map(|result| result.map(|payload| (auth, payload)))
+            },
+            std::convert::identity,
+        )
+        .await
     }
 
     pub(super) async fn access<T: Send + 'static>(
@@ -274,6 +166,186 @@ impl StateTransactionHost {
             .authorize(operation, 0, 0, || Ok(()))
             .map_err(|_| StateFailure::PermissionDenied)?;
         result
+    }
+}
+
+type Opened<E> = Result<
+    Result<(Arc<StateAuthorization>, super::SessionPayload), E>,
+    latent_state::embedded::StoreError,
+>;
+
+/// Both admission paths use this owner for memory, operation and view
+/// custody. The query seal may be issued on the opening worker itself.
+pub(super) struct HostOpening {
+    pub store: Arc<ProtectedStoreOwner>,
+    pub activation: ActivationId,
+    pub scope: StateScope,
+    pub command: Option<CommandHostSelection>,
+    pub effects: Option<EffectAuthorityOwner>,
+    pub time: Arc<dyn CommandTimeSource>,
+    pub read_payload: Option<Arc<StatePayloadVerifier>>,
+}
+
+impl HostOpening {
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Keep every native error exit beside its retirement or quarantine proof"
+    )]
+    pub(super) async fn initialize<E: Send + 'static>(
+        self,
+        budget: &latent_core::ActivationBudget,
+        retained_bytes: u64,
+        opening_scratch: u64,
+        retention: impl Send + Sync + 'static,
+        initialize: impl FnOnce(&ReadView, Arc<latent_core::HostMemoryReservation>) -> Opened<E>
+            + Send
+            + 'static,
+        failure: fn(StateFailure) -> E,
+    ) -> Result<Arc<StateTransactionHost>, E> {
+        let Self {
+            store,
+            activation,
+            scope,
+            mut command,
+            effects,
+            time,
+            read_payload,
+        } = self;
+        let mode = match scope.mode {
+            latent_state::session::StateMode::Query => latent_executor::transaction::Mode::Query,
+            latent_state::session::StateMode::Command => {
+                latent_executor::transaction::Mode::Command
+            }
+        };
+        let query = mode == latent_executor::transaction::Mode::Query;
+        let memory = if let Ok(memory) = budget.reserve_host_memory(retained_bytes) {
+            Arc::new(memory)
+        } else {
+            retire_unstarted(command.take());
+            return Err(failure(StateFailure::ReadBudgetExhausted));
+        };
+        let retained_memory = Arc::clone(&memory);
+        let keeper: Arc<dyn std::any::Any + Send + Sync> = Arc::new((memory.clone(), retention));
+        let reserved = if query {
+            store.reserve_operation_retaining(Arc::clone(&keeper))
+        } else {
+            store.reserve_operation()
+        };
+        let mut operation = match reserved {
+            Ok(operation) => Some(operation),
+            Err(error) => {
+                retire_unstarted(command.take());
+                return Err(failure(protected_error(error)));
+            }
+        };
+        // Attach the same query operation before opening. The fixed view worker
+        // releases its copy only after actual native destruction.
+        let query_operation = if query {
+            Some(Arc::new(QueryOperation(Mutex::new(operation.take()))))
+        } else {
+            None
+        };
+        let physical_memory: Arc<dyn std::any::Any + Send + Sync> =
+            Arc::new((keeper, query_operation.clone()));
+        let job_bytes = retained_bytes.saturating_add(opening_scratch);
+        let job = store.initialize_view_retaining(physical_memory, job_bytes, move |view| {
+            initialize(view, memory)
+        });
+        let (opening, witness) = match job {
+            Ok(opening) => opening,
+            Err(error) => {
+                if let Some(operation) = operation.take() {
+                    operation.retire().await;
+                }
+                retire_unstarted(command.take());
+                return Err(failure(protected_error(error)));
+            }
+        };
+        let result = match opening.await {
+            Ok(result) => result.map_err(protected_error),
+            Err(_) => Err(StateFailure::Unavailable),
+        };
+        let (authorization, owned) = match result {
+            Ok((view, Ok(Ok((auth, payload))))) => (auth, OwnedSession { view, payload }),
+            Ok((view, Ok(Err(error)))) => {
+                QueryOperation::retire_view(query_operation.as_deref(), view).await;
+                if let Some(operation) = operation.take() {
+                    operation.retire().await;
+                }
+                retire_unstarted(command.take());
+                return Err(error);
+            }
+            Ok((view, Err(error))) => {
+                QueryOperation::retire_view(query_operation.as_deref(), view).await;
+                if let Some(operation) = operation.take() {
+                    operation.retire().await;
+                }
+                retire_unstarted(command.take());
+                return Err(failure(protected_error(error)));
+            }
+            Err(error) => {
+                if let Some(operation) = operation.take() {
+                    operation.retire().await;
+                }
+                // A rejected/detached job may already own native retirement.
+                // Its actual issued witness, never the waiter's failure, is
+                // the only permission to retire this physical attempt guard.
+                if witness.has_retired() {
+                    retire_unstarted(command.take());
+                }
+                return Err(failure(error));
+            }
+        };
+        let view_token = owned.payload.view_token.clone();
+        let (context, info, work, staging_identity) =
+            command.map_or((None, None, None, None), |mut command| {
+                command.info.view = latent_executor::transaction::ViewIdentity {
+                    namespace: scope.namespace.0.clone(),
+                    incarnation: scope.incarnation.to_string(),
+                    version: view_token.clone(),
+                    state_schema: scope.state_schema.clone(),
+                };
+                (
+                    Some(command.context),
+                    Some(command.info),
+                    Some(command.work),
+                    Some(command.staging_identity),
+                )
+            });
+        Ok(Arc::new(StateTransactionHost {
+            activation,
+            mode,
+            scope,
+            view_token,
+            authorization,
+            #[cfg(target_os = "linux")]
+            local_payloads: read_payload
+                .as_ref()
+                .map(|_| Arc::new(Mutex::new(Default::default()))),
+            read_payload,
+            store,
+            session: Mutex::new(Some(owned)),
+            witness,
+            physical: Mutex::new(Some(Physical {
+                operation,
+                query_operation,
+                work,
+            })),
+            acquired: AtomicU8::new(0),
+            released: AtomicBool::new(false),
+            guest_closed: AtomicBool::new(false),
+            technical_fault: AtomicBool::new(false),
+            result_unavailable_after_return: AtomicBool::new(false),
+            deferred_guest_cleanup: Mutex::new(None),
+            context,
+            command: info,
+            staging_identity,
+            staging_observer: Mutex::new(None),
+            effects,
+            time,
+            retained_bytes,
+            memory: retained_memory,
+        }))
     }
 }
 

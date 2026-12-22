@@ -440,16 +440,24 @@ python3 -m tools.performance.state_trace --installation "$installation" \
 ```
 
 This runs command, read-only and mixed windows. Only the command-only
-rate changes with `--rate`. Each stage summary includes the 16 warmup
-commands, so even the read-only trace contains commits. The client
-window excludes warmup. The node correlates spans using its own numeric
-activation keys. Use the per-event and per-activation distributions
-separately. Overlapping phases are not additive.
+rate changes with `--rate`. Set `--offers` to a multiple of four from
+64 to 2,048. The command-only window stops at 1,024 offers to stay within
+the same retained-history budget as the scored comparison. Through 512
+offers the node traces every activation. Longer windows sample by a
+process-local hash of the activation ID. The reported stride grows to
+four at 2,048 offers. This avoids always sampling the write in the
+four-request cycle. Inspect the event counts and any contention losses.
+The tool rejects an overflowing trace. The client still counts every
+offer and excludes the 16 warmup commands. Stage summaries can include
+warmup commits even in the read-only window. Per-event and per-activation
+distributions answer different questions. Overlapping spans are not additive.
 
 - Compare `TxTurn` and `StoreQueue` before attributing a delay to storage.
   The former waits briefly for a preceding unkeyed publication. The latter
   measures queue residence until a worker starts or rejects that job.
-- Compare `TxNamespace`, `TxHostOpen` and `TxRetire` for fresh snapshots.
+- A fresh query checks the namespace inside the opening job. Its
+  `TxHostOpen` includes `TxNamespace`. A command checks its namespace
+  separately before publication. Compare `TxRetire` for the cleanup cost.
   `TxPrepareClaim` and `TxPrepareResult` include envelope construction.
 - Each successful ordinary write publishes its claim and its completion
   separately. `StoreBatchBytes` counts logical key and value bytes checked

@@ -55,6 +55,17 @@ class CounterTests(unittest.TestCase):
                     counter.build(Path(directory) / "fixture", contracts)
         self.assertEqual(placement, [{1, 3, 5, 7}, initial])
 
+    def test_state_trace_samples_long_windows_and_bounds_retained_commands(self):
+        from tools.performance.state_trace import windows
+
+        for size, stride in ((64, 1), (512, 1), (516, 2), (1024, 2), (1028, 3), (2048, 4)):
+            self.assertEqual(windows(size, 65), [
+                ("commands", min(size, 1024), 65, min(stride, 2)),
+                ("read-only", size, 40, stride), ("mixed", size, 40, stride)])
+        for size, rate in ((65, 40), (2052, 40), (256, 1), (64, 351)):
+            with self.assertRaises(ValueError):
+                windows(size, rate)
+
     def test_installed_trace_uses_local_identity_and_retains_loss(self):
         from tools.performance.state_trace import summarize
 
@@ -75,6 +86,10 @@ class CounterTests(unittest.TestCase):
             self.assertEqual(report["per_request_us"]["StoreCommit"]["p50"], 52)
             self.assertEqual(report["counts"]["StoreBatchBytes"]["sum"], 6420)
             self.assertNotIn("transport_residual_us", report)
+            output.write_text("\n".join(["lsf.stages.v1 4 0 0 0", *rows[1:]]), encoding="ascii")
+            self.assertEqual(summarize(output, 4)["stride"], 4)
+            with self.assertRaises(ValueError):
+                summarize(output, 1)
             for changed in ("lsf.stages.v1 1 0 1 0", "lsf.stages.v1 64 0 0 0"):
                 output.write_text("\n".join([changed, *rows[1:]]), encoding="ascii")
                 with self.assertRaises(ValueError):

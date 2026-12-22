@@ -46,14 +46,7 @@ pub(super) fn configuration(
         return Err(StateFailure::PermissionDenied);
     }
     let budget = &authorization.budget;
-    let read_bytes = usize::try_from(budget.granted().state_read_bytes.min(4 * 1024 * 1024))
-        .map_err(|_| StateFailure::ReadBudgetExhausted)?;
-    let staged_bytes =
-        usize::try_from(budget.granted().state_write_bytes.clamp(1, 8 * 1024 * 1024))
-            .map_err(|_| StateFailure::WriteBudgetExhausted)?;
-    if read_bytes < 1024 {
-        return Err(StateFailure::ReadBudgetExhausted);
-    }
+    let (read_bytes, staged_bytes, retained_bytes) = reservation(budget)?;
     let age = budget
         .deadline()
         .remaining_at(Instant::now())
@@ -69,11 +62,27 @@ pub(super) fn configuration(
         host_calls: authorization.authority.ceiling().operations.clamp(1, 256),
         ..SessionLimits::default()
     };
-    let retained_bytes = u64::try_from(read_bytes + staged_bytes * 2 + 3 * 1024 * 1024)
-        .map_err(|_| StateFailure::Unavailable)?;
     Ok((mode, limits, retained_bytes))
 }
 
+// Query admission reserves the complete payload before opening its view.
+// Only the immutable grant determines this charge. Live authority and age
+// are checked inside the opening job before any guest reads.
+pub(super) fn reservation(
+    budget: &latent_core::ActivationBudget,
+) -> Result<(usize, usize, u64), StateFailure> {
+    let read_bytes = usize::try_from(budget.granted().state_read_bytes.min(4 * 1024 * 1024))
+        .map_err(|_| StateFailure::ReadBudgetExhausted)?;
+    let staged_bytes =
+        usize::try_from(budget.granted().state_write_bytes.clamp(1, 8 * 1024 * 1024))
+            .map_err(|_| StateFailure::WriteBudgetExhausted)?;
+    if read_bytes < 1024 {
+        return Err(StateFailure::ReadBudgetExhausted);
+    }
+    let retained_bytes = u64::try_from(read_bytes + staged_bytes * 2 + 3 * 1024 * 1024)
+        .map_err(|_| StateFailure::Unavailable)?;
+    Ok((read_bytes, staged_bytes, retained_bytes))
+}
 pub(super) struct ViewPreconditions<'a> {
     pub records: &'a [Precondition],
     pub minimum: Option<&'a [u8]>,

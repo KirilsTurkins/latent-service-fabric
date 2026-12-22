@@ -120,6 +120,23 @@ struct OwnedSession {
 // has been destroyed, even if the activation/completion waiter is lost.
 struct QueryOperation(Mutex<Option<ProtectedStoreOperation>>);
 
+impl QueryOperation {
+    // An owned rejected opening never admitted the guest or attached any
+    // payload work. Hand its pin to the view just as for a closed query.
+    // If custody cannot transfer, the original owner still holds the pin.
+    fn retire_view(
+        query: Option<&Self>,
+        view: ProtectedStoreView,
+    ) -> latent_state::store_io::StoreIoRetirement {
+        if let Some(query) = query {
+            if let Ok(mut operation) = query.0.lock() {
+                return view.retire_with_operation(&mut operation);
+            }
+        }
+        view.retire()
+    }
+}
+
 impl Drop for QueryOperation {
     fn drop(&mut self) {
         if let Ok(slot) = self.0.get_mut() {
@@ -270,11 +287,7 @@ impl StateTransactionHost {
                 .lock()
                 .ok()
                 .and_then(|owner| owner.as_ref()?.query_operation.clone());
-            if let Some(query) = query {
-                if let Ok(mut operation) = query.0.lock() {
-                    return view.retire_with_operation(&mut operation);
-                }
-            }
+            return QueryOperation::retire_view(query.as_deref(), view);
         }
         view.retire()
     }

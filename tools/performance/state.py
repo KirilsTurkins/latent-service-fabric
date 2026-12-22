@@ -43,14 +43,15 @@ class Trial:
         self.node, self.control, self.driver = node, control, driver
         self.placement = dict(enforce=enforce, cpus=cpus, client_cpus=client_cpus)
 
-    def sample(self, mode, count, rate, *, audit=False, diagnostic=None):
+    def sample(self, mode, count, rate, *, audit=False, diagnostic=None, diagnostic_stride=1):
         started = time.monotonic_ns()
         with tempfile.TemporaryDirectory(dir=self.folder) as temporary:
             from .product import select
             fixture = installed.clone(self.source, Path(temporary), state=True)
             select(fixture, self.engine)
             steps = (self.node, self.control, fixture)
-            with installed.serve(*steps, **self.placement, diagnostic=diagnostic) as server:
+            with installed.serve(*steps, **self.placement, diagnostic=diagnostic,
+                                 diagnostic_stride=diagnostic_stride) as server:
                 prepare(server)
                 initial = inspect(server)
                 if (initial["generation"], initial["commandCount"], initial["pendingEffectCount"]) != (1, 0, 0):
