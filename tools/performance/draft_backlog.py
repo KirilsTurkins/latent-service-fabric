@@ -20,6 +20,29 @@ def status(operator):
     return row
 
 
+def observed_backlog(operator, expected, *, paused):
+    # InspectDispatcher publishes aggregate counts on the dispatcher's poll
+    # interval, including during a pause. Inspect only. Never repeat an edit
+    # or a control operation to make the sampled count catch up.
+    deadline = time.monotonic() + 3
+    generation = None
+    for _ in range(24):
+        row = status(operator)
+        require(row["paused"] is paused and not row["pendingControl"], "unexpected dispatcher control")
+        if generation is None:
+            generation = row["generation"]
+        require(row["generation"] == generation, "dispatcher generation changed")
+        count = int(row["pendingEffects"])
+        require(count >= 0, "invalid pending effect count")
+        if int(row["countsObservedAtUnixMillis"]) > 0 and count == expected:
+            return row
+        require(not paused or count <= expected, "extra paused effects")
+        if time.monotonic() + 0.1 >= deadline:
+            break
+        time.sleep(0.1)
+    raise ValueError(f"dispatcher expected {expected} pending effects, last observed {count}")
+
+
 def control(operator, action):
     generation = status(operator)["generation"]
     op = "draft-dispatch-" + action
@@ -102,7 +125,7 @@ def run(draft, admission, broker, sink, qualification, first, version, *, foregr
     if foreground:
         from .draft_pressure import ACTIVE, idle
 
-        require(int(status(operator)["pendingEffects"]) == 0, "backlog before idle measurement")
+        observed_backlog(operator, 0, paused=False)
         empty = idle(draft.root)
     control(operator, "pause")
     results = {"editNs": [], "queryNs": []}
@@ -111,13 +134,11 @@ def run(draft, admission, broker, sink, qualification, first, version, *, foregr
         original, version = update(client, revision, version, results)
         pending.append(original)
     expected = len(pending) * 2
-    before = status(operator)
-    require(before["paused"] and int(before["pendingEffects"]) == expected, "wrong paused backlog")
+    before = observed_backlog(operator, expected, paused=True)
     results.update(pending=expected, oldestMillis=before["oldestUnresolvedAgeMillis"])
     restart(draft, admission, results)
     client = Client(draft, admission)
-    after = status(operator)
-    require(after["paused"] and int(after["pendingEffects"]) == expected, "queue lost across restart")
+    observed_backlog(operator, expected, paused=True)
     verify_recipients(broker, sink, qualification, [first])
     start = time.monotonic_ns()
     control(operator, "resume")
@@ -132,7 +153,6 @@ def run(draft, admission, broker, sink, qualification, first, version, *, foregr
     verify_recipients(broker, sink, qualification, commits)
     results.update(acknowledged=len(rows), commits=len(pending), posts=len(commits), events=len(commits))
     if foreground:
-        remaining = int(status(operator)["pendingEffects"])
-        require(remaining == 0, "outstanding effects after drain")
+        remaining = int(observed_backlog(operator, 0, paused=False)["pendingEffects"])
         results.update(remaining=remaining, idleBefore=empty, idleAfter=idle(draft.root), postReplyDelayMs=120)
     return results

@@ -194,7 +194,9 @@ class Measurements(unittest.TestCase):
         import json
         source, head = 'a' * 40, 'b' * 40
         check = {'filename': 'tools/experience/article.py', 'status': 'modified'}
-        allowed = dict(status='ahead', base=source, head=head, files=[check])
+        observer = dict(check, filename='tools/performance/draft_backlog.py')
+        test = dict(check, filename='tools/tests/test_performance_draft.py')
+        allowed = dict(status='ahead', base=source, head=head, files=[check, observer, test])
         with patch.object(subprocess, 'check_output') as compare:
             package.verify_revision(source, source)
             compare.assert_not_called()
@@ -203,7 +205,9 @@ class Measurements(unittest.TestCase):
             self.assertIn(f'{source}...{head}', compare.call_args.args[0][2])
             for bad in (dict(status='diverged'), dict(base=head), dict(head=source), dict(files=[]),
                         dict(files=[check] * 300), dict(files=[dict(check, status='renamed')]),
-                        dict(files=[check, dict(check, filename='tools/lsf_launcher.py')])):
+                        dict(files=[observer, dict(check, filename='tools/performance/score.py')]),
+                        dict(files=[observer, dict(check, filename='tools/dev_workflow/service.py')]),
+                        dict(files=[observer, dict(check, filename='tools/lsf_launcher.py')])):
                 compare.return_value = json.dumps(allowed | bad)
                 with self.assertRaisesRegex(DevError, 'candidate changed'):
                     package.verify_revision(source, head)
