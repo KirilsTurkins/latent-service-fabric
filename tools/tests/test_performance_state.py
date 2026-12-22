@@ -55,14 +55,16 @@ class CounterTests(unittest.TestCase):
                     counter.build(Path(directory) / "fixture", contracts)
         self.assertEqual(placement, [{1, 3, 5, 7}, initial])
 
-    def test_state_trace_samples_long_windows_and_bounds_driver_time(self):
-        from tools.performance.state_trace import sample_stride
+    def test_state_trace_samples_long_windows_and_bounds_retained_commands(self):
+        from tools.performance.state_trace import windows
 
         for size, stride in ((64, 1), (512, 1), (516, 2), (1024, 2), (1028, 3), (2048, 4)):
-            self.assertEqual(sample_stride(size, 40), stride)
-        for size, rate in ((65, 40), (2048, 10), (2052, 40), (256, 1), (64, 351)):
+            self.assertEqual(windows(size, 65), [
+                ("commands", min(size, 1024), 65, min(stride, 2)),
+                ("read-only", size, 40, stride), ("mixed", size, 40, stride)])
+        for size, rate in ((65, 40), (2052, 40), (256, 1), (64, 351)):
             with self.assertRaises(ValueError):
-                sample_stride(size, rate)
+                windows(size, rate)
 
     def test_installed_trace_uses_local_identity_and_retains_loss(self):
         from tools.performance.state_trace import summarize

@@ -441,7 +441,8 @@ python3 -m tools.performance.state_trace --installation "$installation" \
 
 This runs command, read-only and mixed windows. Only the command-only
 rate changes with `--rate`. Set `--offers` to a multiple of four from
-64 to 2,048 and keep the command window within 180 seconds. Through 512
+64 to 2,048. The command-only window stops at 1,024 offers to stay within
+the same retained-history budget as the scored comparison. Through 512
 offers the node traces every activation. Longer windows sample by a
 process-local hash of the activation ID. The reported stride grows to
 four at 2,048 offers. This avoids always sampling the write in the
