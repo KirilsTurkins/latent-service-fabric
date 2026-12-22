@@ -1,4 +1,5 @@
 /target/
+/tools/native-fixture/target/
 /.zig-cache/
 __pycache__/
 # Share only the reviewed IntelliJ project model. Workspace, SDK paths,
