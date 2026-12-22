@@ -87,6 +87,7 @@ def deploy(draft, layout, current, endpoint, inputs):
     started = time.monotonic_ns()
     draft.call("up")
     ready = draft.call("deploy", publishOnly=True)
+    draft.measurements["component"] = ready["componentDigest"]
     draft.call("down")
     node = state.load(layout.node.parent, layout.node.name)
     node["state"]["createIfMissing"] = False

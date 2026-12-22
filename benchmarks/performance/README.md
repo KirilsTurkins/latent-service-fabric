@@ -808,3 +808,14 @@ Portable components do not expose an equivalent first-instruction or
 handler-entry clock in every language. Use the stage probe for engine
 preparation, instance and teardown attribution. Child calls and outbound
 requests are subsets of host calls.
+
+In the same job, `comparison.orderDraft` records a separate end-to-end
+trial for each installed toolkit. A new transaction project selects the
+signed kit. Its verified helper builds the draft and counter inspector,
+starts the private runtime and runs the same two-editor race against
+private HTTPS and JetStream recipients. Each side must resolve an accepted
+request whose reply was lost, verify fresh reads and replays, and drain
+eight held effects across restart. The result includes the component,
+helper and kit identities, build, deployment, observation and recovery
+times. These two builds can differ. Use this row for the full installed
+journey and the fixed greeting and shipping rows for node attribution.

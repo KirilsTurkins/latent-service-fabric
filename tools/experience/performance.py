@@ -112,8 +112,9 @@ def run(support, work, projects, candidate, verifier, language, report, *, guest
                             'driver': digest((support / 'experience.pyz').read_bytes())}
     if guests:
         require(candidate.backend == 'linux', 'guest comparison requires Linux')
-        from . import guest_cost
+        from . import draft_cost, guest_cost
         report['comparison']['guests'] = guest_cost.run(clients, folders, language)
+        report['comparison']['orderDraft'] = draft_cost.run(support, clients, folders, language)
         return
     for pair in range(PAIRS):
         for side in list(clients)[::1 if pair % 2 == 0 else -1]:

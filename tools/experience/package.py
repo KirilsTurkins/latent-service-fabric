@@ -50,6 +50,13 @@ def probe(destination, *, selection_hash=None):
     modules = [*SUPPORT, *('dev_workflow/' + name for name in VALIDATION)]
     modules.extend('experience/' + path.stem for path in sorted((ROOT / 'tools/experience').glob('*.py'))
                    if path.name not in ('package.py', 'linux_host.py'))
+    # Only the transaction observers and their HTTPS peer. Both the project
+    # generator and the backend come from each verified installation.
+    modules.extend('performance/' + name for name in (
+        '__init__', 'draft', 'draft_backlog', 'draft_client', 'draft_deploy', 'draft_peers',
+        'draft_race', 'draft_workspace'))
+    modules.extend('java_transaction_qualification/' + name for name in (
+        '__init__', 'current_recipient', 'inputs', 'provider'))
     files = {'tools/' + name + '.py': (ROOT / 'tools' / (name + '.py')).read_bytes() for name in modules}
     from . import article
     for language in article.LANGUAGES:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 from contextlib import contextmanager
+from pathlib import Path
 import selectors
 import subprocess
 import sys
@@ -11,7 +12,8 @@ import time
 from tools import dev_packaged_transaction_peer as peer
 from tools.dev_workflow import paths
 from tools.dev_workflow.common import decode, require
-from .plan import ROOT
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 @contextmanager
@@ -26,11 +28,11 @@ def recipients(outside, endpoint, *, disconnect=False):
                 "disposable draft stream required")
         process = subprocess.Popen([
             sys.executable, "-I", "-B", "-c",
-            'import sys,runpy;sys.path.insert(0,".");'
+            'import sys,runpy;sys.path.insert(0,sys.argv.pop(1));'
             'runpy.run_module("tools.java_transaction_qualification.current_recipient",run_name="__main__")',
-            "--session", "1", "--profile", "order-draft", "--root", sink, "--credential-file",
+            ROOT, "--session", "1", "--profile", "order-draft", "--root", sink, "--credential-file",
             outside / "http-credential", "--tls", outside / "tls", "--declaration", outside / "https.json",
-            "--deadline", str(time.monotonic() + 500)], cwd=ROOT, stdin=subprocess.DEVNULL,
+            "--deadline", str(time.monotonic() + 500)], cwd=sink, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
             with selectors.DefaultSelector() as selector:

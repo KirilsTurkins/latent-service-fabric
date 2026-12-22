@@ -219,10 +219,38 @@ class Measurements(unittest.TestCase):
         self.assertIn(b'candidate selection changed', result.stderr)
         self.assertFalse((self.root / 'work').exists())
 
+    def test_draft_observer_uses_only_the_installed_helper_of_the_selected_kit(self):
+        from tools.dev_workflow import state
+        from tools.dev_workflow.common import digest
+        from tools.experience import draft_cost
+
+        store = self.root
+        folder = store / ('distribution-' + 'b' * 64) / 'inputs'
+        (folder / 'frontend').mkdir(parents=True, mode=0o700)
+        helper = folder / 'frontend/helper.pyz'
+        helper.write_bytes(b'installed')
+        name = 'kit-' + '8' * 64 + '.json'
+        row = dict(language='go', backend='linux', profile='transaction', directory=str(folder),
+                   helper=digest(b'installed'), source='3' * 40)
+        state.atomic(store, name, row)
+        state.atomic(store, 'current-go-transaction.json', {'selection': name})
+        self.assertEqual(draft_cost.installed(store, row['source'], 'go'), (row, b'installed'))
+        with self.assertRaisesRegex(DevError, 'wrong installed'):
+            draft_cost.installed(store, '9' * 40, 'go')
+        helper.write_bytes(b'unrelated')
+        with self.assertRaisesRegex(DevError, 'helper changed'):
+            draft_cost.installed(store, row['source'], 'go')
+        state.atomic(store, 'current-go-transaction.json', {'selection': '../' + name})
+        with self.assertRaisesRegex(DevError, 'invalid transaction selector'):
+            draft_cost.installed(store, row['source'], 'go')
+
     def test_isolated_zipapp_imports_without_project_code_sdk_or_checkout(self):
         binary = self.root / 'experience.pyz'
         package.probe(binary)
         with zipfile.ZipFile(binary) as reader:
+            self.assertIn('tools/performance/draft.py', reader.namelist())
+            self.assertIn('tools/java_transaction_qualification/current_recipient.py', reader.namelist())
+            self.assertNotIn('tools/dev_workflow/compact_revisions.py', reader.namelist())
             for path in reader.namelist():
                 self.assertFalse(path.endswith(('compact_project.py', 'helper.py', '.wit', '.wasm', '.exe')))
                 self.assertNotIn('sdk/', path)
