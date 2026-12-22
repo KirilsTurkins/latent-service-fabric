@@ -26,6 +26,10 @@ use latent_state::{
     store_io::StoreIoKind,
 };
 use sha2::{Digest, Sha256};
+mod query;
+
+const NAMESPACE_SCRATCH: u64 = 8192;
+
 enum PendingPublication {
     New(latent_commit::atomic::AdmittedCommand),
     Existing(CommandRecord),
@@ -236,11 +240,22 @@ impl NativeTransactionAdmission {
         )?;
         let bytes = retention.request_bytes();
         *self.retention.lock().map_err(|_| authorization::denied())? = Some(Arc::clone(&retention));
-        if selection.mode == TransactionOperationMode::StrictCommand
-            && selection.entity.is_none()
-            && selection.retry.is_none()
-            && self.inbox.is_none()
-        {
+        match selection.mode {
+            TransactionOperationMode::FreshQuery => {
+                let scope = selected_scope(&selection, envelope, &source.state_schema);
+                drop(initial.after);
+                return self
+                    .open_query(
+                        selection,
+                        scope,
+                        self.seal_inputs(envelope, budget)?,
+                        initial.before,
+                    )
+                    .await;
+            }
+            TransactionOperationMode::StrictCommand => {}
+        }
+        if selection.entity.is_none() && selection.retry.is_none() && self.inbox.is_none() {
             if let Some(control) = control.as_ref() {
                 let remaining = budget
                     .deadline()
@@ -258,10 +273,7 @@ impl NativeTransactionAdmission {
         }
         let mut claim_changes = None;
         let mut replay_probe = None;
-        if selection.mode == TransactionOperationMode::StrictCommand
-            && selection.entity.is_some()
-            && selection.retry.is_none()
-        {
+        if selection.entity.is_some() && selection.retry.is_none() {
             // Subscribe before the lookup so a claim published between the
             // snapshot and queue registration cannot be missed.
             claim_changes = Some(self.owners.lanes.claim_changes());
@@ -274,8 +286,8 @@ impl NativeTransactionAdmission {
         // Pending command publication updates the namespace generation. Wait
         // before that write, then read and seal a fresh namespace. Duplicates
         // still use the ordinary durable admission/replay path after selection.
-        let lane = if selection.mode == TransactionOperationMode::StrictCommand {
-            self.acquire_entity_lane(
+        let lane = self
+            .acquire_entity_lane(
                 &selection,
                 envelope,
                 budget,
@@ -284,10 +296,7 @@ impl NativeTransactionAdmission {
                 replay_probe,
                 selected_source,
             )
-            .await?
-        } else {
-            None
-        };
+            .await?;
         let reading = sample.span(Stage::TxNamespace);
         let namespace = observation::platform(
             Phase::NamespaceRead,
@@ -304,11 +313,10 @@ impl NativeTransactionAdmission {
             Phase::InitialSeal,
             self.seal(initial.before, namespace, envelope, budget, None),
         )?;
-        let mode = selection.mode == TransactionOperationMode::StrictCommand;
-        self.retain_response_authority(Arc::clone(&before), !mode)?;
+        self.retain_response_authority(Arc::clone(&before), false)?;
         let scope = selected_scope(&selection, envelope, &source.state_schema);
         let mut _claim_notification = None;
-        let authorization = if mode {
+        let authorization = {
             let role = CommandRole::capture(&self.owners.command).map_err(atomic)?;
             if let Some(lane) = lane {
                 role.bind_lane(lane).map_err(atomic)?;
@@ -378,15 +386,12 @@ impl NativeTransactionAdmission {
             )?;
             authorization.authorize("info", 0, 0, || Ok(()))?;
             authorization
-        } else {
-            drop(initial.after);
-            before
         };
-        self.retain_response_authority(Arc::clone(&authorization), !mode)?;
+        self.retain_response_authority(Arc::clone(&authorization), false)?;
         let _opening = sample.span(Stage::TxHostOpen);
         observation::platform(
             Phase::HostOpen,
-            self.open_host(envelope, selection, scope, authorization)
+            self.open_command(envelope, selection, scope, authorization)
                 .await,
         )
     }
@@ -580,15 +585,14 @@ impl NativeTransactionAdmission {
         }
     }
 
-    async fn open_host(
+    async fn open_command(
         &self,
         envelope: &ActivationEnvelope,
         selection: TransactionSelection,
         scope: StateScope,
         authorization: Arc<StateAuthorization>,
     ) -> Result<Arc<dyn TransactionHost>, PlatformError> {
-        let mode = scope.mode == StateMode::Command;
-        let command = if mode {
+        let command = {
             let state = self.state.lock().map_err(|_| authorization::denied())?;
             let State::Pending {
                 claim: Some(claim), ..
@@ -596,28 +600,24 @@ impl NativeTransactionAdmission {
             else {
                 return Err(authorization::denied());
             };
-            Some(
-                CommandHostSelection::from_claim(
-                    claim,
-                    ViewIdentity {
-                        namespace: scope.namespace.0.clone(),
-                        incarnation: scope.incarnation.to_string(),
-                        version: Vec::new(),
-                        state_schema: scope.state_schema.clone(),
-                    },
-                )
-                .map_err(atomic)?,
+            CommandHostSelection::from_claim(
+                claim,
+                ViewIdentity {
+                    namespace: scope.namespace.0.clone(),
+                    incarnation: scope.incarnation.to_string(),
+                    version: Vec::new(),
+                    state_schema: scope.state_schema.clone(),
+                },
             )
-        } else {
-            None
+            .map_err(atomic)?
         };
         let host = StateTransactionHost::open(
             Arc::clone(&self.owners.store),
             Arc::clone(&authorization),
             envelope.activation_id.clone(),
             scope,
-            command,
-            mode.then(|| self.owners.effects.clone()),
+            Some(command),
+            Some(self.owners.effects.clone()),
             Arc::clone(&self.owners.time),
             selection.expected_versions,
             selection.minimum_view_version,
@@ -628,30 +628,15 @@ impl NativeTransactionAdmission {
             if failure == latent_executor::transaction::StateFailure::Conflict {
                 self.record_pre_host_conflict(&authorization, envelope);
             }
-            error(
-                match failure {
-                    latent_executor::transaction::StateFailure::Conflict => {
-                        latent_core::PlatformErrorCode::StateConflict
-                    }
-                    latent_executor::transaction::StateFailure::PermissionDenied => {
-                        latent_core::PlatformErrorCode::PermissionDenied
-                    }
-                    _ => latent_core::PlatformErrorCode::Unavailable,
-                },
-                "transaction-host-unavailable",
-            )
+            open_error(failure)
         })?;
-        let result = if mode {
+        let result = {
             let mut state = self.state.lock().map_err(|_| authorization::denied())?;
             let State::Pending { claim, .. } = &mut *state else {
                 return Err(authorization::denied());
             };
             TransactionAdmissionResult::Command {
                 claim: claim.take().ok_or_else(authorization::denied)?,
-                host: Arc::clone(&host),
-            }
-        } else {
-            TransactionAdmissionResult::Query {
                 host: Arc::clone(&host),
             }
         };
@@ -667,34 +652,18 @@ impl NativeTransactionAdmission {
         let tenant = tenant.clone();
         let namespace = StateNamespaceId(selection.namespace.clone());
         let retention = self.retained_capacity()?;
-        let result = self
-            .owners
+        self.owners
             .store
-            .with_store_retaining(StoreIoKind::Read, 8192, retention, move |store| {
-                let view = store.snapshot()?;
-                match latent_state::recovery::require_ready(&view) {
-                    Ok(()) => {}
-                    Err(latent_state::embedded::StoreError::Unavailable) => {
-                        return Ok(Err(
-                            latent_state::namespace::NamespaceError::RecoveryRequired,
-                        ));
-                    }
-                    Err(error) => return Err(error),
-                }
-                Ok(NamespaceCatalog::read_in(&view, &tenant, &namespace))
-            })
-            .map_err(|_| atomic(latent_commit::atomic::AtomicError::RecoveryRequired))?
+            .with_store_retaining(
+                StoreIoKind::Read,
+                NAMESPACE_SCRATCH,
+                retention,
+                move |store| current_namespace(&store.snapshot()?, &tenant, &namespace),
+            )
+            .map_err(|_| atomic(AtomicError::RecoveryRequired))?
             .await
-            .map_err(|_| atomic(latent_commit::atomic::AtomicError::RecoveryRequired))?
-            .map_err(|_| atomic(latent_commit::atomic::AtomicError::RecoveryRequired))?;
-        result
-            .map_err(|failure| match failure {
-                latent_state::namespace::NamespaceError::RecoveryRequired => {
-                    atomic(AtomicError::RecoveryRequired)
-                }
-                _ => authorization::denied(),
-            })?
-            .ok_or_else(authorization::denied)
+            .map_err(|_| atomic(AtomicError::RecoveryRequired))?
+            .map_err(|_| atomic(AtomicError::RecoveryRequired))?
     }
     pub(super) fn seal(
         &self,
@@ -704,46 +673,25 @@ impl NativeTransactionAdmission {
         budget: &ActivationBudget,
         role: Option<Arc<CommandRole>>,
     ) -> Result<Arc<StateAuthorization>, PlatformError> {
-        let lifecycle = self
-            .owners
-            .namespaces
-            .lifecycle()
-            .pin(&namespace)
-            .map_err(|_| authorization::denied())?;
-        let authority = Arc::new(NamespaceAuthority::seal_retained(
-            &self.owners.policy,
-            initial,
-            &namespace,
-            NamespaceAdmission {
-                activation: envelope.activation_id.clone(),
-                deadline: budget
-                    .deadline()
-                    .monotonic()
-                    .ok_or_else(authorization::denied)?,
-                recovery: &self.installation.recovery,
-                state_schema: &self.installation.declaration.state_schema,
-            },
-            lifecycle,
-        )?);
-        let authorization = StateAuthorization::new_with_intents(
-            Arc::clone(&self.owners.policy),
-            authority,
-            namespace,
-            envelope.principal.clone(),
-            envelope.target.service.0.clone(),
-            self.installation.publication.clone(),
-            Arc::clone(&self.installation.state),
-            self.installation.intents.clone(),
-            budget.clone(),
-        )?;
-        let authorization = authorization
-            .with_retention(self.retained_capacity()?)
-            .with_ingress(self.ingress_fence.clone());
-        let authorization = match role {
-            Some(role) => authorization.with_command_role(role),
-            None => authorization,
-        };
-        Ok(Arc::new(authorization))
+        self.seal_inputs(envelope, budget)?
+            .issue(initial, namespace, role)
+    }
+
+    fn seal_inputs(
+        &self,
+        envelope: &ActivationEnvelope,
+        budget: &ActivationBudget,
+    ) -> Result<Seal, PlatformError> {
+        Ok(Seal {
+            owners: Arc::clone(&self.owners),
+            installation: Arc::clone(&self.installation),
+            activation: envelope.activation_id.clone(),
+            principal: envelope.principal.clone(),
+            service: envelope.target.service.0.clone(),
+            budget: budget.clone(),
+            retention: self.retained_capacity()?,
+            ingress_fence: self.ingress_fence.clone(),
+        })
     }
 
     async fn publish_pending(
@@ -984,6 +932,105 @@ impl NativeTransactionAdmission {
         }
     }
 }
+/// A small, owned copy of the inputs needed to seal the namespace on
+/// the same physical worker that acquired the snapshot. No guest input.
+struct Seal {
+    owners: Arc<super::TransactionAdmissionOwners>,
+    installation: Arc<super::TransactionInstallation>,
+    activation: latent_core::ActivationId,
+    principal: latent_core::InvocationPrincipal,
+    service: String,
+    budget: ActivationBudget,
+    retention: Arc<super::TransactionRetention>,
+    ingress_fence: Option<Arc<dyn super::TransactionIngressFence>>,
+}
+
+impl Seal {
+    fn issue(
+        self,
+        initial: OwnedPolicyDecision,
+        namespace: NamespaceRead,
+        role: Option<Arc<CommandRole>>,
+    ) -> Result<Arc<StateAuthorization>, PlatformError> {
+        let lifecycle = self
+            .owners
+            .namespaces
+            .lifecycle()
+            .pin(&namespace)
+            .map_err(|_| authorization::denied())?;
+        let authority = Arc::new(NamespaceAuthority::seal_retained(
+            &self.owners.policy,
+            initial,
+            &namespace,
+            NamespaceAdmission {
+                activation: self.activation,
+                deadline: self
+                    .budget
+                    .deadline()
+                    .monotonic()
+                    .ok_or_else(authorization::denied)?,
+                recovery: &self.installation.recovery,
+                state_schema: &self.installation.declaration.state_schema,
+            },
+            lifecycle,
+        )?);
+        let authorization = StateAuthorization::new_with_intents(
+            Arc::clone(&self.owners.policy),
+            authority,
+            namespace,
+            self.principal,
+            self.service,
+            self.installation.publication.clone(),
+            Arc::clone(&self.installation.state),
+            self.installation.intents.clone(),
+            self.budget,
+        )?;
+        let authorization = authorization
+            .with_retention(self.retention)
+            .with_ingress(self.ingress_fence);
+        let authorization = match role {
+            Some(role) => authorization.with_command_role(role),
+            None => authorization,
+        };
+        Ok(Arc::new(authorization))
+    }
+}
+
+fn current_namespace(
+    view: &latent_state::embedded::ReadView,
+    tenant: &latent_core::TenantId,
+    namespace: &StateNamespaceId,
+) -> Result<Result<NamespaceRead, PlatformError>, StoreError> {
+    match latent_state::recovery::require_ready(view) {
+        Ok(()) => {}
+        Err(StoreError::Unavailable) => return Ok(Err(atomic(AtomicError::RecoveryRequired))),
+        Err(error) => return Err(error),
+    }
+    Ok(NamespaceCatalog::read_in(view, tenant, namespace)
+        .map_err(|failure| match failure {
+            latent_state::namespace::NamespaceError::RecoveryRequired => {
+                atomic(AtomicError::RecoveryRequired)
+            }
+            _ => authorization::denied(),
+        })
+        .and_then(|record| record.ok_or_else(authorization::denied)))
+}
+
+fn open_error(failure: latent_executor::transaction::StateFailure) -> PlatformError {
+    error(
+        match failure {
+            latent_executor::transaction::StateFailure::Conflict => {
+                latent_core::PlatformErrorCode::StateConflict
+            }
+            latent_executor::transaction::StateFailure::PermissionDenied => {
+                latent_core::PlatformErrorCode::PermissionDenied
+            }
+            _ => latent_core::PlatformErrorCode::Unavailable,
+        },
+        "transaction-host-unavailable",
+    )
+}
+
 fn selected_scope(
     selection: &TransactionSelection,
     envelope: &ActivationEnvelope,

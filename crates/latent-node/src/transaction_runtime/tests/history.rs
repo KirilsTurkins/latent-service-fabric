@@ -97,6 +97,63 @@ async fn real_query_refuses_old_schema_or_recovery_history_without_business_chan
 }
 
 #[tokio::test]
+async fn sealed_query_keeps_one_view_across_publication_but_not_revocation() {
+    let fixture = Fixture::new().await;
+    let (first, request, limits) = fixture.invocation(true, "before-write");
+    let original = first.admit(&request, &limits).await.unwrap();
+    original.acquire(Mode::Query).unwrap();
+    let token = original.view_identity().unwrap().version;
+
+    let (command, envelope, budget) = fixture.invocation(false, "write");
+    let writer = command.admit(&envelope, &budget).await.unwrap();
+    writer.acquire(Mode::Command).unwrap();
+    writer
+        .put(b"counter".to_vec(), value(b"published"))
+        .await
+        .unwrap();
+    writer.finish_guest_access();
+    let _ = budget.finalize_at(None, std::time::Instant::now());
+    assert!(matches!(
+        command
+            .complete(success(b"done"), fixture.commit_control(&envelope, &budget))
+            .await,
+        ActivationOutcome::Succeeded(_)
+    ));
+    drop((writer, command));
+
+    // The first access happens after the commit. It must still read the
+    // snapshot bound to the returned token, never a later namespace.
+    assert!(original.read(b"counter".to_vec()).await.unwrap().is_none());
+    assert_eq!(original.view_identity().unwrap().version, token);
+    let (next, update, grant) =
+        fixture.invocation_with_minimum(true, "after-write", Some(token.clone()));
+    let current = next.admit(&update, &grant).await.unwrap();
+    current.acquire(Mode::Query).unwrap();
+    assert_ne!(current.view_identity().unwrap().version, token);
+    assert!(current.read(b"counter".to_vec()).await.unwrap().is_some());
+    fixture.revoke();
+    for host in [&original, &current] {
+        assert_eq!(
+            host.read(b"counter".to_vec()).await,
+            Err(StateFailure::PermissionDenied)
+        );
+        host.finish_guest_access();
+    }
+    for admission in [&first, &next] {
+        let TransactionAdmissionResult::Query { host } = admission.take_result().unwrap().unwrap()
+        else {
+            panic!("query host absent");
+        };
+        host.retire().await.unwrap();
+    }
+    drop((first, next, original, current));
+    assert!(fixture.native.snapshot().unwrap().physically_retired());
+    assert_eq!(fixture.rows(Family::Command).await, 1);
+    assert_eq!(fixture.rows(Family::State).await, 1);
+    fixture.shutdown().await;
+}
+
+#[tokio::test]
 async fn original_restored_store_refuses_queries_and_pending_before_review() {
     let fixture = Fixture::new().await;
     fixture.restore_paused().await;
