@@ -62,6 +62,18 @@ pub enum Stage {
     EncodeResult,
     StoreDrop,
     ReuseProof,
+    HttpQueue,
+    HttpDispatch,
+    HttpRequest,
+    HttpResolution,
+    HttpDnsHit,
+    HttpConnect,
+    HttpTls,
+    HttpReuse,
+    HttpHeaders,
+    HttpBody,
+    HttpReturn,
+    HttpAudit,
 }
 
 #[derive(Clone, Copy)]

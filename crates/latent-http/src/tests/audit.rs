@@ -2,13 +2,13 @@ use super::*;
 use latent_audit::*;
 use latent_core::TenantId;
 use std::time::Instant;
-struct Journal {
-    handle: AuditHandle,
+pub(super) struct Journal {
+    pub(super) handle: AuditHandle,
     worker: AuditWorker,
     _dir: tempfile::TempDir,
 }
 impl Journal {
-    fn new(maximum_records: usize) -> Self {
+    pub(super) fn new(maximum_records: usize) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let (handle, worker) = DirectoryPhase2AuditJournal::open(
             dir.path().join("audit"),
@@ -33,10 +33,13 @@ impl Journal {
             .unwrap());
     }
     async fn query(&self, tenant: &str) -> AuditPage {
+        self.page(tenant, None).await
+    }
+    pub(super) async fn page(&self, tenant: &str, cursor: Option<AuditCursor>) -> AuditPage {
         let request = AuditQueryRequest {
             scope: AuditScope::Tenant(TenantId(tenant.into())),
             filter: AuditFilter::default(),
-            cursor: None,
+            cursor,
             limit: 32,
             maximum_bytes: 32768,
         };
@@ -50,7 +53,7 @@ impl Journal {
             }
         }
     }
-    async fn drained(&self) {
+    pub(super) async fn drained(&self) {
         let deadline = Instant::now() + Duration::from_secs(2);
         while self.handle.snapshot().reserved_records != 0 && Instant::now() < deadline {
             tokio::task::yield_now().await;

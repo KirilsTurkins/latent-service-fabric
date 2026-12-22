@@ -101,6 +101,8 @@ impl Resolver {
             .try_lock()
             .map_err(|_| HttpError::Unavailable)?;
         if let Some(cached) = cached.filter(|c| Instant::now() < c.until) {
+            latent_core::measurement::Sample::current()
+                .record(latent_core::measurement::Stage::HttpDnsHit, 1);
             return Ok(cached.answers);
         }
         // Reserve before Name/Message parsing or any socket is allocated.

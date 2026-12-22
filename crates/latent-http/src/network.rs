@@ -171,6 +171,8 @@ async fn connect_for_settings(
                     *capture.lock().map_err(|_| HttpError::ConnectionFailed)? =
                         settings.reason.take().map(crate::reason::Reason::new);
                 }
+                latent_core::measurement::Sample::current()
+                    .record(latent_core::measurement::Stage::HttpReuse, 1);
                 return Ok(connection);
             }
         }
@@ -216,6 +218,8 @@ async fn connect_for_settings(
         let name = rustls::pki_types::ServerName::try_from(destination.origin.host.clone())
             .map_err(|_| HttpError::InvalidUrl)?;
         let connector = TlsConnector::from(Arc::clone(tls));
+        let _handshake = latent_core::measurement::Sample::current()
+            .span(latent_core::measurement::Stage::HttpTls);
         let stream = scope
             .wait(connector.connect_with(name, stream, |connection| {
                 connection.set_buffer_limit(Some(16384));

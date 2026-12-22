@@ -13,7 +13,7 @@ from .windows import distribution, quantile
 MICROS = {"BackendSetup", "Guest", "HostImports", "PostReturn", "Reclamation",
           "Classification", "BackendTotal"}
 COUNTS = {"InputBytes", "ReplyBytes", "HostCalls", "PrepareHit",
-          "CompileLeader", "CompileFollower", "ResolveRetry"}
+          "CompileLeader", "CompileFollower", "ResolveRetry", "HttpReuse", "HttpDnsHit"}
 
 
 def parse(path, inventory, *, batch_id=2):
@@ -30,7 +30,9 @@ def parse(path, inventory, *, batch_id=2):
                 raise ValueError("too many stage records")
             key, batch, attempt, stage, offset, number = line.split()
             batch, attempt, value = int(batch), int(attempt), int(number)
-            if (not stage.isalpha() or len(stage) > 40 or len(spans) + len(counts) > 64
+            new_stage = stage not in spans and stage not in counts
+            if (not stage.isalpha() or len(stage) > 40
+                    or (new_stage and len(spans) + len(counts) >= 65)
                     or not 0 <= int(key) < 2**64 or not 0 <= value < 2**64 or not 0 <= int(offset) < 2**64):
                 raise ValueError("invalid stage record")
             if batch != batch_id:

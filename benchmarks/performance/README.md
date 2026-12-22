@@ -544,6 +544,23 @@ streaming cases count bytes moved or copied at the host lowering boundary,
 excluding the separate copy into guest memory. See the [Angular workflow](../../docs/testing/angular-reference-workflow.md)
 for browser, uncached rendering and provider measurements.
 
+For outbound calls, run this test in its own process. The optional
+instrumentation adds clocks and stage summaries for attribution.
+
+```sh
+cargo test --locked --release -p latent-http --lib --features measurement-stages outbound_fixed_peer -- --ignored --nocapture --test-threads=1
+```
+
+Batches 1–5 use HTTP and 6–10 repeat the schedule with TLS. Each scheme
+starts with fresh connections for 32-byte and 32 KiB bodies, repeats both
+with reuse, then delays the peer by 5 ms for a 1 KiB response. Batch 11
+alternates two authorized callers with required audit and a DNS record
+that expires immediately. It checks the next resolution, later cache hits,
+one TLS connection and the complete audit sequence. Use `total_ns` with
+`useful` for throughput and `accepts` for connections. Dispatch includes
+authorization and initial audit, connect includes TLS, and the wait for
+headers includes the peer's delay. These times overlap.
+
 To check simultaneous renders with distinct principals, run
 `python3 -m tools.performance.render_tenants --bin "$runtime/bin" --fixture "$angular_fixture" --output "$results/tenants.json"`.
 Use a current signed fixture exported by `export_actual_angular_t1_fixtures`
