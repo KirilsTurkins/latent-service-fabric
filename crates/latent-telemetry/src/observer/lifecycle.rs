@@ -15,6 +15,7 @@ use crate::{
 use std::sync::Arc;
 
 const SPAN: &str = "latent.activation";
+const LOG_PREFIX: &str = "activation ";
 
 #[derive(Debug, Clone)]
 enum Details {
@@ -27,7 +28,6 @@ enum Details {
 #[derive(Debug, Clone)]
 enum Entry {
     Log {
-        body: String,
         severity: LogSeverity,
         timestamp: u64,
     },
@@ -90,7 +90,6 @@ impl LifecycleRecord {
             elapsed: micros(event.elapsed),
             details,
             entry: Entry::Log {
-                body: format!("activation {stage}"),
                 severity,
                 timestamp: event.occurred_at_unix_millis,
             },
@@ -164,7 +163,9 @@ impl LifecycleRecord {
             valid &= SPAN.len() <= limit && status.len() <= limit;
         }
         let size = match &self.entry {
-            Entry::Log { body, .. } => body.capacity(),
+            // Charge the exact public string even when a local record is
+            // evicted before anyone requests its text.
+            Entry::Log { .. } => LOG_PREFIX.len().checked_add(self.stage.len())?,
             Entry::Span { status, .. } => SPAN.len() + status.len(),
         };
         let mut bytes = size_of::<TelemetryRecord>()
@@ -191,12 +192,11 @@ impl LifecycleRecord {
         let trace = formatting::trace(&self.context, maximum);
         match self.entry {
             Entry::Log {
-                body,
                 severity,
                 timestamp,
             } => TelemetryRecord::Log(LogRecord {
                 severity,
-                body,
+                body: [LOG_PREFIX, self.stage].concat(),
                 trace: Some(trace),
                 attributes,
                 observed_at_unix_millis: timestamp,

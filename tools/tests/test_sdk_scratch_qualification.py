@@ -29,6 +29,8 @@ SECURITY_ACTION_PIN_INVERSES = (
 def historical_toolchain(value):
     """Restore reviewed tool version and release identities for archived workflow comparisons."""
     pins = (
+        ('dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4',
+         'dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5'),
         ('3.13.17', '3.13.5'),
         ('24.22.3', '24.19.0'),
         ('25.0.5.1+2', '25.0.4.1+1'),
@@ -313,7 +315,7 @@ class ScratchQualification(unittest.TestCase):
             self.assertLess(rust[0][0], cache[0][0])
             self.assertLess(cache[0][0], compiler)
             self.assertEqual(rust[0][1]['uses'],
-                             'dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5')
+                             'dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4')
             self.assertEqual(rust[0][1]['with']['targets'], 'wasm32-unknown-unknown')
             selected[name] = (rust[0][1], cache[0][1])
         self.assertEqual(selected['scratch-refusals'], selected['toolchain'])

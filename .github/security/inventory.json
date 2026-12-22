@@ -255,7 +255,7 @@
       ],
       "kind": "nuget-locked",
       "lock": "sdk/dotnet/Latent.Sdk.Transport/packages.lock.json",
-      "manifest_sha256": "cf3b553561118166458059e55588d48b49ff4dd2cea7e18de37b9ca4edd9ef8c",
+      "manifest_sha256": "06b78cf127c33de2df7acbe831c5f11e8c23af6a99a9e36c750d1b71ae5f11ea",
       "path": "sdk/dotnet/Latent.Sdk.Transport/Latent.Sdk.Transport.csproj",
       "runtime_identifier": "linux-x64"
     },
@@ -304,13 +304,13 @@
       "absent_when_directory_missing": "tools/fixtures/rust-lettre",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/Cargo.lock.in",
-      "sha256": "453d3a3d1f7b9a763eece95c941c6e9893cf7436632516542dded195332e48d5"
+      "sha256": "dcaa37647a00bf94fefc0cc733aef1049d86ce15d755410a43e881cad44f6f8b"
     },
     {
       "absent_when_directory_missing": "tools/fixtures/rust-lettre/starttls",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/starttls/Cargo.lock.in",
-      "sha256": "1807a3df67bedf780f1d5af7d52d8e7ac34e809aec5277ed4ae8b0f7ecf60022"
+      "sha256": "feda25c47c9fafbc765ea9bb4013cb5c6f17778247efe1527b044d4ba01c17c6"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control",

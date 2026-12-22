@@ -52,7 +52,7 @@ unsafe_code = "deny"
 [lints.clippy]
 all = "warn"
 [target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
-rustix = { version = "=1.1.6", features = ["fs"] }
+rustix = { version = "=1.1.7", features = ["fs"] }
 '''
         self.write(f"{boundary.STREAM_FACTORY}/Cargo.toml", manifest)
         self.write(f"{boundary.STREAM_FACTORY}/src/lib.rs", source)
@@ -66,8 +66,8 @@ rustix = { version = "=1.1.6", features = ["fs"] }
         for changed in (manifest.replace('unsafe_code = "deny"', 'unsafe_code = "allow"'),
                         manifest.replace('unsafe_code = "deny"', ''),
                         manifest.replace('name = "latent-stream-factory-native"', 'name = "unknown-native"'),
-                        manifest.replace('=1.1.6', '=1.1.5'),
-                        manifest.replace('=1.1.6', '=1.1.7'),
+                        manifest.replace('=1.1.7', '=1.1.6'),
+                        manifest.replace('=1.1.7', '=1.1.8'),
                         manifest + '\n[lib]\npath = "../outside.rs"\n',
                         manifest.replace('[package]', '[package]\nbuild = "../outside.rs"')):
             with self.subTest(manifest=changed):

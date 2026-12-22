@@ -21,8 +21,8 @@ pub(crate) struct InvocationAccounting {
 }
 
 impl InvocationAccounting {
-    pub(crate) fn new(
-        request: &ExecutionRequest,
+    pub(crate) fn new<D>(
+        request: &ExecutionRequest<D>,
         cancellation: &dyn ExecutionCancellation,
         clock: &dyn ActivationClock,
     ) -> Result<Self, PlatformError> {
@@ -171,9 +171,9 @@ impl InvocationAccounting {
     }
 }
 
-fn grant(
+fn grant<D>(
     profile: BudgetProfile,
-    request: &ExecutionRequest,
+    request: &ExecutionRequest<D>,
     original: Option<&EffectiveDeadline>,
     clock: &dyn ActivationClock,
 ) -> Result<EffectiveActivationBudget, PlatformError> {

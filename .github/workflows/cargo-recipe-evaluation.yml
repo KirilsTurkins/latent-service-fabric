@@ -36,7 +36,7 @@ jobs:
           python-version: 3.13.17
       - name: Install pinned validation dependencies
         run: python3 -m pip install --requirement tools/requirements.lock
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4 # 1.97.1
         with:
           components: rustfmt, clippy
           targets: wasm32-wasip2,wasm32-unknown-unknown
@@ -98,7 +98,7 @@ jobs:
           python3 -m pip install --requirement tools/requirements.lock
           sudo apt-get update
           sudo apt-get install --no-install-recommends --yes fish
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4 # 1.97.1
         with:
           components: rustfmt, clippy
           targets: wasm32-wasip2,wasm32-unknown-unknown

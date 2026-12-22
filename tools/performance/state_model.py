@@ -79,10 +79,26 @@ def check_history(summary, rows, namespace):
             reconcile(rows, namespace)
 
 
+def rejected_operations(rows):
+    """Only fixed client classes and counts may enter a failed run's log."""
+    known = ("capacity", "cancelled", "timeout", "denied", "invalid", "absent",
+             "precondition", "unavailable", "rpc-failed")
+    failures = Counter()
+    for row in rows:
+        result = row["result"]
+        if "Ok" in result or result == {"Err": "conflict"}:
+            continue
+        reason = result.get("Err")
+        operation = row["kind"] if row["kind"] in ("update", "query") else "other"
+        failures[operation, reason if reason in known else "other"] += 1
+    return ", ".join(f"{kind} {reason} ×{count}" for (kind, reason), count in sorted(failures.items()))
+
+
 def reconcile(rows, namespace):
     """Match the ordered history, including reads concurrent with an in-flight write."""
-    if any("Ok" not in r["result"] and r["result"] != {"Err": "conflict"} for r in rows):
-        raise ValueError("unreconciled result")
+    failures = rejected_operations(rows)
+    if failures:
+        raise ValueError(f"unreconciled result ({failures})")
     rows = [r for r in rows if "Ok" in r["result"]]
     writes = {key(r): r["result"]["Ok"] for r in rows if r["kind"] == "update"}
     versions = [[] for _ in range(STATE["entities"])]

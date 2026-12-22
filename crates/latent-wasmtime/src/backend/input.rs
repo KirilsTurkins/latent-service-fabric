@@ -36,7 +36,7 @@ impl WasmtimeBackend {
 
     pub(super) async fn invoke_inner(
         &self,
-        request: ExecutionRequest,
+        request: latent_executor::SharedExecutionRequest,
         cancellation: &dyn ExecutionCancellation,
         prepared: Option<WasmtimePreparedUse>,
     ) -> ExecutionReport {

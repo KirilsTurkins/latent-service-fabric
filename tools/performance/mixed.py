@@ -148,6 +148,9 @@ def pressure(args, host, placement, fixture, seed, case, *, offset=0):
         result.update(summarize(result["intervals"]))
         summary = state_model.measure(rows, "mixed", count, rate)
         ending = state.inspect(writer)
+        print("durable offers", summary["offers"], "useful", summary["useful"],
+              "retained commands", ending["commandCount"], "pending effects", ending["pendingEffectCount"],
+              "limits", summary["limits"], flush=True)
         state_model.check_history(summary, rows, ending)
         require(not ending["pendingEffectCount"], "unexpected durable effects")
         result.update(durable=samples(summary), by_operation=summary["by_operation"], namespace=ending)

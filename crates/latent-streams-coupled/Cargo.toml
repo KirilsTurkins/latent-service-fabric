@@ -53,7 +53,7 @@ latent-telemetry = { path = "../latent-telemetry" }
 latent-vault = { path = "../latent-vault" }
 pin-project-lite = "=0.2.19"
 rcgen = { version = "=0.14.12", default-features = false, features = ["crypto", "ring"] }
-rustix = { version = "=1.1.6", features = ["event", "fs", "net", "time"] }
+rustix = { version = "=1.1.7", features = ["event", "fs", "net", "time"] }
 rustls = { package = "latent-rustls-outbound", path = "../vendor/rustls-outbound", version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-upstream = { package = "rustls", version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 serde.workspace = true

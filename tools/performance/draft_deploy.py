@@ -83,6 +83,18 @@ def grants(language, providers, hosts, companion, edit, origin):
     yield from ops.runtime_documents(language, rest, publication, service=service_id)
 
 
+def restart(draft, admission, timings):
+    """Include preparation of the same live publication in the restart interval."""
+    start = time.monotonic_ns()
+    draft.call("down")
+    draft.call("up")
+    up = time.monotonic_ns()
+    operator, _ = helper.client(draft.root)
+    transaction_profile.ensure_prepared(operator, admission)
+    ready = time.monotonic_ns()
+    timings.update(restartNs=ready - start, restartPreparationNs=ready - up)
+
+
 def deploy(draft, layout, current, endpoint, inputs):
     started = time.monotonic_ns()
     draft.call("up")

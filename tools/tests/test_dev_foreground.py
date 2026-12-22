@@ -199,6 +199,32 @@ class LocalDeployment(unittest.TestCase):
                            dict(reapedAt={"wall": 2**63, "monotonic": 1})):
                 self.assertEqual(service.restart_delay(dict(stamp, **change)), 5)
 
+    def test_offline_inspection_can_extend_but_never_shorten_restart_wait(self):
+        from tools.dev_workflow import service
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            floor = root / "runtime/data/supply-chain/floor.json"
+            floor.parent.mkdir(parents=True)
+            stamp = {"guestInstance": {"bootId": "a"}, "cleanShutdown": True,
+                     "reapedAt": {"wall": 100_000_000_000, "monotonic": 10_000_000_000, "clockLeaseSeconds": 2}}
+            with patch.object(service, "guest_instance", return_value={"bootId": "a"}), \
+                    patch.object(service.time, "monotonic_ns", return_value=15_500_000_000), \
+                    patch.object(service.time, "time_ns", return_value=105_500_000_000):
+                self.assertEqual(service.restart_delay(stamp), 0)
+                self.assertEqual(service.restart_wait(root, stamp), 5)
+                for until, expected in ((102, 0), (108, 2.5), (111, 5), (False, 5), ("105", 5), (0, 5)):
+                    raw = common.encode({"formatVersion": 1, "restartNotBefore": until})
+                    floor.write_bytes(raw)
+                    self.assertEqual(service.restart_wait(root, stamp), expected)
+                    self.assertEqual(floor.read_bytes(), raw)
+                floor.write_bytes(common.encode({"formatVersion": 1, "restartNotBefore": 102}))
+                with patch.object(service.time, "monotonic_ns", return_value=11_000_000_000):
+                    self.assertEqual(service.restart_wait(root, stamp), 1)
+                self.assertEqual(service.restart_wait(root, dict(stamp, cleanShutdown=False)), 5)
+                for bad in (b'{', b'[]', b'{"formatVersion":2,"restartNotBefore":105}', b" " * 4097):
+                    floor.write_bytes(bad)
+                    self.assertEqual(service.restart_wait(root, stamp), 5)
+
     def test_foreground_signing_requires_its_original_plan_and_exact_node(self):
         from tools.dev_workflow import node_test_profile as profile, state
         with tempfile.TemporaryDirectory() as temp:

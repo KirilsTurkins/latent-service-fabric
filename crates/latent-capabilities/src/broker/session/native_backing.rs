@@ -25,8 +25,8 @@ fn string_bytes(value: &str) -> Result<usize, PlatformError> {
     }
 }
 
-pub(in crate::broker) fn payload_bytes(
-    request: &ExecutionRequest,
+pub(in crate::broker) fn payload_bytes<D>(
+    request: &ExecutionRequest<D>,
     tenant: &str,
     slots: usize,
 ) -> Result<(u64, u64), PlatformError> {
@@ -90,9 +90,9 @@ pub(in crate::broker) fn payload_bytes(
 }
 
 impl Prepared {
-    pub(super) fn reserve(
+    pub(super) fn reserve<D>(
         budget: &ActivationBudget,
-        request: &ExecutionRequest,
+        request: &ExecutionRequest<D>,
         tenant: &str,
         slots: usize,
     ) -> Result<Self, PlatformError> {

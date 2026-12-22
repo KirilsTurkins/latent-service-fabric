@@ -159,15 +159,20 @@ class DrainAuditCursor(unittest.TestCase):
                              'data': {'attempt': {'identities': {'capability': identity}}}}],
                 'page': {'nextPageToken': None}, 'coverage': {**coverage, 'stop': 'AUDIT_PAGE_STOP_END'}}
         calls = []
-        observations = iter(({**usage, 'streamWaitingReads': '0'}, usage))
+        observations = iter(({**usage, 'streamWaitingReads': '0'}, None, usage))
 
-        def before_signal(*args):
+        def before_signal(*args, **kwargs):
             if args[:2] == ('capability', 'list'):
+                self.assertEqual(kwargs, {'codes': (0, 5)})
+                page = next(observations)
+                if page is None:
+                    return {'category': 'transport-failure', 'data': {}}
                 usage['counters']['broker_tenant_session_refusals'] = '0'
                 usage['counters'].update(broker_session_limit='128', broker_reusable_session_slots='127')
                 tenant = {'unavailable': [], 'counters': {'sessions': '1', 'session_limit': '2',
                                                          'occupied_session_slots': '1'}}
-                return {'data': {'nodeUsage': next(observations), 'tenantUsage': tenant}}
+                return {'category': 'success', 'data': {'nodeUsage': page, 'tenantUsage': tenant}}
+            self.assertFalse(kwargs)
             self.assertIsNone(next(observations, None))
             self.assertEqual(args[:2], ('audit', 'query'))
             self.assertNotIn('--page-token', args)
@@ -176,12 +181,13 @@ class DrainAuditCursor(unittest.TestCase):
             calls.append(args)
             return {'data': first}
 
-        client = SimpleNamespace(call=before_signal)
-        snapshot, observed, sessions = drain.snapshot_pending_stream(
+        client = SimpleNamespace(call=before_signal, cancellation=SimpleNamespace(check=lambda: None))
+        snapshot, observed, sessions, lost = drain.snapshot_pending_stream(
             client, SimpleNamespace(call=before_signal), {'name': 'guest'}, process, float('inf'))
         self.assertEqual(sessions, {'limit': 2, 'occupied': 1, 'brokerRefusals': 0,
                                     'nodeLimit': 128, 'reusableNodeSlots': 127})
         self.assertEqual(observed, usage)
+        self.assertEqual(lost, 1)
         self.assertEqual(len(calls), 1)
 
         def after_signal(*args):
@@ -358,6 +364,29 @@ class StreamOperatorNode(unittest.TestCase):
         for request in client.call.call_args_list:
             self.assertEqual(request.args[:4], ("capability", "list", "--deployment", "deployment"))
             self.assertEqual(request.kwargs["codes"], (0, 5))
+
+    def test_pending_snapshot_cannot_outlive_the_call_or_reset_its_transport_limit(self):
+        from unittest.mock import Mock
+        from tools import stream_reachability_drain as drain
+
+        client, reader, activation = Mock(), Mock(), Mock()
+        client.call.return_value = {"category": "transport-failure", "data": {}}
+        target = {"name": "deployment"}
+        with patch.object(drain.time, "sleep"):
+            activation.owner.exited.return_value = False
+            with self.assertRaisesRegex(WorkflowError, "usage-transport"):
+                drain.snapshot_pending_stream(client, reader, target, activation, float("inf"))
+            self.assertEqual(client.call.call_count, 3)
+            activation.owner.exited.side_effect = [False, True]
+            with self.assertRaisesRegex(ValueError, "pending-read-deadline"):
+                drain.snapshot_pending_stream(client, reader, target, activation, float("inf"))
+            self.assertEqual(client.call.call_count, 4)
+            activation.owner.exited.side_effect = None
+            with patch.object(drain.time, "monotonic", side_effect=[1.0, 2.0]), \
+                    self.assertRaisesRegex(ValueError, "pending-read-deadline"):
+                drain.snapshot_pending_stream(client, reader, target, activation, 2.0)
+            self.assertEqual(client.call.call_count, 5)
+        reader.call.assert_not_called()
 
     def test_only_readiness_sampling_can_reobserve_unavailable_management_transport(self):
         from unittest.mock import Mock

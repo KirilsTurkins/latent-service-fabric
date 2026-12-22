@@ -407,7 +407,7 @@ impl Inner {
         };
         let request = ExecutionRequest {
             activation: envelope,
-            prepared: prepared.descriptor().clone(),
+            prepared: prepared.shared_descriptor(),
             cell,
             imports,
             budget: budget.granted().clone(),
@@ -424,7 +424,7 @@ impl Inner {
         let report = execution(
             self.dependencies
                 .backend
-                .invoke_prepared_contained(request, prepared, &cancellation),
+                .invoke_shared_prepared(request, prepared, &cancellation),
             control.token(),
             expiry,
             &self.clock,

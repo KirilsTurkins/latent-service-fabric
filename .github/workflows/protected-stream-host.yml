@@ -21,7 +21,7 @@ jobs:
           python-version: 3.13.17
       - name: Install normal pinned validator dependencies
         run: python3 -m pip install --requirement tools/requirements.lock
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4 # 1.97.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: lsf-ci-dependencies-v2

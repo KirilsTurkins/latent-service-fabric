@@ -252,6 +252,13 @@ cleanly and restart the same installation before the first read. This
 restart and the later restart for original-key recovery serve different
 purposes. Missing either observation leaves the run incomplete.
 
+A stopped node can still have an active clock lease. Inspecting transaction
+hosts offline can extend that lease after shutdown. The Linux helper waits
+for the later of the previous owner's remaining lease and the recorded
+restart time, up to five seconds. Include this wait in end-to-end startup
+timing. The node still verifies its clock and durable ledger on every start.
+If the clock has moved backwards, correct the clock and preserve the ledger.
+
 ## Test an installed application
 
 Use [Application libraries](../how-to/application-libraries.md) for a compact

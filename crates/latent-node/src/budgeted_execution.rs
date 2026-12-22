@@ -29,9 +29,9 @@ impl BudgetedExecutionBackend {
         Self { inner, budgets }
     }
 
-    fn capture(
+    fn capture<D>(
         &self,
-        request: &ExecutionRequest,
+        request: &ExecutionRequest<D>,
         cancellation: &dyn ExecutionCancellation,
     ) -> Result<Option<ActivationBudget>, PlatformError> {
         if cancellation.activation_id() != &request.activation.activation_id {
@@ -163,13 +163,22 @@ impl ExecutionBackend for BudgetedExecutionBackend {
         prepared: PreparedUse,
         cancellation: &'a dyn ExecutionCancellation,
     ) -> BoxFuture<'a, ExecutionReport> {
+        self.invoke_shared_prepared(request.into(), prepared, cancellation)
+    }
+
+    fn invoke_shared_prepared<'a>(
+        &'a self,
+        request: latent_executor::SharedExecutionRequest,
+        prepared: PreparedUse,
+        cancellation: &'a dyn ExecutionCancellation,
+    ) -> BoxFuture<'a, ExecutionReport> {
         Box::pin(async move {
             let budget = match self.capture(&request, cancellation) {
                 Ok(budget) => budget,
                 Err(error) => return ExecutionReport::reusable(Err(error)),
             };
             self.inner
-                .invoke_prepared_contained(
+                .invoke_shared_prepared(
                     request,
                     prepared,
                     &CapturedCancellation {

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, call, patch
 
 from tools.dev_workflow.common import DevError
 from tools.dev_workflow.node_transaction_command import ABORTED, COMMITTED, REJECTED, summarize
@@ -59,6 +60,32 @@ class DeliveryPressure(unittest.TestCase):
 
 
 class DraftOutcomes(unittest.TestCase):
+    def test_restart_rechecks_original_publication_and_includes_preparation(self):
+        from tools.performance import draft_deploy
+
+        owner = Mock()
+        admission = {"publication": "p", "componentDigest": "component"}
+        record = {}
+        with patch.object(draft_deploy.helper, "client", return_value=(owner.operator, None)), \
+                patch.object(draft_deploy.transaction_profile, "ensure_prepared", owner.prepare), \
+                patch.object(draft_deploy.time, "monotonic_ns", side_effect=[10, 30, 70]):
+            draft_deploy.restart(owner.draft, admission, record)
+        self.assertEqual(owner.mock_calls, [call.draft.call("down"), call.draft.call("up"),
+                                            call.prepare(owner.operator, admission)])
+        self.assertEqual(record, {"restartNs": 60, "restartPreparationNs": 40})
+
+    def test_refused_preparation_cannot_report_a_successful_restart(self):
+        from tools.performance import draft_deploy
+
+        draft, record = Mock(), {}
+        with patch.object(draft_deploy.helper, "client", return_value=(Mock(), None)), \
+                patch.object(draft_deploy.transaction_profile, "ensure_prepared",
+                             side_effect=DevError("transaction-test-publication-unavailable")):
+            with self.assertRaises(DevError):
+                draft_deploy.restart(draft, {}, record)
+        self.assertEqual(record, {})
+        self.assertEqual(draft.call.call_args_list, [call("down"), call("up")])
+
     def test_receipt_offsets_are_correlated_by_owner_and_effect(self):
         record = originals()[0]
         record["commit"]["committedAtUnixMillis"] = "500"

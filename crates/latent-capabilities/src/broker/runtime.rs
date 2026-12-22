@@ -2,7 +2,8 @@ use super::{
     denied, ActivationCapabilityBroker, CapabilityPlanSource, CapabilitySession, PlatformError,
 };
 use latent_artifacts::{LifecycleAuthorityHandle, ReleaseUseEligibility};
-use latent_executor::{ExecutionCancellation, ExecutionRequest};
+use latent_executor::{ExecutionCancellation, ExecutionRequest, PreparedComponent};
+use std::borrow::Borrow;
 use std::sync::{Arc, OnceLock, RwLock};
 
 /// One configured authority plus a trusted immutable-plan source. The full
@@ -179,7 +180,7 @@ impl ActivationCapabilityRuntime {
     }
     pub fn open_session(
         &self,
-        request: &ExecutionRequest,
+        request: &ExecutionRequest<impl Borrow<PreparedComponent>>,
         cancellation: &dyn ExecutionCancellation,
         publication: &ReleaseUseEligibility,
         deadline: &latent_core::EffectiveDeadline,

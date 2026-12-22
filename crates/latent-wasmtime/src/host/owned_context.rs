@@ -1,7 +1,8 @@
 //! Move validated context while keeping retained capacities inside its charge.
 
 use latent_core::{ActivationBudget, ActivationId, BudgetProfile, Metadata, PlatformError};
-use latent_executor::ExecutionRequest;
+use latent_executor::{ExecutionRequest, PreparedComponent};
+use std::borrow::Borrow;
 
 use super::ActivationHostContext;
 
@@ -10,7 +11,7 @@ impl ActivationHostContext {
     /// Original ingress backing and discarded request/import scaffolding remain
     /// outside this owner; later host-import/result copies have separate lives.
     pub(crate) fn from_request_accounted(
-        request: ExecutionRequest,
+        request: ExecutionRequest<impl Borrow<PreparedComponent>>,
         deadline_unix_millis: Option<u64>,
         budget: &ActivationBudget,
     ) -> Result<Self, PlatformError> {
@@ -41,7 +42,7 @@ impl ActivationHostContext {
     /// admitted ledger. The remaining request scaffolding is destroyed before
     /// this synchronous helper returns; no request owner enters the guest call.
     pub(crate) fn from_request(
-        request: ExecutionRequest,
+        request: ExecutionRequest<impl Borrow<PreparedComponent>>,
         deadline_unix_millis: Option<u64>,
     ) -> Self {
         let publication = super::web_identity::selected(&request).cloned();
@@ -77,7 +78,9 @@ impl ActivationHostContext {
 /// The existing 4096-byte per-entry envelope covers sparse BTreeMap nodes and
 /// their bounded reconstruction. Each string includes the unchanged maximum
 /// capacity postcondition and 64 bytes of conservative allocator bookkeeping.
-fn retained_charge(request: &ExecutionRequest) -> Result<u64, PlatformError> {
+fn retained_charge(
+    request: &ExecutionRequest<impl Borrow<PreparedComponent>>,
+) -> Result<u64, PlatformError> {
     let activation = &request.activation;
     let mut bytes = 0_u64;
     for value in [

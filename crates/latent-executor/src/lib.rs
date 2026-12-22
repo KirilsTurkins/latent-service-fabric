@@ -61,12 +61,34 @@ pub struct ExecutionCell {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExecutionRequest {
+pub struct ExecutionRequest<D = PreparedComponent> {
     pub activation: ActivationEnvelope,
-    pub prepared: PreparedComponent,
+    pub prepared: D,
     pub cell: ExecutionCell,
     pub imports: Vec<BoundImport>,
     pub budget: ResourceBudget,
+}
+
+/// The immutable descriptor may be shared. Only a separate, affine
+/// `PreparedUse` owns the prepared runtime and its physical reservations.
+pub type SharedExecutionRequest = ExecutionRequest<Arc<PreparedComponent>>;
+
+impl<D> ExecutionRequest<D> {
+    fn map_descriptor<T>(self, convert: impl FnOnce(D) -> T) -> ExecutionRequest<T> {
+        ExecutionRequest {
+            activation: self.activation,
+            prepared: convert(self.prepared),
+            cell: self.cell,
+            imports: self.imports,
+            budget: self.budget,
+        }
+    }
+}
+
+impl From<ExecutionRequest> for SharedExecutionRequest {
+    fn from(request: ExecutionRequest) -> Self {
+        request.map_descriptor(Arc::new)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -361,6 +383,22 @@ pub trait ExecutionBackend: Send + Sync {
         _wait: &'a dyn PreparationReadWait,
     ) -> BoxFuture<'a, Result<PreparedActivation, PlatformError>> {
         Box::pin(async move { self.materialize_ready(ready) })
+    }
+
+    /// Invoke with the immutable descriptor already retained by the pin.
+    /// Backends that require a private value receive an ordinary request.
+    /// The same single-use pin stays responsible for physical reclamation.
+    fn invoke_shared_prepared<'a>(
+        &'a self,
+        request: SharedExecutionRequest,
+        prepared: PreparedUse,
+        cancellation: &'a dyn ExecutionCancellation,
+    ) -> BoxFuture<'a, ExecutionReport> {
+        self.invoke_prepared_contained(
+            request.map_descriptor(Arc::unwrap_or_clone),
+            prepared,
+            cancellation,
+        )
     }
 
     /// Consumes one prepared-state owner. The returned future owns synchronous

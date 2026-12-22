@@ -302,6 +302,43 @@ async fn foreign_or_mismatched_invocation_owner_is_rejected_before_waiting() {
     }
 }
 
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn shared_descriptor_preserves_ownership_checks_and_does_not_keep_a_cell_live() {
+    let f = Fixture::with_services(services(true)).await;
+    for changed in [true, false] {
+        let active = f.backend.materialize_ready(f.ready().await).unwrap();
+        let (request, cancel) = request(&active);
+        let retained = active.prepared.shared_descriptor();
+        let mut shared = latent_executor::SharedExecutionRequest::from(request);
+        shared.prepared = active.prepared.shared_descriptor();
+        if changed {
+            std::sync::Arc::make_mut(&mut shared.prepared)
+                .opaque_handle
+                .push_str("-changed");
+        }
+        let report = f
+            .backend
+            .invoke_shared_prepared(shared, active.prepared, &cancel)
+            .await;
+        assert_eq!(report.cleanup, ExecutionCleanup::Reusable);
+        if changed {
+            assert_eq!(
+                report.outcome.unwrap_err().code,
+                PlatformErrorCode::InvalidArgument
+            );
+            assert_eq!(f.backend.resource_snapshot().stores_created, 0);
+        } else {
+            let GuestOutcome::Returned { output, .. } = report.outcome.unwrap() else {
+                panic!("guest must execute")
+            };
+            assert_eq!(output, b"[7]");
+            assert_eq!(f.backend.resource_snapshot().stores_created, 1);
+        }
+        assert_eq!(f.backend.active_instance_reservations(), 0);
+        drop(retained);
+    }
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn ordinary_backend_codec_reports_original_peak_and_result_outlives_store_cleanup() {
     use latent_core::{ActivationBudget, BudgetProfile, EffectiveActivationBudget};

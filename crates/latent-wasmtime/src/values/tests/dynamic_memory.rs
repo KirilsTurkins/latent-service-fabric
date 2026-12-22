@@ -99,6 +99,73 @@ async fn actual_dynamic_declared_tiny_result_fits_original_one_mib_without_maxim
 }
 
 #[tokio::test]
+async fn dynamic_byte_lists_match_ordinary_lift_fuel_and_release_all_charges() {
+    for len in [0, 1, 257, 1024] {
+        let arguments = [Val::List((0..len).map(|i| Val::U8(i as u8)).collect())];
+        let (mut original, plain, _) = fixture("bytes", false).await;
+        let mut expected = [Val::Bool(false)];
+        let fuel = len * size_of::<Val>();
+        original.set_hostcall_fuel(fuel);
+        plain
+            .call_async(&mut original, &arguments, &mut expected)
+            .await
+            .unwrap();
+        assert_eq!(expected, arguments);
+        let budget = budget(1024 * 1024);
+        let (mut store, function, _) = fixture("bytes", false).await;
+        store.set_hostcall_fuel(fuel);
+        let mut output = OwnedValues::output_accounted(1, &budget).unwrap();
+        let scope = output.lift_memory().unwrap();
+        function
+            .call_async_with_memory(&mut store, &arguments, output.as_mut_slice(), scope)
+            .await
+            .unwrap();
+        output.finish_lift(true).unwrap();
+        assert_eq!(output.as_slice(), expected);
+        let Val::List(bytes) = &output.as_slice()[0] else {
+            panic!("byte list")
+        };
+        assert_eq!(bytes.capacity(), len);
+        assert!(budget.host_memory_bytes() >= fuel as u64);
+        drop(output);
+        assert_eq!(budget.host_memory_bytes(), 0);
+        assert_eq!(budget.outstanding_reservations(), 0);
+    }
+}
+
+#[tokio::test]
+async fn byte_list_refuses_exhausted_fuel_or_memory_and_refunds_the_parameter_copy() {
+    let len = 1024;
+    let cost = len * size_of::<Val>();
+    let arguments = [Val::List(vec![Val::U8(255); len])];
+    let (mut original, plain, _) = fixture("bytes", false).await;
+    original.set_hostcall_fuel(cost - 1);
+    let mut slot = [Val::Bool(false)];
+    assert!(plain
+        .call_async(&mut original, &arguments, &mut slot)
+        .await
+        .is_err());
+    for (fuel, bytes) in [(cost - 1, 1024 * 1024), (cost, 4096)] {
+        let budget = budget(bytes);
+        let (mut store, function, _) = fixture("bytes", false).await;
+        store.set_hostcall_fuel(fuel);
+        let mut output = OwnedValues::output_accounted(1, &budget).unwrap();
+        let scope = output.lift_memory().unwrap();
+        let result = function
+            .call_async_with_memory(&mut store, &arguments, output.as_mut_slice(), scope)
+            .await;
+        assert!(result.is_err());
+        output.finish_lift(false).unwrap();
+        assert!(peak(&budget) <= bytes);
+        drop(result);
+        drop(store);
+        drop(output);
+        assert_eq!(budget.host_memory_bytes(), 0);
+        assert_eq!(budget.outstanding_reservations(), 0);
+    }
+}
+
+#[tokio::test]
 async fn actual_utf8_utf16_latin1_prepass_preserves_exact_original_fuel_and_capacity() {
     for (name, expected, fuel) in [
         ("utf8", "tiny", 4),

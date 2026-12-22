@@ -11,7 +11,7 @@ from tools.dev_workflow.common import require
 from tools.dev_workflow.node_transaction_command import summarize
 from . import draft_backlog
 from .draft_client import Client, scenario
-from .draft_deploy import deploy
+from .draft_deploy import deploy, restart
 from .draft_peers import observed, recipients
 from .draft_race import KEYS, UNITS, race, rejected
 from .draft_workspace import prepare, revision
@@ -73,10 +73,7 @@ def journey(draft, admission, broker, sink, qualification, disconnected, backlog
     measurements["deliveries"] = draft_backlog.delivery([original], effects)
     measurements["polls"] = len(samples)
     measurements["recipients"] = observed(broker, sink, qualification, committed["effectIds"], disconnected)
-    restart = time.monotonic_ns()
-    draft.call("down")
-    draft.call("up")
-    measurements["restartNs"] = time.monotonic_ns() - restart
+    restart(draft, admission, measurements)
     client = Client(draft, admission)
     recover(client, winner, originals, version, measurements)
     after, _ = client.drain(original)

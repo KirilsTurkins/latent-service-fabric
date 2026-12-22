@@ -4,7 +4,7 @@ import tempfile
 import tomllib
 
 from tools import rust_standard_logging_inputs as standard
-from tools.rust_capsule_project import WORKER_BINDGEN, checked_path, read_file, read_json
+from tools.rust_capsule_project import WORKER_BINDGEN, WORKER_RUSTIX, checked_path, read_file, read_json
 
 DIRECTORY = 'sdk/rust-thread-runtime'
 TCP_DIRECTORY = 'sdk/rust-tcp-runtime'
@@ -31,7 +31,8 @@ def fetch_worker_registry(cargo, run):
             '[package]\nname = "lsf-rust-worker-inputs"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n'
             '[lib]\npath = "lib.rs"\n[dependencies]\n'
             f'{profile.EXECUTOR} = {{ version = "={profile.EXECUTOR_VERSION}", features = ["thread-pool"] }}\n'
-            f'{timer.PACKAGE} = "={timer.VERSION}"\nwit-bindgen = "={WORKER_BINDGEN}"\n',
+            f'{timer.PACKAGE} = "={timer.VERSION}"\nwit-bindgen = "={WORKER_BINDGEN}"\n'
+            f'rustix = "={WORKER_RUSTIX}"\n',
             encoding='utf-8')
         (root / 'lib.rs').touch()
         (root / 'Cargo.lock').write_bytes(lock)

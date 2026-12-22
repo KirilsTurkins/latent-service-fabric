@@ -39,7 +39,7 @@ jobs:
         run: python3 -m pip install -r tools/requirements.lock
       - name: Check exact input ownership cancellation and fail-closed selection
         run: python3 -m unittest tools.tests.test_go_network tools.tests.test_go_network_runtime tools.tests.test_go_network_read_barrier -v
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: dtolnay/rust-toolchain@da2b554c362a8fbda0a607a8a294b84449b1f5a4 # 1.97.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: lsf-ci-dependencies-v2

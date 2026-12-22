@@ -145,10 +145,13 @@ def fresh(directory: Path) -> Path:
     return directory
 
 
-# The owned-worker catalogue authenticates the complete compiler WIT sections.
-# Its generator and encoder must move with a new authenticated worker graph.
+# Owned workers authenticate both WIT sections and the original executor objects.
+# num_cpus links libc into the executor's dependency graph. Its version affects
+# the order of object data. The matching rustix must permit that exact libc.
 WORKER_BINDGEN = "0.63.0"
-WORKER_GRAPH = {"0.64.1": WORKER_BINDGEN, "0.264.0": "0.262.0", "0.2.192": "0.2.191"}
+WORKER_RUSTIX = "1.1.6"
+WORKER_GRAPH = {"0.64.1": WORKER_BINDGEN, "0.264.0": "0.262.0",
+                "1.1.7": WORKER_RUSTIX, "0.2.192": "0.2.191"}
 
 
 def binding_lock(*, worker=False) -> str:
