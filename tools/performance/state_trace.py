@@ -29,17 +29,13 @@ def run(args):
     home = args.output.resolve().parent
     host, cpus, client = campaign.environment(home, True)
     driver = ROOT / "target/release/optimization-state"
-    helper = ROOT / "tools/native-fixture/target/release/latent-native-vm-fixture"
-    release = args.installation.resolve(strict=True)
     with tempfile.TemporaryDirectory(dir=home) as dirname:
         folder = Path(dirname)
-        package = counter.build(folder / "build", ROOT / "target/release/examples/capsule_contracts")
-        (folder / "signed").mkdir(mode=0o700)
-        source = counter.setup(folder / "signed", release, package, helper)
+        source, fixture = counter.new_source(folder, args.installation)
         result = {
             "schema": "lsf.transaction.diagnostic.v1", "host": host, "engine": args.engine,
             "server": file_id(args.node), "driver": file_id(driver), "control": file_id(args.control),
-            "helper": file_id(helper), "component": file_id(package / "component.wasm"),
+            **fixture,
             "warmup_commands_per_trace": counter.STATE["warmup"], "trials": [],
         }
         trial = Trial(source, folder, args.node.resolve(strict=True), args.control.resolve(strict=True),

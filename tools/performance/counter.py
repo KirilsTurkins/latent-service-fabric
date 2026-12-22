@@ -26,6 +26,16 @@ def build(path, contracts):
     return path / "package"
 
 
+def new_source(folder, installation):
+    """Build and sign once. Each arm gets its own stopped copy of the same namespace."""
+    release = installation.resolve(strict=True)
+    helper = ROOT / "tools/native-fixture/target/release/latent-native-vm-fixture"
+    package = build(folder / "build", ROOT / "target/release/examples/capsule_contracts")
+    (folder / "signed").mkdir(mode=0o700)
+    source = setup(folder / "signed", release, package, helper)
+    return source, {"helper": file_id(helper), "component": file_id(package / "component.wasm")}
+
+
 def sign(work, release, package, helper):
     from tools.native_counter import assets
     from tools.run_native_vm import check_public_fixture

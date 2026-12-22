@@ -136,6 +136,12 @@ class MakefileTests(unittest.TestCase):
         self.assertEqual(self.calls(), [])
         self.assertEqual(set(self.root.iterdir()), before)
 
+    def test_benchmark_smoke_runs_only_the_correctness_profile(self):
+        (self.root / 'benchmark-smoke').touch()
+        self.assert_success(self.run_make('benchmark-smoke'))
+        self.assertEqual([call['args'] for call in self.calls()], [
+            ['tools/run_optimization_benchmarks.py', '--profile', 'smoke']])
+
     def test_exact_selectors_and_paths_are_single_arguments_without_shell_execution(self):
         case = "module::has 'quotes'; touch injected"
         inventory = "target/local tests/one'case.jsonl"

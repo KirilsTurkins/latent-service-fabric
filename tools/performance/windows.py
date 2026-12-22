@@ -41,7 +41,7 @@ def window(attempts, count: int, rate: int, objective_us: int, *, burst=1):
     interval = NS // rate if rate else 0
     outcomes = Counter()
     seen = bytearray(count)
-    latency, observed, lag, waiting = [], [], [], []
+    latency, observed, lag, waiting, overshoot = [], [], [], [], []
     end = 0
     for offer in attempts:
         idx = offer.index
@@ -61,6 +61,8 @@ def window(attempts, count: int, rate: int, objective_us: int, *, burst=1):
         elif offer.outcome not in {"client-overload", "client-deadline-before-dispatch"}:
             raise ValueError("missing dispatch")
         end = max(end, finished)
+        if finished > offer.deadline:
+            overshoot.append(finished - offer.deadline)
         outcome = offer.outcome
         if outcome == "success":
             observed.append(finished - scheduled)
@@ -100,6 +102,7 @@ def window(attempts, count: int, rate: int, objective_us: int, *, burst=1):
             "offered_per_second": count * NS / duration, "elapsed_ns": elapsed,
             "complete_success_us": distribution(observed), "all_offers_us": quantiles,
             "sender_lag_us": sender, "in_flight": backlog,
+            "past_deadline": len(overshoot), "deadline_overshoot_us": distribution(overshoot),
             "drain_ns": elapsed - duration, "objective_us": objective_us,
             "stable": not failures, "limits": failures}
 

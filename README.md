@@ -149,6 +149,11 @@ to select the relevant registered suite. CI uses reviewed
 output directories. Expensive scale probes and resource campaigns require
 explicit selection. [VALIDATION.md](VALIDATION.md) explains coverage and limits.
 
+On Linux, `make benchmark-smoke` builds and runs the standalone RPC checks.
+For latency, throughput, durable writes or the time from an edit to a reply,
+use the [paired performance guide](benchmarks/performance/README.md).
+It explains which calls count and how to inspect a slow result.
+
 [Engineering records](docs/development/engineering-records.md) retain past gate
 decisions and measured comparisons with their original source and environment.
 They are evidence for those runs, not current installation instructions or a
