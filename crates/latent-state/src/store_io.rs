@@ -278,7 +278,12 @@ impl<S: Send + Sync + 'static> StoreIoOwner<S> {
             recovery: kind.is_recovery(),
             keeper,
         };
+        // Both fields are zero sized on the normal build. The diagnostic
+        // footprint is included in the existing TypedWork admission charge.
+        let sample = latent_core::measurement::Sample::current();
         let work = TypedWork {
+            sample,
+            queued: sample.span(latent_core::measurement::Stage::StoreQueue),
             operation,
             completion: Arc::clone(&completion),
             reservation,

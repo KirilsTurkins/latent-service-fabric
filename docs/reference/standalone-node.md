@@ -402,14 +402,32 @@ resources. Pooling also changes memory reservation and guard policy, so its
 performance comparison includes those layout choices. Compiler and resolved
 layout/reset settings participate in preparation compatibility identity.
 
-Use the [measured engine profiles](https://github.com/KirilsTurkins/latent-service-fabric/blob/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/engine-profiles/2026-09-09-container-linux-fbb6e26/README.md)
-to assess a configuration change. In the retained four-workload comparison,
-pooling/speed reduced warm setup by 16–29 us, with higher compilation cost,
-sampled RSS and compiled-image charges. Its lower virtual-memory high-water
-usage does not imply lower resident memory. Pooling is an option for repeated
-prepared invocations when that tradeoff fits the workload. Speed-and-size did
-not reduce compiled-image charges in these fixtures. On-demand/speed remains
-the default.
+### Choose an engine setting
+
+For a private multi-cell node with frequent first calls, merge this fragment
+into the node configuration to try the latency setting used in the
+[standalone comparison](../../benchmarks/performance/README.md).
+
+```json
+{
+  "engine": {
+    "optimization": "fast-compile",
+    "allocator": "pooling"
+  }
+}
+```
+
+Preserve any other engine fields. For a single cell, try `"on-demand"` to
+avoid setting up a pool. Java requires `"on-demand"`. The Angular renderer
+requires both `"on-demand"` and `"speed"`. Leave its profile unchanged.
+
+Save the current configuration, drain the test node, restart it and check
+readiness. Compare the first response, warm p99, CPU per completed request
+and peak charged memory with the same workload and limits. Include the
+heaviest computation your guest performs. Fewer compiler passes can increase
+execution time. To revert, restore the saved settings and restart after
+draining. Recreate prepared or AOT inputs if their compatibility identity
+changed. The defaults remain `"speed"` and `"on-demand"`.
 
 RPC inventory retains its resident-cache counters. The backend and factory Rust
 APIs additionally expose `cache_accounting_snapshot()` and an independent

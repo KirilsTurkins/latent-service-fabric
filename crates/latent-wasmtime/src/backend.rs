@@ -1385,10 +1385,20 @@ async fn call_export(
                     let _guest = sample.span(Stage::CallAndPostReturn);
                     match result_memory {
                         Some(memory) => {
-                            func.call_async_with_memory(&mut *store, input, output, memory)
+                            sample
+                                .instrument(func.call_async_with_memory(
+                                    &mut *store,
+                                    input,
+                                    output,
+                                    memory,
+                                ))
                                 .await
                         }
-                        None => func.call_async(&mut *store, input, output).await,
+                        None => {
+                            sample
+                                .instrument(func.call_async(&mut *store, input, output))
+                                .await
+                        }
                     }
                 }
                 None => Err(wasmtime::Error::msg(

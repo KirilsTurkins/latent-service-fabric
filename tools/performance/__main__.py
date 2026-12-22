@@ -16,6 +16,10 @@ def read(path):
 
 def execute(args):
     from . import build, campaign, controls, report
+    if args.mode == "prepare":
+        inputs = build.prepare(args)
+        print(json.dumps({arm: inputs[arm]["commit"] for arm in ("driver", "reference", "candidate")}))
+        return 0
     if args.mode == "smoke":
         print(controls.smoke(ROOT, args.target, args.profile))
         return 0
@@ -67,7 +71,7 @@ def execute(args):
 
 def main():
     parser = argparse.ArgumentParser(description="Standalone performance comparisons")
-    parser.add_argument("mode", choices=("plan", "smoke", "calibrate", "repeat", "controls", "profile", "full", "state", "portable", "combine", "score"))
+    parser.add_argument("mode", choices=("plan", "prepare", "smoke", "calibrate", "repeat", "controls", "profile", "full", "state", "portable", "combine", "score"))
     parser.add_argument("--reference", type=Path, help="clean beta.1 checkout")
     parser.add_argument("--candidate", type=Path, default=ROOT)
     parser.add_argument("--profile", default="release", choices=("debug", "release"), help="smoke only")
@@ -110,10 +114,13 @@ def main():
         result = evaluate(read(args.input))
         print(json.dumps(result, indent=2))
         return int(result["decision"] != "pass")
-    if args.mode != "smoke" and (not args.output or not args.reference):
+    if args.mode == "prepare":
+        if not args.reference or args.output:
+            parser.error("prepare needs a --reference and does not write measurements")
+    elif args.mode != "smoke" and (not args.output or not args.reference):
         parser.error("choose --reference and --output outside the repository")
-    if (args.runtime_package or args.engine != "default") and args.mode not in ("full", "portable", "state"):
-        parser.error("packaged runtime and engine selection require full, portable or state mode")
+    if (args.runtime_package or args.engine != "default") and args.mode not in ("prepare", "full", "portable", "state"):
+        parser.error("packaged runtime and engine selection require prepare, full, portable or state mode")
     if args.runtime_package:
         args.runtime_package = args.runtime_package.resolve(strict=True)
     if args.mode == "portable" and (not args.rust or not args.java or args.pairs < LOAD["minimum_pairs"]):

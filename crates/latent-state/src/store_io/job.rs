@@ -6,6 +6,7 @@ use std::task::{Context, Poll, Waker};
 
 use super::state::{Control, Work};
 use super::{StoreIoError, StoreIoKind};
+use latent_core::measurement::{Sample, Span, Stage};
 
 pub(super) struct Reservation<S> {
     pub control: Arc<Control<S>>,
@@ -94,6 +95,8 @@ impl<T> Completion<T> {
 }
 
 pub(super) struct TypedWork<S, T, F> {
+    pub sample: Sample,
+    pub queued: Span,
     pub operation: F,
     pub completion: Arc<Completion<T>>,
     pub reservation: Reservation<S>,
@@ -104,11 +107,15 @@ impl<S: Send + Sync + 'static, T: Send + 'static, F: FnOnce(&S) -> T + Send> Wor
 {
     fn run(self: Box<Self>, store: &S, kind: StoreIoKind) {
         let Self {
+            sample,
+            queued,
             operation,
             completion,
             reservation,
         } = *self;
-        let result = catch_unwind(AssertUnwindSafe(|| operation(store)))
+        drop(queued);
+        let _running = sample.span(Stage::StoreJob);
+        let result = catch_unwind(AssertUnwindSafe(|| sample.scoped(|| operation(store))))
             .map_err(|_| StoreIoError::RecoveryRequired);
         if result.is_err() {
             reservation.control.fail(StoreIoError::RecoveryRequired);
@@ -122,10 +129,13 @@ impl<S: Send + Sync + 'static, T: Send + 'static, F: FnOnce(&S) -> T + Send> Wor
 
     fn reject(self: Box<Self>) {
         let Self {
+            sample: _,
+            queued,
             operation,
             completion,
             reservation,
         } = *self;
+        drop(queued);
         drop(operation);
         completion.finish(Err(StoreIoError::NotStarted), Box::new(reservation));
     }

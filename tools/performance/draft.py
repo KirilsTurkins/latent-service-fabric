@@ -15,7 +15,6 @@ from .draft_deploy import deploy
 from .draft_peers import observed, recipients
 from .draft_race import KEYS, UNITS, race, rejected
 from .draft_workspace import prepare, revision
-from .installed import write
 
 
 def fresh(client, winner, command):
@@ -109,6 +108,8 @@ def measure(store, archive, language, disconnected, *, backlog=False):
 
 
 def main():
+    from .installed import write
+
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("store", "archive", "output"):
         parser.add_argument("--" + name, type=Path, required=True)

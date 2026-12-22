@@ -219,10 +219,38 @@ class Measurements(unittest.TestCase):
         self.assertIn(b'candidate selection changed', result.stderr)
         self.assertFalse((self.root / 'work').exists())
 
+    def test_draft_observer_uses_only_the_installed_helper_of_the_selected_kit(self):
+        from tools.dev_workflow import state
+        from tools.dev_workflow.common import digest
+        from tools.experience import draft_cost
+
+        store = self.root
+        folder = store / ('distribution-' + 'b' * 64) / 'inputs'
+        (folder / 'frontend').mkdir(parents=True, mode=0o700)
+        helper = folder / 'frontend/helper.pyz'
+        helper.write_bytes(b'installed')
+        name = 'kit-' + '8' * 64 + '.json'
+        row = dict(language='go', backend='linux', profile='transaction', directory=str(folder),
+                   helper=digest(b'installed'), source='3' * 40)
+        state.atomic(store, name, row)
+        state.atomic(store, 'current-go-transaction.json', {'selection': name})
+        self.assertEqual(draft_cost.installed(store, row['source'], 'go'), (row, b'installed'))
+        with self.assertRaisesRegex(DevError, 'wrong installed'):
+            draft_cost.installed(store, '9' * 40, 'go')
+        helper.write_bytes(b'unrelated')
+        with self.assertRaisesRegex(DevError, 'helper changed'):
+            draft_cost.installed(store, row['source'], 'go')
+        state.atomic(store, 'current-go-transaction.json', {'selection': '../' + name})
+        with self.assertRaisesRegex(DevError, 'invalid transaction selector'):
+            draft_cost.installed(store, row['source'], 'go')
+
     def test_isolated_zipapp_imports_without_project_code_sdk_or_checkout(self):
         binary = self.root / 'experience.pyz'
         package.probe(binary)
         with zipfile.ZipFile(binary) as reader:
+            self.assertIn('tools/performance/draft.py', reader.namelist())
+            self.assertIn('tools/java_transaction_qualification/current_recipient.py', reader.namelist())
+            self.assertNotIn('tools/dev_workflow/compact_revisions.py', reader.namelist())
             for path in reader.namelist():
                 self.assertFalse(path.endswith(('compact_project.py', 'helper.py', '.wit', '.wasm', '.exe')))
                 self.assertNotIn('sdk/', path)
@@ -419,6 +447,21 @@ class Measurements(unittest.TestCase):
             measure.evaluate(baseline, dict(baseline, samples=[3200, 3500, 3300]))
         with self.assertRaises(DevError):
             measure.evaluate(baseline, dict(baseline, workload='cold'))
+
+    def test_controller_counters_only_collect_known_numeric_work(self):
+        from tools.dev_workflow.common import work_units
+        with patch.dict(os.environ, {'LSF_TIMINGS': '1'}), patch('builtins.print') as sink:
+            work_units('snapshot-files', 4, 500)
+        output = ' '.join(map(str, sink.call_args.args)).encode()
+        raw = (output + b'\r\nlsf.work snapshot-files 1 32\nlsf.work framed-requests 1 823\n'
+               b'lsf.work external 9 2\nlsf.work verified-files 1 34 private\n'
+               b'lsf.work snapshot-files 99999999999999999 1\n')
+        self.assertEqual(measure.events(raw)['controllerWork'], {
+            'snapshot-files': {'count': 5, 'bytes': 532}, 'framed-requests': {'count': 1, 'bytes': 823}})
+        self.assertNotIn('controllerWork', measure.events(b'lsf.timing build 321 0 0\n'))
+        with patch.dict(os.environ, {'LSF_TIMINGS': '0'}), patch('builtins.print') as muted:
+            work_units('framed-requests', 1, 200)
+        muted.assert_not_called()
 
     def test_metrics_and_prompt_sequences_are_bounded(self):
         with patch.dict(os.environ, {'LSF_TIMINGS': '1'}), patch('builtins.print') as sink:

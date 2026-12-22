@@ -2,6 +2,25 @@
 
 Run a real node with a bounded workload and record how usage changes from admission to cleanup. Measure providers, rendering and registry traffic separately.
 
+## Find the slow step
+
+Start with one correct response and its request ID. Keep the payload, grants,
+deadline, cell count and queue limits fixed. Choose a control from the
+[standalone performance guide](../../benchmarks/performance/README.md).
+
+| Observation | Check first | Follow up |
+| --- | --- | --- |
+| The first call is slow | Time readiness and the first portable request separately. Check preparation misses. | Compare another fresh process, a prepared hit and an isolated AOT load. |
+| Latency rises under load | Compare planned arrival, actual send and completion. Inspect sender lag, in-flight work and drain time. | Lower the load for diagnosis. Keep refusals, timeouts and missed offers in the original result. |
+| Writes interfere with reads | Compare fresh reads alone and during independent writes. Inspect the store queue and immediate commit time. | Repeat on one hot key. Reopen the store and check the original results before counting commits. |
+| One tenant slows during a burst | Check the quiet tenant's worst interval and each recovery window. | Inspect live cells, queued work, provider time and post-burst follow-ups. |
+| Memory stays high | Compare live owners after drain with charged pages, file cache and address space. | Repeat the same cycle and check for growth in live owners or descriptors. |
+| A second `lsf run` or an edit is slow | Separate launcher time, `stagesMillis`, builds and first reply. | Compare invocation on the running project. Check compiler starts, changed inputs and transfers. |
+
+Use the diagnostic build to locate the cost and an ordinary release build
+to measure the change. Keep request identifiers, tokens and raw traces local.
+Do not raise a deadline or memory limit to make a comparison pass.
+
 ## Ownership and populations
 
 - Fixed: one explicitly owned node, configured runtime/control/compiler pools,

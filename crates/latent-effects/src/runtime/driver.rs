@@ -183,16 +183,22 @@ async fn record(services: &Services, receipt: ReceiptWork) -> Option<ReceiptWork
     let mut durable = receipt.outcome.receipt.clone();
     durable.observed_at_millis = time.unix_millis;
     let retry = receipt.outcome.retry;
-    let result = store::call_retaining(
-        &services.store,
-        StoreIoKind::Write,
-        super::capacity::RECEIPT_BYTES,
-        Arc::clone(&receipt.capacity),
-        move |store| {
-            DispatchCatalog::complete(store, epoch, &attempt, durable, retry, time).map(|_| ())
-        },
-    )
-    .await;
+    let persist = receipt
+        .sample
+        .span(latent_core::measurement::Stage::EffectPersist);
+    let result = receipt
+        .sample
+        .instrument(store::call_retaining(
+            &services.store,
+            StoreIoKind::Write,
+            super::capacity::RECEIPT_BYTES,
+            Arc::clone(&receipt.capacity),
+            move |store| {
+                DispatchCatalog::complete(store, epoch, &attempt, durable, retry, time).map(|_| ())
+            },
+        ))
+        .await;
+    drop(persist);
     if result
         .as_ref()
         .is_err_and(|error| admission_backpressure(*error))

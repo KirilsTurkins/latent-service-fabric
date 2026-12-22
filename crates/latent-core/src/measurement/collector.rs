@@ -132,6 +132,20 @@ pub(super) fn key(value: &str) -> Option<u64> {
     Some(run.seed.hash_one(value))
 }
 
+pub(super) fn effect(value: &str) -> Option<Id> {
+    let run = RUN.get()?;
+    if value.is_empty() || value.len() > 1024 {
+        run.unattributed.fetch_add(1, Ordering::Relaxed);
+        return None;
+    }
+    let key = run.seed.hash_one(("effect", value));
+    key.is_multiple_of(u64::from(run.stride)).then_some(Id {
+        key,
+        batch: 0,
+        attempt: 0,
+    })
+}
+
 pub(super) fn id(value: &str) -> Option<Id> {
     let run = RUN.get()?;
     let key = key(value)?;

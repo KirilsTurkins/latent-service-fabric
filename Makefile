@@ -29,7 +29,7 @@ selection = --suite $(call quote,$(SUITE)) $(if $(strip $(CASE)),--case $(call q
  workspace-prepare aot-prepare workspace-discover test repository-tests \
  contracts contracts-python contracts-bindings contracts-runtime \
  contracts-standalone contracts-sdk-provider contracts-measurements sdks \
- echo-capsule echo-capsule-reproducibility validate-preflight validate \
+ echo-capsule echo-capsule-reproducibility benchmark-smoke validate-preflight validate \
  website-prepare website-toolchain-check website-check website-test \
  website-build website-build-root website-test-build website-test-discovery \
  website-test-versions website-test-theme website-test-examples website-test-toolchain \
@@ -180,6 +180,9 @@ contracts-python contracts-bindings contracts-runtime contracts-standalone contr
 
 sdks: ## Run the six external-client SDK validators; separate from guest qualification.
 	bash tools/validate_sdks.sh
+
+benchmark-smoke: ## Build and check Linux RPC workloads without scoring performance.
+	$(PYTHON) tools/run_optimization_benchmarks.py --profile smoke
 
 echo-capsule: ## Explicitly build the maintained echo fixture.
 	$(PYTHON) tools/build_echo_capsule.py

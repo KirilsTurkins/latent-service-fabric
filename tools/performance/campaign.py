@@ -25,6 +25,10 @@ def verify_quiet(host):
         return None
     status = harness.cli(host.control, host.config, ["node", "get", "optimization-node"],
                          host.path / "retirement.json")["data"]["inventory"]
+    return check_quiet(status)
+
+
+def check_quiet(status):
     active = sum(row["active"] + row["queueDepth"] + row["quarantined"] for row in status["cellCapacity"])
     cache = status["cacheSummary"]
     if (active or int(cache["preparing"]) or int(status["quotas"]["usage"]["activeActivations"])

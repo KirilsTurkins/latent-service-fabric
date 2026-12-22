@@ -95,6 +95,69 @@ class CompactWatch(unittest.TestCase):
         self.assertEqual(project.author_diagnostics(view, project_root, values),
                          [{**{k: v for k, v in values[0].items() if k != 'hostPath'}, 'path': 'src/main.c'}])
 
+    def test_revision_creation_checks_the_selected_helper_before_choosing_one_call(self):
+        import zipfile
+        from tools.build_dev_frontend import helper
+
+        folder = self.root / 'frontend'
+        paths.new_directory(folder)
+        target = folder / 'helper.pyz'
+        with zipfile.ZipFile(target, 'x') as archive:
+            archive.writestr('old', b'no capability')
+        selected = dict(backend='linux', directory=str(self.root), helper=digest(target.read_bytes()))
+        self.assertFalse(revisions.supports_binding(selected))
+        target.unlink()
+        current = helper(target, resource_snapshot=())
+        with self.assertRaisesRegex(DevError, 'selected helper changed'):
+            revisions.supports_binding(selected)
+        self.assertTrue(revisions.supports_binding(dict(selected, helper=current)))
+        self.assertTrue(revisions.supports_binding(dict(selected, helper=current, backend='wsl2')))
+        self.assertFalse(revisions.supports_binding(dict(selected, helper=current, backend='ssh')))
+
+    def test_revision_install_verifies_the_live_host_once_before_reserving_a_child(self):
+        from tools.dev_workflow import helper, installed_runtime, tool_install
+
+        name = 'test-' + 'e' * 24
+        handle = 'test-' + '2' * 24
+        context = {'host': name, 'workspace': handle, 'hostClaim': digest(b'controller'), 'port': 20002,
+                   **{field: digest(field.encode()) for field in ('claim', 'manifest', 'runtime', 'assets')}}
+        host = state.reserve(self.root, name, context['hostClaim'], resume=False, confirmed=False)
+        with state.lock(host):
+            pass
+        runtime = SimpleNamespace(manifest_sha256=context['runtime'], node={'bind': '127.0.0.1:20001'},
+                                  require_disposable=Mock())
+        tools = {'bundle': 'a' * 64}
+        expected = dict(tools=tools, compilerManifestSha256=context['manifest'],
+                        releaseManifestSha256=context['runtime'], bind=runtime.node['bind'])
+        request = {'workspace': name, 'operation': 'install',
+                   'arguments': {helper_revision.CONTEXT: context, 'createRevision': True}}
+
+        def create(wanted):
+            request['arguments']['expectedHost'] = digest(encode(wanted))
+            helper_revision.route(request, self.root)
+
+        with (patch.object(helper, 'installation', return_value=(object(), object())),
+              patch.object(tool_install, 'inspect', return_value=(tools, context['manifest'])) as inventory,
+              patch.object(installed_runtime, 'inspect', return_value=runtime) as inspected,
+              patch.object(helper_revision.assets, 'directory', side_effect=DevError('reached-assets')) as assets):
+            for key, changed in [('bind', '127.0.0.1:20002'), ('tools', {'bundle': 'b' * 64}),
+                                 ('releaseManifestSha256', digest(b'new')),
+                                 ('compilerManifestSha256', digest(b'new'))]:
+                with self.subTest(key=key), self.assertRaisesRegex(DevError, 'workspace installation changed'):
+                    create({**expected, key: changed})
+            self.assertFalse((self.root / helper_revision.DIRECTORY).exists())
+            assets.assert_not_called()
+            for probe in (inventory, inspected, runtime.require_disposable):
+                probe.reset_mock()
+            with self.assertRaisesRegex(DevError, 'reached-assets'):
+                create(expected)
+            for probe in (inventory, inspected, runtime.require_disposable, assets):
+                probe.assert_called_once()
+            context['hostClaim'] = digest(b'wrong owner')
+            with self.assertRaisesRegex(DevError, 'host-claim-changed'):
+                create(expected)
+            assets.assert_called_once()
+
     def test_revisions_require_same_registered_owner_and_block_host_cleanup(self):
         name = 'test-' + 'e' * 24
         handle = 'test-' + '2' * 24
@@ -139,10 +202,16 @@ class CompactWatch(unittest.TestCase):
         item = {'workspace': 'test-' + '2' * 24, 'revision': True, 'port': 15638, 'selection': install['receipt']}
         owner.data = {'active': original, 'pending': item}
         registry = self.root / 'revisions'
-        with patch.object(revisions, 'obtain', return_value=(host, link)) as obtain:
+        expected = {'bind': '127.0.0.1:20001'}
+        bound = host, link, digest(b'controller'), expected
+        with (patch.object(revisions, 'obtain', return_value=(host, link)) as obtain,
+              patch.object(revisions, 'reserve_host') as reserve,
+              patch.object(revisions, 'supports_binding', return_value=True),
+              patch.object(session, 'expected_workspace', return_value=bound)):
             with patch.object(state, 'MAX_WORKSPACES', 0), self.assertRaisesRegex(DevError, state.WORKSPACE_LIMIT):
                 owner.prepare()
             obtain.assert_not_called()
+            reserve.assert_not_called()
             self.assertIsNone(session.load(owner.home)['pending'])
             owner.save(pending=item)
             for uncertain in (True, False):
@@ -154,6 +223,11 @@ class CompactWatch(unittest.TestCase):
                 self.assertEqual(saved['pending'], item if uncertain else None)
                 self.assertEqual(state._occupies_slot(registry / item['workspace']), uncertain)
             self.assertEqual([call.args[0] for call in link.call.call_args_list], ['install', 'install'])
+            reserve.assert_called_once()
+            obtain.assert_called_once()
+            fresh, resumed = (call.args[1] for call in link.call.call_args_list)
+            self.assertEqual(fresh['expectedHost'], digest(encode(expected)))
+            self.assertNotIn('expectedHost', resumed)
         # A refusal receipt can never be used to purge the host, or to
         # release a different revision that acquired data in the meantime.
         revisions.remove(self.root, item, reap_host=True)

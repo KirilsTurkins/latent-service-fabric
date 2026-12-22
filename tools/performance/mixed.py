@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy
-import json
 import os
 from pathlib import Path
 import random
@@ -42,11 +41,12 @@ def process(owner):
             "fds": len(files), "sockets": sockets}
 
 
-def snapshot(host, serial):
+def snapshot(host, serial, *, drained=False):
     observed = harness.cli(host.control, host.config, ["node", "get", "optimization-node"],
                            host.path / f"inspect-{serial}.json")["data"]["inventory"]
     memory = dict(row.split() for row in (host.group / "memory.stat").read_text().splitlines())
-    return {"process": process(host.owner), "cells": observed["cellCapacity"], "cache": observed["cacheSummary"],
+    return {"owners": campaign.check_quiet(observed) if drained else None,
+            "process": process(host.owner), "cells": observed["cellCapacity"], "cache": observed["cacheSummary"],
             "usage": observed["quotas"]["usage"], "file_bytes": int(memory["file"]),
             "charged": int((host.group / "memory.current").read_text())}
 
@@ -55,7 +55,8 @@ def samples(result):
     require("result-mismatch" not in result["limits"], "invalid reply")
     return {name: result[name] for name in (
         "offers", "useful", "goodput", "all_offers_us", "complete_success_us", "outcomes", "drain_ns",
-        "limits", "sender_lag_us", "in_flight", "elapsed_ns")}
+        "limits", "sender_lag_us", "in_flight", "elapsed_ns", "stable", "past_deadline",
+        "deadline_overshoot_us")}
 
 
 def interval(host, pool, client, case, step, index, spin, quick):
@@ -85,6 +86,30 @@ def interval(host, pool, client, case, step, index, spin, quick):
             "group_cpu_ns_per_web_and_rpc_result": work["cpu_ns"] / correct}
 
 
+def summarize(intervals):
+    """Treat a missing tail as worse than any completed one. Preserve all partial recoveries."""
+    def severity(row):
+        web = row["web"]
+        tail = web["all_offers_us"]["p99"]
+        return tail is None, tail or 0, web["offers"] - web["useful"]
+
+    quiet = max(intervals, key=severity)
+    recovered = []
+    for row in intervals:
+        if row["phase"] != "recover":
+            continue
+        ready = all(row[key]["stable"] for key in ("web", "hot"))
+        recovered.append({
+            "cycle": row["cycle"], "stable": ready,
+            "fully_served": all(row[key]["useful"] == row[key]["offers"] for key in ("web", "hot")),
+            "through_end_of_recovery_ns": row["since_overload_ns"],
+            "hot_per_second": row["hot"]["goodput"], "web_per_second": row["web"]["goodput"]})
+    return {"quiet_worst": {"cycle": quiet["cycle"], "phase": quiet["phase"], **quiet["web"]},
+            "recoveries": recovered,
+            "missed": {key: sum(row[key]["offers"] - row[key]["useful"] for row in intervals)
+                       for key in ("hot", "web")}}
+
+
 def pressure(args, host, placement, fixture, seed, case):
     rate = 24
     count = 288 if args.smoke else 1536
@@ -94,7 +119,8 @@ def pressure(args, host, placement, fixture, seed, case):
         empty = state.inspect(writer)
         require((empty["generation"], empty["commandCount"], empty["pendingEffectCount"]) == (1, 0, 0),
                 "state pressure requires a new namespace")
-        result = {"idle": snapshot(host, "before"), "state_process": process(writer.owner), "intervals": []}
+        result = {"idle": snapshot(host, "before"), "state_process": process(writer.owner),
+                  "intervals": [], "after_cycle": []}
         monitor = copy(host)
         monitor.owner = Monitor(host.owner)
         with (slow_streams.competition(args.stream_driver, host, placement["cpus"], args.smoke) as streams,
@@ -103,13 +129,23 @@ def pressure(args, host, placement, fixture, seed, case):
             for cycle in range(2 if args.smoke else 3):
                 order = random.Random(seed + cycle).sample(range(2, args.peers + 1), 4)
                 for step in CYCLE:
+                    if step[0] == "overload":
+                        # Include drain and both client launch costs in the conservative bound.
+                        offered_end = time.monotonic_ns() + 1_000_000_000 * (1 if args.smoke else step[1])
                     row = interval(monitor, pool, args.driver / "optimization-client", case, step,
                                    len(result["intervals"]) + 1, order, args.smoke)
+                    row["cycle"] = cycle
+                    if step[0] == "recover":
+                        row["since_overload_ns"] = time.monotonic_ns() - offered_end
                     result["intervals"].append(row)
                     print(cycle, step[0], row["hot"]["useful"], row["web"]["useful"],
                           row["web"]["all_offers_us"]["p99"], flush=True)
+                result["after_cycle"].append({
+                    "cycle": cycle, "namespace": state.inspect(writer),
+                    "state_process": process(writer.owner), "services": snapshot(host, f"cycle-{cycle}", drained=True)})
             rows = future.result()
         result["competing_streams"] = streams
+        result.update(summarize(result["intervals"]))
         summary = state_model.measure(rows, "mixed", count, rate)
         ending = state.inspect(writer)
         state_model.check_history(summary, rows, ending)
@@ -124,7 +160,7 @@ def pressure(args, host, placement, fixture, seed, case):
 
 
 def compare(args):
-    _, cpus, client = campaign.environment(args.output.parent, True)
+    machine_id, cpus, client = campaign.environment(args.output.parent, True)
     seed, case = CASES[args.schedule]
     with tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
         path = Path(temp)
@@ -143,15 +179,46 @@ def compare(args):
             again = rpc(host, args.driver / "optimization-client", case, 0, 4, warmup=1, peer=1)
             web = http_load.post(host, 80, 8, warmup=2)
             require(again["useful"] == 4 and web["useful"] == 8, "could not serve follow-ups")
-            campaign.verify_quiet(host)
-            report.update(start=start, finish=snapshot(host, "end"))
+            report.update(start=start, finish=snapshot(host, "end"), owners=campaign.verify_quiet(host),
+                          follow_up={"hot": samples(again), "web": samples(web)})
     return {**report, "peers": args.peers, "schedule": args.schedule, "seed": seed, "smoke": args.smoke,
+            "host": machine_id, "cpus": cpus, "client_cpus": client, "control": file_id(args.node / "latent"),
             "node": file_id(args.node / "latentd"), "engine": args.engine, "clean": True}
+
+
+def run(args):
+    require(not args.candidate_first or args.reference, "--candidate-first requires --reference")
+    inputs = {"rpc": file_id(args.capsules / "optimization/optimization-capsule.wasm"),
+              "http": file_id(args.capsules / "web-contract/component.wasm"),
+              "clients": {name: file_id(args.driver / name) for name in ("optimization-client", "optimization-state")}}
+    with tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
+        candidate = copy(args)
+        if args.installation:
+            candidate.source, fixture = counter.new_source(Path(temp), args.installation)
+            inputs.update(fixture)
+        else:
+            inputs["component"] = installed.read(candidate.source / "last-deployment.json")["componentDigest"]
+        if args.reference is None:
+            return {**compare(candidate), "inputs": inputs}
+        reference = copy(candidate)
+        reference.node, reference.engine = args.reference, "default"
+        order = ["reference", "candidate"]
+        if args.candidate_first:
+            order.reverse()
+        runs = {name: compare(reference if name == "reference" else candidate) for name in order}
+        for key in ("host", "cpus", "client_cpus", "seed", "schedule", "peers", "smoke"):
+            require(runs["reference"][key] == runs["candidate"][key], f"mixed workload changed {key}")
+        return {"schema": "lsf.performance.mixed.v1", "order": order, "inputs": inputs, **runs}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("source", "node", "capsules", "driver", "output"):
+    fixture = parser.add_mutually_exclusive_group(required=True)
+    fixture.add_argument("--source", type=Path, help="stopped disposable signed counter")
+    fixture.add_argument("--installation", type=Path, help="runtime/current of an installed developer kit")
+    parser.add_argument("--reference", type=Path, help="pair against this directory with latent and latentd")
+    parser.add_argument("--candidate-first", action="store_true")
+    for name in ("node", "capsules", "driver", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--stream-driver", type=Path, help="fixed streaming_http libtest executable")
@@ -160,7 +227,7 @@ def main():
     parser.add_argument("--schedule", choices=CASES, required=True)
     args = parser.parse_args()
     require(all(p.is_absolute() for p in vars(args).values() if isinstance(p, Path)), "supply absolute paths")
-    installed.write(args.output, compare(args))
+    installed.write(args.output, run(args))
 
 
 if __name__ == "__main__":

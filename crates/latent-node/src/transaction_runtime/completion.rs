@@ -7,6 +7,7 @@ use latent_commit::atomic::{
     AdmittedCommand, AtomicError, AttemptRetirement, CommandRecord, CompleteEnvelope,
     DurableResult, PreparedDisposition, RetiredAttempt,
 };
+use latent_core::measurement::{Sample, Stage};
 use latent_core::{transaction_contract::Value, ActivationTerminalState, HostMemoryReservation};
 use latent_effects::authority::{EffectAuthorityOwner, EffectTime};
 use latent_executor::transaction::StateFailure;
@@ -169,6 +170,7 @@ impl CommandCompletion {
                 .with_view(handoff.view, self.host.retained_bytes, move |view| {
                     // Logical rejection remains nested; it cannot poison/quarantine the
                     // protected engine as though it were native corruption.
+                    let _prepare = Sample::current().span(Stage::TxPrepareResult);
                     let result = CompleteEnvelope::success_captured(
                         view,
                         claim,
@@ -190,7 +192,9 @@ impl CommandCompletion {
         match result {
             Ok(job) => match job.await {
                 Ok((view, result)) => {
+                    let retiring = Sample::current().span(Stage::TxRetire);
                     view.retire().await;
+                    drop(retiring);
                     match result {
                         Ok(Ok(envelope)) => {
                             Ok((self.host, self.effects, self.time, self.control, envelope))
@@ -243,6 +247,7 @@ impl CommandCompletion {
             Arc::clone(&self.host) as Arc<dyn std::any::Any + Send + Sync>,
             move |store| {
                 let view = store.snapshot()?;
+                let _prepare = Sample::current().span(Stage::TxPrepareResult);
                 let result = CompleteEnvelope::rejection(&view, claim, code, value, time);
                 #[cfg(target_os = "linux")]
                 let result = result.and_then(|envelope| match local_payloads {
@@ -287,6 +292,7 @@ async fn publish(
     retirement: AttemptRetirement,
 ) -> CommandCompletionDisposition {
     let authorization = Arc::clone(&host.authorization);
+    let publishing = Sample::current().span(Stage::TxPublish);
     let result = host.store.with_store_retaining(
         StoreIoKind::Write,
         host.retained_bytes,
@@ -309,9 +315,12 @@ async fn publish(
         },
         Err(_) => return recovery(&host, identity).await,
     };
+    drop(publishing);
     match disposition {
         PreparedDisposition::Confirmed { command, result } => {
+            let retiring = Sample::current().span(Stage::TxRetire);
             let mut cleanup_failure = host.retire().await.err();
+            drop(retiring);
             if cleanup_failure.is_none() && host.retire_command_role().is_err() {
                 cleanup_failure = Some(StateFailure::Unavailable);
             }

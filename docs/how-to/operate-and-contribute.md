@@ -131,6 +131,11 @@ Preserve matching configuration, credentials, trust history and catalog state
 together in a consistent stopped backup. A binary downgrade does not convert
 stored data.
 
+If a request was slow, keep the deployment, input and budget fixed. Compare
+the first request with repeated calls and inspect the queue and cache before
+changing worker counts. Use the [measurement guide](../testing/resource-measurement.md)
+to choose the next check.
+
 To change LSF itself, use the [contribution guide](../contribute/index.md).
 It covers choosing an issue, creating a branch and running the checks relevant
 to your change.

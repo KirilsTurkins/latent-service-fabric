@@ -9,6 +9,22 @@ from tools.performance import product
 
 
 class Products(unittest.TestCase):
+    def test_prepare_reuses_locked_build_checks_without_starting_a_trial(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+        from tools.performance import __main__ as cli
+        refs = {arm: {"commit": arm} for arm in ("driver", "candidate", "reference")}
+        log = StringIO()
+        with (patch("sys.argv", ["compare", "prepare", "--reference", "control", "--reuse"]),
+              patch("tools.performance.build.prepare", return_value=refs) as prepare,
+              patch("tools.performance.campaign.trials") as trials, redirect_stdout(log)):
+            self.assertEqual(cli.main(), 0)
+        prepare.assert_called_once()
+        self.assertTrue(prepare.call_args.args[0].reuse)
+        trials.assert_not_called()
+        self.assertEqual(json.loads(log.getvalue()), {name: name for name in refs})
+
     def test_catalog_latency_keeps_misses_and_population_sizes_separate(self):
         from tools.performance.catalog import summarize
 

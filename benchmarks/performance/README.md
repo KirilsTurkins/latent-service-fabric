@@ -8,7 +8,7 @@ plans. Only the new paced schedule uses client plan v2.
 
 ## Run a comparison
 
-For a quick correctness check on Linux, run
+For a quick correctness check on Linux, use `make benchmark-smoke` or run
 `python3 tools/run_optimization_benchmarks.py --profile smoke`. Its scheduled
 checks reuse the debug binaries and component in that job. They require correct
 answers, exact offer counts, no outstanding activations and clean shutdown.
@@ -26,30 +26,46 @@ sibling, move itself between leaves and set limits on the new leaf. The runner
 creates and removes one node leaf per arm with a 4 GiB limit, no swap and at
 most 160 tasks. No process in an unrelated group is moved.
 
+Build once in the normal build environment. Set `runs` to an absolute,
+private directory on the benchmark filesystem. On machines with a small
+temporary filesystem, pass a suitable directory to `mktemp`.
+
 ```sh
 runs=$(mktemp -d)
 ref=$runs/beta1
 git worktree add --detach "$ref" 72f02e3405c504370c7175750ec996f8f0dee578
-python3 -m tools.performance calibrate --reference "$ref" --output "$runs/cal.json"
+python3 -m tools.performance prepare --reference "$ref"
+```
+
+Start the measurement shell in the delegated client leaf with the same
+working directory, `runs` and `ref`. The client and node task limits apply
+during the comparison. Compiling a whole workspace inside the client leaf
+can starve the linker of threads. The smaller counter fixture limits its
+build cores and restores the original affinity before measuring.
+
+```sh
+python3 -m tools.performance calibrate --reuse --reference "$ref" --output "$runs/cal.json"
 python3 -m tools.performance repeat --reference "$ref" --calibration "$runs/cal.json" \
     --reuse --output "$runs/repeat.json"
 python3 -m tools.performance controls --reference "$ref" --reuse --enforce \
     --output "$runs/controls.json"
-python3 -m tools.performance full --reference "$ref" --candidate "$PWD" \
+python3 -m tools.performance full --reference "$ref" --reuse --candidate "$PWD" \
     --calibration "$runs/cal.json" --output "$runs/paired.json"
 ```
 
-The first run builds clean release binaries from the locked sources and records
+The preparation step builds clean release binaries from the locked sources and records
 hashes, compiler, profile, feature choice and source tree. Use `--reuse` only
 with trusted local outputs of a completed build. It rechecks source and files.
 Do not use a cache or receipt supplied by an untrusted PR. A changed compiler,
 boot, host, driver or reference invalidates a comparison. The source-built
 fixtures are local benchmark publications. Run installed, signed products
-separately before making product claims. Keep outputs private and follow the
+separately before making product claims. After all comparisons finish,
+check that `git -C "$ref" status --short` is empty, then remove the reference
+checkout with `git worktree remove "$ref"`. Keep outputs private and follow the
 [retention rules](../../docs/testing/benchmark-retention.md).
 
 For an installed comparison, add `--runtime-package "$runtime"` to
-`full`, `state` and `portable`. Supply the root of a **verified** native
+`prepare`, `full`, `state` and `portable`. Supply the root of a **verified** native
 candidate extracted from the same commit, with `bin/latentd` beneath it.
 The harness checks provenance and all three binary digests against the
 installation and source. These checks complement the publisher verification.
@@ -236,6 +252,26 @@ build key and component digest. Include all pre-dispatch decisions and stop
 the timer after process exit. Report setup, first build and cleanup separately.
 A changed command must rebuild. An unchanged command must reuse its build.
 
+For a new revision on Linux or WSL2, an updated helper can check the
+expected parent installation while holding its controller lock. The
+request binds the original owner, loopback address, compiler selection
+and both manifests. The helper inspects the installed files once and
+rejects a mismatch before reserving a child. On resume or with an older
+helper the launcher still requests parent status separately. The child
+gets its own status check before the build in both cases.
+
+With `LSF_TIMINGS=1`, the installed controller also reports successful
+`lsf.work` counters to standard error. The application benchmark groups
+them under `controllerWork`. The two request counters measure encoded RPC
+bodies separately for the foreground pipe and one-shot helpers. Session
+starts count accepted handshakes. Snapshot file counts and bytes cover
+the unencoded file contents sent by the build controller. Verified files
+count completed controller-side inventory passes, including rechecks. These
+are overlapping measures of logical work. They exclude transport framing
+and any hashing done in a separate guest process. The `stop` timing measures
+the shutdown request. Compare total command time separately. An absent
+counter in an older installation is unknown.
+
 For a closed, single-threaded C project with the default headers and no
 dependency graph, the installed compiler links the WASI reactor startup
 object, libc, Zig C support and compiler runtime from the signed kit. The kit
@@ -291,8 +327,8 @@ Use the verified beta.1 developer installation to build and run the stock
 installations and service names unchanged throughout the run.
 
 ```sh
-python3 -m tools.performance portable --reference "$beta1" --candidate "$candidate" \
-  --rust "$rust_workspace" --java "$java_workspace" --pairs 5 --output "$results/first.json"
+python3 -m tools.performance portable --reference "$ref" --reuse --candidate "$PWD" \
+  --rust "$rust_workspace" --java "$java_workspace" --pairs 5 --output "$runs/first.json"
 ```
 
 Every arm takes a lock on the stopped test runtime, copies its data into
@@ -314,9 +350,9 @@ driver and capsules. Each runs in a fresh process in both orders.
 
 ```sh
 cargo build --locked --release -p latent-optimization-bench --bin optimization-transport --bin optimization-client
-python3 -m tools.performance.cold_burst --reference "$beta1/target/release" \
-  --candidate "$candidate/target/release" --driver "$PWD/target/release/optimization-client" \
-  --capsules "$beta1/target/capsules" --engine latency --output "$results/cold-burst.json"
+python3 -m tools.performance.cold_burst --reference "$ref/target/release" \
+  --candidate "$PWD/target/release" --driver "$PWD/target/release/optimization-client" \
+  --capsules "$ref/target/capsules" --engine latency --output "$runs/cold-burst.json"
 ```
 
 A separate tenant offers 120 prepared Echo requests/s for two seconds.
@@ -341,14 +377,16 @@ uses the prepared entry.
 ```sh
 python3 -m tools.performance.aot --source "$rust_workspace" --language rust \
   --node "$runtime/bin/latentd" --compiler "$runtime/bin/latent-aot-compiler" \
-  --control "$beta1/target/release/latent" --client "$PWD/target/release/optimization-client" \
-  --output "$results/native.json"
+  --control "$ref/target/release/latent" --client "$PWD/target/release/optimization-client" \
+  --output "$runs/native.json"
 ```
 
 ## Durable commands and fresh reads
 
 Use a verified beta.1 developer runtime with the native compiler and example
-files. In the candidate checkout build the private test fixture helper and
+files. Set `installation` to the absolute path of its `runtime/current` directory.
+Use the beta.1 developer installation even when `runtime` names a newer
+standalone package. In the candidate checkout build the test fixture helper and
 the contract generator. The same Linux storage and CPU placement requirements
 apply. Use a protected local filesystem supported by the installed node.
 The benchmark needs no system installation or privileged service.
@@ -356,9 +394,42 @@ The benchmark needs no system installation or privileged service.
 ```sh
 cargo build --release --locked --manifest-path tools/native-fixture/Cargo.toml
 cargo build --release --locked -p latent-packaging --example capsule_contracts
-python3 -m tools.performance state --reference "$beta1" --candidate "$candidate" \
-  --installation "$runtime/current" --pairs 5 --output "$results/state.json"
+python3 -m tools.performance state --reference "$ref" --reuse --candidate "$PWD" \
+  --installation "$installation" --pairs 5 --output "$runs/state.json"
 ```
+
+For a local breakdown, keep the same helper and contract generator.
+Build the instrumented node in a separate target directory. The control
+CLI and the persistent application client remain ordinary release builds.
+
+```sh
+cargo build --locked --release -p latent --bin latent -p latent-optimization-bench --bin optimization-state
+cargo build --locked --release -p latentd --bin latentd --features measurement-stages --target-dir target/trace
+python3 -m tools.performance.state_trace --installation "$installation" \
+  --node target/trace/release/latentd --control target/release/latent \
+  --rate 65 --offers 256 --output "$runs/transaction-stages.json"
+```
+
+This runs command, read-only and mixed windows. Only the command-only
+rate changes with `--rate`. Each stage summary includes the 16 warmup
+commands, so even the read-only trace contains commits. The client
+window excludes warmup. The node correlates spans using its own numeric
+activation keys. Use the per-event and per-activation distributions
+separately. Overlapping phases are not additive.
+
+- Compare `TxTurn` and `StoreQueue` before attributing a delay to storage.
+  The former waits briefly for a preceding unkeyed publication. The latter
+  measures queue residence until a worker starts or rejects that job.
+- Compare `TxNamespace`, `TxHostOpen` and `TxRetire` for fresh snapshots.
+  `TxPrepareClaim` and `TxPrepareResult` include envelope construction.
+- Each successful ordinary write publishes its claim and its completion
+  separately. `StoreBatchBytes` counts logical key and value bytes checked
+  or mutated. `StoreApply` includes the optimistic comparisons.
+  `StoreCommit` measures the entire immediate redb commit, including sync.
+  Checkpoint callbacks and the live acceptance fence have separate timers.
+
+These timings help diagnose a slow window. Use the uninstrumented,
+restart-checked comparison for a capacity or latency claim.
 
 The runner builds [the counter](counter/component.rs) with the maintained
 Rust SDK. Before each pair it signs those same bytes under fresh one-hour
@@ -432,10 +503,10 @@ as the signed state trials. Supply the reviewed NATS Server 2.14.6 Linux
 x86-64 archive. Only run this on a disposable test host.
 
 ```sh
-python3 -m tools.performance.inbox --installation "$runtime/current" \
-  --node "$candidate/target/release/latentd" --control "$beta1/target/release/latent" \
+python3 -m tools.performance.inbox --installation "$installation" \
+  --node "$PWD/target/release/latentd" --control "$ref/target/release/latent" \
   --archive "$archive" --signer "$kit/sdk/bin/capsule-test-signer" \
-  --output "$results/inbox.json"
+  --output "$runs/inbox.json"
 ```
 
 The test enrolls a fresh source, publishes a single increment of seven
@@ -463,7 +534,7 @@ archive and executable against the packaged transaction example.
 umask 077
 lsf restore --lang c --template order-draft --state-root "$STORE" --from "$INPUTS" --offline --json
 python3 -m tools.performance.draft --store "$STORE" --language c \
-  --archive "$NATS_ARCHIVE" --disconnect --backlog --output "$RUN/draft.json"
+  --archive "$NATS_ARCHIVE" --disconnect --backlog --output "$runs/draft.json"
 ```
 
 This creates a temporary signed test workspace, local credentials, two
@@ -488,6 +559,23 @@ clock and includes the foreground edit, query and receipt lookups.
 Neither is a wire-only round trip. Compare the same kit, provider
 settings and flags in each run, and use a separate output file each time.
 
+To separate dispatcher work from recipient latency, use the two-tenant,
+32-row protected-store control on its own.
+
+```sh
+LSF_EFFECT_TIMINGS=1 cargo test --locked --release -p latent-effects --lib --features measurement-stages backlogged_receipts_progress -- --nocapture --test-threads=1
+```
+
+`EffectDueLag` is the difference between persisted eligibility and the
+worker's observed wall time, at millisecond resolution. The unit fixture
+holds this age at 25 ms. Use installed backlog ages for actual elapsed
+delay. Other stages use a monotonic clock. `EffectClaim` includes payload
+pinning and the claim write. `EffectAdmit` includes the send marker.
+`EffectDelivery` covers the adapter future. `EffectReceipt` includes
+queueing and persistence, with each persistence attempt timed separately.
+Retries share one process-local effect key. Counters in the stage header
+show missing observations. Only the installed test contacts both real peers.
+
 ## Catalog, web and provider workloads
 
 Use release-mode test executables from the selected checkout. Obtain their
@@ -498,7 +586,7 @@ test-only patch with the source revision. Keep output outside the checkout.
 
 | Target | Workload |
 | --- | --- |
-| `latentd` library | `python3 -m tools.performance.catalog --binary "$NODE_TEST" --revision "$REV" --variant candidate --echo "$ECHO" --shape distinct --profile full --output "$RUN/catalog"` |
+| `latentd` library | `python3 -m tools.performance.catalog --binary "$NODE_TEST" --revision "$REV" --variant candidate --echo "$ECHO" --shape distinct --profile full --output "$runs/catalog"` |
 | `latent_http` library | `"$HTTP_TEST" --ignored --nocapture --test-threads=1 performance::` |
 | `latent_local_blobs` library | `"$BLOB_TEST" --ignored --nocapture --test-threads=1 performance::` |
 | `latent-oci`, test `registry` | `python3 -m tools.performance.registry --binary "$REGISTRY_TEST" --peer "$ZOT" --package "$JAVA_PACKAGE"` |
@@ -562,7 +650,7 @@ authorization and initial audit, connect includes TLS, and the wait for
 headers includes the peer's delay. These times overlap.
 
 To check simultaneous renders with distinct principals, run
-`python3 -m tools.performance.render_tenants --bin "$runtime/bin" --fixture "$angular_fixture" --output "$results/tenants.json"`.
+`python3 -m tools.performance.render_tenants --bin "$runtime/bin" --fixture "$angular_fixture" --output "$runs/tenants.json"`.
 Use a current signed fixture exported by `export_actual_angular_t1_fixtures`
 and the matching runtime, CLI and compiler. A disposable node uses a
 private policy copy for two tenants. Each operator publishes the same
@@ -612,8 +700,9 @@ eight change receipts are checked again after restart.
 
 ## Mixed pressure and recovery
 
-Use a fresh signed test workspace from `tools.performance.counter.setup`
-with the performance counter package, as in the state campaign above.
+Use the same verified developer runtime and fixture binaries as the durable
+campaign above. The driver installs one signed counter in a private temporary
+directory, then starts each arm with an independent copy of the empty store.
 The stateless node shares four physical cores, the 4 GiB cgroup and the
 task limit with the separately authenticated counter node. The two
 processes keep independent catalogs and credentials. This measures
@@ -621,12 +710,16 @@ competition on one host. It cannot attribute a scheduling delay in one
 node to the other's internal queue.
 
 ```sh
-python3 -m tools.performance.mixed --source "$counter_workspace" --node "$runtime/bin" --engine latency \
-  --driver "$PWD/target/release" --capsules "$beta1/target/capsules" \
-  --peers 24 --schedule held-out --output "$results/mixed.json"
+python3 -m tools.performance.mixed --installation "$installation" \
+  --reference "$ref/target/release" --node "$runtime/bin" --engine latency \
+  --driver "$PWD/target/release" --capsules "$ref/target/capsules" \
+  --peers 24 --schedule held-out --output "$runs/mixed.json"
 ```
 
-Use the same signed input for both releases. Run with 5 and 24 RPC peers
+Add `--candidate-first` and choose a new output file on the second run.
+Use `--source` instead of `--installation` only for an existing stopped
+test counter with the same empty namespace. Omit `--reference` for one arm.
+Run with 5 and 24 RPC peers
 in addition to the web tenant. The steady schedule uses Echo and the
 held-out schedule uses Transform and a different order of cold tenants.
 Three 20-second cycles ramp, hold traffic, churn four cache entries,
@@ -634,6 +727,19 @@ burst and recover. The counter competes at 24 requests/s and reopens for
 an audit of all original results. `--smoke` runs two shorter cycles.
 Resource deltas from overlapping callers include competing work. Do not
 sum them or treat the process RSS high water as live guest memory.
+
+Read `quiet_worst` before comparing totals. An interval missing enough
+on-time replies to estimate p99 ranks below every interval with a finite
+p99. Each `recoveries` entry distinguishes a complete response count from
+a stable window. `through_end_of_recovery_ns` spans the scheduled end of
+the burst through the end of the recovery window, including drain and client
+startup. It is an upper bound on observed recovery only when both tenants
+are stable. `past_deadline` counts late completions of any kind.
+`deadline_overshoot_us` covers only those late completions.
+Check the after-cycle process counts and charged bytes alongside `owners`,
+cache inventory, cell queues and pending effects. A larger address space
+alone cannot identify a leaked instance. A nonempty service queue, active
+or quarantined cell, pending preparation or failed follow-up fails the run.
 
 To add a competing slow provider, build the release integration test
 with `cargo test --locked --release -p latent-wasmtime --test streaming_http --no-run`.
@@ -710,3 +816,14 @@ Portable components do not expose an equivalent first-instruction or
 handler-entry clock in every language. Use the stage probe for engine
 preparation, instance and teardown attribution. Child calls and outbound
 requests are subsets of host calls.
+
+In the same job, `comparison.orderDraft` records a separate end-to-end
+trial for each installed toolkit. A new transaction project selects the
+signed kit. Its verified helper builds the draft and counter inspector,
+starts the private runtime and runs the same two-editor race against
+private HTTPS and JetStream recipients. Each side must resolve an accepted
+request whose reply was lost, verify fresh reads and replays, and drain
+eight held effects across restart. The result includes the component,
+helper and kit identities, build, deployment, observation and recovery
+times. These two builds can differ. Use this row for the full installed
+journey and the fixed greeting and shipping rows for node attribution.
