@@ -138,6 +138,18 @@ class CounterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             model.verify(rows, namespace, audit, dict(namespace, pendingEffectCount=1))
 
+    def test_recovery_reports_bounded_failure_counts_without_disclosing_responses(self):
+        rows, namespace, audit = history()
+        for row, reason in zip(rows[-4:], ["timeout", "capacity", "capacity", "private detail"], strict=True):
+            row["result"] = {"Err": reason}
+        summary = model.measure(rows, "mixed", 16, 40)
+        self.assertFalse(summary["stable"])
+        self.assertIn("incomplete-history", summary["limits"])
+        with self.assertRaises(ValueError) as failed:
+            model.verify(rows, namespace, audit, namespace)
+        self.assertEqual(str(failed.exception),
+                         "unreconciled result (query capacity ×2, query other ×1, update timeout ×1)")
+
     def test_one_missing_command_must_be_confirmed_absent(self):
         rows, namespace, audit = history(1023, "commands")
         refused = dict(rows[-1], index=1023, entity=4, result={"Err": "conflict"})
