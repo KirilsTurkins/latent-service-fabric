@@ -11,6 +11,7 @@ use latent_capabilities::namespace::{NamespaceAdmission, NamespaceAuthority};
 use latent_commit::atomic::{
     AdmissionDecision, AdmissionInput, CommandAccess, PreparedAdmission, PublishedAdmission,
 };
+use latent_core::measurement::{Sample, Stage};
 use latent_core::{
     transaction_contract::{CommandFingerprint, CommandKey, Value},
     ActivationBudget, BoxFuture, StateNamespaceId,
@@ -145,7 +146,8 @@ impl crate::TransactionActivationAdmission for NativeTransactionAdmission {
         envelope: &'a ActivationEnvelope,
         budget: &'a ActivationBudget,
     ) -> BoxFuture<'a, Result<Arc<dyn TransactionHost>, PlatformError>> {
-        Box::pin(async move { self.admit_native(envelope, budget, None).await })
+        let sample = Sample::for_activation(&envelope.activation_id.0);
+        Box::pin(sample.instrument(self.admit_native(envelope, budget, None)))
     }
 
     fn admit_controlled<'a>(
@@ -154,7 +156,8 @@ impl crate::TransactionActivationAdmission for NativeTransactionAdmission {
         budget: &'a ActivationBudget,
         control: crate::TransactionAdmissionControl,
     ) -> BoxFuture<'a, Result<Arc<dyn TransactionHost>, PlatformError>> {
-        Box::pin(async move { self.admit_native(envelope, budget, Some(control)).await })
+        let sample = Sample::for_activation(&envelope.activation_id.0);
+        Box::pin(sample.instrument(self.admit_native(envelope, budget, Some(control))))
     }
 
     fn complete(
@@ -162,7 +165,11 @@ impl crate::TransactionActivationAdmission for NativeTransactionAdmission {
         outcome: latent_activation::ActivationOutcome,
         control: crate::TransactionCommitControl,
     ) -> BoxFuture<'_, latent_activation::ActivationOutcome> {
-        Box::pin(self.complete_native(outcome, control))
+        Box::pin(
+            control
+                .measurement()
+                .instrument(self.complete_native(outcome, control)),
+        )
     }
 }
 impl NativeTransactionAdmission {
@@ -176,6 +183,8 @@ impl NativeTransactionAdmission {
         budget: &ActivationBudget,
         control: Option<crate::TransactionAdmissionControl>,
     ) -> Result<Arc<dyn TransactionHost>, PlatformError> {
+        let sample = Sample::current();
+        let _admission = sample.span(Stage::TxAdmission);
         if let Some(fence) = &self.ingress_fence {
             fence.with_current(&mut || Ok(()))?;
         }
@@ -237,6 +246,7 @@ impl NativeTransactionAdmission {
                     .deadline()
                     .remaining_at(std::time::Instant::now())
                     .unwrap_or_default();
+                let _turn = sample.span(Stage::TxTurn);
                 let turn = control
                     .wait(async { Ok(self.installation.publication_window.enter(remaining).await) })
                     .await?;
@@ -278,11 +288,13 @@ impl NativeTransactionAdmission {
         } else {
             None
         };
+        let reading = sample.span(Stage::TxNamespace);
         let namespace = observation::platform(
             Phase::NamespaceRead,
             self.read_namespace(&selection, &envelope.target.tenant)
                 .await,
         )?;
+        drop(reading);
         check_view(
             &selection,
             &namespace,
@@ -342,6 +354,7 @@ impl NativeTransactionAdmission {
             if selection.entity.is_some() {
                 _claim_notification = Some(ClaimNotification(&self.owners.lanes));
             }
+            let claim = sample.span(Stage::TxClaim);
             observation::platform(
                 Phase::PendingPublication,
                 self.publish_pending(
@@ -353,9 +366,12 @@ impl NativeTransactionAdmission {
                 )
                 .await,
             )?;
+            drop(claim);
+            let reading = sample.span(Stage::TxNamespace);
             let after = self
                 .read_namespace(&selection, &envelope.target.tenant)
                 .await?;
+            drop(reading);
             let authorization = observation::platform(
                 Phase::FinalSeal,
                 self.seal(initial.after, after, envelope, budget, Some(role)),
@@ -367,6 +383,7 @@ impl NativeTransactionAdmission {
             before
         };
         self.retain_response_authority(Arc::clone(&authorization), !mode)?;
+        let _opening = sample.span(Stage::TxHostOpen);
         observation::platform(
             Phase::HostOpen,
             self.open_host(envelope, selection, scope, authorization)
@@ -767,6 +784,7 @@ impl NativeTransactionAdmission {
                     .map_err(|_| AtomicError::PermissionDenied)
                 };
                 let first_attempt = retry.is_none();
+                let preparing = Sample::current().span(Stage::TxPrepareClaim);
                 let mut retained_input = Some(input);
                 let scope_check = match (&inbox_scope, retained_input.as_ref()) {
                     (Some(scope), Some(input)) => input
@@ -805,6 +823,7 @@ impl NativeTransactionAdmission {
                     (decision, _) => Ok(decision),
                 });
                 let prepared = observation::atomic(Phase::PendingPreparation, prepared);
+                drop(preparing);
                 // A CAS loser may take one fresh view to inspect the winning
                 // command. Retire the original planning view first.
                 drop(view);

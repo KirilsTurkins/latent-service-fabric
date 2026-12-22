@@ -10,6 +10,9 @@ description = "Interface contracts for latent-effects."
 [lints]
 workspace = true
 
+[features]
+measurement-stages = ["latent-core/measurement-stages"]
+
 [dependencies]
 latent-core = { path = "../latent-core" }
 latent-state = { path = "../latent-state" }

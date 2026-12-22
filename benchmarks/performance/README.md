@@ -360,6 +360,39 @@ python3 -m tools.performance state --reference "$beta1" --candidate "$candidate"
   --installation "$runtime/current" --pairs 5 --output "$results/state.json"
 ```
 
+For a local breakdown, keep the same helper and contract generator.
+Build the instrumented node in a separate target directory. The control
+CLI and the persistent application client remain ordinary release builds.
+
+```sh
+cargo build --locked --release -p latent --bin latent -p latent-optimization-bench --bin optimization-state
+cargo build --locked --release -p latentd --bin latentd --features measurement-stages --target-dir target/trace
+python3 -m tools.performance.state_trace --installation "$runtime/current" \
+  --node target/trace/release/latentd --control target/release/latent \
+  --rate 65 --offers 256 --output "$results/transaction-stages.json"
+```
+
+This runs command, read-only and mixed windows. Only the command-only
+rate changes with `--rate`. Each stage summary includes the 16 warmup
+commands, so even the read-only trace contains commits. The client
+window excludes warmup. The node correlates spans using its own numeric
+activation keys. Use the per-event and per-activation distributions
+separately. Overlapping phases are not additive.
+
+- Compare `TxTurn` and `StoreQueue` before attributing a delay to storage.
+  The former waits briefly for a preceding unkeyed publication. The latter
+  measures queue residence until a worker starts or rejects that job.
+- Compare `TxNamespace`, `TxHostOpen` and `TxRetire` for fresh snapshots.
+  `TxPrepareClaim` and `TxPrepareResult` include envelope construction.
+- Each successful ordinary write publishes its claim and its completion
+  separately. `StoreBatchBytes` counts logical key and value bytes checked
+  or mutated. `StoreApply` includes the optimistic comparisons.
+  `StoreCommit` measures the entire immediate redb commit, including sync.
+  Checkpoint callbacks and the live acceptance fence have separate timers.
+
+These timings help diagnose a slow window. Use the uninstrumented,
+restart-checked comparison for a capacity or latency claim.
+
 The runner builds [the counter](counter/component.rs) with the maintained
 Rust SDK. Before each pair it signs those same bytes under fresh one-hour
 test trust and provisions an empty namespace shared by the two arms as a
@@ -487,6 +520,23 @@ It includes paused time. `resumeThroughObservationNs` uses a monotonic
 clock and includes the foreground edit, query and receipt lookups.
 Neither is a wire-only round trip. Compare the same kit, provider
 settings and flags in each run, and use a separate output file each time.
+
+To separate dispatcher work from recipient latency, use the two-tenant,
+32-row protected-store control on its own.
+
+```sh
+LSF_EFFECT_TIMINGS=1 cargo test --locked --release -p latent-effects --lib --features measurement-stages backlogged_receipts_progress -- --nocapture --test-threads=1
+```
+
+`EffectDueLag` is the difference between persisted eligibility and the
+worker's observed wall time, at millisecond resolution. The unit fixture
+holds this age at 25 ms. Use installed backlog ages for actual elapsed
+delay. Other stages use a monotonic clock. `EffectClaim` includes payload
+pinning and the claim write. `EffectAdmit` includes the send marker.
+`EffectDelivery` covers the adapter future. `EffectReceipt` includes
+queueing and persistence, with each persistence attempt timed separately.
+Retries share one process-local effect key. Counters in the stage header
+show missing observations. Only the installed test contacts both real peers.
 
 ## Catalog, web and provider workloads
 

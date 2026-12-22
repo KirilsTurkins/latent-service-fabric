@@ -38,6 +38,51 @@ def history(count=16, mode="mixed"):
 
 
 class CounterTests(unittest.TestCase):
+    def test_setup_bounds_only_fixture_compilation_and_restores_affinity_on_error(self):
+        from unittest.mock import patch
+        from tools.performance import counter
+
+        initial = {9, 3, 5, 11, 1, 7}
+        placement = []
+        with tempfile.TemporaryDirectory() as directory:
+            contracts = Path(directory) / "contracts"
+            contracts.touch()
+            with (patch.object(counter.os, "sched_getaffinity", create=True, return_value=initial),
+                  patch.object(counter.os, "sched_setaffinity", create=True,
+                               side_effect=lambda _, cpus: placement.append(set(cpus))),
+                  patch("tools.native_counter.build", side_effect=ValueError("build failed"))):
+                with self.assertRaisesRegex(ValueError, "build failed"):
+                    counter.build(Path(directory) / "fixture", contracts)
+        self.assertEqual(placement, [{1, 3, 5, 7}, initial])
+
+    def test_installed_trace_uses_local_identity_and_retains_loss(self):
+        from tools.performance.state_trace import summarize
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "trace"
+            rows = [
+                "lsf.stages.v1 1 4 0 0", "7 0 0 TxAdmission 0 45000",
+                "7 0 0 StoreQueue 0 5000", "7 0 0 StoreJob 5000 40000",
+                "7 0 0 StoreBatchBytes 5000 6420", "7 0 0 StoreCommit 10000 35000",
+                "7 0 0 StoreCommit 65000 17000", "7 0 0 TxCompletion 55000 30000",
+                "8 0 0 TxAdmission 55000 20000", "8 0 0 TxCompletion 123000 7000",
+            ]
+            output.write_text("\n".join(rows), encoding="ascii")
+            report = summarize(output)
+            self.assertEqual(report["sampled_activations"], 2)
+            self.assertEqual(report["contention"], 4)
+            self.assertEqual(report["events_us"]["StoreCommit"]["count"], 2)
+            self.assertEqual(report["per_request_us"]["StoreCommit"]["p50"], 52)
+            self.assertEqual(report["counts"]["StoreBatchBytes"]["sum"], 6420)
+            self.assertNotIn("transport_residual_us", report)
+            for changed in ("lsf.stages.v1 1 0 1 0", "lsf.stages.v1 64 0 0 0"):
+                output.write_text("\n".join([changed, *rows[1:]]), encoding="ascii")
+                with self.assertRaises(ValueError):
+                    summarize(output)
+            output.write_text("\n".join(rows[:5]), encoding="ascii")
+            with self.assertRaises(ValueError):
+                summarize(output)
+
     def test_matched_lookup_is_not_a_second_commit(self):
         rows, namespace, audit = history()
         summary = model.measure(rows[::-1], "mixed", 16, 40)

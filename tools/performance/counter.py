@@ -10,7 +10,7 @@ import subprocess
 import time
 from types import SimpleNamespace
 
-from . import installed
+from . import installed, machine
 from .plan import file_id, PLAN, ROOT
 
 STATE = PLAN["state"]
@@ -18,7 +18,11 @@ STATE = PLAN["state"]
 
 def build(path, contracts):
     from tools.native_counter import build as build_counter
-    build_counter(path, contracts.resolve(strict=True), sources=ROOT / "benchmarks/performance/counter")
+    # Cargo and the linker independently size their pools from affinity.
+    # Limit only fixture compilation, before starting either node or client.
+    build_cpus = sorted(os.sched_getaffinity(0))[:PLAN["node"]["logical_cpus"]]
+    with machine.affinity(build_cpus):
+        build_counter(path, contracts.resolve(strict=True), sources=ROOT / "benchmarks/performance/counter")
     return path / "package"
 
 

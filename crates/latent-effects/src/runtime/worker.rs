@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use crate::authority::{AuthorityError, EffectAuthorityOwner};
 use crate::dispatch::{AttemptReceipt, Disposition, RetryProof};
 use crate::dispatch_store::{DispatchCatalog, DispatchEpoch, DispatchStoreError};
+use latent_core::measurement::{Sample, Stage};
 use latent_state::protected_store::ProtectedStoreOwner;
 use latent_state::store_io::StoreIoKind;
 
@@ -27,6 +28,7 @@ pub(super) struct Services {
 }
 
 pub(super) struct ReceiptWork {
+    pub sample: Sample,
     pub attempt: crate::dispatch::AttemptIdentity,
     pub outcome: AdapterOutcome,
     pub completed: tokio::sync::oneshot::Sender<Result<(), DispatcherError>>,
@@ -52,9 +54,11 @@ pub(super) fn run(
     capacity: Arc<AttemptCapacity>,
 ) {
     guard.start();
+    let sample = Sample::for_effect(&candidate.due.effect);
+    let _dispatch = sample.span(Stage::EffectDispatch);
     let result = services
         .runtime
-        .block_on(execute(services, candidate, capacity));
+        .block_on(sample.instrument(execute(services, candidate, capacity)));
     if let Err(error) = result {
         services.shared.fail(error);
     }
@@ -72,6 +76,9 @@ async fn execute(
         return Ok(());
     }
     let time = services.time.observe();
+    if let Some(lag) = time.unix_millis.checked_sub(candidate.due.due_millis) {
+        Sample::current().record(Stage::EffectDueLag, lag.saturating_mul(1_000_000));
+    }
     let Some(adapter) = services
         .adapters
         .iter()
@@ -134,7 +141,9 @@ async fn execute(
         .map_err(DispatcherError::from);
     let result = match outcome {
         Ok(Some(completed)) => {
+            let receipt = Sample::current().span(Stage::EffectReceipt);
             let result = record(services, completed.attempt, completed.outcome, capacity).await;
+            drop(receipt);
             drop(completed.payload_pin);
             result
         }
@@ -164,7 +173,10 @@ async fn run_prepared(
                     .ok_or(DispatcherError::InvalidConfiguration)?;
             }
             let outcome = match prepared.accepted {
-                Ok(future) => future.await,
+                Ok(future) => {
+                    let _delivery = Sample::current().span(Stage::EffectDelivery);
+                    future.await
+                }
                 Err(outcome) => outcome,
             };
             Ok(Some(Completed {
@@ -221,6 +233,8 @@ async fn prepare(
                 }
                 original.check()
             };
+            let sample = Sample::current();
+            let claiming = sample.span(Stage::EffectClaim);
             let (claim, payload_pin) = DispatchCatalog::claim_fenced_with_payload(
                 store,
                 epoch,
@@ -238,6 +252,8 @@ async fn prepare(
                 },
                 accept,
             )?;
+            drop(claiming);
+            let _admit = sample.span(Stage::EffectAdmit);
             let crate::dispatch_store::ClaimedEffect {
                 authority,
                 attempt,
@@ -313,6 +329,7 @@ async fn record(
     services
         .receipts
         .send(ReceiptWork {
+            sample: Sample::current(),
             attempt,
             outcome: AdapterOutcome { receipt, retry },
             completed,

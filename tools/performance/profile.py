@@ -13,10 +13,16 @@ from .windows import distribution, quantile
 MICROS = {"BackendSetup", "Guest", "HostImports", "PostReturn", "Reclamation",
           "Classification", "BackendTotal"}
 COUNTS = {"InputBytes", "ReplyBytes", "HostCalls", "PrepareHit",
-          "CompileLeader", "CompileFollower", "ResolveRetry", "HttpReuse", "HttpDnsHit"}
+          "CompileLeader", "CompileFollower", "ResolveRetry", "HttpReuse", "HttpDnsHit",
+          "StoreBatchBytes"}
 
 
 def parse(path, inventory, *, batch_id=2):
+    # Installed commands carry server-generated activation identities. Their
+    # spans are local to the node and cannot be joined to a client clock.
+    local = inventory is None and batch_id == 0
+    if inventory is None and not local:
+        raise ValueError("missing client inventory")
     if path.stat().st_size > 16 * 1024**2:
         raise ValueError("unbounded stage record")
     by_activation = defaultdict(lambda: defaultdict(list))
@@ -32,12 +38,12 @@ def parse(path, inventory, *, batch_id=2):
             batch, attempt, value = int(batch), int(attempt), int(number)
             new_stage = stage not in spans and stage not in counts
             if (not stage.isalpha() or len(stage) > 40
-                    or (new_stage and len(spans) + len(counts) >= 65)
+                    or (new_stage and len(spans) + len(counts) >= 91)
                     or not 0 <= int(key) < 2**64 or not 0 <= value < 2**64 or not 0 <= int(offset) < 2**64):
                 raise ValueError("invalid stage record")
             if batch != batch_id:
                 continue
-            if (batch, attempt) not in inventory:
+            if not local and (batch, attempt) not in inventory:
                 raise ValueError("unknown attempt")
             if stage == "AsyncChild":
                 # Numeric edge only. The child may be unsampled or overlap its
@@ -48,18 +54,20 @@ def parse(path, inventory, *, batch_id=2):
             else:
                 ns = value * 1000 if stage in MICROS else value
                 spans[stage].append(ns)
-                by_activation[batch, attempt][stage].append(ns)
+                activation = int(key) if local else (batch, attempt)
+                by_activation[activation][stage].append(ns)
     # Client and server origins are unrelated. Compare durations only. Residual
     # includes both directions, tonic decoding, wakeups and client processing.
     residual, tails, outcomes = [], defaultdict(list), Counter()
     for activation, stages in by_activation.items():
-        event = inventory[activation]
-        outcomes[event.outcome] += 1
-        if len(stages["WireOwner"]) != 1 or event.dispatch is None:
-            continue
-        wire = stages["WireOwner"][0]
-        if event.outcome == "success":
-            residual.append(event.finished - event.dispatch - wire)
+        if not local:
+            event = inventory[activation]
+            outcomes[event.outcome] += 1
+            if len(stages["WireOwner"]) != 1 or event.dispatch is None:
+                continue
+            wire = stages["WireOwner"][0]
+            if event.outcome == "success":
+                residual.append(event.finished - event.dispatch - wire)
         for stage, ns in stages.items():
             if ns:
                 tails[stage].append(sum(ns))

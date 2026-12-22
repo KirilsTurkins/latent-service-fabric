@@ -261,6 +261,13 @@ async fn publication_inventory_continues_only_from_an_authorized_original_effect
 
 #[tokio::test]
 async fn backlogged_receipts_progress_without_an_external_refresh_per_send() {
+    #[cfg(feature = "measurement-stages")]
+    let trace =
+        std::env::var_os("LSF_EFFECT_TIMINGS").as_deref() == Some(std::ffi::OsStr::new("1"));
+    #[cfg(feature = "measurement-stages")]
+    if trace {
+        assert!(latent_core::measurement::begin(1, 8192));
+    }
     let fixture = Fixture::new().await;
     let (adapter, mut entered) = Adapter::new("test.v1", None);
     const ROWS: u64 = 32;
@@ -276,6 +283,9 @@ async fn backlogged_receipts_progress_without_an_external_refresh_per_send() {
             .await;
         assert!(ids.insert(seeded.link().effect.clone()));
     }
+    // A fixed age exercises the wall-clock delta independently of elapsed
+    // worker timings. Hold it constant throughout this controlled drain.
+    fixture.clock.millis.store(125, Ordering::SeqCst);
     let started = Instant::now();
     let mut owner = fixture
         .start(DispatcherConfig::default(), vec![adapter.clone()], None)
@@ -316,4 +326,60 @@ async fn backlogged_receipts_progress_without_an_external_refresh_per_send() {
         serde_json::json!({"acknowledged":ROWS,"first_us":arrivals[0],
         "last_us":arrivals.last(),"drain_us":drain.as_micros()})
     );
+    #[cfg(feature = "measurement-stages")]
+    if trace {
+        effect_timings(ROWS);
+    }
+}
+
+#[cfg(feature = "measurement-stages")]
+fn effect_timings(rows: u64) {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let mut buffer = Vec::new();
+    latent_core::measurement::write(&mut buffer).unwrap();
+    let raw = String::from_utf8(buffer).unwrap();
+    let mut lines = raw.lines();
+    let header = lines.next().unwrap();
+    println!("{header}");
+    let mut phases: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
+    let mut owners = BTreeSet::new();
+    for line in lines {
+        let fields: Vec<_> = line.split('\t').collect();
+        if fields[3].starts_with("Effect") {
+            owners.insert(fields[0]);
+            phases
+                .entry(fields[3])
+                .or_default()
+                .push(fields[5].parse().unwrap());
+        }
+    }
+    // A nonblocking observer may drop records. Keep the loss count visible
+    // and never fill in a time for an attempt that did not emit one.
+    if header == "lsf.stages.v1\t1\t0\t0\t0" {
+        assert_eq!(owners.len() as u64, rows);
+        assert!(phases["EffectDueLag"].iter().all(|&lag| lag == 25_000_000));
+        for stage in [
+            "EffectDispatch",
+            "EffectDueLag",
+            "EffectClaim",
+            "EffectAdmit",
+            "EffectDelivery",
+            "EffectReceipt",
+            "EffectPersist",
+        ] {
+            assert_eq!(phases[stage].len() as u64, rows);
+        }
+    }
+    for (stage, mut values) in phases {
+        values.sort_unstable();
+        let count = values.len();
+        let percentile = |p: usize| values[(count * p).div_ceil(100) - 1];
+        println!(
+            "{stage} count={count} p50_ns={} p95_ns={} p99_ns={}",
+            percentile(50),
+            percentile(95),
+            percentile(99)
+        );
+    }
 }

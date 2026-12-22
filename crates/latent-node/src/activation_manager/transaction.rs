@@ -161,6 +161,10 @@ impl TransactionCommitControl {
         }
     }
 
+    pub(crate) fn measurement(&self) -> latent_core::measurement::Sample {
+        latent_core::measurement::Sample::for_activation(&self.cancellation.activation_id().0)
+    }
+
     pub(crate) fn matches(&self, activation: &ActivationId, budget: &ActivationBudget) -> bool {
         self.cancellation.activation_id() == activation && self.budget.is_same_instance(budget)
     }

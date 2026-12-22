@@ -1,5 +1,6 @@
 //! Host-internal atomic record storage. This is neither a guest API nor a
 //! multi-backend abstraction. A caller supplies an already protected descriptor.
+use latent_core::measurement::{Sample, Stage};
 use redb::{
     Database, Durability, ReadOnlyTable, ReadableDatabase, ReadableTable, ReadableTableMetadata,
     StorageError, TableDefinition,
@@ -487,7 +488,11 @@ impl EmbeddedStore {
         if self.charge.quarantined.load(Ordering::Acquire) {
             return Err(FencedStoreError::Store(StoreError::Unavailable));
         }
+        let sample = Sample::current();
+        let verifying = sample.span(Stage::StoreVerify);
         self.validate_batch(&mut batch)?;
+        drop(verifying);
+        let writer = sample.span(Stage::StoreWriter);
         let database = self.database()?;
         let mut tx = database
             .begin_write()
@@ -502,6 +507,8 @@ impl EmbeddedStore {
         if self.requires_reopen() {
             return Err(FencedStoreError::Store(StoreError::Unavailable));
         }
+        drop(writer);
+        let applying = sample.span(Stage::StoreApply);
         tx.set_durability(Durability::Immediate)
             .map_err(|_| StoreError::Unavailable)?;
         let next_charge;
@@ -536,14 +543,22 @@ impl EmbeddedStore {
                 }
             }
         }
+        drop(applying);
+        let fence = sample.span(Stage::StoreFence);
         accept().map_err(FencedStoreError::Fence)?;
+        drop(fence);
+        let checkpoint_start = sample.span(Stage::StoreCheckpoint);
         checkpoint(false);
+        drop(checkpoint_start);
+        let committing = sample.span(Stage::StoreCommit);
         if tx.commit().is_err() {
             self.charge.quarantined.store(true, Ordering::Release);
             return Err(FencedStoreError::Store(StoreError::CommitUncertain));
         }
+        drop(committing);
         *charge = next_charge;
         drop(charge);
+        let _checkpoint_end = sample.span(Stage::StoreCheckpoint);
         checkpoint(true);
         Ok(())
     }
@@ -588,6 +603,7 @@ impl EmbeddedStore {
                 &mut bytes,
             )?;
         }
+        Sample::current().record(Stage::StoreBatchBytes, bytes as u64);
         Ok(())
     }
 

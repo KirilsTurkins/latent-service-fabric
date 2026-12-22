@@ -21,6 +21,9 @@ impl NativeTransactionAdmission {
         outcome: ActivationOutcome,
         control: TransactionCommitControl,
     ) -> ActivationOutcome {
+        use latent_core::measurement::{Sample, Stage};
+        let sample = Sample::current();
+        let _completion = sample.span(Stage::TxCompletion);
         // Release after disposition, including every early return. A detached
         // physical job still owns its ordinary writer and authorization fences.
         let _turn = self
@@ -89,7 +92,9 @@ impl NativeTransactionAdmission {
             }
             TransactionAdmissionResult::Query { host } => {
                 let view = host.identity();
+                let retiring = sample.span(Stage::TxRetire);
                 let retired = host.retire().await.is_ok();
+                drop(retiring);
                 // Recheck after actual native destruction; guest calls and
                 // ledger spending stay closed throughout this completion.
                 let current = !host

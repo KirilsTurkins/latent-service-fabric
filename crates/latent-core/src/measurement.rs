@@ -74,6 +74,32 @@ pub enum Stage {
     HttpBody,
     HttpReturn,
     HttpAudit,
+    TxAdmission,
+    TxTurn,
+    TxNamespace,
+    TxClaim,
+    TxPrepareClaim,
+    TxHostOpen,
+    TxCompletion,
+    TxPrepareResult,
+    TxPublish,
+    TxRetire,
+    StoreQueue,
+    StoreJob,
+    StoreVerify,
+    StoreWriter,
+    StoreApply,
+    StoreFence,
+    StoreCommit,
+    StoreCheckpoint,
+    StoreBatchBytes,
+    EffectDispatch,
+    EffectDueLag,
+    EffectClaim,
+    EffectAdmit,
+    EffectDelivery,
+    EffectReceipt,
+    EffectPersist,
 }
 
 #[derive(Clone, Copy)]
@@ -159,6 +185,16 @@ impl Sample {
         Self {
             #[cfg(feature = "measurement-stages")]
             id: collector::id(_id),
+        }
+    }
+
+    /// Correlate retries of one persisted effect without exporting its
+    /// identity or joining it to an unrelated activation with the same text.
+    #[inline]
+    pub fn for_effect(_id: &str) -> Self {
+        Self {
+            #[cfg(feature = "measurement-stages")]
+            id: collector::effect(_id),
         }
     }
 
