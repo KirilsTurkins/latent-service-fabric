@@ -484,7 +484,11 @@ refusal.
 
 New Rust projects use the 0.64.1 binding generator. The owned-worker profile
 selects 0.63.0 with its own locked encoder because the runtime authenticates
-the entire compiler-generated WIT section. Select the profile when creating
+the entire compiler-generated WIT section. It also checks the original
+executor and timer objects. The worker bundle pairs `libc` 0.2.191 with
+`rustix` 1.1.6 because changing the executor's dependencies can reorder
+its data and relocation records. The installer includes both dependency
+graphs for offline use. Select the profile when creating
 the project so the SDK, Cargo lock and compiler inventory agree.
 
 A local library can use `#![no_std]`, `extern crate alloc` and `Vec` inside

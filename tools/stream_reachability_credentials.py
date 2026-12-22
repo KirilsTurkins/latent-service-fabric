@@ -53,7 +53,8 @@ class ManagementHandoff:
                 peer.settimeout(idle)
                 require(peer.recv(1) == b"", "stream-handoff-original-half-close")
                 until = min(client.deadline, time.monotonic() + idle)
-                first, held, sessions = snapshot_pending_stream(client, reader, target, activation, until)
+                first, held, sessions, lost = snapshot_pending_stream(
+                    client, reader, target, activation, until)
                 started = time.monotonic_ns()
                 adopted = policy("adopt-client", "--replacement-client-config", self.replacement_client)
                 elapsed = time.monotonic_ns() - started
@@ -115,6 +116,7 @@ class ManagementHandoff:
                 "pendingReadsBeforeAndAfter": [1, 1], "physicalOwnersBeforeAndAfter": [1, 1],
                 "readAttempt": pending[0][0], "readOutcome": outcomes[0][1], "readReason": outcomes[0][2],
                 "handoffElapsedNanos": elapsed, "finalOwners": 0, "finalQuarantinedConnections": 0,
+                "lostStatusSamples": lost,
                 "providerMaintenanceOwnersBeforeAndAfter": [int(idle_maintenance), int(counters["stream_maintenance_owners"])],
                 "providerMaintenanceOwnersDuringRead": int(started_maintenance),
                 "peerContacts": 1, "resolvedRevision": revision, "consumption": response["data"]["consumption"]}, result

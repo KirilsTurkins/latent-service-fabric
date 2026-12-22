@@ -31,7 +31,9 @@ See the [build foundation](build-foundation.md) for generated sources, checks an
 | TOML | 1.2.3 | Configuration parsing and serialization |
 | BLAKE3 / SHA-256 | 1.8.9 / 0.11.3 | Cache/prepared identity and artifact digest verification |
 | Clap / `tempfile` | 4.6.10 / 3.27.0 | CLI surfaces and test-only temporary storage |
-| `libc` | 0.2.192 | Unix audit/sandbox support and synchronized standalone/reference locks |
+| `libc` | 0.2.192 | Unix audit and sandbox support, standard Rust project template and stack transformer |
+| `rustix` | 1.1.7 | Host system calls, native VM fixture and standard Rust project template |
+| Rust owned-worker profile | `wit-bindgen` 0.63.0, `rustix` 1.1.6, `libc` 0.2.191 | [Separate offline graph](../component-development/rust-authoring.md#captured-allocation-on-a-logical-worker) for the authenticated executor objects |
 | `wasm-tools` | 1.256.0 | WIT parsing, validation, componentization, and interface extraction |
 | Buf | 1.75.0 | Protobuf linting and independent descriptor-set generation |
 | Python / `jsonschema` | 3.13.17 / 4.26.0 | Repository and Draft 2020-12 schema validation |
@@ -198,7 +200,7 @@ Build and validation code starts compiler/validator subprocesses only when a com
 ## Guest contract tools
 
 The full contract gate also builds the Rust guest SDK examples and the C
-canonical ABI fixture. Install the pinned `wit-bindgen` 0.60.0 CLI and Zig
+canonical ABI fixture. Install the pinned `wit-bindgen` 0.62.0 CLI and Zig
 0.16.0 alongside the existing Rust, Python and wasm-tools pins. On Linux x86_64,
 `python3 tools/install_guest_bindgen.py "$HOME/.local/lsf-guest-tools"` installs
 the SHA-verified upstream generator into a new directory; add that directory
