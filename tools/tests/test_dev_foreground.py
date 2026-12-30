@@ -90,6 +90,39 @@ class ForegroundCalls(unittest.TestCase):
             active.call.assert_called_once()
             process.assert_not_called()
 
+    def test_only_a_negotiated_session_uses_extended_prepare_and_deploy(self):
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+        from tools.dev_workflow import compact_session as session
+
+        for live in (False, True):
+            with self.subTest(live=live), patch.object(session.state, 'lock', return_value=nullcontext()):
+                owner = object.__new__(session.Session)
+                owner.ws = None
+                owner.view = SimpleNamespace(spec=SimpleNamespace(profile='standard', template='hello'),
+                                             identity='same', access=None)
+                owner.item = {'identity': 'same', 'admission': 'local',
+                              'build': {'buildKey': 'key', 'artifacts': {'component': 'digest'}},
+                              'deployment': {'operation': 'original'}}
+                owner.step, owner.check, owner.save = nullcontext, lambda: None, lambda _: None
+                calls = []
+
+                def invoke(operation, arguments, **options):
+                    calls.append((operation, arguments))
+                    return {'prepare-test': {'admission': 'local'},
+                            'up': {'readiness': {'authenticated': True, 'activationReady': True}},
+                            'deploy': {'operation': 'original', 'generation': 1, 'publication': 'local',
+                                       'buildKey': 'key', 'componentDigest': 'digest'}}[operation]
+
+                service = SimpleNamespace(channel=object() if live else None)
+                owner.connection = SimpleNamespace(backend=service, call=invoke)
+                owner.activate()
+                prepare = {'consent': True, 'admission': 'local'}
+                if live:
+                    prepare['foreground'] = True
+                self.assertEqual(calls, [('prepare-test', prepare), ('up', {}),
+                                         ('deploy', {'reuseOperation': 'original'} if live else {})])
+
     def test_build_retires_verification_but_an_unchanged_run_keeps_one_helper(self):
         from contextlib import ExitStack
         from types import SimpleNamespace

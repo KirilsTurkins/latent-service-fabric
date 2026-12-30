@@ -42,7 +42,9 @@ def verify_revision(source, conductor):
     require(change['status'] == 'ahead' and change['base'] == source and change['head'] == conductor
             and 0 < len(files) < 300 and all(row['status'] == 'modified' and (
                 re.fullmatch(r'tools/experience/[a-z_]+\.py', row['filename']) or
-                row['filename'] in ('tools/tests/test_experience.py', 'docs/development/packaged-developer-qualification.md')
+                # This observer is packaged below in the measurement zip only.
+                row['filename'] in ('tools/performance/draft_backlog.py', 'tools/tests/test_performance_draft.py',
+                                    'tools/tests/test_experience.py', 'docs/development/packaged-developer-qualification.md')
             ) for row in files), 'candidate changed outside the installed application checks')
 
 

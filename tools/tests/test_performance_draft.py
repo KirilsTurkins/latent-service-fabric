@@ -9,7 +9,7 @@ from unittest.mock import Mock, call, patch
 
 from tools.dev_workflow.common import DevError
 from tools.dev_workflow.node_transaction_command import ABORTED, COMMITTED, REJECTED, summarize
-from tools.performance import draft_pressure
+from tools.performance import draft_backlog, draft_pressure
 from tools.performance.draft_race import KEYS, rejected, settled
 from tools.performance.draft_backlog import delivery, verify_recipients
 
@@ -27,6 +27,55 @@ def originals():
 def answers(records):
     return [{"category": "success" if i == 0 else "platform-failure", "error": {"code": "state-conflict"},
              "data": {"command": copy.deepcopy(row), "replayed": False}} for i, row in enumerate(records)]
+
+
+class SampledBacklog(unittest.TestCase):
+    @staticmethod
+    def report(count, **fields):
+        row = dict(generation={"ownerEpoch": "2", "revision": "4"}, pendingControl=False,
+                   countsObservedAtUnixMillis="100", paused=True, pendingEffects=str(count))
+        return {**row, **fields}
+
+    def test_waits_for_exact_paused_total_with_read_only_inspections(self):
+        operator = object()
+        ready = self.report(8, countsObservedAtUnixMillis="201")
+        samples = [self.report(0, countsObservedAtUnixMillis="0"), self.report(6), ready]
+        with (patch.object(draft_backlog, "status", side_effect=samples) as inspect,
+              patch.object(draft_backlog.time, "sleep") as sleep):
+            self.assertIs(draft_backlog.observed_backlog(operator, 8, paused=True), ready)
+        self.assertEqual(inspect.call_args_list, [call(operator)] * 3)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_idle_requires_a_sample_even_when_the_initial_count_is_zero(self):
+        ready = self.report(0, paused=False)
+        rows = [self.report(0, paused=False, countsObservedAtUnixMillis="0"),
+                self.report(2, paused=False), ready]
+        with patch.object(draft_backlog, "status", side_effect=rows), patch.object(draft_backlog.time, "sleep"):
+            self.assertIs(draft_backlog.observed_backlog(object(), 0, paused=False), ready)
+
+    def test_unexpected_pause_generation_or_extra_work_fails_without_further_reads(self):
+        for changed in (self.report(8, paused=False), self.report(8, pendingControl=True),
+                        self.report(8, generation={"ownerEpoch": "2", "revision": "5"}), self.report(10)):
+            with (self.subTest(changed=changed), patch.object(draft_backlog.time, "sleep"),
+                  patch.object(draft_backlog, "status", side_effect=[self.report(6), changed]) as inspect):
+                with self.assertRaises(DevError):
+                    draft_backlog.observed_backlog(object(), 8, paused=True)
+                self.assertEqual(inspect.call_count, 2)
+
+    def test_unsettled_count_has_one_budget_and_an_inspection_bound(self):
+        for second, reads in ((4, 1), (0, 24)):
+            with (self.subTest(clock=second), patch.object(draft_backlog.time, "sleep"),
+                  patch.object(draft_backlog.time, "monotonic", side_effect=[0] + [second] * 24),
+                  patch.object(draft_backlog, "status", return_value=self.report(6)) as inspect):
+                with self.assertRaisesRegex(ValueError, "expected 8 pending effects, last observed 6"):
+                    draft_backlog.observed_backlog(object(), 8, paused=True)
+                self.assertEqual(inspect.call_count, reads)
+
+    def test_inspection_failure_is_not_retried(self):
+        with patch.object(draft_backlog, "status", side_effect=DevError("inspection failed")) as inspect:
+            with self.assertRaisesRegex(DevError, "inspection failed"):
+                draft_backlog.observed_backlog(object(), 8, paused=True)
+        inspect.assert_called_once()
 
 
 class DeliveryPressure(unittest.TestCase):
