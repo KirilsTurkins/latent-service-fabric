@@ -166,7 +166,14 @@ def verify_build(artifact,app,captured,approval,prepared):
         'composition':composition,'component':file_identity(artifact/'component.wasm',64*1024**2)}
 
 
-def qualify(native_directory,adapter_directory,output,*,retained_backend=None):
+def adapter_origin(adapter_directory):
+    return {'buildKind':'prepared-current-source',
+        'producerReceipt':file_identity(adapter_directory/runtime.RECEIPT),
+        'sourceInventory':file_identity(adapter_directory/'source-inputs.json'),
+        'receiptRewritten':False,'historicalAdapterReceiptRebound':False}
+
+
+def qualify(native_directory,adapter_directory,output):
     # This one owning lane uses actual emitted guest code. Refuse on Windows
     # before fresh output, executable approval or any tool/network operation.
     require(sys.platform=='linux' and sys.version_info>=(3,13),'rust-http-runtime-linux-python313')
@@ -192,18 +199,9 @@ def qualify(native_directory,adapter_directory,output,*,retained_backend=None):
     binaries=products.native_products(native_directory)
     for path in binaries.values():path.chmod(0o700)
     tools,_identities=resolve_tools(tomllib.loads(read_file(ROOT/'tools/toolchain.toml').decode()),ROOT,build_environment(output))
-    adapter_origin={'buildKind':'prepared-current-source',
-        'producerReceipt':file_identity(adapter_directory/runtime.RECEIPT),
-        'sourceInventory':file_identity(adapter_directory/'source-inputs.json'),
-        'receiptRewritten':False,'historicalAdapterReceiptRebound':False}
-    additional=()
-    if retained_backend is not None:
-        from tools import rust_wasi_http_current_backend as current_backend
-        adapter_origin=current_backend.verify(retained_backend,adapter_directory)
-        additional=current_backend.MATERIALS
     (adapter_directory/'component-composer/wac').chmod(0o700)
     prepared=runtime.Prepared(adapter_directory,tools['rustc'],tools['wasm-tools'])
-    names=dict.fromkeys((*selected_recipe(ROOT),*MATERIALS,*additional,*runtime.consumer_files()))
+    names=dict.fromkeys((*selected_recipe(ROOT),*MATERIALS,*runtime.consumer_files()))
     materials={name:file_identity(ROOT/name) for name in names}
     native_files={name:file_identity(path,512*1024**2) for name,path in binaries.items()}
     record={'schemaVersion':'latent.rust.wasi-http.runtime-qualification.v1','status':'incomplete',
@@ -212,7 +210,7 @@ def qualify(native_directory,adapter_directory,output,*,retained_backend=None):
         'consumerNativeSource':before,'nativeSourceCompatibility':source_proof,
         'nativeAuxiliaryCompatibility':compatibility,
         'materials':materials,'nativeProducts':native_files,'adapterProducer':prepared.value,
-        'adapterProducerOrigin':adapter_origin,
+        'adapterProducerOrigin':adapter_origin(adapter_directory),
         'freshApplicationComponentsCompiled':0,'nativeProductsBuilt':0,'libraryCodePatched':False,
         'applicationTransportInjected':False,'fullTicketQualification':False}
     stage='normal-unseen-two-client-source-capture'
@@ -266,7 +264,5 @@ if __name__=='__main__':
     parser.add_argument('--native-products',type=Path,required=True)
     parser.add_argument('--http-runtime',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
-    parser.add_argument('--retained-backend',type=Path)
     args=parser.parse_args()
-    print(qualify(args.native_products,args.http_runtime,args.output,
-        retained_backend=args.retained_backend)['status'])
+    print(qualify(args.native_products,args.http_runtime,args.output)['status'])

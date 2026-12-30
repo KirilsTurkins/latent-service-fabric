@@ -1,6 +1,6 @@
 # Managed resource callbacks and standard facilities
 
-The separate [joined campaign](../../.github/workflows/dotnet-resource-runtime.yml)
+The [managed resource fixture](../../tools/qualify_dotnet_resource_runtime.py)
 uses two normally captured outside managed packages. The transitive package
 embeds UTF-8/NUL, binary and empty data. Two independent standard assembly
 resource streams remain live across genuine incomplete `Task.Run`/`WhenAll`

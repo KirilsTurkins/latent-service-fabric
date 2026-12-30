@@ -53,10 +53,6 @@ def delegated_owners(root: Path, entries: dict) -> dict[str, dict[str, str]]:
     return {name: {"sha256": contracts.digest(root / name)} for name in sorted(names)}
 
 
-def python_cases(root: Path) -> dict[str, list[str]]:
-    return {name: value["cases"] for name, value in contracts.python_expectations(root).items()}
-
-
 def validate(root: Path = registry.ROOT, inventory: Path | None = None) -> dict:
     # Load expectations independently, before observing the source under test.
     data = contracts.load(root, inventory)

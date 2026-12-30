@@ -19,12 +19,12 @@ from tools.java_http_mixed_fixture import project, SOURCE, CASES
 from tools.java_http_mixed_node import run as node_controls, identities
 from tools.java_http_phase_fixture import WORLD
 from tools.phase2_operator_process import require
-from tools.phase3_resource_identity import file_identity
+from tools.phase3_resource_identity import file_identity, inventory, source_identity
 from tools.qualify_java_http_phases import resolve_review, component_profile, MATERIALS as PHASE_MATERIALS
-from tools.qualify_java_http_prepared_tenants import current_native
+from tools.sdk_native_products_reader import MATERIALS as NATIVE_MATERIALS
 from tools import release_preparation_cli_native_products as native
 from tools.rust_capsule_build import Commands
-from tools.rust_capsule_project import ROOT, digest, fresh, read_file, write_json
+from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
 
 MAX_SECONDS = 1800
 CACHE_TASK = '''
@@ -37,9 +37,26 @@ tasks.register('captureCompilerDependencies') {
 '''
 MATERIALS = tuple(dict.fromkeys((*RECIPE, *PHASE_MATERIALS, SOURCE, WORLD,
     'tools/java_http_mixed_fixture.py', 'tools/java_http_mixed_node.py',
-    'tools/qualify_java_http_mixed.py', 'tools/qualify_java_http_prepared_tenants.py',
-    'tools/java_http_release_preparation.py', 'tools/release_preparation_cli_native_products.py',
-    '.github/workflows/java-http-fiber-lifecycle.yml')))
+    'tools/qualify_java_http_mixed.py',
+    'tools/java_http_release_preparation.py', 'tools/release_preparation_cli_native_products.py')))
+
+
+def current_native(prepared):
+    record = read_json(prepared/'native-products.json')
+    current = source_identity(ROOT)
+    require(record['sourceRevision'] == native.SOURCE and current == record['source'],
+        'java-prepared-tenants-current-native-source-drift')
+    actual = {name: file_identity(ROOT/name) for name in NATIVE_MATERIALS}
+    for directory, maximum_files, maximum_bytes in (
+            ('wit', 2048, 8*1024**2), ('schemas', 256, 4*1024**2),
+            ('examples/echo-contract/wit', 128, 1024**2), ('api/proto', 128, 1024**2)):
+        observed = inventory(ROOT/directory, maximum_files=maximum_files,
+            maximum_bytes=maximum_bytes, deadline=time.monotonic()+30)
+        actual.update({directory+'/'+row['path']: {key: row[key] for key in ('sha256', 'bytes')}
+            for row in observed['files']})
+    require(len(actual) == 134 and actual == record['materials'],
+        'java-prepared-tenants-current-native-or-protocol-material-drift')
+    return {'native': current, 'materials': actual, 'equalToCompiledProducer': True}
 
 
 def compiler_cache(wasi_sdk, output, timeout):
@@ -85,7 +102,6 @@ def execute(commands, binaries, wasi_sdk, output):
             'https://github.com/KirilsTurkins/latent-service-fabric', wasi_sdk,
             timeout=remaining, read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE,
             failure_contexts=PHASE_FIXTURE_SOURCES)
-        from tools.rust_capsule_project import read_json
         classpath = read_json(artifact/'java-classpath.json')
         actual = {row['id']: row['originalDigest'] for row in classpath['artifacts']}
         require(set(actual) == set(captured['originalJars']) and all(

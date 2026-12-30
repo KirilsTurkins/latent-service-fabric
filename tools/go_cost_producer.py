@@ -33,7 +33,6 @@ RELEVANT_FILES = (WORKFLOW, 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '
 CONSUMER_ONLY = frozenset(('tools/go_cost_producer.py', 'tools/qualify_go_runtime_costs.py',
                            'tools/go_runtime_cost_fixture.py', 'tools/go_runtime_cost_probe.py',
                            'tools/tests/test_go_runtime_costs.py',
-                           'tools/ci/contracts/python/test_go_runtime_costs.py.json',
                            'tools/ci/contracts/workflows/go-runtime-cost-reference.yml/workflow.json',
                            'tools/ci/contracts/workflows/go-runtime-cost-reference.yml/jobs/live-cost.json'))
 

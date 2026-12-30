@@ -45,8 +45,7 @@ MATERIALS=('tools/qualify_dotnet_resource_runtime.py','tools/dotnet_resource_run
     'tools/dotnet_guest/runtime.py','tools/dotnet_guest/task_wait.py','tools/dotnet_guest/closed_filesystem.py',
     'tools/dotnet_guest/managed_entropy.py','tools/dotnet_guest/entropy.py','tools/dotnet_guest/internal_io.py',
     'tools/dotnet_guest/managed_work.py','tools/dotnet_guest/retirement.py',
-    'tools/dotnet_guest/composer.py','tools/dotnet_application_dependencies.py','tools/dotnet_dependency_authoring.py',
-    '.github/workflows/dotnet-resource-runtime.yml')
+    'tools/dotnet_guest/composer.py','tools/dotnet_application_dependencies.py','tools/dotnet_dependency_authoring.py')
 
 
 def build_evidence(artifact):

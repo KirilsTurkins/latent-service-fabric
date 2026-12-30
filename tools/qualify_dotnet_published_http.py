@@ -25,8 +25,7 @@ from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_file
 
 MATERIALS = ('tools/qualify_dotnet_published_http.py','tools/dotnet_published_http_fixture.py',
     'tools/dotnet_published_http_node.py','tools/dotnet_catalogue_free_build.py',
-    fixture.ROOT_SOURCE,fixture.PRIVATE_SOURCE,'tools/sdk_native_products_reader.py','tools/wait_runtime_native_products.py',
-    '.github/workflows/dotnet-published-http.yml')
+    fixture.ROOT_SOURCE,fixture.PRIVATE_SOURCE,'tools/sdk_native_products_reader.py','tools/wait_runtime_native_products.py')
 
 
 def native_inputs(directory, *, template_qualification):

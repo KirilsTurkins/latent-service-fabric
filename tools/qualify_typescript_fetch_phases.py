@@ -32,7 +32,7 @@ from tools.standard_http.vectors import DOMAIN, json_bytes
 from tools.static_api.node import policy
 from tools.typescript_guest.build import build
 
-SOURCES = ('.github/workflows/typescript-fetch-phases.yml', fixture.SOURCE,
+SOURCES = (fixture.SOURCE,
     'tools/typescript_fetch_phase_fixture.py', 'tools/qualify_typescript_fetch_phases.py',
     'tools/http_phase_wit.py', 'tools/typescript_phase_abort_observer.py',
     'tools/typescript_fetch_tenant_programme.py', 'tools/qualify_resource_tenants.py',

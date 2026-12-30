@@ -23,21 +23,20 @@ from tools import rust_wasi_http_installed_inputs as inputs
 from tools import rust_wasi_http_installed_node as node
 from tools import rust_wasi_http_runtime_fixture as fixture
 from tools import rust_wasi_http_inputs as runtime
-from tools import rust_wasi_http_current_backend as backend
 from tools.build_observation import build_environment, resolve_tools
 from tools.build_process import run_bounded_result
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
-from tools.qualify_rust_wasi_http_runtime import verify_build
+from tools.qualify_rust_wasi_http_runtime import adapter_origin, verify_build
 from tools.rust_capsule_project import ROOT, fresh, inventory, read_file, read_json, snapshot, write_json
 
-MATERIALS = ('.github/workflows/rust-wasi-http-installed.yml', 'tools/qualify_rust_wasi_http_installed.py', 'tools/qualify_rust_wasi_http_runtime.py',
+MATERIALS = ('tools/qualify_rust_wasi_http_installed.py', 'tools/qualify_rust_wasi_http_runtime.py',
     'tools/build_dev_guest_tools.py', 'tools/install_guest_bindgen.py',
     'tools/rust_wasi_http_runtime_fixture.py',
     'tools/dev_workflow/__init__.py','tools/dev_workflow/build_artifacts.py','tools/dev_workflow/build_provenance.py',
     'tools/dev_workflow/process.py','tools/dev_workflow/paths.py','tools/dev_workflow/common.py',
     'tools/dev_workflow/state.py','tools/dev_workflow/transaction_binding.py',
-    *inputs.MATERIALS, *node.MATERIALS, *backend.MATERIALS)
+    *inputs.MATERIALS, *node.MATERIALS)
 
 
 def check_installed_inventory(payload, assembled, inventory_before):
@@ -89,7 +88,7 @@ def complete_installed_package(artifact, native, output, deadline):
     return record
 
 
-def qualify(native_directory, adapter_directory, zig_archive, python_prefix, output, *, retained_backend):
+def qualify(native_directory, adapter_directory, zig_archive, python_prefix, output):
     require(sys.platform == 'linux' and sys.version_info[:3] == (3, 13, 17),
         'installed-rust-owning-linux-python31317')
     output = Path(output).absolute()
@@ -111,9 +110,10 @@ def qualify(native_directory, adapter_directory, zig_archive, python_prefix, out
     record['materials'] = materials
     stage = 'normal-ordinary-source-capture'
     try:
-        record['adapterProducerOrigin'] = backend.verify(retained_backend, adapter_directory)
         tools, _ = resolve_tools(tomllib.loads(read_file(ROOT/'tools/toolchain.toml').decode()),
             ROOT, build_environment(output))
+        adapter = runtime.Prepared(adapter_directory, tools['rustc'], tools['wasm-tools'])
+        record['adapterProducerOrigin'] = adapter_origin(adapter_directory)
         app, outside, specs = fixture.prepare(output/'source', secrets.token_hex(8))
         record['capture'] = fixture.capture(app, outside, specs, tools['cargo'])
         captured = inventory(snapshot(app))
@@ -171,7 +171,7 @@ def qualify(native_directory, adapter_directory, zig_archive, python_prefix, out
             and observed['preEntryRefusalsCount'] == 2 and observed['peerContacts'] == 6, 'installed-rust-all-finite-cases-required')
         record['node'] = file_identity(output/'node/qualification.json', 16*1024**2)
         prepared.check()
-        runtime.Prepared(adapter_directory, tools['rustc'], tools['wasm-tools']).check()
+        adapter.check()
         check_installed_inventory(payload, assembled, inventory_before)
         require(sandbox_before == file_identity(sandbox)
             and assembled['nativeProducer'] == inputs.products.verify_prepared(native_directory)
@@ -197,8 +197,7 @@ def qualify(native_directory, adapter_directory, zig_archive, python_prefix, out
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('native-products', 'http-runtime', 'zig-archive', 'python-prefix', 'output', 'retained-backend'):
+    for name in ('native-products', 'http-runtime', 'zig-archive', 'python-prefix', 'output'):
         parser.add_argument('--'+name, type=Path, required=True)
     args = parser.parse_args()
-    print(qualify(args.native_products, args.http_runtime, args.zig_archive, args.python_prefix, args.output,
-        retained_backend=args.retained_backend)['status'])
+    print(qualify(args.native_products, args.http_runtime, args.zig_archive, args.python_prefix, args.output)['status'])

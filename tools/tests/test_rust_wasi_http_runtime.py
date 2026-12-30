@@ -135,48 +135,21 @@ class SourceAndNativeSeparation(unittest.TestCase):
             changed=copy.deepcopy(receipt);changed['compilerCommandSucceeded']=True
             with self.assertRaises(Exception):qualification.verify_executable_outputs(changed,approval,commands)
 
-    def test_backend_producer_origin_requires_exact_successful_source_job_and_artifact(self):
-        from tools import rust_wasi_http_backend_products as backend
-        run={'id':backend.RUN,'head_sha':backend.SOURCE,'head_branch':'feat/rust-wasi-http-profile-20261021',
-            'event':'push','path':'.github/workflows/rust-wasi-http-runtime.yml','status':'completed','conclusion':'success'}
-        job={'id':backend.JOB,'run_id':backend.RUN,'head_sha':backend.SOURCE,'status':'completed','conclusion':'success'}
-        artifact={**backend.ARTIFACT,'expired':False,'name':'rust-wasi-http-backend-'+backend.SOURCE,
-            'workflow_run':{'id':backend.RUN,'head_sha':backend.SOURCE,'head_branch':run['head_branch'],
-                'repository_id':1337591365,'head_repository_id':1337591365}}
-        self.assertFalse(backend.validate_origin(run,job,artifact)['signedQualification'])
-        for selected,key,value in (('run','head_sha','0'*40),('run','event','workflow_dispatch'),
-            ('job','conclusion','failure'),('job','run_id',1),('artifact','expired',True),
-            ('artifact','digest','sha256:'+'0'*64),('artifact','size_in_bytes',1),('artifact','id',1)):
-            values={'run':copy.deepcopy(run),'job':copy.deepcopy(job),'artifact':copy.deepcopy(artifact)}
-            values[selected][key]=value
-            with self.subTest(selected=selected,key=key),self.assertRaises(Exception):
-                backend.validate_origin(values['run'],values['job'],values['artifact'])
-        changed=copy.deepcopy(artifact);changed['workflow_run']['head_repository_id']=1
-        with self.assertRaises(Exception):backend.validate_origin(run,job,changed)
-
-    def test_restored_backend_members_and_composer_are_bound_before_they_can_execute(self):
-        from tools import rust_wasi_http_backend_products as backend
-        with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary);(root/'component-composer').mkdir()
-            names={'rust-wasi-http-runtime.wasm','raw-runtime.wasm','reference.wit.json','adapter.wit.json'}
-            for name in names:(root/name).write_bytes(('controlled '+name).encode())
-            (root/'component-composer/wac').write_bytes(b'controlled unexecuted composer')
-            sources=b'controlled original source inventory'
-            (root/'source-inputs.json').write_bytes(sources)
-            def row(name):
-                raw=(root/name).read_bytes();return {'name':name,'digest':digest(raw),'size':len(raw)}
-            record={'sourceRows':110,'sourceDigest':digest(sources),'qualification':'compiled-adapter-only',
-                'signedQualification':False,'files':{name:row(name) for name in names},
-                'tools':{'component-composer':row('component-composer/wac')}}
-            raw=canonical(record);(root/'INSTALL-COMPLETE.json').write_bytes(raw)
-            pins={'INSTALL-COMPLETE.json':{'sha256':digest(raw),'bytes':len(raw)},
-                'source-inputs.json':{'sha256':digest(sources),'bytes':len(sources)}}
-            with patch.object(backend,'RECEIPTS',pins):
-                self.assertFalse(backend.verify_materials(root)['producerReceiptRewritten'])
-                for name in (*names,'component-composer/wac','source-inputs.json','INSTALL-COMPLETE.json'):
-                    path=root/name;original=path.read_bytes();path.write_bytes(original+b'tampered')
-                    with self.subTest(name=name),self.assertRaises(Exception):backend.verify_materials(root)
-                    path.write_bytes(original)
+    def test_prepared_adapter_origin_binds_source_inventory_and_producer_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            receipt = root / qualification.runtime.RECEIPT
+            source = root / 'source-inputs.json'
+            source.write_bytes(b'current sources')
+            with self.assertRaises((FileNotFoundError, RuntimeError, ValueError)):
+                qualification.adapter_origin(root)
+            receipt.write_bytes(b'producer receipt')
+            origin = qualification.adapter_origin(root)
+            self.assertEqual(origin['buildKind'], 'prepared-current-source')
+            self.assertEqual(origin['producerReceipt']['sha256'], digest(receipt.read_bytes()))
+            self.assertEqual(origin['sourceInventory']['sha256'], digest(source.read_bytes()))
+            self.assertFalse(origin['receiptRewritten'])
+            self.assertFalse(origin['historicalAdapterReceiptRebound'])
 
     def test_catalogue_absence_is_bound_to_complete_actual_source_and_recipe_names(self):
         source={'src/lib.rs':{},'vendor/lsf/sdk/src/lib.rs':{'digest':'original-sdk','size':7},'sdk-lock.json':{}}

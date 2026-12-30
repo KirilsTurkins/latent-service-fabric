@@ -1,7 +1,8 @@
 # Check .NET HTTP content, task lifetime and tenant isolation
 
-Use the `mixed_content` option in the
-[published HTTP workflow](../../.github/workflows/dotnet-published-http.yml).
+Run `python3 -B -m unittest tools.tests.test_dotnet_http_mixed` to check
+the configuration, response accounting and cleanup rules. Exercise the
+same cases against the signed application to check actual guest behavior.
 The fixture uses the [ordinary HttpClient handler](../development/dotnet-standard-http.md)
 and one execution cell. It exercises body handling and managed work on the
 same signed component.

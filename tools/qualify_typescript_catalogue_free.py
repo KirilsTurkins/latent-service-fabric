@@ -38,7 +38,7 @@ from tools.typescript_resource_runtime_inputs import verify as verify_compiler
 PRIVATE_NAME='outside-fetch-catalogue-free-7b2'
 PRIVATE_VERSION='3.7.2'
 VECTORS=(('ky-json',0,'ky:'),('wretch-json',1,'wretch:'),('outside-json',2,'outside:'))
-SOURCES=('.github/workflows/typescript-catalogue-free-http.yml',
+SOURCES=(
     'tools/typescript_catalogue_free_build.py','tools/qualify_typescript_catalogue_free.py',
     'tools/typescript_published_fetch_fixture.py','tools/typescript_fetch_phase_fixture.py',fixture.SOURCE,
     'tools/qualify_typescript_fetch_phases.py','tools/qualify_typescript_published_fetch.py',

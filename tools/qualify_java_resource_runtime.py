@@ -41,8 +41,7 @@ MATERIALS=tuple(sorted(set((*fixture.MATERIALS,*RECIPE,
     'tools/go_node_stop_probe.py','tools/go_node_stop_timer_observer.py','tools/phase3_resource_profile.py',
     'tools/qualify_sdk_scratch.py','tools/run_rust_capsule_workflow.py','tools/rust_capsule_node.py',
     'tools/phase2_operator_process.py','tools/phase2_operator_scenario.py','tools/phase3_resource_identity.py',
-    'tools/phase3_resource_os.py','tools/sdk_provider_scenario.py',
-    '.github/workflows/java-resource-runtime.yml'))))
+    'tools/phase3_resource_os.py','tools/sdk_provider_scenario.py'))))
 
 
 def build_evidence(artifact):

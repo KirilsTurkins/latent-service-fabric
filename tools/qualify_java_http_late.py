@@ -18,9 +18,8 @@ from tools.java_http_late_node import run as node_controls
 from tools.java_http_mixed_node import identities
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
-from tools.qualify_java_http_mixed import compiler_cache, MATERIALS as BODY_MATERIALS
+from tools.qualify_java_http_mixed import compiler_cache, current_native, MATERIALS as BODY_MATERIALS
 from tools.qualify_java_http_phases import resolve_review, component_profile
-from tools.qualify_java_http_prepared_tenants import current_native
 from tools import release_preparation_cli_native_products as native
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, fresh, read_json, write_json

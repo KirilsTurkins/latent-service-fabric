@@ -53,9 +53,8 @@ class SparseCheckoutTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         contracts = root / "tools/ci/contracts/workflows/java-checkpoint-context.yml/jobs"
         added = json.loads((contracts / "signed-progress.json").read_bytes())
-        from tools.ci_contracts import semantic_record
-        self.assertEqual(semantic_record(added), added)
-        self.assertEqual(added['jobId'], 'signed-progress')
+        from tools.ci_contracts import fragment_path
+        self.assertEqual(fragment_path(added), 'workflows/java-checkpoint-context.yml/jobs/signed-progress.json')
 
 
 if __name__ == "__main__":

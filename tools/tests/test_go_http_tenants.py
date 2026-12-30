@@ -153,21 +153,6 @@ class GoHttpTenantControls(unittest.TestCase):
         self.assertNotIn('time.',source)
         self.assertNotIn('cancel()',source)
 
-    def test_captured_build_preserves_normal_go_bubblewrap_namespace_prerequisite(self):
-        from tools.ci_lane_inventory import workflow_model
-        original = workflow_model((ROOT/'.github/workflows/go-guest.yml').read_text())
-        maintained = next(step['run'] for job in original['jobs'].values() for step in job['steps']
-            if step.get('name') == 'Install captured Go compiler namespace')
-        selected = workflow_model((ROOT/'.github/workflows/go-http-tenant-catalogue.yml').read_text())
-        steps = selected['jobs']['tenants']['steps']
-        namespace = [(index,step) for index,step in enumerate(steps)
-            if step.get('name') == 'Install captured Go compiler namespace']
-        self.assertEqual(len(namespace),1)
-        index,step = namespace[0]
-        self.assertEqual(step['run'],maintained)
-        compile_index = next(i for i,row in enumerate(steps) if 'tools/qualify_go_http_tenants.py' in row.get('run',''))
-        self.assertLess(index,compile_index)
-
     def test_real_controlled_peer_oracle_requires_exact_contacts_authority_and_unreleased_body_gates(self):
         token = b'Bearer '+b'0'*64
         for tenant in node.TENANTS:
@@ -204,27 +189,22 @@ class GoHttpTenantControls(unittest.TestCase):
 
 
 class FutureGoHttpNativeTests(unittest.TestCase):
-    def test_future_tuple_is_separate_and_current_source_exact_without_relabelling_actual_1ad(self):
+    def test_future_profile_checks_its_own_producer_source_and_auxiliary_inputs(self):
         from tools import wait_runtime_native_products as future
         from tools import qualify_go_http_tenants as q
-        from tools.java_replay_materials import git_source_identity
-        from tools.phase3_resource_identity import source_identity
         self.assertEqual(future.SOURCE,'f9192fb5785ca7bed8b33dbb869b3d775b72ab4b')
         self.assertEqual(q.SOURCE,'6f5f180136d140ac670561695260f71514781015')
-        historical = git_source_identity(future.SOURCE)
-        current = source_identity(q.ROOT)
+        historical = {'source': future.SOURCE}
         proof={'compiledSource':future.SOURCE,'signedQualification':False}
         auxiliary={'wit/host-abi-phase3-v7.json':q.file_identity(q.ROOT/'wit/host-abi-phase3-v7.json')}
-        with patch.object(future,'verify_prepared',return_value=proof), \
+        with patch.object(q, 'git_source_identity', return_value=historical) as identity, \
+                patch.object(future,'verify_prepared',return_value=proof), \
                 patch.object(future.READER,'_git_materials',return_value=auxiliary), \
                 patch.object(q,'source_identity',return_value=historical):
             result=q.future_native_compatibility(Path('prepared'))
             self.assertEqual(result['compiledSource'],future.SOURCE)
             self.assertEqual(result['reviewedUncompiledTestDelta'],[])
-            if current != historical:
-                with patch.object(q,'source_identity',return_value=current), \
-                        self.assertRaisesRegex(WorkflowError,'future-native-source-drift'):
-                    q.future_native_compatibility(Path('prepared'))
+            identity.assert_called_once_with(future.SOURCE)
             self.assertIs(result['currentNativeCompilationClaimed'],False)
             with patch.object(q,'source_identity',return_value={'unreviewed':'source'}), \
                     self.assertRaisesRegex(WorkflowError,'future-native-source-drift'):

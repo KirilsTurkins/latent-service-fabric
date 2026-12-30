@@ -1,43 +1,23 @@
 """Exact transitive capture, clock parsing, actual-result and retirement fences."""
-import ast
 import copy
 import json
 from pathlib import Path
 import struct
-import hashlib
 import tempfile
 import unittest
 from unittest.mock import patch
-import yaml
 
 from tools import java_resource_fixture as fixture, java_resource_probe as probe
 from tools import qualify_java_resources as qualification
 from tools import application_dependencies as dependencies
 from tools.phase3_resource_profile import ACTIVE_COUNTERS
-from tools.tests.qualification_selection import restore_pre_dotnet_reset
 from tools.rust_capsule_project import ROOT, digest, read_file
 from tools.tests.test_sdk_scratch_probe import invocation
-from tools.tests.test_java_scratch_wiring import historical_package_sources, original_compiler_parent
+from tools.tests.test_java_scratch_wiring import model
 
 WALL = 1_800_000_000_000
 BEFORE = WALL-1
 AFTER = WALL+1
-
-
-from tools.tests.test_sdk_scratch_qualification import historical_security_actions
-
-
-def historical_checkout(value):
-    """Authenticate the current action before the exact historical pin inverse."""
-    value = historical_security_actions(value)
-    prefix = 'KirilsTurkins/lsf-checkout@'
-    current = prefix + '4d310727149d3abacc52b5dcb0a1c4d18b345d13'
-    previous = prefix + 'c3024dfac542bb46ebccc7829ddf1f95e0be8da9'
-    if type(value) is bytes:
-        prefix, current, previous = (item.encode('ascii') for item in (prefix, current, previous))
-    if type(value) not in (str, bytes) or not value.count(current) or value.count(prefix) != value.count(current):
-        raise AssertionError('historical-workflow-exact-current-checkout-required')
-    return value.replace(current, previous)
 
 
 class JavaResourceConformance(unittest.TestCase):
@@ -198,99 +178,11 @@ class JavaResourceConformance(unittest.TestCase):
                     run(Path('cli'),Path('node'),Path('signed'),output,**selected)
                 self.assertFalse(output.exists())
 
-    def test_original_shared_runner_ast_is_preserved_after_only_new_selector_guard_and_branch(self):
-        current = restore_pre_dotnet_reset(
-            self, ast.parse(read_file(ROOT/'tools/run_rust_capsule_workflow.py').decode()))
-        class Project(ast.NodeTransformer):
-            def visit_FunctionDef(self,node):
-                if node.name == 'run':
-                    for expected in ('embedded_resource_conformance', 'java_resource_conformance'):
-                        argument, default = node.args.kwonlyargs.pop(), node.args.kw_defaults.pop()
-                        if argument.arg != expected or not isinstance(default, ast.Constant) or default.value is not False:
-                            raise AssertionError('selector-order-or-default')
-                        guard = node.body.pop(0)
-                        if not isinstance(guard, ast.Expr) or expected not in ast.unparse(guard):
-                            raise AssertionError('selector-guard-order')
-                return self.generic_visit(node)
-            def visit_If(self,node):
-                if isinstance(node.test,ast.Name) and node.test.id in {'java_resource_conformance', 'embedded_resource_conformance'}: return None
-                return self.generic_visit(node)
-        self.assertEqual(hashlib.sha256(ast.dump(Project().visit(current),include_attributes=False).encode()).hexdigest(),
-            '717ee343cfdced134f3cd0660e750dd7e80ea39484f75cd50e1c671a32634fcc')
-
-    def test_resource_child_preserves_all_original_jobs_commands_and_deadlines(self):
-        path = '.github/workflows/java-guest-feasibility.yml'
-        current = historical_package_sources(yaml.safe_load(historical_checkout(read_file(ROOT/path))))
-        from tools.tests.qualification_selection import restore_java_pre_tooling_view
-        restore_java_pre_tooling_view(self, current)
-        private = current[True]['workflow_dispatch']['inputs'].pop('public_fiber_private_scalar_llvm')
-        self.assertEqual(private['type'], 'boolean');self.assertIs(private['default'], False)
-        clause = " && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_private_scalar_llvm)"
-        for name in ('compiler-component', 'dependency-ingestion', 'http-public-spi'):
-            self.assertEqual(current['jobs'][name]['if'].count(clause), 1)
-            current['jobs'][name]['if'] = current['jobs'][name]['if'].replace(clause, '', 1)
-        self.assertEqual(current['jobs']['public-fiber-assembly']['if'],
-            "${{ github.event_name == 'workflow_dispatch' && (inputs.public_fiber_assembly || inputs.public_fiber_derived_llvm || inputs.public_fiber_private_scalar_llvm) }}")
-        current['jobs']['public-fiber-assembly']['if'] = "${{ github.event_name == 'workflow_dispatch' && (inputs.public_fiber_assembly || inputs.public_fiber_derived_llvm) }}"
-        derived = current[True]['workflow_dispatch']['inputs'].pop('public_fiber_derived_llvm')
-        self.assertEqual(derived['type'], 'boolean');self.assertIs(derived['default'], False)
-        for name, clause in (
-                ('compiler-component', " && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_derived_llvm)"),
-                ('dependency-ingestion', " && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_derived_llvm)"),
-                ('http-public-spi', ' && !inputs.public_fiber_derived_llvm')):
-            self.assertEqual(current['jobs'][name]['if'].count(clause), 1)
-            current['jobs'][name]['if'] = current['jobs'][name]['if'].replace(clause, '', 1)
-        self.assertEqual(current['jobs']['public-fiber-assembly']['if'],
-            "${{ github.event_name == 'workflow_dispatch' && (inputs.public_fiber_assembly || inputs.public_fiber_derived_llvm) }}")
-        current['jobs']['public-fiber-assembly']['if'] = "${{ github.event_name == 'workflow_dispatch' && inputs.public_fiber_assembly }}"
-        public = current[True]['workflow_dispatch']['inputs'].pop('public_fiber_assembly')
-        self.assertEqual(public['type'], 'boolean');self.assertIs(public['default'], False)
-        assembly = current['jobs'].pop('public-fiber-assembly')
-        self.assertEqual(assembly['if'],
-            "${{ github.event_name == 'workflow_dispatch' && inputs.public_fiber_assembly }}")
-        self.assertEqual(current['jobs']['compiler-component']['if'],
-            "${{ (github.event_name != 'workflow_dispatch' || !inputs.java_http_spi) && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_assembly) }}")
-        current['jobs']['compiler-component']['if'] = "${{ github.event_name != 'workflow_dispatch' || !inputs.java_http_spi }}"
-        for name, clause in (
-                ('dependency-ingestion', " && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_assembly)"),
-                ('http-public-spi', ' && !inputs.public_fiber_assembly')):
-            self.assertEqual(current['jobs'][name]['if'].count(clause), 1)
-            current['jobs'][name]['if'] = current['jobs'][name]['if'].replace(clause, '', 1)
-        flag = current[True]['workflow_dispatch']['inputs'].pop('java_http_spi')
-        self.assertEqual(flag['type'], 'boolean'); self.assertIs(flag['default'], False)
-        spi = current['jobs'].pop('http-public-spi')
-        focused = yaml.safe_load(historical_checkout(read_file(ROOT/'.github/workflows/java-http-fiber-lifecycle.yml')))
-        self.assertEqual(spi, focused['jobs']['http-public-spi'])
-        parent = original_compiler_parent(self, current['jobs']['compiler-component'])
-        current['jobs']['compiler-component'] = parent
-        self.assertEqual(parent.pop('if'), "${{ github.event_name != 'workflow_dispatch' || !inputs.java_http_spi }}")
-        dependency = current['jobs']['dependency-ingestion']
-        self.assertEqual(dependency['if'], "${{ (github.event_name != 'workflow_dispatch' || !inputs.qualify-scratch-refusals) && (github.event_name != 'workflow_dispatch' || !inputs.java_http_spi) }}")
-        dependency['if'] = "${{ github.event_name != 'workflow_dispatch' || !inputs.qualify-scratch-refusals }}"
-        steps = parent['steps']
-        retained = next(step for step in steps if step.get('name') ==
-            'Retain diagnostics, generated source and component candidates')
-        added = '${{ runner.temp }}/java-activation-fibers/build/component-inputs/**'
-        self.assertEqual(retained['with']['path'].splitlines().count(added), 1)
-        retained['with']['path'] = retained['with']['path'].replace(added + '\n', '', 1)
-        index = next(i for i, step in enumerate(steps) if step.get('name') ==
-            'Export only exact normal public prerequisites for the separate Java scratch packet')
-        qualified = next(i for i, step in enumerate(steps) if step.get('name') ==
-            'Qualify standalone Java projects, nine SDK components, signed node and printed guide')
-        self.assertEqual(index, qualified + 1)
-        self.assertEqual(steps[index + 1]['name'], 'Retain verified normal Java products without keys or compiler caches')
-        moved = steps[index:index + 2]; del steps[index:index + 2]; steps.extend(moved)
-        def normalized(value):
-            if isinstance(value,dict): return {str(key):normalized(item) for key,item in value.items()}
-            if isinstance(value,list): return [normalized(item) for item in value]
-            return value
-        def fingerprint(value):
-            return hashlib.sha256(json.dumps(normalized(value),sort_keys=True,separators=(',',':')).encode()).hexdigest()
-        self.assertEqual(fingerprint({key:value for key,value in current.items() if key != 'jobs'}),
-            'af0a544a198c8b85f77c03c40b2791512abfc246ecd90800c0b92b0e0e02cf32')
-        expected = {'compiler-component': 'b04c9c708e4f5e432f92ff8519fb32fc8e986058a63806e24bfeaaead5a9d05b', 'dependency-ingestion': '08232aca7d57e6665a3acde9419100240434ad1562c09125ba16c9ae632d0633', 'scratch-refusals': 'd0f71ccb34b80325c98274234f8590966bded6ebc555062bb3f63f54747697e9'}
-        self.assertEqual({name:fingerprint(current['jobs'][name]) for name in expected},expected)
-        job = current['jobs']['resource-conformance']
+    def test_resource_child_uses_the_same_run_and_checks_transitive_resources_without_rebuilding(self):
+        job = model()['jobs']['resource-conformance']
+        source, = [s for s in job['steps'] if 'download-artifact@' in s.get('uses', '')]
+        self.assertEqual(source['with']['name'], 'java-scratch-prepared-${{ github.sha }}')
+        self.assertNotIn('run-id', source['with'])
         self.assertEqual((job['needs'],job['timeout-minutes']),('compiler-component',20))
         commands = '\n'.join(row.get('run','') for row in job['steps'])
         self.assertIn('tools/qualify_java_resources.py',commands)

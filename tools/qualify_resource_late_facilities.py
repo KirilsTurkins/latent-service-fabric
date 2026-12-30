@@ -24,8 +24,7 @@ from tools.run_rust_capsule_workflow import write_workflow_receipt
 SOURCES = ('tools/qualify_resource_late_facilities.py', 'tools/resource_late_facilities.py',
     'tools/fixtures/java-resource-late/Library.java', 'tools/fixtures/dotnet-resource-late/Library.cs',
     'tools/release_preparation_cli_native_products.py', 'tools/sdk_native_products_reader.py',
-    'tools/dotnet_http_mixed_node.py', 'tools/java_http_release_preparation.py', *late.ACCOUNTING,
-    '.github/workflows/java-resource-runtime.yml', '.github/workflows/dotnet-resource-runtime.yml')
+    'tools/dotnet_http_mixed_node.py', 'tools/java_http_release_preparation.py', *late.ACCOUNTING)
 
 
 def qualify(language, native_directory, tools, output):
