@@ -49,8 +49,11 @@ Use this npm distribution for existing projects. It omits the interactive
 project initializer and its template evaluator. The command `npm init` exits
 with an error before writing a project or executing a generator.
 
-The bundle uses upstream glob 14.0.9 and minimatch 11.0.31. The glob
-stream API is required for the cancellation checks. Pattern expansion
+The bundle uses upstream glob 15.0.20 and minimatch 11.0.31. The two
+npm workspace and package metadata helpers still declare glob 14. The
+toolchain checks their declared ranges and the exact glob override.
+Tests exercise workspace matching, manual page discovery and cancellation
+in synchronous, asynchronous and iterator calls. Pattern expansion
 beyond its limit raises an error. For a hidden workspace, list its
 directory explicitly. A recursive pattern such as `**/.*` must not
 silently add a workspace. The [consumer changes](../../website/toolchain/repairs/npm-consumers.json)
@@ -64,7 +67,7 @@ scanning. The website and framework inventories also
 pin tinypool 2.2.0, source-map-js 1.3.0, postcss-selector-parser 7.2.1 and KaTeX
 0.19.1, including transitive copies, for the October 2026 advisory fixes. Current
 website overrides also pin serialize-javascript 7.1.5, launch-editor 2.14.2 and
-follow-redirects 1.16.3 and qs 6.17.1. The source/lock and authenticated distribution records
+follow-redirects 1.16.3 and qs 6.17.2. The source/lock and authenticated distribution records
 own the exact graph; older build receipts keep their v4 identity.
 This is not an upstream npm release. The [toolchain instructions](../../website/README.md)
 describe offline inputs and the explicit maintainer-only refresh path.

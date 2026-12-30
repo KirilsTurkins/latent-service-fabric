@@ -90,7 +90,7 @@
           }
         },
         "lock_sha256": "a67277bad41bbbc7ee1521718d9a965ab010a8f7e53528f9b22cffb5090e9aaa",
-        "source_sha256": "f3d37e07fa95ca05a56dbd0703f330d6faab4f70a92e1ba5d9821f2fc2ca8ac1"
+        "source_sha256": "aec37740a499349d2a93b58742f328af6be03d38fd5866af8221226a1a1dea15"
       },
       "kind": "npm",
       "lock": "examples/framework-compatibility/package-lock.json",
@@ -118,7 +118,7 @@
           }
         },
         "lock_sha256": "71c8e7d1297a7658eb12f009907c6470410b47d18120d9bf83cd441f35c24e1e",
-        "source_sha256": "f3d37e07fa95ca05a56dbd0703f330d6faab4f70a92e1ba5d9821f2fc2ca8ac1"
+        "source_sha256": "aec37740a499349d2a93b58742f328af6be03d38fd5866af8221226a1a1dea15"
       },
       "kind": "npm",
       "lock": "website/package-lock.json",
@@ -129,9 +129,9 @@
       "bundled_package": "npm",
       "derived_bundle": {
         "builder_sha256": "239a5fd99a026c438d5e85d04b05b152fd7988d4287abc3cb27b51704414164d",
-        "integrity": "sha512-UeLH7kptoHG/c9yvtQZmotY/8Zw+K/abJageub9tqz+DJ95IEf9a+uQ2BY06YpiGLNz2Atlyr9vUwSPtkaYLpQ==",
-        "lock_sha256": "7de913250ec1a7fa78418343693057f972c1116cc8fc4c7997945b2d4a9f00d9",
-        "source_sha256": "f3d37e07fa95ca05a56dbd0703f330d6faab4f70a92e1ba5d9821f2fc2ca8ac1"
+        "integrity": "sha512-Y/dOakO+sHqupm3dpd8jgmdWSCjzgj3xaXtSKgaJJZg8K1rzqUrbmHckcE0zmXz2HwpsVzIfh1zTtpJOjhAvIg==",
+        "lock_sha256": "a9d2ee46700afb93192d6b3f55a679a6f0254818e74f282f2754fb735f3f8251",
+        "source_sha256": "aec37740a499349d2a93b58742f328af6be03d38fd5866af8221226a1a1dea15"
       },
       "kind": "npm",
       "lock": "website/toolchain/package-lock.json",

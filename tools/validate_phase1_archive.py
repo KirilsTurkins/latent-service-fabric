@@ -17,8 +17,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 try:
-    from . import package_phase0_evidence as paths
-    from . import phase0_evidence
+    from . import benchmark_archive as paths
     from .phase1_evidence.replay import validate_aggregate, validate_comparison
     from .phase1_evidence.common import canonical, read_json
     from .validate_phase1_paired import replay as validate_paired
@@ -31,8 +30,7 @@ try:
     from .optimization_scheduler.evidence import validate_suite as validate_scheduler_suite
     from .phase1_docker_archive import verify as verify_docker
 except ImportError:
-    import package_phase0_evidence as paths
-    import phase0_evidence
+    import benchmark_archive as paths
     from phase1_evidence.replay import validate_aggregate, validate_comparison
     from phase1_evidence.common import canonical, read_json
     from validate_phase1_paired import replay as validate_paired
@@ -431,7 +429,7 @@ def verify_archive(root, manifest, archive_path, *, replay, docker_package=None)
             options = {'maximum_bytes': MAX_CODEC_EXPANDED} if outer_kind == 'codec' else {}
             if outer_kind in ('docker', 'kubernetes'):
                 options['maximum_files'] = archive_file_limit(outer_kind)
-            files = phase0_evidence.extract_tar_stream(stream, extracted, 'Phase 1 evidence', **options)
+            files = paths.extract_tar_stream(stream, extracted, 'Phase 1 evidence', **options)
         require(files == seen, 'extraction differs from verified archive')
         for name, row in expected.items():
             require(file_reference(extracted / name, extracted, file_maximum) == row, 'round-trip checksum mismatch')

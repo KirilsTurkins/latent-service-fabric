@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools import phase0_evidence as extraction
+from tools import benchmark_archive as extraction
 from tools import validate_phase1_archive as archive
 
 

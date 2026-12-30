@@ -14,7 +14,7 @@ from tools.phase1_evidence.replay import validate_aggregate, validate_comparison
 from tools.tests.phase1_benchmark_fixtures import input_record
 from tools.tests.phase1_measurement_fixtures import identity, suite
 
-REFERENCE = Path(__file__).resolve().parents[2] / "benchmarks/phase0/calibration/native-linux-2026-08-30-52ac4754/aggregate.json"
+REFERENCE = Path(__file__).parent / "fixtures/calibration-reference.json"
 
 
 def comparable_candidate(prior):

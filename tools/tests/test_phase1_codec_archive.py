@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from tools import package_phase1_evidence as package
-from tools import phase0_evidence
+from tools import benchmark_archive
 from tools import validate_phase1_archive as verify
 
 
@@ -79,7 +79,7 @@ class CodecArchiveBounds(unittest.TestCase):
                     destination=self.root/f"published-{kind}-{split}"
                     validator="validate_backend_revision_suite" if kind=="codec" else "validate_revision_suite"
                     with patch.object(verify,validator,return_value=value) as replay:
-                        with patch.object(phase0_evidence,"extract_tar_stream",wraps=phase0_evidence.extract_tar_stream) as extractor:
+                        with patch.object(benchmark_archive,"extract_tar_stream",wraps=benchmark_archive.extract_tar_stream) as extractor:
                             manifest=package.package(source,destination,None,split_archive=split)
                     replay.assert_called_once()
                     expected={"maximum_bytes":2*1024**3} if kind=="codec" else {}
@@ -94,7 +94,7 @@ class CodecArchiveBounds(unittest.TestCase):
         package.create_archive(source,destination,None)
         value["schema"]="latent.optimization.codec-aggregate.v1"
         (destination/"aggregate.json").write_bytes(verify.canonical(value))
-        with patch.object(phase0_evidence,"extract_tar_stream") as extractor:
+        with patch.object(benchmark_archive,"extract_tar_stream") as extractor:
             with self.assertRaisesRegex(ValueError,"outer aggregate is not bound"):
                 verify.verify_package(destination,replay=False)
             extractor.assert_not_called()
@@ -103,7 +103,7 @@ class CodecArchiveBounds(unittest.TestCase):
         row.update(verify.file_reference(destination/"aggregate.json",destination))
         manifest["total_bytes"]=str(sum(int(row["bytes"]) for row in manifest["files"]))
         (destination/verify.MANIFEST).write_text(json.dumps(manifest),encoding="utf-8")
-        with patch.object(phase0_evidence,"extract_tar_stream") as extractor:
+        with patch.object(benchmark_archive,"extract_tar_stream") as extractor:
             with self.assertRaisesRegex(ValueError,"archive member (size|checksum) mismatch"):
                 verify.verify_package(destination,replay=False)
             extractor.assert_not_called()
@@ -121,7 +121,7 @@ class CodecArchiveBounds(unittest.TestCase):
         for i,limit in enumerate((True,False,0,-1,2*1024**3+1,"2147483648",float(2*1024**3))):
             target=self.root/f"invalid-{i}"
             with self.subTest(limit=limit), self.assertRaisesRegex(ValueError,"invalid explicit extraction limit"):
-                phase0_evidence.extract_tar_stream(io.BytesIO(),target,"test",maximum_bytes=limit)
+                benchmark_archive.extract_tar_stream(io.BytesIO(),target,"test",maximum_bytes=limit)
             self.assertFalse(target.exists())
 
     def test_shared_extractor_applies_declared_bound_before_large_body_read(self):
@@ -132,7 +132,7 @@ class CodecArchiveBounds(unittest.TestCase):
             stream=io.BytesIO(info.tobuf(format=tarfile.USTAR_FORMAT)+b"\0"*1024)
             target=self.root/name
             with self.assertRaisesRegex(ValueError,reason):
-                phase0_evidence.extract_tar_stream(stream,target,"test",**options)
+                benchmark_archive.extract_tar_stream(stream,target,"test",**options)
             self.assertFalse((target/"raw.log").exists())
 
 

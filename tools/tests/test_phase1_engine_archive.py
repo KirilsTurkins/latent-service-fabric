@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from tools import package_phase1_evidence as package
-from tools import phase0_evidence
+from tools import benchmark_archive
 from tools import validate_phase1_archive as verify
 
 
@@ -36,7 +36,7 @@ class EngineArchiveTests(unittest.TestCase):
                 other = "validate_revision_suite" if kind == "engine" else "validate_backend_revision_suite"
                 with self.subTest(kind=kind, split=split), patch.object(verify, validator, return_value=value) as replay:
                     with patch.object(verify, other) as wrong:
-                        with patch.object(phase0_evidence, "extract_tar_stream", wraps=phase0_evidence.extract_tar_stream) as extract:
+                        with patch.object(benchmark_archive, "extract_tar_stream", wraps=benchmark_archive.extract_tar_stream) as extract:
                             manifest = package.package(source, output, None, split_archive=split)
                 replay.assert_called_once()
                 wrong.assert_not_called()
