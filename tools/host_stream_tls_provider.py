@@ -18,10 +18,10 @@ from tools.rust_capsule_project import ROOT, read_file
 PROVIDER = "crates/vendor/rustls-outbound"
 RECORD = "sdk/host-stream-tls/rustls-0.23.46-bounds/PROVIDER.json"
 NAME = "latent-rustls-outbound"
-RECORD_SHA256 = "1b032c0fc14660c48539bd9eedf5248faf317a95095b8733d44a85bfc9e19a9b"
+RECORD_SHA256 = "3bea73ccbed6b4610c3f0e6077f6f6a3567b73a10ada9ce2d7810aad73cd53ce"
 UPSTREAM_MANIFEST_SHA256 = "ef983ace35d7ad699e22682ee0ee45211f805b074fc9e84190b62f200259070f"
 UPSTREAM_LOCK_SHA256 = "8fb66853b333f7bb99c0d1c0cfcecf15d1a08940f09c7ce26eb3626af81ee6fa"
-MAINTAINED_LOCK_SHA256 = "f41c77a37884a311da02e116ef9b2d67f9b490152a21d8836b1bd1a681ddf9f5"
+MAINTAINED_LOCK_SHA256 = "077373172f9cc56f952e4a69ee5cc5dba37de11214594b7dcb04113158518f00"
 LOCK_UPDATES = (
     ("rustls-webpki", "0.103.15", "0.103.16",
      "f3c3cf1d8b1e7d4927e2d154c3fcb02979afb9939629c62cd9048d4f07b60ac2",
@@ -29,9 +29,9 @@ LOCK_UPDATES = (
     ("webpki-roots", "1.0.9", "1.0.10",
      "7dcd9d09a39985f5344844e66b0c530a33843579125f23e21e9f0f220850f22a",
      "1c1c8e20c8a38fc7d65abfe74eb7280e4aa667e8eec8bc84996d2874810748d9"),
-    ("serde_json", "1.0.151", "1.0.157",
+    ("serde_json", "1.0.151", "1.0.158",
      "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14",
-     "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"),
+     "32677bed4724cf5acfc0a6e253be59bdf934239bd35e0e5f7c67966db69bf39a"),
 )
 
 

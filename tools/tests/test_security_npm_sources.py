@@ -133,7 +133,7 @@ class NpmSourceRepairTests(unittest.TestCase):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(read_file(ROOT, path).replace(b"\r\n", b"\n"))
             packages = npm_packages(root, original)
-            self.assertEqual(len(packages), 1468)
+            self.assertEqual(len(packages), 1471)
             self.assertEqual([item for item in packages if item.name == "parse5"],
                              [Package("npm", "parse5", "8.1.1", original["lock"])])
             lock = json.loads(read_file(root, original["lock"]))
@@ -229,7 +229,7 @@ class NpmSourceRepairTests(unittest.TestCase):
         encoded_bundle = (json.dumps(bundle_repair) + "\n").encode()
         (root / "website/toolchain/repairs/npm-consumers.json").write_bytes(encoded_bundle)
         derived = sources.bundle_source_repair(derived, bundle_repair, base_pin)
-        source = {"schema": 1, "profile": "npm-12.2.3-lsf-bundle-v10", "patches": patches,
+        source = {"schema": 1, "profile": "npm-12.2.3-lsf-bundle-v11", "patches": patches,
                   "libraries": libraries, "repairs": repairs,
                   "base": base_pin,
                   "bundleRepair": {"path": "repairs/npm-consumers.json", "sha256": sources.digest(encoded_bundle)}}

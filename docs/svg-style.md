@@ -192,7 +192,7 @@ An unclassified new SVG fails the scoped check. Current dispositions are:
 The inventory covers five maintained diagrams and 19 immutable SVGs in
 release snapshots. Change the maintained source and its accessible description
 together. Preserve snapshot bytes so an older release continues to show its
-own behavior. For publishing ownership, see [Wiki migration](development/wiki-migration.md).
+own behavior. For publishing ownership, see [website development](development/website.md).
 
 ## Regeneration and focused checks
 

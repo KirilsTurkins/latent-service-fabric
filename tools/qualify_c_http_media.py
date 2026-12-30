@@ -179,7 +179,8 @@ def qualify(native_directory: Path, output: Path, *, expected_head: str):
         token = os.environ.get('GH_TOKEN')
         require(bool(token), 'c-media-artifact-token-required')
         environment = build_environment(output)
-        environment.update(GH_TOKEN=token, GH_PROMPT_DISABLED='1')
+        environment['GH_TOKEN'] = token
+        environment['GH_PROMPT_DISABLED'] = '1'
         def api(path):
             result = run_bounded_result(['gh', 'api', 'repos/' + REPOSITORY + '/' + path],
                 cwd=output, env=environment, timeout_seconds=30, max_output_bytes=1024*1024)

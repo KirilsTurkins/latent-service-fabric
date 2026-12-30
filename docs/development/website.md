@@ -17,12 +17,10 @@ flowchart TD
 ```
 
 The main docs plugin reads `../docs` directly from `website/`; decisions use a
-separate `../adr` plugin. There is no edited `website/docs` copy. Current guides
-may be consolidated as the product changes; frozen releases retain their
-recorded bytes. The public Wiki and its publishers are already disabled. The
-[migration record](wiki-migration.md) identifies the maintained replacement
-pages and the successful complete-site cutover checks. Historical evidence remains
-unchanged; obsolete Wiki URLs have no compatibility requirement.
+separate `../adr` plugin. There is no edited `website/docs` copy. Edit the current guides in those source directories and preserve
+the recorded files of frozen releases. The Wiki and its publishers are
+disabled. For a failed deployment, follow the
+[protected publication procedure](website-publication.md).
 
 ## Toolchain and installation
 
@@ -35,7 +33,7 @@ root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.1 and TypeScript 7.1
 are exact pins, not floating recommendations. There is no root npm workspace.
 
 The [package manager inputs](../../website/toolchain/source.json) define
-`npm-12.2.3-lsf-bundle-v10`. Preparation verifies 16 registry archives
+`npm-12.2.3-lsf-bundle-v11`. Preparation verifies 16 registry archives
 and four local change descriptions before writing deterministic TARs
 under `target/`. It executes no downloaded code. The toolchain lock
 authenticates the whole npm archive. The website and framework locks
@@ -45,15 +43,15 @@ Use this npm distribution for existing projects. It omits the interactive
 project initializer and its template evaluator. The command `npm init` exits
 with an error before writing a project or executing a generator.
 
-The bundle uses upstream glob 14.0.9 and minimatch 11.0.13. The glob
+The bundle uses upstream glob 15.0.20 and minimatch 11.0.31. The glob
 stream API is required for the cancellation checks. Pattern expansion
 beyond its limit raises an error. For a hidden workspace, list its
 directory explicitly. A recursive pattern such as `**/.*` must not
 silently add a workspace. The [consumer changes](../../website/toolchain/repairs/npm-consumers.json)
-preserve this rule and adapt npm tools to the tar 8.1.9 stream API.
+preserve this rule and adapt npm tools to the tar 8.2.3 stream API.
 
 Preparation verifies the dependencies of all 13 selected packages,
-including scoped packages. The matcher uses brace-expansion 5.1.5
+including scoped packages. The matcher uses brace-expansion 5.1.6
 and the existing balanced-match 4.0.4. The selector parser uses
 util-deprecate 1.0.2. All installed packages remain in advisory
 scanning. The website and framework inventories also

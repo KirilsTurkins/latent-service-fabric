@@ -1,4 +1,4 @@
-"""Exact successful CLI-dispatch producer; original21b evidence remains immutable."""
+"""Acquire the verified native producer with release preparation and CLI dispatch."""
 from pathlib import Path
 import sys
 if __package__ in {None, ''}:

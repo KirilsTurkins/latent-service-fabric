@@ -270,32 +270,32 @@ fn validate_wasi_socket_materials(value: &BuildObservation) -> SignatureResult<(
             167_675,
         ),
         RUST_WASI_SOCKET_WALL_ENTROPY_TIMERS_V4_BUILD_TYPE => (
-            "sha256:4160074c99cbf39e7241a56bd9d9e57c3e62d71c6eb0e8049851e1a6c1d7100f",
-            167_771,
+            "sha256:e94a27f0d1795ad5d8d28e1f5dcbc6e85271428023fe271e65316513c2684392",
+            167_668,
         ),
         RUST_WASI_SOCKET_TIMERS_V3_BUILD_TYPE => (
             "sha256:3b8e63ed24276dc3c02ece97a156b3b22523827ad7734abfa68ff811d7c7703d",
             162_512,
         ),
         RUST_WASI_SOCKET_TIMERS_V4_BUILD_TYPE => (
-            "sha256:0631518a01b45677f4139d7585abe42d94794afea619e69e0e480324961d5ed5",
-            162_283,
+            "sha256:3197fa39a8684835cbe14a7c77ccef22663cc9f26b1eaf2156d0ca3b7dccfce6",
+            162_229,
         ),
         RUST_WASI_SOCKET_V3_BUILD_TYPE => (
             "sha256:e67e5b0731082d8383dfc2d8773bafc7515d720201bb1050f1ef303375a68fbf",
             150_601,
         ),
         RUST_WASI_SOCKET_V4_BUILD_TYPE => (
-            "sha256:998e0a0912b2b9c1d92759df79bb231afa1783e3291f7680879a852ee93a673f",
-            150_686,
+            "sha256:2720140c954ea3c26e9b0f979cd117c68fc970fd9522a946c435cfd661e9a4c4",
+            150_619,
         ),
         RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE => (
             "sha256:508c740de8e1f0d0fd748c70de0014bcfb9cc7d92e47302824ff242799a9332c",
             155_188,
         ),
         RUST_WASI_SOCKET_WALL_ENTROPY_V4_BUILD_TYPE => (
-            "sha256:45b07d3da7442e219b02e0deb1794e8ba7ace074c52fb82afa72f86f6f45d9ec",
-            155_028,
+            "sha256:03ca131235c84140548336c152b5868deaf8f044fcb590d7cc97f47451e555de",
+            154_956,
         ),
         _ => return Err(SignatureFailure::UnsupportedProfile.into()),
     };

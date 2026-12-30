@@ -42,7 +42,7 @@
       "isolated": true,
       "kind": "cargo",
       "lock": "tools/native-fixture/Cargo.lock",
-      "manifest_sha256": "2b97dc0de1dc9fcd0a4723e5189e8329fabe99228887944664fb035c69276375",
+      "manifest_sha256": "e500ee24f9415606bb7dba3197d5050bd5b0b2a0556737c123d21f2c2eb3c1a0",
       "path": "tools/native-fixture/Cargo.toml"
     },
     {
@@ -71,7 +71,7 @@
     {
       "absent_when_directory_missing": "examples/framework-compatibility",
       "derived_libraries": {
-        "builder_sha256": "ddbb72726f373d1477805f327a2360b297064c861541ddf925101658c84e0a8b",
+        "builder_sha256": "239a5fd99a026c438d5e85d04b05b152fd7988d4287abc3cb27b51704414164d",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -89,8 +89,8 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "cd4b7edacdadf62fe4881cff731968dc196c13b6dc2af0f2aeba5b8f63bb68a5",
-        "source_sha256": "1076697f677cf855026a47acafb3d88da6892b391641e8579cf7103d3af7222b"
+        "lock_sha256": "8b5875805c0e75c02c62b854550d539cdfec04af9a78876b39fadd00de6e0672",
+        "source_sha256": "aec37740a499349d2a93b58742f328af6be03d38fd5866af8221226a1a1dea15"
       },
       "kind": "npm",
       "lock": "examples/framework-compatibility/package-lock.json",
@@ -99,7 +99,7 @@
     {
       "absent_when_directory_missing": "website",
       "derived_libraries": {
-        "builder_sha256": "ddbb72726f373d1477805f327a2360b297064c861541ddf925101658c84e0a8b",
+        "builder_sha256": "239a5fd99a026c438d5e85d04b05b152fd7988d4287abc3cb27b51704414164d",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -117,8 +117,8 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "37ffe55380e4a24d7f326890089f1328e02c386f90f04b2a5f052f81016f5342",
-        "source_sha256": "1076697f677cf855026a47acafb3d88da6892b391641e8579cf7103d3af7222b"
+        "lock_sha256": "ff300e62eebd87d223eb134b440cf7fd43d6490fc40a604c859440d58f24fc5a",
+        "source_sha256": "aec37740a499349d2a93b58742f328af6be03d38fd5866af8221226a1a1dea15"
       },
       "kind": "npm",
       "lock": "website/package-lock.json",
@@ -128,10 +128,10 @@
       "absent_when_directory_missing": "website/toolchain",
       "bundled_package": "npm",
       "derived_bundle": {
-        "builder_sha256": "ddbb72726f373d1477805f327a2360b297064c861541ddf925101658c84e0a8b",
-        "integrity": "sha512-WZc12iql11WPa6eWnU4kb9rZJGiEIZ0HXPtEwoiyxXOv1jl+pz4G2WuYG0cZMsZakDEKtzsffeaTIsPn4ajezw==",
-        "lock_sha256": "2f10e1fb2a514f1fc55d351102bcd83e2e3ef85a4beea3fe2d2be66dd7bfc29c",
-        "source_sha256": "1076697f677cf855026a47acafb3d88da6892b391641e8579cf7103d3af7222b"
+        "builder_sha256": "239a5fd99a026c438d5e85d04b05b152fd7988d4287abc3cb27b51704414164d",
+        "integrity": "sha512-Y/dOakO+sHqupm3dpd8jgmdWSCjzgj3xaXtSKgaJJZg8K1rzqUrbmHckcE0zmXz2HwpsVzIfh1zTtpJOjhAvIg==",
+        "lock_sha256": "a9d2ee46700afb93192d6b3f55a679a6f0254818e74f282f2754fb735f3f8251",
+        "source_sha256": "aec37740a499349d2a93b58742f328af6be03d38fd5866af8221226a1a1dea15"
       },
       "kind": "npm",
       "lock": "website/toolchain/package-lock.json",
@@ -304,13 +304,13 @@
       "absent_when_directory_missing": "tools/fixtures/rust-lettre",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/Cargo.lock.in",
-      "sha256": "86589c7a8fdd205ed55fd7d58dcdd66fc327dae82cba8b17d56390f4cc971408"
+      "sha256": "61edba3f659bb10af9c954caf68b940ec7a224bd6f2b445ff89470c032a8ac49"
     },
     {
       "absent_when_directory_missing": "tools/fixtures/rust-lettre/starttls",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/starttls/Cargo.lock.in",
-      "sha256": "0dfdb6adad4827611652b41b5327efd53580f3595b2e3cc6577f7fdebf827e56"
+      "sha256": "2dd1ab601bf460d24c90867e29ee22714a50c177baab9c45948798b54c533371"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control",

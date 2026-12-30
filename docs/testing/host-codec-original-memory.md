@@ -41,10 +41,18 @@ owner disappears.
 
 ## Run a focused check
 
-Select the [codec tests](../../tools/host_codec_native_products.py),
-[table and Store tests](../../tools/host_codec_table_store_native_products.py)
-or [function reference tests](../../tools/host_codec_funcrefs_native_products.py)
-for the owner that changed. Keep the executable, inputs and selected tests
+Run the [native ownership checks](../../tools/qualify_host_codec_native.py)
+for the current source. To focus on one owner, select the
+[table](../../crates/latent-wasmtime/src/host/native_table_tests.rs),
+[Store](../../crates/latent-wasmtime/src/host/native_store_tests.rs) or
+[function reference](../../crates/latent-wasmtime/src/host/native_func_refs_tests.rs)
+tests. For example, from the repository root run
+
+```sh
+cargo --config .cargo/managed-guest.toml test --locked -p latent-wasmtime --lib host::native_table_tests::
+```
+
+Keep the executable, inputs and selected tests
 from the same build. Check the original budget and its parent before
 allocation, at peak, after logical completion and after final release.
 

@@ -20,7 +20,7 @@ latent-network = { path = "../latent-network", features = ["tls-ring"] }
 latent-capabilities = { path = "../latent-capabilities" }
 latent-policy = { path = "../latent-policy" }
 bytes = "=1.12.2"
-flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
+flate2 = { version = "=1.2.0", default-features = false, features = ["rust_backend"] }
 getrandom = "=0.4.4"
 hickory-proto = "=0.26.4"
 http = "=1.6.0"

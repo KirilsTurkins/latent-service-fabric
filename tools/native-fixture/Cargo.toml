@@ -10,7 +10,7 @@ license = "Elastic-2.0"
 
 [dependencies]
 base64 = "=0.23.1"
-serde_json = "=1.0.157"
+serde_json = "=1.0.158"
 latent-artifacts = { path = "../../crates/latent-artifacts" }
 latent-core = { path = "../../crates/latent-core" }
 latent-packaging = { path = "../../crates/latent-packaging" }

@@ -209,7 +209,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
                 "npm-repair-control-input-drift")
     source = decode_json(read_file(repo, "website/toolchain/source.json"))
     require(set(source) == {"schema", "profile", "base", "patches", "libraries", "repairs", "bundleRepair"}
-            and source["schema"] == 1 and source["profile"] == "npm-12.2.3-lsf-bundle-v10"
+            and source["schema"] == 1 and source["profile"] == "npm-12.2.3-lsf-bundle-v11"
             and isinstance(source["patches"], list) and len(source["patches"]) == len(BUNDLE_PACKAGES)
             and isinstance(source["libraries"], list)
             and [pin.get("name") for pin in source["libraries"]] == ["braces", "deepmerge"], "npm-repair-source-profile")
