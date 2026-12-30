@@ -200,7 +200,7 @@ def npm_packages(repo: Path, entry: dict) -> list[Package]:
 
 
 def reviewed_npm_libraries(repo: Path, entry: dict, manifest: dict, lock: dict) -> dict:
-    """Admit only complete byte-pinned locks for the two maintained libraries.
+    """Admit only complete byte-pinned locks for the maintained libraries.
 
     Package names and upstream versions remain in the advisory inventory. A
     separate verifier authenticates the upstream bytes and reconstructs each

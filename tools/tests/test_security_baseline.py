@@ -346,7 +346,7 @@ class SecurityFixtureTests(unittest.TestCase):
         self.assertIn(("brace-expansion", "5.1.6"), values)
         self.assertIn(("balanced-match", "4.0.4"), values)
         self.assertIn(("undici", "6.29.2"), values)
-        self.assertIn(("glob", "15.0.20"), values)
+        self.assertIn(("glob", "14.0.9"), values)
         self.assertIn(("minimatch", "11.0.31"), values)
         self.assertIn(("@isaacs/nonrecursive-glob-match", "1.1.14"), values)
         self.assertIn(("@npmcli/map-workspaces", "6.0.1"), values)

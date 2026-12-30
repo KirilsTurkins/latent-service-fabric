@@ -25,7 +25,7 @@ A skipped job says nothing about the changed path.
 | C | `test_c_timed_runtime` | [Ordinary waits and sleep](../../.github/workflows/c-timed-runtime.yml) cover the clock, timeout and wake paths. [Guest authoring](../../.github/workflows/c-guest-authoring.yml) also covers standard facilities and filesystem refusals. |
 | Rust | `test_rust_timer_source_controls`, `test_rust_dependency_matrix` | Use [compatibility and dependency builds](../../.github/workflows/rust-capsule-authoring.yml) for Cargo changes. For a worker that drives HTTP, check both [callback progress and worker retirement](rust-owned-thread-source.md). |
 | Go | `test_go_managed_timers`, `test_go_timer_overlap` | Check timer reset, stop, expiry and queued work against the [activation model](../runtime/go-activation.md). Use [the upstream probe and private dependency jobs](../../.github/workflows/go-guest.yml) for compiler and module changes. |
-| TypeScript | `test_typescript_borrow_controls`, `test_typescript_timer_races` | [Guest qualification](../../.github/workflows/typescript-guest.yml) separates signed borrow release, published and buffered Fetch, stream reachability and runtime retirement. Exercise cancellation while the body or a timer is outstanding. |
+| TypeScript | `test_typescript_borrow_controls`, `test_typescript_fetch_buffered_current` | [Guest qualification](../../.github/workflows/typescript-guest.yml) separates signed borrow release, published and buffered Fetch, stream reachability and runtime retirement. Exercise cancellation while the body or a timer is outstanding. |
 | Java | `test_java_http_fibers`, `test_java_retained_fibers` | Check the [public provider and fiber assembly](../../.github/workflows/java-guest-feasibility.yml) and [HTTP fiber lifecycle](../../.github/workflows/java-http-fiber-lifecycle.yml). Exercise a failed request and a second invocation on the same tenant. |
 | .NET | `test_dotnet_managed_capacity`, `test_dotnet_managed_timers` | Use [ordinary runtime, published tasks and root return](../../.github/workflows/dotnet-guest.yml). Reach the continuation after a wait, observe cancellation and check that used capacity becomes available again. |
 
@@ -52,14 +52,13 @@ A skipped job says nothing about the changed path.
 
 - **Compilation or admission**. Compare the resolved inputs, the final imports
   and the granted profile. A branch removed by the compiler cannot demonstrate
-  runtime refusal. Use the [TypeScript elimination control](../../.github/workflows/typescript-elimination.yml)
-  to distinguish a removed use from a reached one.
+  runtime refusal. Exercise a second build that reaches the operation
+  and compare the imports and signed results of both builds.
 - **Unsupported operation**. Assert the native failure before handling it.
-  The [C and Go fallback fixtures](../../.github/workflows/sdk-explicit-fallback.yml)
-  check `fopen` with `ENOTSUP` and `os.Open` with `errors.ErrUnsupported`
-  respectively. The [TypeScript fallback fixture](../../.github/workflows/typescript-explicit-fallback.yml)
-  catches the clock error from a transitive call to `Date.now()` without a
-  selected clock profile. Recovery grants no additional capabilities.
+  With the closed filesystem, check that `fopen` reports `ENOTSUP` in C and
+  `os.Open` reports `errors.ErrUnsupported` in Go. In TypeScript, omit the
+  clock profile and catch the error from a transitive call to `Date.now()`.
+  Recovery grants no additional capabilities.
 - **Lost progress**. Follow the wait from registration through the provider
   result, timer or cancellation to the resumed task. Check which owner still
   holds the stream, body, permit or borrowed buffer. Cover a late result and

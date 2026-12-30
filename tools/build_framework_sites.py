@@ -54,7 +54,7 @@ def build(args):
                  file_identity(TOOLCHAIN / 'package-lock.json', 'npm-lock'),
                  file_identity(ROOT / 'tools/toolchain.toml', 'toolchain-config')]
     recipe = canonical([file_identity(ROOT / path, path) for path in [
-        'tools/build_framework_sites.py', 'tools/static_site.py',
+        'tools/build_framework_sites.py', 'tools/static_site.py', 'website/toolchain/html-minifier.mjs',
         'examples/framework-compatibility/bundle-angular.mjs',
         'examples/framework-compatibility/capture-styles.mjs',
         'examples/framework-compatibility/prepare-documentation.mjs']])
@@ -82,7 +82,8 @@ def build(args):
                         'unreviewed-runtime-style: inspect changed framework/component CSS; do not auto-approve hashes')
             else:
                 generated = output / 'generated'
-                run([node, TOOLCHAIN / 'node_modules/@docusaurus/core/bin/docusaurus.mjs', 'build',
+                run([node, '--import', (ROOT / 'website/toolchain/html-minifier.mjs').as_uri(),
+                     TOOLCHAIN / 'node_modules/@docusaurus/core/bin/docusaurus.mjs', 'build',
                      TOOLCHAIN / 'documentation', '--out-dir', generated],
                     dict(environment, LSF_DOCS_BASE='/' if mount == '/' else mount + '/'))
                 run([node, TOOLCHAIN / 'prepare-documentation.mjs', generated, public, mount], environment)

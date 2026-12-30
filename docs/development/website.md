@@ -24,6 +24,12 @@ disabled. For a failed deployment, follow the
 
 ## Toolchain and installation
 
+The site and framework example pin the maintained `html-minifier` package
+under the name requested by Docusaurus and html-webpack-plugin. The build
+[preload](../../website/toolchain/html-minifier.mjs) lets those CommonJS
+consumers use its ES module entry point on Node 24. Use the repository
+build commands so both consumers receive the same entry point.
+
 Use Node **24.22.3**, Python **3.11 or newer**, and the repository-prepared
 npm **12.2.3** bundle. These website pins do not change the SDK or
 Angular qualification profiles. [The private package](../../website/package.json),
@@ -43,7 +49,7 @@ Use this npm distribution for existing projects. It omits the interactive
 project initializer and its template evaluator. The command `npm init` exits
 with an error before writing a project or executing a generator.
 
-The bundle uses upstream glob 15.0.20 and minimatch 11.0.31. The glob
+The bundle uses upstream glob 14.0.9 and minimatch 11.0.31. The glob
 stream API is required for the cancellation checks. Pattern expansion
 beyond its limit raises an error. For a hidden workspace, list its
 directory explicitly. A recursive pattern such as `**/.*` must not

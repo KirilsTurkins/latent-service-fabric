@@ -63,18 +63,22 @@
     {
       "name": "path-scurry",
       "from": "2.0.2",
-      "version": "4.1.8",
-      "integrity": "sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q==",
-      "dependencies": {}
+      "version": "3.0.3",
+      "integrity": "sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==",
+      "dependencies": {
+        "lru-cache": "^11.0.0",
+        "minipass": "^7.1.2"
+      }
     },
     {
       "name": "glob",
       "from": "13.0.6",
-      "version": "15.0.20",
-      "integrity": "sha512-zbhDoU5polLwHCs+HMtGxj9JmcOtIu/hZu1nJ2l5HPpG/63m5/RN+hxbbrkQ482YYTgcOLiU0XL8tTuHACVrzQ==",
+      "version": "14.0.9",
+      "integrity": "sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==",
       "dependencies": {
-        "minimatch": "^11.0.31",
-        "path-scurry": "^4.1.8"
+        "minimatch": "^11.0.8",
+        "minipass": "^7.1.3",
+        "path-scurry": "^3.0.0"
       }
     },
     {

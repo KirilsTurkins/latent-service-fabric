@@ -1,8 +1,7 @@
 # Use an npm timer dependency
 
-The [delay fixture](../../tools/typescript_published_delay_fixture.py) captures
-`delay@7.0.0`, `unlimited-timeout@0.1.0` and `random-int@3.1.0` through the
-[ordinary npm workflow](typescript-dependencies.md). Select a runtime with
+Install `delay@7.0.0` through the [ordinary npm workflow](typescript-dependencies.md).
+Review `unlimited-timeout` and `random-int` in the lockfile. Select a runtime with
 activation clocks and timers. The default `delay` uses `performance.now()`
 and the guest's `setTimeout` and `clearTimeout`. The timer and callback
 remain owned by the invocation.
@@ -25,8 +24,7 @@ of the timer are separate events.
 
 ## Check the selected paths
 
-The [published delay workflow](../../.github/workflows/typescript-published-delay.yml)
-exercises the following cases.
+Exercise these cases on the signed capsule.
 
 1. An ordinary delay resolves its original value.
 2. A real timer, an independent microtask and a returned nested Promise preserve

@@ -9,10 +9,10 @@ and the value returned by the guest.
 
 | Failure | Check |
 | --- | --- |
-| The compiler selected the wrong constructor or a codec behaves differently | [Module and storage controls](../../.github/workflows/typescript-buffer.yml) |
-| The library uses an undeclared global or accesses it during initialization | [Global selection](../../.github/workflows/typescript-buffer-globals.yml) |
-| A captured CommonJS dependency loads the wrong binding | [CommonJS resolution](../../.github/workflows/typescript-buffer-commonjs.yml) |
-| A published library depends on aliasing, integer methods or binary framing | [SmartBuffer integration](../../.github/workflows/typescript-smart-buffer.yml) |
+| The compiler selected the wrong constructor or a codec behaves differently | [Module and storage controls](../../tools/tests/test_typescript_node_buffer.py) |
+| The library uses an undeclared global or accesses it during initialization | [Global selection](../../tools/tests/test_typescript_buffer_globals.py) |
+| A captured CommonJS dependency loads the wrong binding | [CommonJS resolution](../../tools/tests/test_typescript_buffer_commonjs.py) |
+| A published library depends on aliasing, integer methods or binary framing | [Buffer qualification](../../tools/tests/test_typescript_buffer_qualification.py) |
 
 ## What to check in the signed guest
 

@@ -17,7 +17,10 @@ if (command === 'test-examples') { program = path.join(websiteRoot, 'scripts/tes
 if (command === 'test-versions') { program = path.join(websiteRoot, 'scripts/test-versions.mjs'); args = []; }
 if (command === 'test-discovery') { program = path.join(websiteRoot, 'scripts/test-discovery.mjs'); args = []; }
 if (command === 'browser-install') { program = path.join(websiteRoot, 'node_modules/playwright/cli.js'); args = ['install', 'chromium', '--only-shell']; }
-const child = spawn(process.execPath, [program, ...args], {
+const preload = ['start', 'build', 'build-root'].includes(command)
+  ? ['--import', new URL('../toolchain/html-minifier.mjs', import.meta.url).href]
+  : [];
+const child = spawn(process.execPath, [...preload, program, ...args], {
   cwd: websiteRoot,
   stdio: 'inherit',
   detached: process.platform !== 'win32',

@@ -133,10 +133,13 @@ class NpmSourceRepairTests(unittest.TestCase):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(read_file(ROOT, path).replace(b"\r\n", b"\n"))
             packages = npm_packages(root, original)
-            self.assertEqual(len(packages), 1471)
+            lock = json.loads(read_file(root, original["lock"]))
+            self.assertEqual(len(packages), len(lock["packages"]) - 1)
+            # Registry aliases are scanned under the published package name.
+            self.assertIn(Package("npm", "html-minifier", "5.8.3", original["lock"]), packages)
+            self.assertNotIn("html-minifier-terser", {item.name for item in packages})
             self.assertEqual([item for item in packages if item.name == "parse5"],
                              [Package("npm", "parse5", "8.1.1", original["lock"])])
-            lock = json.loads(read_file(root, original["lock"]))
             for change in ("alias", "version", "integrity"):
                 entry, changed = copy.deepcopy(original), copy.deepcopy(lock)
                 row = changed["packages"]["node_modules/braces"]

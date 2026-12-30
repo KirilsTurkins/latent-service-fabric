@@ -1,41 +1,27 @@
-# Ordinary TypeScript scheduling
+# Check TypeScript scheduling
 
-The separate `typescript-runtime-semantics.yml` programme compiles and signs one
-ordinary component through the normal compiler using the authenticated historical
-engine, splicer and native products from `typescript_fetch_replay_inputs.py`.
-No host or runtime engine is rebuilt, and no application scheduler is injected.
+Build and sign a capsule with the [clock and timer profile](../component-development/typescript-standard-clocks.md).
+Use ordinary guest APIs. Return a short event trace from each successful call
+so the test can check order without depending on wall-clock delays.
 
-The original Fetch profile stays at 16 tasks, two executors, 16 queued-work
-records, eight waits/timers/results and 64 native owners. Ordinary language APIs
-exercise a genuinely pending thenable with ignored second settlement, nested
-microtasks and synchronous run-to-completion, pending rejection identity,
-`finally` value/reason ordering, three nonoverlapping interval callbacks followed
-by clear, timer arguments and nested timer/microtask ordering, and idempotent
-clear before firing. Every positive case requires its exact returned trace.
+| Scenario | What the trace should show |
+| --- | --- |
+| Pending thenable | The current synchronous turn finishes before the continuation. Only the first settlement takes effect. |
+| Nested microtasks | Queued work runs in order, including jobs enqueued by another microtask, before the next timer turn. |
+| Rejection and `finally` | Compare the caught reason by identity inside the guest. A successful `finally` preserves the value or reason. |
+| Interval | Observe three callbacks without overlap, clear the interval and check that no fourth callback runs. |
+| Timeout | Pass arguments through the timer, queue a microtask inside it and check the order against a nested timeout. Clear a separate timeout twice before it fires. |
 
-Separate negative attempts throw from a timer callback and leave an unhandled
-rejection. Both must fail with a known guest trap, followed by fresh success.
-A generic trap alone does not prove callback origin or the precise rejection
-cause; the receipt keeps `callbackOriginProven: false`. A synchronous infinite
-loop must consume exactly its narrower 50-million-fuel caller allowance and
-return resource exhaustion. Positive bootstrap and fresh calls use that same
-narrower budget. The original node and other caller ceilings are unchanged.
+## Check failure and reuse
 
-Every invocation requires a reaped caller, zero outbound/child/effect usage,
-physical retirement and idle provider owners. The node must stop cleanly and a
-real peer must observe zero contacts. Source, packaged component, compiler
-recipes, historical products and raw failure rows remain retained and bound.
-Source/type checks or host Node reference outcomes are not signed execution.
+In separate calls, throw from a timer callback and leave a Promise rejection
+unhandled. Record the terminal failure and run a fresh successful invocation
+after each. A generic guest trap leaves its exact cause unknown.
 
-The [signed observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-runtime-semantics-signed-2026-10-20.json)
-passed all 15 calls in [run 39394512962](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39394512962/job/118533782955)
-on frozen source `1a56c53aa2dd738c1afd7e4f95577462c19a2061`. All raw result
-oracles, source/component/build identities, 15 physical-retirement and zero-owner
-observations, the clean node stop and zero real peer contacts were independently
-checked. The synchronous loop consumed exactly 50,000,000 fuel; same-budget
-bootstrap and fresh calls succeeded. The engine and native products remain the
-explicit authenticated historical profile, not a development rebuild.
+Run a synchronous loop under a reduced caller fuel limit. Expect resource
+exhaustion at that limit. Check that the ordinary success case works both
+before and after the loop under the same limit.
 
-This finite programme does not qualify all callback causes, recurrence
-storms/catch-up, arbitrary races, cross-tenant reuse, native stack/heap costs,
-selected socket modules or the complete #745/#736 matrices.
+For each case, wait for the caller to exit and all [runtime owners](guest-runtime-checks.md)
+to retire. Check that no outbound requests, child calls or effects occurred.
+Stop the node and verify clean shutdown.
