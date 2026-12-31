@@ -24,17 +24,6 @@ role="img" aria-labelledby="title description">
 <rect id="shape" width="10" height="10"/>{extra}</svg>'''
 
 
-class CompatibilityEvidenceTests(unittest.TestCase):
-    def test_guest_runtime_guide_names_runnable_test_modules(self) -> None:
-        guide = (validator.ROOT / "docs/testing/guest-runtime-checks.md").read_text(encoding="utf-8")
-        # Markdown link checks cannot see the module names in unittest commands.
-        modules = set(re.findall(r"\btest_\w+", guide))
-        self.assertTrue(modules)
-        for module in sorted(modules):
-            with self.subTest(module=module):
-                self.assertTrue((validator.ROOT / "tools/tests" / (module + ".py")).is_file())
-
-
 class DocumentationValidationTests(unittest.TestCase):
     def test_application_examples_follow_actual_frontend_and_language_owners(self) -> None:
         documents = {name: (validator.ROOT / name).read_text(encoding="utf-8") for name in validator.APPLICATION_GUIDES}
@@ -130,6 +119,15 @@ class DocumentationValidationTests(unittest.TestCase):
 
     def report(self) -> dict:
         return validator.validate_docs(self.root, self.tracked, require_documents=False)
+
+    def test_guest_table_and_unittest_commands_require_current_modules(self) -> None:
+        self.write("docs/testing/guest-runtime-checks.md", "| Java | `test_worker` |")
+        self.write("README.md", "`python3 -m unittest tools.tests.test_worker`")
+        module = "tools/tests/test_worker.py"
+        self.write(module, "", tracked=False)
+        self.assertEqual(len([e for e in self.report()["errors"] if f"missing test module {module}" in e]), 2)
+        self.tracked.add(module)
+        self.assertEqual(self.report()["errors"], [])
 
     def test_empty_markdown_is_rejected(self) -> None:
         self.write("README.md", " \n\t\n")
