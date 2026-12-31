@@ -1,27 +1,15 @@
-"""Run the existing twelve signed Java fiber calls without rebuilding their component."""
+"""Source checks and response validation for signed Java worker and scheduled library calls."""
 from __future__ import annotations
 
-import argparse
 import json
-import os
-from pathlib import Path
 import re
-import subprocess
-import sys
 import time
-import tomllib
 
-if __package__ in (None, ''):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import ci_rust_artifacts as artifacts, ci_suite_inventory as registry, ci_suite_discovery as discovery
-from tools.build_observation import build_environment, file_identity, resolve_tools
+from tools import ci_rust_artifacts as artifacts, ci_suite_inventory as registry
 from tools.build_snapshot import MAX_SOURCE_LISTING_BYTES, SOURCE_ALLOWLIST, SnapshotLimits
 from tools.java_guest import retained_fiber_inputs as inputs
-from tools.rust_capsule_build import Commands, SOURCE_LISTING_DIAGNOSTIC_BYTES
-from tools.rust_capsule_project import ROOT, fresh, read_file, write_json
+from tools.rust_capsule_project import ROOT, read_file
 
-BRANCH = 'feat/java-retained-fibers-runtime-20261026'
-WORKFLOW = '.github/workflows/java-retained-fibers.yml'
 CASE = 'runtime::signed_java_threads_spin_join_and_thread_local_use_real_activation_fibers'
 WORKER_CASE = 'runtime::signed_java_published_libraries_use_unchanged_default_workers'
 JAVA = 'sdk/java-guest/fibers/conformance/'
@@ -44,7 +32,6 @@ def need(value, reason):
 def source_domains(commands, selection, names=None):
     """Complete native capture; fixed supplementary evidence has its own cap."""
     domains = {
-        'retained': set(EXTRA_SOURCES) | {WORKFLOW},
         'workers': set(EXTRA_SOURCES) | {'.github/workflows/java-published-workers.yml'},
         'scheduled': set(EXTRA_SOURCES) | {'.github/workflows/java-published-workers.yml',
             '.github/workflows/java-scheduled-library.yml',
@@ -81,10 +68,6 @@ def source_domains(commands, selection, names=None):
         return result
     return {'native': capture(names, limits.max_total_bytes, 'native-source-total'),
         'supplementary': capture(supplemental, 16 * 1024**2, 'supplement-total')}
-
-
-def source_inputs(commands, names=None):
-    return source_domains(commands, 'retained', names)
 
 
 def require_source(commands, revision, stage):
@@ -130,129 +113,3 @@ def observations(raw, *, worker=False, filtered=51):
         created = row['storesCreated']
     return {'case': case, 'passed': 1, 'failed': 0, 'ignored': 0, 'filteredOut': filtered,
             'setupMicroseconds': int(setup[0]), 'calls': rows, 'stdout': inputs.identity(raw)}
-
-
-def qualify(output, revision):
-    need(sys.platform == 'linux' and os.environ.get('GITHUB_ACTIONS') == 'true'
-        and os.environ.get('GITHUB_REPOSITORY') == inputs.REPOSITORY
-        and os.environ.get('GITHUB_REF_NAME') == BRANCH
-        and os.environ.get('GITHUB_EVENT_NAME') == 'push'
-        and os.environ.get('GITHUB_SHA') == revision
-        and os.environ.get('GITHUB_WORKFLOW_SHA') == revision
-        and os.environ.get('GITHUB_WORKSPACE') == str(ROOT)
-        and os.environ.get('GITHUB_WORKFLOW_REF') == inputs.REPOSITORY + '/'
-            + WORKFLOW + '@refs/heads/' + BRANCH, 'fixed-hosted-push')
-    need(output != ROOT and ROOT not in output.parents and output not in ROOT.parents, 'owned-output')
-    output = fresh(output)
-    environment = build_environment(output)
-    target = ROOT / 'target'
-    environment.update(CARGO_TARGET_DIR=str(target), CARGO_INCREMENTAL='0',
-        CARGO_PROFILE_DEV_DEBUG='0', CARGO_PROFILE_TEST_DEBUG='0',
-        CARGO_PROFILE_DEV_DEBUG_ASSERTIONS='true', CARGO_PROFILE_TEST_DEBUG_ASSERTIONS='true',
-        CARGO_PROFILE_DEV_OVERFLOW_CHECKS='true', CARGO_PROFILE_TEST_OVERFLOW_CHECKS='true')
-    logs = output / 'commands'
-    logs.mkdir()
-    # Five seconds of process cleanup are inside every declared wall cap.
-    commands = Commands(ROOT, logs, environment, deadline_seconds=2395, command_seconds=895,
-                        max_retained_bytes=SOURCE_LISTING_DIAGNOSTIC_BYTES)
-    receipt = {'schemaVersion': 'lsf.java-retained-fibers.v1', 'status': 'in-progress',
-        'sourceRevision': revision, 'case': CASE, 'javaComponentRecompiled': False,
-        'llvmBuilt': False, 'nativeHarnessBuilt': False, 'fullJavaProfileQualified': False,
-        'fullCostModelQualified': False, 'hermetic': False,
-        'compilerImplicitInputsAttested': False,
-        'limits': {'overallSeconds': 2400, 'buildCommandSeconds': 900,
-            'caseProcessSeconds': 1800, 'listProcessSeconds': 30, 'cleanupReserveSeconds': 5},
-        'activationLimits': {'cpuFuel': 10_000_000_000, 'memoryBytes': 64 * 1024**2,
-            'wallTimeMilliseconds': 120000, 'outboundRequests': 0, 'cells': 1,
-            'tasks': 5, 'executors': 3, 'queuedWork': 8, 'waits': 8, 'timers': 2,
-            'results': 8, 'nativeOwners': 2}}
-    try:
-        require_source(commands, revision, 'source-head-before')
-        before = source_inputs(commands)
-        receipt.update(sourceBefore=before['native'], supplementarySourceBefore=before['supplementary'])
-        write_json(output / 'source-inputs.json', before)
-        receipt['stage'] = 'authenticate-retained-component'
-        prepared = fresh(output / 'private-inputs')
-        receipt['componentOrigin'] = inputs.acquire(prepared, commands.deadline, os.environ.get('GH_TOKEN', ''))
-        receipt['componentInputs'] = inputs.FILES
-        receipt['stage'] = 'three-pure-input-controls'
-        commands.command_seconds = 25
-        commands.environment = {**environment, 'LSF_JAVA_RETAINED_ARCHIVE': str(prepared / 'public-component.zip')}
-        control_index = len(commands.records)
-        commands.run('input-controls', sys.executable, '-B', '-m', 'unittest', '-v',
-            'tools.tests.test_java_retained_fibers')
-        control_output = read_file(logs / f'logs/{control_index:02d}-input-controls.stderr.txt', 128 * 1024)
-        need(re.search(rb'^Ran 3 tests in [0-9.]+s\r?$', control_output, re.M)
-            and re.search(rb'^OK\r?$', control_output, re.M)
-            and b'skipped' not in control_output, 'three-controls-no-skip')
-        receipt['sourceControls'] = {'passed': 3, 'skipped': 0, 'stderr': inputs.identity(control_output)}
-        toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
-        need(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
-        tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
-        receipt['observedTools'] = pins
-        environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
-        receipt['stage'] = 'build-source-matched-harness'
-        commands.environment = environment
-        commands.command_seconds = 895
-        build_index = len(commands.records)
-        commands.run('build-harness', tools['cargo'], '--config', '.cargo/managed-guest.toml',
-            'test', '--locked', '-p', 'latent-wasmtime', '--test', 'local_service',
-            '--no-run', '--message-format=json')
-        contract, = [row for row in registry.load()['suites']
-            if row['id'] == 'latent-wasmtime.test.local-service']
-        need(CASE in contract['expectedIgnored'], 'existing-case-contract')
-        suite = artifacts.Suite('crates/latent-wasmtime/Cargo.toml', 'local_service',
-            'tests/local_service.rs', CASE, frozenset({CASE}), True, kind='test')
-        artifact = artifacts.read_inventory(logs / f'logs/{build_index:02d}-build-harness.stdout.txt', ROOT, suite, target=target)
-        receipt.update(nativeHarnessBuilt=True, executable=file_identity(artifact.executable,
-            'local-service-java-retained', 512 * 1024**2))
-
-        def probe(argv, *, cwd, env, timeout, maximum):
-            need(argv == ['rustc', '--print', 'target-libdir'] and cwd == ROOT
-                and timeout == 30 and maximum == 4096, 'normal-library-probe')
-            commands.command_seconds = 25
-            commands.environment = env
-            raw = commands.run('rust-library-path', tools['rustc'], *argv[1:])
-            need(len(raw) <= maximum, 'library-path-bound')
-            return 0, raw
-
-        commands.environment = artifacts.cargo_environment(ROOT, artifact, environment, target=target, execute=probe)
-        commands.environment.update(LSF_GUEST_SDK_LANGUAGE='java', LSF_JAVA_FIBER_FIXTURE=str(prepared))
-        commands.command_seconds = 25
-        available = discovery.listing(commands.run('list-all-cases', artifact.executable, '--list'))
-        ignored_cases = discovery.listing(commands.run('list-ignored-cases', artifact.executable, '--ignored', '--list'))
-        discovery.validate_cases(contract, available, ignored_cases, {})
-        need(CASE in ignored_cases, 'required-ignored-case-missing')
-        listed = commands.run('list-exact-case', artifact.executable, CASE, '--exact', '--ignored', '--list')
-        need(len(listed) <= artifacts.MAX_LIST_BYTES, 'list-bound')
-        artifacts.validate_listing(listed, suite)
-        receipt['stage'] = 'execute-twelve-original-calls'
-        commands.command_seconds = 1795
-        raw = commands.run('execute-exact-case', artifact.executable, CASE, '--exact', '--ignored',
-            '--show-output', '--test-threads=1')
-        receipt['observation'] = observations(raw, filtered=len(available) - 1)
-        inputs.recheck(prepared)
-        need(source_inputs(commands) == before, 'final-source')
-        need(file_identity(artifact.executable, 'local-service-java-retained', 512 * 1024**2)
-            == receipt['executable'], 'final-executable')
-        need([file_identity(tools[name], name) for name in sorted(tools)] == pins, 'final-tools')
-        require_source(commands, revision, 'source-head-after')
-        need(time.monotonic() < commands.deadline, 'final-deadline')
-        receipt.update(status='passed', sourceAfter=before['native'],
-            supplementarySourceAfter=before['supplementary'], sourceUnchanged=True)
-        write_json(output / 'receipt.json', receipt)
-    except BaseException:
-        receipt['status'] = 'failed'
-        write_json(output / 'FAILED.json', receipt)
-        raise
-    finally:
-        write_json(output / 'commands.json', commands.records)
-
-
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--source-commit', required=True)
-    args = parser.parse_args()
-    qualify(args.output.resolve(), args.source_commit)

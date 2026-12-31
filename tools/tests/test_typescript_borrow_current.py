@@ -17,6 +17,52 @@ def write_json(path, value):
     path.write_text(json.dumps(value, sort_keys=True)+'\n', encoding='utf-8')
 
 
+class SignedBorrowReceiptTests(unittest.TestCase):
+    def setUp(self):
+        self.cases = [
+            dict(case=name, mode=mode, productionProviderInstalled=False, kernelRetirementQualified=False,
+                 plannedNetworkWitDispatches=5 if mode == 3 else 8, consumedOutboundRequests=1,
+                 status='succeeded' if mode in (0, 3) else 'intended-platform-failure')
+            for name, mode in (('normal-copy-dispose', 3), ('logical-cancel-before-borrow-release', 0),
+                ('root-trap-with-held-borrow', 1), ('fresh-after-trap', 3),
+                ('root-deadline-with-held-borrow', 2), ('fresh-after-deadline', 3))
+        ]
+        self.complete = dict(semanticCases=4, freshAfterFailure=2, kernelRetirementQualified=False,
+                             wholeCostQualification=False, productionEnablement=False)
+
+    def capture(self, owners=10, prefix=True):
+        lines = ['TYPESCRIPT_BORROW_COMPOSITION {}'] if prefix else []
+        lines.extend(['TYPESCRIPT_BORROW_OWNER {}'] * owners)
+        lines.extend('TYPESCRIPT_BORROW_CASE ' + json.dumps(row) for row in self.cases)
+        lines.append('TYPESCRIPT_BORROW_COMPLETE ' + json.dumps(self.complete))
+        return ('test ' + current.TEST + ' ... ' + '\n'.join(lines)).encode()
+
+    def test_signed_receipt_requires_both_recovery_calls(self):
+        self.assertEqual(len(current.records(self.capture())), 18)
+        self.cases[-1] = self.cases[3]
+        with self.assertRaises(WorkflowError):
+            current.records(self.capture())
+
+    def test_false_mode_and_over_budget_outbound_requests_are_rejected(self):
+        for field, value in (('mode', False), ('consumedOutboundRequests', True),
+                             ('consumedOutboundRequests', 9), ('plannedNetworkWitDispatches', 5)):
+            with self.subTest(field=field, value=value), patch.dict(self.cases[1], {field: value}), \
+                    self.assertRaises(WorkflowError):
+                current.records(self.capture())
+
+    def test_owner_history_and_composition_are_required(self):
+        for raw in (self.capture(owners=9), self.capture(prefix=False)):
+            with self.assertRaises(WorkflowError):
+                current.records(raw)
+
+    def test_signed_borrow_cannot_claim_production_or_retirement(self):
+        for field in ('kernelRetirementQualified', 'wholeCostQualification', 'productionEnablement'):
+            for value in (True, 0):
+                with self.subTest(field=field, value=value), patch.dict(self.complete, {field: value}), \
+                        self.assertRaises(WorkflowError):
+                    current.records(self.capture())
+
+
 class CurrentBorrowSourceTests(unittest.TestCase):
     def test_missing_skipped_or_failed_source_controls_are_not_accepted(self):
         current.require_source_controls({'testsRun':15, 'skipped':0, 'failures':0, 'errors':0})

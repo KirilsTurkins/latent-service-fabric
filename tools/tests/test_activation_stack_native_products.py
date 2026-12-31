@@ -1,4 +1,4 @@
-"""The new immutable source tuple leaves every historical tuple intact."""
+"""The ordinary worker controls must be part of the selected native products."""
 import json
 import os
 from pathlib import Path
@@ -8,7 +8,6 @@ import tempfile
 import unittest
 
 from tools import activation_stack_native_products as native
-from tools import c_thread_native_products as historical
 from tools.rust_capsule_project import ROOT
 
 
@@ -32,16 +31,13 @@ class ActivationStackNativeProducts(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertIs(proof[key], False)
 
-    def test_thirty_four_stages_preserve_the_original_f0_tuple_and_exact_order(self):
-        self.assertEqual(native.STAGES, historical.STAGES + ('ordinary-async-worker-owner-controls',))
+    def test_selected_worker_control_is_final_and_bound_to_the_dispatch(self):
+        self.assertEqual(native.READER.stages, native.STAGES)
+        self.assertEqual(native.STAGES[-1], 'ordinary-async-worker-owner-controls')
         self.assertEqual(len(native.STAGES), 34)
         self.assertEqual(native.READER.branch, 'diag/activation-stack-native-products-20261021')
         self.assertEqual(native.READER.event, 'workflow_dispatch')
         self.assertIs(native.READER.include_protocol, True)
-        self.assertIs(type(native.READER), type(historical.READER))
-        self.assertEqual(historical.SOURCE, 'f0d36b38d39a837cef7f6242b4b4a99aa36b8b75')
-        self.assertEqual(historical.ARTIFACT['id'], 12338580939)
-        self.assertNotEqual(native.RECEIPTS, historical.RECEIPTS)
 
     def test_cli_help_works_outside_the_checkout_without_output_or_pythonpath(self):
         with tempfile.TemporaryDirectory() as directory:

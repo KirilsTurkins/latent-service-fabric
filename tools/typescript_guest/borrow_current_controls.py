@@ -15,11 +15,11 @@ from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_file, snapshot, write_json
 from tools.typescript_guest import activation_engine, borrow_probe_profile as profile, native_build, runtime_profile
-from tools.typescript_guest.borrow_signed_controls import Deadline, RECIPE as HISTORICAL_RECIPE, TARGET, TEST, records
+from tools.typescript_guest.borrow_signed_controls import Deadline, RECIPE as BORROW_RECIPE, TARGET, TEST, records
 from tools.typescript_guest.compiler import Compiler
 from tools.typescript_guest.project import create
 
-RECIPE = tuple(dict.fromkeys((*HISTORICAL_RECIPE,
+RECIPE = tuple(dict.fromkeys((*BORROW_RECIPE,
     'tools/qualify_typescript_borrow_current.py',
     'tools/typescript_guest/borrow_current_controls.py',
     'tools/tests/test_typescript_borrow_current.py',
@@ -148,7 +148,6 @@ def qualify(tools, engine, splicer, output):
         program = ("import unittest,json,sys;"
             "s=unittest.defaultTestLoader.loadTestsFromNames(["
             "'tools.tests.test_typescript_borrow_current',"
-            "'tools.tests.test_typescript_borrow_signed_inputs',"
             "'tools.tests.test_typescript_borrow_probe_profile']);"
             "r=unittest.TextTestRunner(verbosity=2).run(s);"
             "print(json.dumps(dict(testsRun=r.testsRun,skipped=len(r.skipped),"

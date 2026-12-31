@@ -5,7 +5,6 @@
       "CARGO_INCREMENTAL": "0",
       "PYTHONDONTWRITEBYTECODE": "1"
     },
-    "if": "github.event_name == 'push' || inputs.programme == 'fresh' || inputs.programme == 'current'",
     "name": "Two observed collections with both Java continuations retaining roots",
     "runs-on": "ubuntu-24.04",
     "steps": [
@@ -61,30 +60,10 @@
         "shell": "bash"
       },
       {
-        "env": {
-          "GH_TOKEN": "${{ github.token }}"
-        },
-        "if": "inputs.programme != 'current'",
-        "name": "Authenticate the five existing 193-control native products",
-        "run": "python3 -B tools/rust_thread_native_products.py --output \"$RUNNER_TEMP/java-gc-native\""
-      },
-      {
-        "if": "inputs.programme != 'current'",
-        "name": "Build one authenticated bounded numeric diagnostic node",
-        "run": "export CARGO_TARGET_DIR=\"$RUNNER_TEMP/java-gc-host-target\"\ncargo --config .cargo/managed-guest.toml test --locked -p latent-wasmtime --lib \\\n  --features java-checkpoint-gc-trap-diagnostic \\\n  java_checkpoint_gc_fault::tests::java_gc_fault_visits_only_eight_numeric_frames_for_authenticated_profile \\\n  -- --exact --test-threads=1\ncargo --config .cargo/managed-guest.toml build --release --locked -p latentd --bin latentd \\\n  --features java-checkpoint-gc-trap-diagnostic\ncargo --config .cargo/managed-guest.toml build --release --locked -p latent --bin latent\n"
-      },
-      {
-        "if": "inputs.programme != 'current'",
-        "name": "Selected reference GC and real compiler controls then one fresh signed GC target",
-        "run": "python3 -B tools/qualify_java_checkpoint_gc.py \\\n  --native \"$RUNNER_TEMP/java-gc-native\" \\\n  --wasi-sdk \"$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux\" \\\n  --diagnostic-node \"$RUNNER_TEMP/java-gc-host-target/release/latentd\" \\\n  --diagnostic-client \"$RUNNER_TEMP/java-gc-host-target/release/latent\" \\\n  --output \"$RUNNER_TEMP/java-gc-roots\"\n"
-      },
-      {
-        "if": "inputs.programme == 'current'",
         "name": "Build the five default host tools and run the signed parked-GC programme",
         "run": "python3 -B tools/qualify_java_checkpoint_gc.py --build-native --wasi-sdk \"$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux\" --output \"$RUNNER_TEMP/java-gc-roots\""
       },
       {
-        "if": "inputs.programme == 'current'",
         "name": "Check joined worker collection and single-start behavior in two signed tenants",
         "run": "python3 -B tools/qualify_java_completed_threads.py --native \"$RUNNER_TEMP/java-gc-roots/native\" --wasi-sdk \"$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux\" --read-only-cache \"$RUNNER_TEMP/java-gc-roots/compiler/compiler-acquisition/gradle-home/caches/modules-2\" --output \"$RUNNER_TEMP/java-completed-threads\""
       },
@@ -104,7 +83,7 @@
   },
   "jobId": "gc-roots",
   "kind": "job",
-  "reviewReason": "Reuse the same default host and offline compiler to run the joined-thread and weak-reference cases across two tenants after the current parked-GC programme.",
+  "reviewReason": "Build the ordinary host from the selected checkout and verify parked Java roots plus completed thread collection with the same binaries.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/java-checkpoint-gc.yml"
 }

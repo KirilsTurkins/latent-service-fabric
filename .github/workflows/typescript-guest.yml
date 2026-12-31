@@ -421,11 +421,7 @@ jobs:
         env:
           LSF_TYPESCRIPT_FRONTEND: ${{ runner.temp }}/typescript-splicer-tools
         run: |
-          git fetch --no-tags --depth=1 origin \
-            95b8d8b16c29d94755262345a305401ee99a801f \
-            570ab481ad0d802704cf3c553f520eb1be20af04 \
-            53d7752544408a9ce8344b8fbf3846f84a3027c1
-          python3 -m unittest -v tools.tests.test_typescript_buffer_globals tools.tests.test_typescript_buffer_globals_qualification
+          python3 -m unittest -v tools.tests.test_typescript_buffer_globals
       - name: Compile and transpile the actual derived source splicer
         run: python3 tools/build_typescript_source_splicer.py --tools "$RUNNER_TEMP/typescript-splicer-tools" --output "$RUNNER_TEMP/typescript-source-splicer"
       - name: Freeze reusable source compiler products

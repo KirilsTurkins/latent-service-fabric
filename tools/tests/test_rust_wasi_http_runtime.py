@@ -175,16 +175,15 @@ class SourceAndNativeSeparation(unittest.TestCase):
             with self.subTest(mutate=mutate),self.assertRaises(Exception):
                 qualification.catalogue_inputs(source,recipe,altered)
 
-    def test_new_native_tuple_requires_exact_source_even_for_the_old_reviewed_formatter_pair(self):
+    def test_native_tuple_requires_exact_source_digest_and_file_count(self):
         from tools import activation_stack_native_source as guard
-        proof=json.loads((qualification.ROOT/'docs/testing/evidence/c-thread-native-rustfmt-2026-10-21.json').read_text())
         original=copy.deepcopy(guard.COMPILED)
         with patch.object(guard,'git_source_identity',return_value=copy.deepcopy(original)), \
                 patch.object(guard,'source_identity',return_value=copy.deepcopy(original)):
             result=qualification.assert_current(qualification.ROOT)
         self.assertTrue(result['compiledSourceByteExact'])
         self.assertEqual(result['reviewedSourceChanges'],[])
-        for selected in (proof['formattedConsumerSource'],dict(original,files=original['files']+1),{}):
+        for selected in (dict(original,sha256='sha256:'+'1'*64),dict(original,files=original['files']+1),{}):
             with self.subTest(selected=selected), \
                     patch.object(guard,'git_source_identity',return_value=copy.deepcopy(original)), \
                     patch.object(guard,'source_identity',return_value=selected), \

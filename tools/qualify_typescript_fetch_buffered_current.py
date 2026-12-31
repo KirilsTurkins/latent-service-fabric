@@ -34,8 +34,7 @@ RECIPE = tuple(dict.fromkeys((*BUILD_RECIPE, *conformance.SOURCES,
     'tools/tests/test_typescript_fetch_buffered.py',
     'tools/tests/test_typescript_fetch_buffered_current.py',
     'docs/testing/typescript-fetch-buffered.md',
-    '.github/workflows/typescript-guest.yml',
-    '.github/workflows/typescript-fetch-buffered.yml')))
+    '.github/workflows/typescript-guest.yml')))
 
 
 def require_execution(value):

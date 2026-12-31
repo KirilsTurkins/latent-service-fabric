@@ -1,15 +1,11 @@
 """Independent signed JavaScript owner, timer and memory boundaries."""
 from __future__ import annotations
-import argparse
 from contextlib import ExitStack
 import json
 from pathlib import Path
 import secrets
-import sys
 import tempfile
 import time
-
-if __package__ in {None,''}: sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 from tools import qualify_typescript_fetch_runtime as base
 from tools import typescript_runtime_limits as cases
@@ -18,21 +14,13 @@ from tools.qualify_typescript_fetch_conformance import shutdown_owned_node
 from tools.build_observation import build_environment
 from tools.build_process import run_bounded_result
 from tools.build_process_signals import owned_cancellation
-from tools.phase2_operator_process import require, stopped_record, write_json
-from tools.phase2_operator_scenario import connect, stop
+from tools.phase2_operator_process import require, write_json
+from tools.phase2_operator_scenario import connect
 from tools.phase3_resource_identity import file_identity
 from tools.phase3_resource_os import Probe
 from tools.rust_capsule_node import RecordingClient, deploy, call
-from tools.rust_capsule_project import ROOT, digest, fresh, inventory, snapshot
+from tools.rust_capsule_project import fresh
 from tools.standard_http.peer import Peer
-from tools.typescript_fetch_replay_inputs import native_inputs
-from tools.typescript_guest.build import build
-
-SOURCES=('.github/workflows/typescript-runtime-limits.yml',cases.SOURCE,
-    'tools/typescript_runtime_limits.py','tools/qualify_typescript_runtime_limits.py',
-    'tools/qualify_typescript_fetch_runtime.py','tools/typescript_fetch_replay_inputs.py',
-    'tools/typescript_fetch_buffered.py','tools/qualify_typescript_fetch_conformance.py')
-
 
 def execute(artifact,native,output,*,activation_owned_stack=False):
     require(type(activation_owned_stack) is bool,'typescript-limit-closed-stack-selection')
@@ -104,48 +92,3 @@ def execute(artifact,native,output,*,activation_owned_stack=False):
         write_json(output/'qualification.json',result);return result
     except BaseException:
         result.update(status='failed',stage=stage);write_json(output/'FAILED.json',result);raise
-
-
-def qualify(acquired, tools, output, *, tracking_retirement=False):
-    acquired,tools,output=(Path(p).resolve() for p in (acquired,tools,output))
-    require(output!=ROOT and ROOT not in output.parents and all(output!=p and output not in p.parents
-        and p not in output.parents for p in (acquired,tools)),'fetch-conformance-separated-inputs')
-    reader=native_inputs
-    sources=SOURCES
-    if tracking_retirement:
-        from tools import typescript_tracking_replay_inputs as tracking
-        tracking.compiler_inputs(acquired)
-        reader=tracking.native_inputs
-        sources=(*SOURCES,'tools/typescript_tracking_replay_inputs.py',
-            '.github/workflows/typescript-tracking-limits.yml')
-    native,identity=reader(acquired/'native');output=fresh(output)
-    source_before={name:file_identity(ROOT/name,2*1024**2) for name in sources}
-    write_json(output/'qualification-source-inputs.json',source_before)
-    before_native={name:file_identity(path,192*1024**2) for name,path in native.items()}
-    app=cases.project(output/'application');before=inventory(snapshot(app))
-    artifact=build(app,output/'build',native['capsule_contracts'],native['package'],
-        'https://github.com/KirilsTurkins/latent-service-fabric',tools=tools,
-        runtime_engine=acquired/'engine/engine.wasm',runtime_engine_receipt=acquired/'engine/engine-input.json',
-        runtime_splicer=acquired/'splicer/splicer',runtime_splicer_receipt=acquired/'splicer/splicer-input.json')
-    observed=execute(artifact,native,output/'node')
-    require(before==inventory(snapshot(app)),'fetch-conformance-source-changed')
-    require(source_before=={name:file_identity(ROOT/name,2*1024**2) for name in sources},
-        'fetch-conformance-qualification-source-changed')
-    require(reader(acquired/'native')[1]==identity
-        and before_native=={name:file_identity(path,192*1024**2) for name,path in native.items()},
-        'fetch-conformance-native-input-changed')
-    value={'status':'passed','source':digest(before),'build':base.build_evidence(artifact),
-        'execution':file_identity(output/'node/qualification.json'),'cases':observed['cases'],
-        'historicalNative':identity,'qualificationSources':source_before,'fullTicketQualification':False}
-    if tracking_retirement:
-        tracking.compiler_inputs(acquired)
-        value['trackingRetirementAcquisition']=file_identity(acquired/'acquisition.json')
-    write_json(output/'qualification.json',value);return value
-
-
-if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__)
-    for name in ('acquired','tools','output'):parser.add_argument('--'+name,type=Path,required=True)
-    parser.add_argument('--tracking-retirement',action='store_true')
-    args=parser.parse_args();print(json.dumps(qualify(args.acquired,args.tools,args.output,
-        tracking_retirement=args.tracking_retirement)))

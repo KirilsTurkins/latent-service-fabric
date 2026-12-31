@@ -406,7 +406,7 @@ class TaskShutdownNowSourceCapture(unittest.TestCase):
         supplemental = set(owner.observed.EXTRA_SOURCES) | {owner.workers.WORKFLOW, owner.WORKFLOW,
             owner.DEVELOPMENT_WORKFLOW, 'sdk/java-guest/fibers/conformance/scheduled-library/Capsule.java'}
         calls, changed = [], {}
-        allowed = {*native, *supplemental, owner.observed.WORKFLOW}
+        allowed = {*native, *supplemental}
         def command(stage, *argv, max_output_bytes):
             self.assertEqual(max_output_bytes, owner.observed.MAX_SOURCE_LISTING_BYTES)
             calls.append((stage, argv))
@@ -432,7 +432,7 @@ class TaskShutdownNowSourceCapture(unittest.TestCase):
             self.assertEqual(owner.shutdown_sources(commands, before['native']), before)
             self.assertEqual(len(calls), 1)
             for capture, workflow in ((owner.workers.sources, owner.workers.WORKFLOW),
-                    (owner.observed.source_inputs, owner.observed.WORKFLOW), (owner.sources, owner.WORKFLOW)):
+                    (owner.sources, owner.WORKFLOW)):
                 actual = capture(commands)
                 self.assertEqual(actual['native'], before['native'])
                 expected = supplemental if workflow == owner.WORKFLOW else set(owner.observed.EXTRA_SOURCES) | {workflow}

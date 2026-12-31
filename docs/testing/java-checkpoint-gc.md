@@ -6,6 +6,12 @@ keep its live roots without retaining unrelated garbage. The
 [collection fixture](../../tools/java_checkpoint_gc_fixture.py) checks
 both properties while a parent and a child take turns running.
 
+Run the [collection workflow](../../.github/workflows/java-checkpoint-gc.yml)
+on the revision under test. It builds the native tools from source and runs
+the completed-thread checks after the collection checks. The separate
+[compiler workflow](../../.github/workflows/java-checkpoint-context.yml)
+exercises the original and patched JVM compiler on the same inputs.
+
 ## Observe collection
 
 1. Have the child keep primitive and reference arrays, an object, a caught

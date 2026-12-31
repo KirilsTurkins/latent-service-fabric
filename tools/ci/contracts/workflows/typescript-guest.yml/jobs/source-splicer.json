@@ -57,7 +57,7 @@
           "LSF_TYPESCRIPT_FRONTEND": "${{ runner.temp }}/typescript-splicer-tools"
         },
         "name": "Verify unselected global Buffer bundles with the pinned compiler",
-        "run": "git fetch --no-tags --depth=1 origin \\\n  95b8d8b16c29d94755262345a305401ee99a801f \\\n  570ab481ad0d802704cf3c553f520eb1be20af04 \\\n  53d7752544408a9ce8344b8fbf3846f84a3027c1\npython3 -m unittest -v tools.tests.test_typescript_buffer_globals tools.tests.test_typescript_buffer_globals_qualification\n"
+        "run": "python3 -m unittest -v tools.tests.test_typescript_buffer_globals\n"
       },
       {
         "name": "Compile and transpile the actual derived source splicer",

@@ -1,14 +1,11 @@
 """Build once and execute ordinary root/accepted-work cases on authenticated tools."""
 from __future__ import annotations
-import argparse
 from contextlib import ExitStack
 import json
 from pathlib import Path
 import secrets
-import sys
 import tempfile
 import time
-if __package__ in {None,''}:sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from tools import qualify_typescript_fetch_runtime as base
 from tools import typescript_root_lifecycle as cases
 from tools.typescript_fetch_buffered import peer_evidence
@@ -21,18 +18,9 @@ from tools.phase2_operator_scenario import connect
 from tools.phase3_resource_identity import file_identity
 from tools.phase3_resource_os import Probe
 from tools.rust_capsule_node import RecordingClient,deploy,call
-from tools.rust_capsule_project import ROOT,digest,fresh,inventory,snapshot
+from tools.rust_capsule_project import fresh
 from tools.standard_http.peer import Peer
-from tools.typescript_fetch_replay_inputs import native_inputs
-from tools.typescript_guest.build import build
 from tools.static_api.node import policy
-
-SOURCES=('.github/workflows/typescript-root-lifecycle.yml',cases.SOURCE,
-    'tools/typescript_root_lifecycle.py','tools/qualify_typescript_root_lifecycle.py',
-    'tools/qualify_typescript_fetch_runtime.py','tools/typescript_fetch_replay_inputs.py',
-    'tools/typescript_fetch_buffered.py','tools/qualify_typescript_fetch_conformance.py','tools/typescript_guest/console.mjs',
-    'tools/typescript_guest/console_profile.py','wit/platform/log/package.wit')
-
 
 def execute(artifact,native,output):
     output=fresh(output)
@@ -102,35 +90,3 @@ def execute(artifact,native,output):
         write_json(output/'qualification.json',result);return result
     except BaseException:
         result.update(status='failed',stage=stage);write_json(output/'FAILED.json',result);raise
-
-
-def qualify(acquired,tools,output):
-    acquired,tools,output=(Path(p).resolve() for p in (acquired,tools,output))
-    require(output!=ROOT and ROOT not in output.parents and all(output!=p and output not in p.parents
-        and p not in output.parents for p in (acquired,tools)),'typescript-root-lifecycle-separated-inputs')
-    native,identity=native_inputs(acquired/'native');output=fresh(output)
-    before_source={name:file_identity(ROOT/name,2*1024**2) for name in SOURCES}
-    write_json(output/'qualification-source-inputs.json',before_source)
-    before_native={name:file_identity(path,192*1024**2) for name,path in native.items()}
-    app=cases.project(output/'application');before=inventory(snapshot(app))
-    artifact=build(app,output/'build',native['capsule_contracts'],native['package'],
-        'https://github.com/KirilsTurkins/latent-service-fabric',tools=tools,
-        runtime_engine=acquired/'engine/engine.wasm',runtime_engine_receipt=acquired/'engine/engine-input.json',
-        runtime_splicer=acquired/'splicer/splicer',runtime_splicer_receipt=acquired/'splicer/splicer-input.json')
-    observed=execute(artifact,native,output/'node')
-    require(before==inventory(snapshot(app)) and before_source=={name:file_identity(ROOT/name,2*1024**2) for name in SOURCES},
-        'typescript-root-lifecycle-source-changed')
-    require(native_inputs(acquired/'native')[1]==identity
-        and before_native=={name:file_identity(path,192*1024**2) for name,path in native.items()},
-        'typescript-root-lifecycle-native-changed')
-    value={'status':'passed','source':digest(before),'build':base.build_evidence(artifact),
-        'execution':file_identity(output/'node/qualification.json'),'cases':observed['cases'],
-        'historicalNative':identity,'qualificationSources':before_source,'fullTicketQualification':False,
-        'callbackOriginProven':False}
-    write_json(output/'qualification.json',value);return value
-
-
-if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__)
-    for name in ('acquired','tools','output'):parser.add_argument('--'+name,type=Path,required=True)
-    args=parser.parse_args();print(json.dumps(qualify(args.acquired,args.tools,args.output)))

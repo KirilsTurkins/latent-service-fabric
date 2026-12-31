@@ -123,15 +123,3 @@ class FetchConformanceTests(unittest.TestCase):
         peer=SimpleNamespace(gates=lambda:())
         with self.assertRaisesRegex(WorkflowError,'real-pending-required'):
             cases.wait_gate(client,process,peer)
-
-    def test_compiler_failure_cannot_enter_signing_or_native_execution(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary)
-            native={name:root/name for name in cases.base.PRODUCTS}
-            for path in native.values():path.write_bytes(b'bounded-test-input')
-            with patch.object(qualification,'native_inputs',return_value=(native,{'historical':True})), \
-                    patch.object(qualification,'build',side_effect=ValueError('component-build-failed')), \
-                    patch.object(qualification,'execute') as execute:
-                with self.assertRaisesRegex(ValueError,'component-build-failed'):
-                    qualification.qualify(root/'acquired',root/'tools',root/'result')
-                execute.assert_not_called()

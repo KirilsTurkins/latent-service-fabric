@@ -2143,6 +2143,20 @@ void closed;
 class NodeNetOwningControls(unittest.TestCase):
     """Closed normal project/row guards only; no compiler or owning execution."""
 
+    def test_pipe_and_socket_projects_keep_their_own_sources_and_fuel_limits(self):
+        from tools.typescript_guest import borrow_signed_controls as owner
+        from tools.phase2_operator_process import WorkflowError
+        with tempfile.TemporaryDirectory() as temporary:
+            source = owner.node_net_project(Path(temporary)/'project', pipe_transforms=True)
+            files = owner.verify_node_net_project(source, pipe_transforms=True)
+            self.assertEqual(files['src/main.ts'], (ROOT/owner.NET_PIPE_INPUTS['src/main.ts']).read_bytes())
+            self.assertEqual(json.loads(files['capsule-project.json'])['limits']['cpuFuel'], 2_000_000_000)
+            with self.assertRaisesRegex(WorkflowError, 'exact-normal-project'):
+                owner.verify_node_net_project(source)
+            (source/'src/main.ts').write_bytes((ROOT/owner.NET_INPUTS['src/main.ts']).read_bytes())
+            with self.assertRaisesRegex(WorkflowError, 'exact-ordinary-source'):
+                owner.verify_node_net_project(source, pipe_transforms=True)
+
     def test_normal_owning_project_keeps_exact_no_gate_sources_and_original_limits(self):
         from tools.typescript_guest import borrow_signed_controls as owner
         from tools.phase2_operator_process import WorkflowError
@@ -2174,133 +2188,6 @@ class NodeNetOwningControls(unittest.TestCase):
             with self.assertRaisesRegex(WorkflowError, 'exact-ordinary-source'):
                 owner.verify_node_net_project(source)
             self.assertEqual(snapshot(source/'vendor'), sdk)
-
-    def test_owning_records_require_all_actual_cases_and_precise_unclosed_attribution(self):
-        import copy
-        from tools.typescript_guest import borrow_signed_controls as owner
-        from tools.phase2_operator_process import WorkflowError
-        cases = [{'case':name,'mode':mode,'index':index,
-            'status':'failed-with-unclosed-stream-owners' if mode==4 else 'succeeded',
-            'outboundRequests':1,'cpuFuel':100,'peakMemoryBytes':4096,'grantFuel':1_000_000_000,
-            'outboundCeiling':8,'sameBackend':True,'kernelRetirementQualified':False}
-            for index,(name,mode) in enumerate(owner.NET_CASES)]
-        def owners(held, count=None):
-            count=(2 if held else 0) if count is None else count
-            return {'stream':dict.fromkeys(('owners','connections','pendingOperations','retainedChunks'),count),
-                'io':{'calls':count,'streams':count,'stagedBytes':32768*count if held else 0,'buffers':2*count if held else 0,
-                      'running':0,'queued':0,'resultBytes':0,'metadataBytes':0},
-                'poolConnections':count,'poolRunningRequests':0,'liveStores':1 if held else 0,
-                'activeActivations':1 if held else 0,'liveInstances':1 if held else 0,'queuedActivations':0,'kernelRetirementQualified':False}
-        for row in cases:
-            mode=row['mode']; row['outboundRequests']=0 if mode==6 else 1
-            row.update(grantMemoryBytes=128*1024**2,grantWallTimeMillis=120000,
-                publicErrorCode='guest-trap' if mode==4 else 'none',
-                publicTrap={'kind':'unreachable-code','code':'guest-trap','phase':None,'message':'guest trapped: unreachable-code'} if mode==4 else None,
-                originalFailureCause='unknown' if mode==4 else 'not-applicable',
-                guardAttribution='source-only' if mode==4 else 'not-applicable',recordedAdmissionRefusal=False,
-                postRoot=owners(False),heldOwnerBeforePermit=owners(True) if mode in (1,3,4) else None,
-                controlPeerEOF=mode in (1,3,4),primaryReleasedAfterObservation=mode==4,
-                acceptedCloseBeforeEOF=owners(True,1) if mode==5 else None)
-        reference = {'name':'node-net-reference-t32-q32-n128-v1',
-            'runtimeLimits':{'tasks':32,'executors':2,'queuedWork':32,'waits':8,'timers':8,'results':8,'native':128},
-            'activationRuntimeProfile':'activation-owned-v1',
-            'runtimeLimitsConfiguration':'RuntimeLimits { tasks: 32, executors: 2, queued_work: 32, waits: 8, timers: 8, results: 8, native_owners: 128 }',
-            'preparation':{'backend':'wasmtime-component-phase-1','release':'sha256:'+'1'*64,
-                'publication':'publication:sha256:'+'2'*64,'componentDigest':'sha256:'+'1'*64,
-                'engineConfigurationDigest':'blake3:'+'3'*64,'engineVersion':'48.0.12',
-                'targetTriple':'x86_64-unknown-linux-gnu','cpuFeatureSet':'host-baseline'}}
-        for row in cases: row['referenceProfile']=copy.deepcopy(reference)
-        complete = {'cases':8,'guestComponents':1,'gateComponent':False,'wholeAC7':False,
-                    'wholeCostQualification':False,'productionEnablement':False,'referenceProfile':reference}
-
-        def raw(rows, done=complete):
-            return ('\n'.join('TYPESCRIPT_NODE_NET_CASE '+json.dumps(row) for row in rows)
-                    +'\nTYPESCRIPT_NODE_NET_COMPLETE '+json.dumps(done)
-                    +'\ntest result: ok. 1 passed; 0 failed; 0 ignored;\n').encode()
-
-        self.assertEqual(owner.node_net_records(raw(cases)), cases)
-        # No missing, mixed, boolean, expanded or relabelled stress-profile limits.
-        for replacement in (None,{}, {**reference,'name':'node-net-reference-t16-q16-v1'},
-                {**reference,'name':'node-net-reference-t32-q32-v1'},
-                {**reference,'runtimeLimits':{**reference['runtimeLimits'],'tasks':16}},
-                {**reference,'runtimeLimits':{**reference['runtimeLimits'],'queuedWork':16}},
-                {**reference,'runtimeLimits':{**reference['runtimeLimits'],'native':64}},
-                {**reference,'runtimeLimits':{**reference['runtimeLimits'],'executors':True}},
-                {**reference,'runtimeLimits':{**reference['runtimeLimits'],'extra':0}},
-                {**reference,'runtimeLimitsConfiguration':reference['runtimeLimitsConfiguration'].replace('32','16')},
-                {**reference,'preparation':{**reference['preparation'],'publication':'sha256:'+'2'*64}},
-                {**reference,'preparation':{**reference['preparation'],'componentDigest':'sha256:'+'4'*64}},
-                {**reference,'preparation':{**reference['preparation'],'engineConfigurationDigest':'sha256:'+'3'*64}}):
-            changed=copy.deepcopy(cases)
-            for row in changed: row['referenceProfile']=copy.deepcopy(replacement)
-            with self.subTest(profile=replacement),self.assertRaises(WorkflowError):
-                owner.node_net_records(raw(changed,{**complete,'referenceProfile':replacement}))
-        changed=copy.deepcopy(cases);changed[1]['referenceProfile']['preparation']['engineConfigurationDigest']='blake3:'+'4'*64
-        with self.assertRaises(WorkflowError): owner.node_net_records(raw(changed))
-        changed=copy.deepcopy(cases);del changed[0]['referenceProfile']
-        with self.assertRaises(WorkflowError): owner.node_net_records(raw(changed))
-        for done in ({k:v for k,v in complete.items() if k!='referenceProfile'},
-                {**complete,'referenceProfile':{**reference,'name':'foreign'}}):
-            with self.assertRaises(WorkflowError): owner.node_net_records(raw(cases,done))
-        generic=copy.deepcopy(cases);generic[4]['publicTrap']={'kind':'runtime-error','code':'guest-runtime-error',
-            'phase':'call-and-postreturn','message':'guest execution failed'}
-        self.assertEqual(owner.node_net_records(raw(generic)),generic)
-        for field,value in (('status','guest-trap'),('mode',True),('grantFuel',10_000_000_000),
-                            ('outboundRequests',9),('sameBackend',1),('publicErrorCode','deadline-exceeded'),
-                            ('originalFailureCause','unclosed-guard'),('guardAttribution','actual-instruction'),
-                            ('heldOwnerBeforePermit',None),('controlPeerEOF',False),
-                            ('primaryReleasedAfterObservation',False),('recordedAdmissionRefusal',True)):
-            changed=copy.deepcopy(cases); changed[4][field]=value
-            with self.subTest(field=field), self.assertRaises(WorkflowError):
-                owner.node_net_records(raw(changed))
-        for kind in ('stack-overflow','memory-out-of-bounds','allocation-too-large','cannot-block-sync-task'):
-            changed=copy.deepcopy(cases)
-            changed[4]['publicTrap']={'kind':kind,'code':'guest-trap','phase':None,'message':'guest trapped: '+kind}
-            with self.subTest(knownKind=kind),self.assertRaises(WorkflowError): owner.node_net_records(raw(changed))
-        changed=copy.deepcopy(cases);changed[4]['publicTrap']=None
-        with self.assertRaises(WorkflowError): owner.node_net_records(raw(changed))
-        changed=copy.deepcopy(cases);changed[4]['publicTrap']['message']='arbitrary/private text'
-        with self.assertRaises(WorkflowError): owner.node_net_records(raw(changed))
-        changed=copy.deepcopy(cases);changed[4]['heldOwnerBeforePermit']['stream']['pendingOperations']=0
-        with self.assertRaises(WorkflowError): owner.node_net_records(raw(changed))
-        changed=copy.deepcopy(cases);changed[4]['postRoot']['io']['calls']=1
-        with self.assertRaises(WorkflowError): owner.node_net_records(raw(changed))
-        changed=copy.deepcopy(cases);changed[3]['status']='guest-trap'
-        with self.assertRaises(WorkflowError): owner.node_net_records(raw(changed))
-        for value in (None, owners(True), {**owners(True,1),'liveStores':0}):
-            changed=copy.deepcopy(cases);changed[6]['acceptedCloseBeforeEOF']=value
-            with self.assertRaises(WorkflowError): owner.node_net_records(raw(changed))
-        for index,value in ((6,0),(7,1)):
-            changed=copy.deepcopy(cases);changed[index]['outboundRequests']=value
-            with self.assertRaises(WorkflowError): owner.node_net_records(raw(changed))
-        with self.assertRaises(WorkflowError): owner.node_net_records(raw(cases[:-1]))
-        with self.assertRaises(WorkflowError): owner.node_net_records(raw(cases, {**complete,'gateComponent':0}))
-
-    def test_unknown_or_cross_programme_inputs_refuse_before_filesystem_or_process(self):
-        from unittest.mock import patch
-        from tools.typescript_guest import borrow_signed_controls as owner
-        from tools.phase2_operator_process import WorkflowError
-        with patch.object(Path, 'resolve', side_effect=AssertionError('no path access')) as paths, \
-                patch.object(owner, 'run_bounded_result', side_effect=AssertionError('no process')) as process:
-            for programme, native in [('foreign', None), (False, None), (None, None), ('borrow', Path('foreign-native'))]:
-                with self.subTest(programme=programme), self.assertRaisesRegex(WorkflowError, 'closed-signed-stream-programme'):
-                    owner.qualify(Path('tools'), Path('inputs'), Path('output'), programme=programme, prepared_native=native)
-            paths.assert_not_called(); process.assert_not_called()
-        import contextlib
-        import io
-        import runpy
-        import sys
-        from tools.typescript_guest import borrow_signed_inputs
-        from tools import java_phase_native_products
-        for extra in (['--programme','node-net'], ['--prepared-native','foreign-native']):
-            with patch.object(borrow_signed_inputs,'prepare',side_effect=AssertionError('no acquisition')) as acquire, \
-                    patch.object(java_phase_native_products,'prepare',side_effect=AssertionError('no native acquisition')) as native, \
-                    patch.object(sys,'argv',['qualify','--tools','tools','--inputs','inputs','--output','output',*extra]), \
-                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as refused:
-                runpy.run_path(str(ROOT/'tools/qualify_typescript_borrow_signed.py'),run_name='__main__')
-            self.assertEqual(refused.exception.code,2)
-            acquire.assert_not_called(); native.assert_not_called()
-
 
 if __name__ == '__main__':
     unittest.main()

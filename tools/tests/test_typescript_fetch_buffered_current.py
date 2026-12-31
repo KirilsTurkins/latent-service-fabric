@@ -134,6 +134,12 @@ class CurrentBufferedFetchTests(unittest.TestCase):
                     patch.object(current.buffered, 'project', side_effect=project), \
                     patch.object(current, 'build', side_effect=build), \
                     patch.object(current.conformance, 'execute', side_effect=execute) as run:
+                with patch.object(current, 'build', side_effect=ValueError('component-build-failed')), \
+                        self.assertRaisesRegex(ValueError, 'component-build-failed'):
+                    current.qualify(tools, engine, splicer, prepared, root/'build-refused')
+                run.assert_not_called()
+                failed = json.loads((root/'build-refused/FAILED.json').read_bytes())
+                self.assertEqual(failed['stage'], 'normal-build')
                 result = current.qualify(tools, engine, splicer, prepared, root/'output')
                 def incomplete(*args, **kwargs):
                     value = execute(*args, **kwargs)

@@ -207,38 +207,13 @@ def diagnostic_pair(native, diagnostic_node, diagnostic_client):
     return {**native,'latentd':node,'latent':client},node,client
 
 
-CURRENT_NATIVE_SOURCE='678b19d42b26a12ac35f3d6de525029b82e169f7'
-
-
-def native_materials(reader):
-    """Keep the historical default and admit one explicit current native reader."""
-    if reader is products:
-        return MATERIALS
-    from tools import wasmtime_48_0_8_678b_native_products as current
-    require(reader is current and current.SOURCE==CURRENT_NATIVE_SOURCE,
-        'java-checkpoint-current-native-reader')
-    return tuple(sorted(set((*MATERIALS,'tools/qualify_java_checkpoint_gc_current.py',
-        'tools/wasmtime_48_0_8_678b_native_products.py','.github/workflows/java-checkpoint-current.yml',
-        'tools/tests/test_java_progress_workflow.py','tools/tests/test_java_progress_current_workflow.py',
-        'tools/tests/test_java_checkpoint_gc.py','tools/tests/test_java_checkpoint_gc_current.py'))))
-
-
-def require_current_native_source(reader,consumer):
-    """A current-host receipt must match the consumer's actual native inputs."""
-    if reader is products:
-        return
-    from tools.java_replay_materials import git_source_identity
-    require(consumer==git_source_identity(CURRENT_NATIVE_SOURCE),
-        'java-checkpoint-current-native-source-mismatch')
-
-
 def qualify(native_directory,wasi_sdk,output,*,read_only_cache=None,diagnostic_node=None,
-        diagnostic_client=None,native_reader=products,build_native=False):
+        diagnostic_client=None,build_native=False):
     from functools import partial
     from tools.qualify_java_dependency_checkpoints import build_current_native
 
     require(build_native == (native_directory is None), 'java-checkpoint-select-one-native-origin')
-    require(not build_native or (native_reader is products and diagnostic_node is None and diagnostic_client is None),
+    require(not build_native or (diagnostic_node is None and diagnostic_client is None),
             'java-checkpoint-default-build-requires-ordinary-products')
     require(sys.platform=='linux' and sys.version_info>=(3,13),'java-checkpoint-linux-python313')
     wasi_sdk = Path(wasi_sdk).resolve(strict=True)
@@ -250,13 +225,12 @@ def qualify(native_directory,wasi_sdk,output,*,read_only_cache=None,diagnostic_n
     require(output!=ROOT and ROOT not in output.parents and output not in ROOT.parents
         and all(output!=p and output not in p.parents and p not in output.parents for p in inputs),
         'java-checkpoint-separated-inputs')
-    materials=native_materials(native_reader)
+    materials=MATERIALS
     if build_native:
         materials = (*materials, 'tools/qualify_java_dependency_checkpoints.py',
                      'tools/qualify_java_server_lifecycle.py', 'tools/qualify_java_server_lifecycle_suite.py')
     output=fresh(output)
     before={name:file_identity(ROOT/name) for name in materials};consumer=source_identity(ROOT)
-    require_current_native_source(native_reader,consumer)
     commands=Commands(ROOT,fresh(output/'commands'),build_environment(output),deadline_seconds=1800,command_seconds=600)
     record={'schemaVersion':'lsf.java.checkpoint-gc-qualification.v1','status':'incomplete',
         'source':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,timeout=10).decode().strip(),
@@ -273,9 +247,9 @@ def qualify(native_directory,wasi_sdk,output,*,read_only_cache=None,diagnostic_n
                     'java-checkpoint-current-native-source-mismatch')
             record['nativeProductsBuilt'] = len(native)
         else:
-            verify_native = partial(native_reader.verify_prepared, native_directory)
+            verify_native = partial(products.verify_prepared, native_directory)
             origin = verify_native()
-            native = native_reader.native_products(native_directory)
+            native = products.native_products(native_directory)
             for path in native.values():
                 path.chmod(0o700)
         native, diagnostic_node, diagnostic_client = diagnostic_pair(native, diagnostic_node, diagnostic_client)

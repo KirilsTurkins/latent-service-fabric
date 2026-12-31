@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from tools import typescript_root_lifecycle as cases
-from tools import qualify_typescript_root_lifecycle as campaign
+from tools import qualify_typescript_scheduler as scheduler
 from tools.phase2_operator_process import WorkflowError
 
 class RootLifecycleTests(unittest.TestCase):
@@ -32,12 +32,27 @@ class RootLifecycleTests(unittest.TestCase):
 
     def test_compiler_failure_cannot_reach_signing_or_claim_execution(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary);model=root/'never-executed';model.write_bytes(b'closed-test-product')
-            with patch.object(campaign,'native_inputs',return_value=({'capsule_contracts':model,'package':model},{})), \
-                    patch.object(campaign,'build',side_effect=RuntimeError('normal-compiler-failed')), \
-                    patch.object(campaign,'execute') as execute,self.assertRaisesRegex(RuntimeError,'normal-compiler-failed'):
-                campaign.qualify(root/'inputs',root/'tools',root/'output')
-            execute.assert_not_called();self.assertFalse((root/'output/qualification.json').exists())
+            root = Path(temporary)
+            for name in ('engine.wasm', 'engine-input.json', 'splicer-input.json'):
+                (root/name).write_bytes(b'controlled')
+            (root/'splicer').mkdir()
+            (root/'splicer/tool').write_bytes(b'controlled')
+            products = {'capsule_contracts': root/'contracts', 'package': root/'package'}
+            output = root/'output'
+            with patch.object(scheduler, 'prepared_native', return_value=({}, {'nativeProducts': {}})), \
+                    patch.object(scheduler, 'stage_native', return_value=products), \
+                    patch.object(scheduler, 'build', side_effect=RuntimeError('compiler-failed')) as build, \
+                    patch.object(scheduler.lifecycle, 'execute') as lifecycle, \
+                    patch.object(scheduler.limits, 'execute') as limits, \
+                    self.assertRaises(ExceptionGroup) as failure:
+                scheduler.qualify(output, root, root, root, root)
+            self.assertEqual(build.call_count, 2)
+            self.assertEqual([str(e) for e in failure.exception.exceptions], ['compiler-failed'] * 2)
+            lifecycle.assert_not_called()
+            limits.assert_not_called()
+            self.assertFalse((output/'qualification.json').exists())
+            self.assertEqual(set(json.loads((output/'FAILED.json').read_bytes())['programmes']),
+                             {'lifecycle', 'limits'})
 
     def test_source_bound_profile_only_adds_the_declared_log_api_and_narrow_log_budget(self):
         with tempfile.TemporaryDirectory() as temporary:

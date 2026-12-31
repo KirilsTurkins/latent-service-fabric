@@ -14,9 +14,8 @@ python3 -B tools/qualify_java_dependency_checkpoints.py \
 The runner records the source revision and hashes of the five binaries
 and rechecks them after execution. Supply an existing verified Gradle
 compiler cache with `--read-only-cache`, or let the runner compile a
-greeting first. In the [workflow](../../.github/workflows/java-dependency-checkpoints.yml),
-select `current` for `native-origin` to build both the guest and the
-native products from the selected revision.
+greeting first. The [workflow](../../.github/workflows/java-dependency-checkpoints.yml)
+builds the guest and native tools from the selected revision.
 
 ## Check the dependency loop
 The fixture calls unchanged Commons Lang 3.14.0 `AtomicSafeInitializer.get()`.
