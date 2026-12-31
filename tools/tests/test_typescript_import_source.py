@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import unittest
 from tools.typescript_guest.import_engine import async_imports, IMPORT_PROFILE
-from tools.typescript_guest.runtime_profile import selected_profile
+from tools.typescript_guest.runtime_profile import NATIVE_PROFILES, selected_profile
 
 FIXTURES = Path(__file__).parent/'fixtures/typescript_runtime_profile'
 
@@ -12,12 +12,17 @@ class AsyncImportSourceTests(unittest.TestCase):
     def graph(self):
         return json.loads((FIXTURES/'original.json').read_bytes())['graph']
 
-    def test_private_import_candidate_is_not_yet_a_selectable_profile(self):
-        # The verified source candidate now has a named selector. A declaration
-        # still cannot select a compiler/runtime without its exact tool inputs.
+    def test_native_selection_requires_both_splicer_inputs_and_private_workspace(self):
         from tools.typescript_guest.compiler import Compiler
-        with self.assertRaisesRegex(ValueError,'requires actual source-bound compiler inputs'):
-            Compiler(Path('unused-tools'),None,{},runtime_profile=IMPORT_PROFILE)
+        inputs = {key: Path(key) for key in ('splicer', 'splicer_receipt', 'isolated_workspace')}
+        for profile in NATIVE_PROFILES:
+            for missing in inputs:
+                with self.subTest(profile=profile, missing=missing):
+                    supplied = {key: path for key, path in inputs.items() if key != missing}
+                    with self.assertRaisesRegex(ValueError, 'requires the matching source-built splicer'):
+                        Compiler(Path('unused-tools'), None, {}, runtime_profile=profile, **supplied)
+
+    def test_unknown_profile_refused_before_tool_selection(self):
         with self.assertRaisesRegex(ValueError,'unsupported-typescript-runtime-profile'):
             selected_profile({'runtimeProfile':IMPORT_PROFILE+'-unknown'})
 
