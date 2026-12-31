@@ -17,12 +17,7 @@ use latent_capabilities::broker::{
 };
 use latent_core::BudgetDimension;
 use latent_policy::capability::ResourceTarget;
-use std::{
-    future::Future,
-    pin::Pin,
-    sync::{atomic::Ordering, Arc},
-    task::Poll,
-};
+use std::{future::Future, pin::Pin, sync::Arc, task::Poll};
 type Reply = http::Response<hyper::body::Incoming>;
 /// Actual transport and request allocations always drop before their charges.
 pub(super) struct Exchange {
@@ -37,7 +32,7 @@ pub(super) struct Exchange {
     pub inner: Arc<Inner>,
     pub head: bool,
     received: bool,
-    wrote: Arc<std::sync::atomic::AtomicBool>,
+    dispatch: Arc<network::ExchangeStatus>,
 }
 struct Upload {
     state: Option<Exchange>,
@@ -154,14 +149,14 @@ pub(super) async fn open(
         let Network::Http(connection) = socket.resource() else {
             unreachable!("HTTP connection")
         };
-        connection.wrote.store(false, Ordering::Release);
-        let wrote = Arc::clone(&connection.wrote);
+        connection.status.begin();
+        let dispatch = Arc::clone(&connection.status);
         connection.input = Some(input.request.memory().clone());
         let reply: IoFuture<'static, _> = reply_future.finish((&mut connection.sender, wire));
-        Ok::<_, Error>((transfer, scratch, sender, socket, wrote, reply))
+        Ok::<_, Error>((transfer, scratch, sender, socket, dispatch, reply))
     }
     .await;
-    let (transfer, scratch, sender, socket, wrote, reply) = match opening {
+    let (transfer, scratch, sender, socket, dispatch, reply) = match opening {
         Ok(opened) => opened,
         Err(error) => {
             call.io_mut()
@@ -189,7 +184,7 @@ pub(super) async fn open(
             inner,
             head: input.request.method == HttpMethod::Head,
             received: false,
-            wrote,
+            dispatch,
         }),
         length,
     }))
@@ -231,6 +226,7 @@ impl Exchange {
             .and_then(|r| r.map_err(Error::from))
             .and_then(|r| r.map_err(|_| HttpError::ConnectionFailed.into()));
         if let Some(reply) = &self.response {
+            self.dispatch.check_head()?;
             response::validate(reply.headers(), self.inner.config.limits)?;
             if !(200..=599).contains(&reply.status().as_u16()) {
                 return Err(HttpError::ConnectionFailed.into());
@@ -242,7 +238,7 @@ impl Exchange {
                 self.received = true;
             }
         }
-        if result.is_err() && !self.received && self.wrote.load(Ordering::Acquire) {
+        if result.is_err() && !self.received && self.dispatch.wrote() {
             return Err(HttpError::Uncertain.into());
         }
         result
@@ -254,7 +250,7 @@ impl Exchange {
 impl Drop for Exchange {
     fn drop(&mut self) {
         if !self.received {
-            let outcome = if self.wrote.load(Ordering::Acquire) {
+            let outcome = if self.dispatch.wrote() {
                 AuditProviderOutcome::Unknown
             } else {
                 AuditProviderOutcome::Rejected
@@ -306,14 +302,14 @@ impl HttpUpload for Upload {
             Ok(prepared) => prepared,
             Err(error) => return HttpPhaseFuture::ready(Err(error.into())),
         };
-        let wrote = Arc::clone(&state.wrote);
+        let dispatch = Arc::clone(&state.dispatch);
         // Keep the original prepaid input until the wrapper's final checkpoint.
         let original_owner = state.input.clone();
         let pending = self.finish();
         HttpPhaseFuture::Direct(prepared.finish(TimedFinish {
             pending,
             deadline,
-            wrote,
+            dispatch,
             original_owner,
         }))
     }
@@ -387,7 +383,7 @@ impl Upload {
 struct TimedFinish {
     pending: IoFuture<'static, Result<Box<dyn HttpBody>, Error>>,
     deadline: super::phase::Deadline,
-    wrote: Arc<std::sync::atomic::AtomicBool>,
+    dispatch: Arc<network::ExchangeStatus>,
     original_owner: Option<Arc<IoMemory>>,
 }
 async fn finish_with_deadline(args: TimedFinish) -> Result<Box<dyn HttpBody>, HttpPhaseError> {
@@ -405,7 +401,7 @@ async fn finish_with_deadline(args: TimedFinish) -> Result<Box<dyn HttpBody>, Ht
     match result {
         Ok(result) => result.map_err(Into::into),
         Err(HttpPhaseError::ReadTimeout { .. }) => Err(HttpPhaseError::ReadTimeout {
-            external_completion_uncertain: args.wrote.load(Ordering::Acquire),
+            external_completion_uncertain: args.dispatch.wrote(),
         }),
         Err(error) => Err(error),
     }

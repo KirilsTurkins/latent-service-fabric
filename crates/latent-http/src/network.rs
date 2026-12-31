@@ -39,11 +39,37 @@ pub(crate) enum DnsSocket {
     Udp(UdpSocket),
     Tcp(TcpStream),
 }
+// Shared by the HTTP/1 driver and its single in-flight exchange. A rejected
+// response must retain the fact that the request already went on the wire.
+#[derive(Default)]
+pub(crate) struct ExchangeStatus {
+    wrote: AtomicBool,
+    invalid_head: AtomicBool,
+}
+
+impl ExchangeStatus {
+    pub fn begin(&self) {
+        self.wrote.store(false, Ordering::Release);
+        self.invalid_head.store(false, Ordering::Release);
+    }
+
+    pub fn wrote(&self) -> bool {
+        self.wrote.load(Ordering::Acquire)
+    }
+
+    pub fn check_head(&self) -> Result<(), HttpError> {
+        if self.invalid_head.load(Ordering::Acquire) {
+            return Err(HttpError::ConnectionFailed);
+        }
+        Ok(())
+    }
+}
+
 pub(crate) struct HttpConnection {
     pub sender: hyper::client::conn::http1::SendRequest<RequestBody>,
     pub driver: Option<Driver>,
     pub peer: SocketAddr,
-    pub wrote: Arc<AtomicBool>,
+    pub status: Arc<ExchangeStatus>,
     pub input: Option<HttpInputMemory>,
     reason: Option<crate::reason::Capture>,
     _memory: ProviderMetadata,
@@ -238,8 +264,8 @@ async fn connect_for_settings(
     } else {
         Stream::Tcp(stream)
     };
-    let wrote = Arc::new(AtomicBool::new(false));
-    // Legacy profiles allocate no observer. A pooled phase connection keeps
+    let status = Arc::new(ExchangeStatus::default());
+    // Only phase profiles allocate a reason buffer. A pooled connection keeps
     // only the empty slot after its response; the activation buffer moves out.
     let reason = settings
         .reason
@@ -247,8 +273,9 @@ async fn connect_for_settings(
         .map(|buffer| Arc::new(Mutex::new(Some(crate::reason::Reason::new(buffer)))));
     let tracked = TrackedStream {
         stream,
-        wrote: Arc::clone(&wrote),
+        status: Arc::clone(&status),
         reason: reason.clone(),
+        head: crate::reason::Parser::default(),
     };
     let builder = connection_builder(settings.maximum_headers);
     let (sender, driver) = scope
@@ -260,7 +287,7 @@ async fn connect_for_settings(
             sender,
             driver: Some(driver),
             peer,
-            wrote,
+            status,
             input: None,
             reason,
             _memory: memory,
@@ -342,7 +369,8 @@ pub(crate) enum Stream {
 }
 pub(crate) struct TrackedStream {
     stream: Stream,
-    wrote: Arc<AtomicBool>,
+    head: crate::reason::Parser,
+    status: Arc<ExchangeStatus>,
     reason: Option<crate::reason::Capture>,
 }
 impl AsyncRead for TrackedStream {
@@ -351,6 +379,7 @@ impl AsyncRead for TrackedStream {
         cx: &mut Context<'_>,
         buffer: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
+        const FRAME: usize = 32768;
         let this = self.get_mut();
         let before = buffer.filled().len();
         let mut read = |target: &mut ReadBuf<'_>| match &mut this.stream {
@@ -360,7 +389,6 @@ impl AsyncRead for TrackedStream {
         // Hyper's adaptive read size limits its reservation request, while a
         // BytesMut may already expose a larger spare region. Do not let a
         // coalesced TCP response exceed the charged single-frame ceiling.
-        const FRAME: usize = 32768;
         let result = if buffer.remaining() > FRAME {
             let mut bounded = ReadBuf::new(buffer.initialize_unfilled_to(FRAME));
             let result = read(&mut bounded);
@@ -372,14 +400,15 @@ impl AsyncRead for TrackedStream {
         } else {
             read(buffer)
         };
-        if matches!(result, Poll::Ready(Ok(()))) {
-            if let Some(capture) = &this.reason {
-                if let Ok(mut capture) = capture.lock() {
-                    if let Some(reason) = capture.as_mut() {
-                        reason.observe(&buffer.filled()[before..]);
-                    }
-                }
-            }
+        if matches!(result, Poll::Ready(Ok(())))
+            && this
+                .head
+                .read(&buffer.filled()[before..], this.reason.as_ref())
+                .is_err()
+        {
+            // Leave transport I/O intact. The response boundary rejects
+            // the head before its status, headers or body become visible.
+            this.status.invalid_head.store(true, Ordering::Release);
         }
         result
     }
@@ -396,7 +425,11 @@ impl AsyncWrite for TrackedStream {
             Stream::Tls(stream) => Pin::new(stream).poll_write(cx, bytes),
         };
         if matches!(result, Poll::Ready(Ok(n)) if n > 0) {
-            this.wrote.store(true, Ordering::Release);
+            // Every exchange clears wrote before dispatch. Reset once on
+            // the first write, never on a later chunk of the same upload.
+            if !this.status.wrote.swap(true, Ordering::AcqRel) {
+                this.head = crate::reason::Parser::default();
+            }
         }
         result
     }

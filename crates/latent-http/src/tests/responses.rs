@@ -133,6 +133,31 @@ async fn reply(raw: Vec<u8>, limit: usize) -> Result<Vec<u8>, HttpError> {
     result
 }
 #[tokio::test]
+async fn conflicting_response_framing_is_rejected_before_delivering_a_valid_chunked_body() {
+    use latent_capabilities::broker::streaming_http::StreamingHttpError as Stream;
+
+    // The chunk stream is complete, so a body decoding error cannot hide
+    // acceptance of conflicting fields in the response head.
+    for fields in [
+        "Content-Length: 1\r\nTransfer-Encoding: chunked",
+        "tRaNsFeR-eNcOdInG: chunked\r\ncOnTeNt-LeNgTh: 1",
+    ] {
+        let wire = format!("HTTP/1.1 200 OK\r\n{fields}\r\nConnection: close\r\n\r\n0\r\n\r\n");
+        // The buffered API cannot confirm the outcome after dispatch.
+        assert_eq!(
+            reply(wire.as_bytes().to_vec(), 32).await,
+            Err(HttpError::Uncertain)
+        );
+        for phase in [false, true] {
+            assert!(matches!(
+                captured_wire_reason(wire.as_bytes(), phase).await,
+                Err(Stream::Http(HttpError::ConnectionFailed))
+            ));
+        }
+    }
+}
+
+#[tokio::test]
 async fn lengths_framing_and_compression_are_bounded() {
     assert_eq!(
         reply(
@@ -144,7 +169,6 @@ async fn lengths_framing_and_compression_are_bounded() {
     );
     for invalid in [
         "Content-Length: 1\r\nContent-Length: 2",
-        "Content-Length: 1\r\nTransfer-Encoding: chunked",
         "X-Bad : value",
         "Transfer-Encoding: weird",
     ] {

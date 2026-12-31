@@ -106,6 +106,22 @@ authorizations, a missing grant, partial reads, cancellation and an
 uncertain POST. Verify that no request is repeated. Observe provider
 and process retirement, then make a fresh call from the other tenant.
 
+For the [installed compiler check](../../tools/qualify_rust_wasi_http_installed.py),
+also provide the pinned Zig archive and a shared CPython 3.13.17 installation.
+Set `ZIG_ARCHIVE` to the archive path and `PYTHON_PREFIX` to the directory
+containing `bin` and `lib`. Fetch the whole locked dependency set. The offline
+SDK carries packages for every platform in `tools/rust_capsule.lock`,
+including those the Linux build skips. The compiler runs in an isolated
+namespace without the source checkout or network access.
+
+```sh
+cargo fetch --locked
+python3 -B tools/qualify_rust_wasi_http_installed.py \
+  --native-products "$work/native" --http-runtime /absolute/owned/http-runtime \
+  --zig-archive "$ZIG_ARCHIVE" --python-prefix "$PYTHON_PREFIX" \
+  --output "$work/installed"
+```
+
 The [limits checks](rust-wasi-http-limits.md) isolate memory, task and
 timer budgets. The [input checks](rust-wasi-http-inputs.md) cover compiler
 and composition inputs. Record the installed component identity and
