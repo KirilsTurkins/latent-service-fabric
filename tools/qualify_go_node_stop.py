@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import os
 from pathlib import Path
 import sys
-import subprocess
 import tempfile
 import time
 
@@ -25,107 +23,16 @@ from tools.guest_runtime_grants import configure as runtime_configuration, grant
 from tools.phase2_operator_process import require, stopped_record
 from tools.phase2_operator_scenario import configure_node, connect, stop
 from tools.phase3_resource_identity import file_identity
-from tools.qualify_sdk_scratch import _prepared_with_inputs, build_component, current_inputs, package_identity
+from tools.qualify_sdk_scratch import build_component, package_identity, prepared
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_node import RecordingClient, assert_value, call, deploy, finish_call, selected_revision, start_call
-from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_file, read_json, snapshot, write_json
+from tools.rust_capsule_project import ROOT, fresh, inventory, read_file, read_json, snapshot, write_json
 
 HELPERS = ('tools/qualify_go_node_stop.py', 'tools/go_node_stop_fixture.py', 'tools/go_node_stop_probe.py',
            'tools/qualify_sdk_scratch.py', 'tools/guest_runtime_grants.py',
            'tools/phase2_operator_process.py', 'tools/phase2_operator_scenario.py',
            'tools/rust_capsule_node.py', 'tools/java_control_refusal_diagnostic.py')
 SERVICE = 'examples/my-greeting'
-REPOSITORY = 'KirilsTurkins/latent-service-fabric'
-PRODUCER_HEAD = '94d0f8b0c1508df50e2830e6d678661c1e76bc36'
-PRODUCER_RUN, PRODUCER_JOB, PRODUCER_ARTIFACT = 39373374237, 118465965449, 12242839929
-WORKFLOW_HELPER = 'run_rust_capsule_workflow.py'
-ORIGINAL_HELPER = {'sha256': 'sha256:c0e042d4c7c354246121125950ad96e430f26052fae59fad533c5dec4f0059cd', 'bytes': 32387}
-DOTNET_ONLY_HELPER = {'sha256': 'sha256:528266f02ff5346dc7345ca47005183b592cc7aee2cb2994869cee6a1ea6cad9', 'bytes': 33227}
-JAVA_ONLY_HELPER = {'sha256': 'sha256:42ad89492f745d5da1904d9341ec6baa15b8eeb09192830dc17c2931ebcf9e5a', 'bytes': 33706}
-RESOURCE_ONLY_HELPER = {'sha256': 'sha256:7c32777ab230a9c1da5a8ad99b1edce1fd2518fad81525c52376a66ec27b67d7', 'bytes': 34233}
-ORIGINAL_RUNTIME = {'sha256': 'sha256:d1d1507dc96ad0477edb06ec12af301e44c6a63d28abf9cb3c6e839d65b35738',
-    'files': 3299, 'bytes': 25834970,
-    'scope': 'explicit-apps-crates-rust-sdk-workloads-and-workspace-inputs',
-    'hermetic': False, 'implicitCompilerInputs': 'not-attested'}
-TEST_ONLY_RUNTIME = {'sha256': 'sha256:410f3bea073b8a650b7539c28e3ec1ff2a766b6c2e1ecdd43d41cad459f76c4f',
-    'files': 3299, 'bytes': 25835711,
-    'scope': 'explicit-apps-crates-rust-sdk-workloads-and-workspace-inputs',
-    'hermetic': False, 'implicitCompilerInputs': 'not-attested'}
-STARTUP_TEST = {'path': 'apps/latentd/tests/standalone_node/startup.rs',
-    'original': {'sha256': 'sha256:342724783f48ee39f53d62e0173e7ad6b3e0080972a4b80107dab94319f8389f', 'bytes': 6115},
-    'current': {'sha256': 'sha256:d6b134b615c3ff39c9de975e6a12a3108a0598a249109ea1e236e2565db71854', 'bytes': 6856}}
-
-
-def compatible_normal_source(original, current):
-    """Reconcile enumerated unused-helper/test-only inputs, never production drift."""
-    require(type(original) is dict and type(current) is dict and original.keys() == current.keys(),
-            'Go-node-stop-original-source-shape')
-    require(original['helpers'][WORKFLOW_HELPER] == ORIGINAL_HELPER
-            and current['helpers'][WORKFLOW_HELPER] in
-                (ORIGINAL_HELPER, DOTNET_ONLY_HELPER, JAVA_ONLY_HELPER, RESOURCE_ONLY_HELPER),
-            'Go-node-stop-reviewed-unused-helper-required')
-    selected = copy.deepcopy(current)
-    selected['helpers'][WORKFLOW_HELPER] = ORIGINAL_HELPER
-    native_equal = original['runtime'] == current['runtime']
-    test_composition = None
-    if not native_equal:
-        require(original['runtime'] == ORIGINAL_RUNTIME and current['runtime'] == TEST_ONLY_RUNTIME,
-                'Go-node-stop-reviewed-native-test-only-source-must-match')
-        # Both whole inventories are pinned. Their only Git-source delta is this
-        # integration test, which is not compiled into any restored executable.
-        selected['runtime'] = copy.deepcopy(original['runtime'])
-        test_composition = {'originalInventory': original['runtime'],
-            'currentInventory': current['runtime'], 'soleChangedSource': copy.deepcopy(STARTUP_TEST),
-            'restoredExecutablesRebuilt': False}
-    require(selected == original, 'Go-node-stop-native-Go-and-used-helpers-must-match')
-    return {'originalNormalSource': PRODUCER_HEAD, 'normalInvocations': 27,
-        'nativeSdkWitSchemasAndUsedHelpersEqual': native_equal,
-        'nativeProductionSdkWitSchemasAndUsedHelpersEqual': True,
-        'nativeTestOnlyComposition': test_composition,
-        'unusedNormalWorkflowHelper': {'original': ORIGINAL_HELPER, 'current': current['helpers'][WORKFLOW_HELPER]},
-        'originalNormalProgrammeRelabelledAsCurrent': False}
-
-
-def prepared(normal):
-    source = read_json(normal / 'source-inputs.json', 16 * 1024 * 1024)
-    compatibility = compatible_normal_source(source, current_inputs('go'))
-    binaries, companions, inherited = _prepared_with_inputs(normal, 'go', source)
-    return binaries, companions, inherited, compatibility
-
-
-def validate_producer(value):
-    run, job, artifact = (value[name] for name in ('run', 'job', 'artifact'))
-    require(run['id'] == PRODUCER_RUN and run['head_sha'] == PRODUCER_HEAD
-        and run['event'] == 'push' and run['path'] == '.github/workflows/go-scratch-reference.yml'
-        and run['head_branch'] == 'feat/go-standard-scratch-20261020'
-        and run['status'] == 'completed' and run['conclusion'] == 'success',
-        'Go-node-stop-exact-normal-producer-required')
-    require(job['id'] == PRODUCER_JOB and job['run_id'] == PRODUCER_RUN and job['head_sha'] == PRODUCER_HEAD
-        and job['status'] == 'completed' and job['conclusion'] == 'success'
-        and all(next(row for row in job['steps'] if row['number'] == number)['conclusion'] == 'success'
-                for number in (11, 12, 13, 14, 15, 16)), 'Go-node-stop-producer-actual-steps-required')
-    require(artifact['id'] == PRODUCER_ARTIFACT and artifact['workflow_run']['id'] == PRODUCER_RUN
-        and artifact['workflow_run']['head_sha'] == PRODUCER_HEAD and artifact['expired'] is False
-        and artifact['name'] == 'go-scratch-prepared-' + PRODUCER_HEAD
-        and artifact['size_in_bytes'] == 68946198
-        and artifact['digest'] == 'sha256:d748d316bec91a06f3856b5f64e18e16ab71dd824d7a16d1fd8f6ec8c39ec4ea',
-        'Go-node-stop-exact-public-artifact-required')
-    return {'run': PRODUCER_RUN, 'job': PRODUCER_JOB, 'head': PRODUCER_HEAD,
-            'artifact': PRODUCER_ARTIFACT, 'artifactDigest': artifact['digest'],
-            'originalNormalSignedInvocations': 27, 'newNativeBuild': False}
-
-
-def record_producer(output):
-    value = {}
-    for key, path in [('run', f'actions/runs/{PRODUCER_RUN}'), ('job', f'actions/jobs/{PRODUCER_JOB}'),
-                      ('artifact', f'actions/artifacts/{PRODUCER_ARTIFACT}')]:
-        result = subprocess.run(['gh', 'api', f'repos/{REPOSITORY}/{path}'],
-                                check=True, capture_output=True, timeout=30)
-        require(len(result.stdout) <= 131072, 'Go-node-stop-producer-metadata-bound')
-        value[key] = json.loads(result.stdout)
-    validate_producer(value)
-    write_json(output, value)
-    return value
 
 
 def configuration(directory, signed):
@@ -358,10 +265,12 @@ def programme(native, signed, output, *, positive_timers=False):
     return result
 
 
-def qualify(output, normal, producer):
+def qualify(output, normal):
     require(sys.platform == 'linux' and sys.version_info >= (3, 13) and os.geteuid() != 0,
             'Go-node-stop-unprivileged-linux-python313')
-    output = output.absolute()
+    output, normal = output.resolve(), normal.resolve()
+    require(output != normal and output not in normal.parents and normal not in output.parents,
+            'Go-node-stop-separate-normal-inputs')
     require(output != ROOT and ROOT not in output.parents and output not in ROOT.parents,
             'Go-node-stop-output-outside-checkout')
     output = fresh(output)
@@ -370,11 +279,8 @@ def qualify(output, normal, producer):
               'helpers': {name: file_identity(ROOT / name) for name in HELPERS}}
     stage = 'original-normal-products'
     try:
-        record['producer'] = validate_producer(read_json(producer))
-        binaries, _companions, inherited, compatibility = prepared(normal)
-        require(inherited['originalInvocations'] == 27, 'Go-node-stop-original-normal27')
+        binaries, _companions, inherited = prepared(normal, 'go')
         record['inherited'] = inherited
-        record['sourceCompatibility'] = compatibility
         for path in binaries.values():
             path.chmod(0o700)
         native = {'latent': binaries['latent'], 'latentd': binaries['latentd']}
@@ -393,8 +299,8 @@ def qualify(output, normal, producer):
         stage = 'actual-signed-node-stop'
         record['programme'] = programme(native, signed, output)
         stage = 'final-integrity'
-        after = prepared(normal)
-        require(after[2] == inherited and after[3] == compatibility and inventory(snapshot(app)) == before
+        after = prepared(normal, 'go')
+        require(after[2] == inherited and inventory(snapshot(app)) == before
                 and record['helpers'] == {name: file_identity(ROOT / name) for name in HELPERS},
                 'Go-node-stop-observed-inputs-changed')
         record.update(status='passed', component=file_identity(artifact / 'component.wasm', 64 * 1024 * 1024),
@@ -410,15 +316,7 @@ def qualify(output, normal, producer):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--normal-qualification', type=Path)
-    parser.add_argument('--producer-receipt', type=Path)
-    parser.add_argument('--record-producer', action='store_true')
+    parser.add_argument('--native-qualification', type=Path, required=True,
+                        help='Current Go template qualification with native binaries')
     args = parser.parse_args()
-    if args.record_producer:
-        require(args.normal_qualification is None and args.producer_receipt is None,
-                'Go-node-stop-producer-only-selection')
-        record_producer(args.output)
-    else:
-        require(args.normal_qualification is not None and args.producer_receipt is not None,
-                'Go-node-stop-original-inputs-required')
-        qualify(args.output, args.normal_qualification, args.producer_receipt)
+    qualify(args.output, args.native_qualification)

@@ -8,7 +8,7 @@ their ordinary features. Use an output directory outside the checkout.
 
 ```sh
 python3 -B tools/qualify_java_dependency_checkpoints.py \
-  --build-native --wasi-sdk "$WASI_SDK_PATH" --output "$RUNNER_TEMP/java-checkpoints"
+  --wasi-sdk "$WASI_SDK_PATH" --output "$RUNNER_TEMP/java-checkpoints"
 ```
 
 The runner records the source revision and hashes of the five binaries

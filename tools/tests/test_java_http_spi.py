@@ -105,11 +105,20 @@ class JavaHttpPublicSpi(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(WorkflowError):
                 node.validate_result(changed, 0, selected)
 
-    def test_absent_new_native_authenticator_refuses_before_any_product_or_build(self):
-        with tempfile.TemporaryDirectory() as temporary, patch.object(campaign, 'ROOT', Path(temporary)), \
-                patch.object(campaign, 'execute') as execute:
-            with self.assertRaisesRegex(WorkflowError, 'authenticated-nominal-products-helper-required'):
-                campaign.run(Path(temporary)/'output', Path(temporary)/'prepared', Path(temporary)/'wasi')
+    def test_wrong_native_source_refuses_before_any_component_build(self):
+        from tools import qualify_java_http_phases as runner
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sdk = root / 'wasi'
+            sdk.mkdir()
+            with patch.object(runner, 'sys', SimpleNamespace(platform='linux')), \
+                    patch.object(runner, 'native_source', return_value={'native': {'files': 2}}), \
+                    patch.object(runner, 'build_environment', return_value={}), patch.object(runner, 'Commands'), \
+                    patch.object(runner, 'build_current_native', return_value=({}, {}, Mock())), \
+                    patch.object(runner, 'read_json', return_value={'sourceIdentity': {'files': 1}}), \
+                    patch.object(campaign, 'execute') as execute, \
+                    self.assertRaisesRegex(WorkflowError, 'native-build-drift'):
+                runner.run_current(execute, root/'output', sdk)
             execute.assert_not_called()
 
     def test_failed_build_keeps_closed_stage_and_original_exception_without_raw_message(self):
@@ -171,11 +180,11 @@ class JavaSpiManualWorkflow(unittest.TestCase):
         spi = jobs['http-public-spi']
         self.assertIn("github.event_name == 'workflow_dispatch' && inputs.java_http_spi", spi['if'])
         self.assertEqual(spi['needs'], 'tooling-selection')
-        self.assertEqual(spi['permissions'], {'contents': 'read', 'actions': 'read'})
+        self.assertEqual(spi['permissions'], {'contents': 'read'})
         commands = [s.get('run', '') for s in spi['steps']]
         checks, = [i for i, cmd in enumerate(commands) if 'tools.tests.test_java_http_spi' in cmd]
-        acquire, = [i for i, cmd in enumerate(commands) if 'tools/wait_runtime_native_products.py' in cmd]
         build, = [i for i, cmd in enumerate(commands) if 'tools/qualify_java_http_spi.py' in cmd]
-        self.assertLess(checks, acquire)
-        self.assertLess(acquire, build)
-        self.assertNotIn('cargo ', '\n'.join(commands))
+        self.assertLess(checks, build)
+        self.assertNotIn('--prepared', commands[build])
+        self.assertNotIn('git fetch', '\n'.join(commands))
+        self.assertTrue(any(step.get('uses','').startswith('dtolnay/rust-toolchain@') for step in spi['steps']))

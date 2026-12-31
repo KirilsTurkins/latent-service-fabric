@@ -2,14 +2,13 @@
 import copy
 import json
 from pathlib import Path
-import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from tools import java_dependency_checkpoint_fixture as fixture, java_dependency_checkpoint_node as node
-from tools import qualify_java_dependency_checkpoints as programme
+from tools import qualify_java_server_lifecycle_suite as programme
 from tools.dev_workflow.common import DevError
 from tools.java_capsule_build import write_completion
 from tools.qualify_java_dependency_checkpoints import build_evidence
@@ -48,7 +47,7 @@ class JavaDependencyCheckpointTests(unittest.TestCase):
             write_completion(root, small)
             self.assertEqual(json.loads((root / 'BUILD-COMPLETE.json').read_bytes()), small)
 
-    def test_current_native_products_are_rechecked_and_a_missing_archive_cannot_select_them(self):
+    def test_local_native_products_are_rechecked_after_guest_compilation(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             for name in programme.PRODUCTS:
@@ -61,17 +60,12 @@ class JavaDependencyCheckpointTests(unittest.TestCase):
                 'binaries': {name: file_identity(directory / name) for name in programme.PRODUCTS},
             })
             commands = SimpleNamespace(environment={})
-            with patch.object(programme, 'build_default_products', return_value=(directory, receipt)) as build:
-                binaries, origin, verify = programme.select_native(None, commands, directory)
+            with patch.object(programme, 'native', return_value=(directory, receipt)) as build:
+                binaries, origin, verify = programme.build_current_native(commands, directory)
                 self.assertEqual(verify(), origin)
                 binaries['latent'].write_bytes(b'changed')
                 with self.assertRaisesRegex(DevError, 'native-product-mismatch'):
                     verify()
-                missing = SimpleNamespace(verify_prepared=Mock(side_effect=FileNotFoundError), native_products=Mock())
-                with patch.dict(sys.modules, {'tools.rust_thread_native_products': missing}), \
-                        self.assertRaises(FileNotFoundError):
-                    programme.select_native(directory, commands, directory)
-                missing.native_products.assert_not_called()
                 build.assert_called_once()
 
     def test_original_project_has_only_explicit_runtime_clocks_and_unchanged_limits(self):

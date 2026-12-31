@@ -10,7 +10,7 @@ from tools import qualify_typescript_buffer as runner
 from tools import qualify_typescript_buffer_commonjs as qualifier
 from tools import typescript_buffer_commonjs_fixture as fixture
 from tools import typescript_buffer_fixture as old_fixture
-from tools.rust_capsule_project import ROOT, digest, inventory, read_file, read_json, snapshot, write_json
+from tools.rust_capsule_project import ROOT, digest, read_file, read_json, snapshot, write_json
 from tools.typescript_guest.project import validate
 from tools.phase2_operator_process import WorkflowError
 
@@ -137,12 +137,13 @@ class PublishedCommonJsBufferControls(unittest.TestCase):
             root = Path(temporary)
             app = fixture.project(root/'application')
             originals = {}
-            for name in runner.PRODUCTS:
+            from tools.qualify_typescript_dependencies import PRODUCTS
+            for name in PRODUCTS:
                 path = root/('original-'+name); path.write_bytes(b'control binary, never executed')
                 originals[name] = path
             with patch.object(qualifier.fixture, 'provenance', return_value={'control': 'source-only'}), \
-                    patch.object(qualifier.host, 'verify_prepared', return_value={'control': True}), \
-                    patch.object(qualifier.host, 'native_products', return_value=originals), \
+                    patch.object(qualifier, 'prepared_native', return_value=(originals, {
+                        'nativeProducts': {name: qualifier.file_identity(path) for name, path in originals.items()}})), \
                     patch.object(qualifier, 'build', side_effect=ValueError('normal-typecheck-control-failure')), \
                     patch.object(qualifier, 'execute') as execute:
                 with self.assertRaisesRegex(ValueError, 'normal-typecheck-control-failure'):

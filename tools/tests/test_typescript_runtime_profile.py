@@ -467,14 +467,14 @@ class TypeScriptAbortSourceTests(unittest.TestCase):
 
 class TypeScriptClockCompiledGraphTests(unittest.TestCase):
     def observed(self):
-        path = ROOT/'tools/tests/fixtures/typescript_clock_profile/clock-component-e611.json'
+        path = ROOT/'tools/tests/fixtures/typescript_clock_profile/clock-component.json'
         value = json.loads(path.read_bytes())
-        self.assertEqual(value['parser'], 'wasm-tools1.254.0')
-        self.assertEqual(value['source'], 'e61134ed5e075b898e1385abe785663884787f72')
-        # This compiled receipt belongs to its immutable source revision.
-        # Current SDK changes must not rewrite or invalidate historical inputs.
-        for row in value['engineInput']['sdkInputs']:
-            source_path = path.parent/'original-sdk-e611'/Path(row['path']).name
+        self.assertEqual(value['parser'], 'wasm-tools1.256.0')
+        from tools.typescript_guest.activation_engine import engine_input_paths
+        rows = value['engineInput']['sdkInputs']
+        self.assertEqual([row['path'] for row in rows], sorted(engine_input_paths(runtime.CLOCK_PROFILE)))
+        for row in rows:
+            source_path = ROOT/row['path']
             raw = source_path.read_bytes()
             self.assertEqual(len(raw), row['size'])
             self.assertEqual(runtime.digest(raw), row['digest'])
@@ -498,10 +498,11 @@ class TypeScriptClockCompiledGraphTests(unittest.TestCase):
 
     def test_clock_pruning_refuses_any_engine_receipt_change_including_core_source_and_version(self):
         value = self.observed()
-        for field, replacement in (('coreDigest', runtime.digest(b'different core')), ('coreBytes', 10146324),
+        for field, replacement in (('coreDigest', runtime.digest(b'different core')), ('coreBytes', value['engineInput']['coreBytes'] + 1),
                 ('schemaVersion', runtime.IMPORT_ENGINE_SCHEMA), ('profile', runtime.IMPORT_PROFILE),
                 ('upstream', {}), ('sdkInputs', []), ('qualification', 'passed'),
                 ('sourceDerivationDigest', runtime.digest(b'different source')),
+                ('buildReceiptDigest', runtime.digest(b'different build')),
                 ('runtimeWitDigest', runtime.digest(b'different WIT'))):
             with self.subTest(field=field):
                 self.assertFalse(self.matches(value, engine_input=dict(value['engineInput'], **{field: replacement})))

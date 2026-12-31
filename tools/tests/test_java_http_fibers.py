@@ -10,6 +10,7 @@ from unittest import mock
 
 from tools import java_http_fiber_node as node
 from tools import qualify_java_http_fibers as campaign
+from tools import qualify_java_http_phases as runner
 from tools.java_capsule_build import FIBER_IO_PROFILE
 from tools.phase2_operator_process import WorkflowError
 from tools.rust_capsule_project import digest, read_file, read_json
@@ -332,13 +333,14 @@ class JavaHttpFiberControlBoundaries(unittest.TestCase):
                 campaign.execute(SimpleNamespace(), {'latent': binary}, root/'sdk', root/'evidence')
             self.assertIs(caught.exception, failure)
 
-    def test_nonlinux_refuses_before_prepared_read_or_output_creation(self):
-        with mock.patch.object(campaign.sys, 'platform', 'win32'), \
-                mock.patch.object(campaign, 'verify_prepared') as verify, \
-                mock.patch.object(campaign, 'fresh') as fresh, \
+    def test_nonlinux_refuses_before_native_build_or_output_creation(self):
+        with mock.patch.object(runner, 'sys', SimpleNamespace(platform='win32')), \
+                mock.patch.object(runner, 'build_current_native') as build, \
+                mock.patch.object(runner, 'fresh') as fresh, \
                 self.assertRaisesRegex(WorkflowError, 'linux-required'):
-            campaign.run(Path('output'), Path('prepared'), Path('sdk'))
-        verify.assert_not_called();fresh.assert_not_called()
+            runner.run_current(campaign.execute, Path('output'), Path('sdk'))
+        build.assert_not_called()
+        fresh.assert_not_called()
 
 
 class JavaPublicCFailureContext(unittest.TestCase):
@@ -1332,132 +1334,52 @@ class JavaPendingConnectBarrier(unittest.TestCase):
 
 
 class JavaExplicitNativeProducer(unittest.TestCase):
-    def setUp(self):
-        from tools import java_fiber_native_products as products
-        self.products=products
-        self.native={'sha256':'sha256:'+'a'*64,'files':1,'bytes':1,'scope':'explicit-native-fixture',
-            'hermetic':False,'implicitCompilerInputs':'not-attested'}
-        self.materials={name:{'sha256':'sha256:'+'b'*64,'bytes':1} for name in products.MATERIALS}
-        self.snapshot={'native':self.native,'materials':self.materials}
-        self.record={'schemaVersion':'latent.sdk.native-products.v1','status':'built',
-            'sourceRevision':products.SOURCE,'source':self.native,'materials':self.materials,
-            'compiler':'rustc 1.97.1 (source-bound fixture)',
-            'products':{name:{'sha256':'sha256:'+'c'*64,'bytes':1} for name in products.PRODUCTS},
-            'commands':[{'stage':stage,'exitCode':0,'seconds':1} for stage in products.STAGES],
-            'profile':'normal-managed-guest-default-features','signedQualification':False,
-            'guestComponentsCompiled':False,'historicalReceiptRewritten':False}
-
-    def test_built_products_do_not_claim_normal_signed_or_guest_qualification(self):
-        before=deepcopy(self.record)
-        self.products.validate_record(self.record,self.snapshot,self.native,self.materials)
-        self.assertEqual(self.record,before)
-        self.assertIs(self.record['signedQualification'],False)
-        self.assertIs(self.record['guestComponentsCompiled'],False)
-        self.assertIs(self.record['historicalReceiptRewritten'],False)
-        self.assertIn('tools/java_fiber_native_products.py',campaign.MATERIALS)
-        self.assertIn('tools/java_http_refusal_diagnostic.py',campaign.MATERIALS)
-        self.assertEqual(len(campaign.MATERIALS),len(set(campaign.MATERIALS)))
-
-    def test_source_profile_and_closed_receipt_fields_cannot_be_relabelled(self):
-        for key,value in [('sourceRevision','0'*40),('status','passed'),('schemaVersion','normal-v1'),
-                ('profile','custom-profile'),('signedQualification',True),('guestComponentsCompiled',True),
-                ('historicalReceiptRewritten',True),('compiler','rustc 1.97.0 (wrong)')]:
-            changed=deepcopy(self.record);changed[key]=value
-            with self.subTest(key=key),self.assertRaises(WorkflowError):
-                self.products.validate_record(changed,self.snapshot,self.native,self.materials)
-        changed=deepcopy(self.record);changed['privatePayload']='private-token'
-        with self.assertRaises(WorkflowError):
-            self.products.validate_record(changed,self.snapshot,self.native,self.materials)
-
-    def test_every_frozen_source_snapshot_and_material_identity_is_required(self):
-        for group in ('source','materials'):
-            changed=deepcopy(self.record);changed[group]={}
-            with self.subTest(group=group),self.assertRaises(WorkflowError):
-                self.products.validate_record(changed,self.snapshot,self.native,self.materials)
-        changed=deepcopy(self.snapshot);changed['materials'][self.products.MATERIALS[0]]['bytes']=2
-        with self.assertRaises(WorkflowError):
-            self.products.validate_record(self.record,changed,self.native,self.materials)
-
-    def test_exact_five_product_hashes_and_finite_regular_sizes_are_required(self):
-        for value in ({'sha256':'SHA256:'+'c'*64,'bytes':1}, {'sha256':'sha256:'+'c'*64,'bytes':True},
-                {'sha256':'sha256:'+'c'*64,'bytes':0}, {'sha256':'sha256:'+'c'*64,'bytes':512*1024**2+1},
-                {'sha256':'sha256:'+'c'*64,'bytes':1,'path':'private/path'}):
-            changed=deepcopy(self.record);changed['products']['latentd']=value
-            with self.subTest(value=value),self.assertRaises(WorkflowError):
-                self.products.validate_record(changed,self.snapshot,self.native,self.materials)
-        for name in ('missing','extra'):
-            changed=deepcopy(self.record)
-            if name=='missing':del changed['products']['latentd']
-            else:changed['products']['unrelated']={'sha256':'sha256:'+'c'*64,'bytes':1}
-            with self.subTest(name=name),self.assertRaises(WorkflowError):
-                self.products.validate_record(changed,self.snapshot,self.native,self.materials)
-
-    def test_original_build_and_both_scoped_control_commands_must_pass(self):
-        for changes in ({'exitCode':1},{'exitCode':False},{'seconds':float('nan')},{'seconds':1321},
-                {'stage':'normal-full-qualification'},{'seconds':True}):
-            changed=deepcopy(self.record);changed['commands'][1].update(changes)
-            with self.subTest(changes=changes),self.assertRaises(WorkflowError):
-                self.products.validate_record(changed,self.snapshot,self.native,self.materials)
-        changed=deepcopy(self.record);changed['commands'].pop()
-        with self.assertRaises(WorkflowError):
-            self.products.validate_record(changed,self.snapshot,self.native,self.materials)
-
-    def test_archive_index_preflights_all_fixed_members_before_extracting_only_allowlist(self):
-        import io,zipfile
-        for missing in (False,True):
-            stream=io.BytesIO()
-            names=list(self.products.ALLOWED)
-            with zipfile.ZipFile(stream,'w') as archive:
-                for name in names[:-1] if missing else names:archive.writestr(name,b'fixed-fixture')
-                archive.writestr('logs/private-raw-output.txt',b'private-secret')
-            stream.seek(0)
-            with zipfile.ZipFile(stream) as archive,tempfile.TemporaryDirectory() as temporary:
-                root=Path(temporary)
-                if missing:
-                    with self.assertRaises(KeyError):self.products.preflight(archive)
-                    self.assertEqual(list(root.iterdir()),[])
-                else:
-                    self.assertEqual(set(self.products.preflight(archive)),set(self.products.ALLOWED))
-                    self.products.extract(archive,'native-products.json',root/'record.json')
-                    self.assertEqual((root/'record.json').read_bytes(),b'fixed-fixture')
-                    with self.assertRaises(WorkflowError):
-                        self.products.extract(archive,'logs/private-raw-output.txt',root/'private.txt')
-                    self.assertFalse((root/'private.txt').exists())
-
-    def test_official_exact_source_job_workflow_and_unique_artifact_are_mandatory(self):
-        products=self.products
-        run={'id':products.RUN,'head_sha':products.SOURCE,'path':products.WORKFLOW,'event':'push',
-            'head_branch':'feat/sdk-current-native-products-20261020','status':'completed','conclusion':'success'}
-        job={'id':products.JOB,'head_sha':products.SOURCE,'run_id':products.RUN,
-            'name':'Build and retain five source-bound native products','status':'completed','conclusion':'success'}
-        artifact={**products.ARTIFACT,'name':'sdk-native-products-'+products.SOURCE,'expired':False,
-            'workflow_run':{'id':products.RUN,'head_sha':products.SOURCE}}
-        listing={'total_count':1,'artifacts':[artifact]}
-        with mock.patch.object(products,'api',side_effect=[run,job,listing]):
-            self.assertEqual(products._official_artifact(),artifact)
-        for kind,key,value in [('run','head_sha','0'*40),('run','event','pull_request'),
-                ('run','path','.github/workflows/unrelated.yml'),('job','conclusion','failure'),
-                ('job','id',products.JOB+1),('artifact','expired',True),('artifact','digest','unknown'),
-                ('artifact','id',products.ARTIFACT['id']+1),('artifact','size_in_bytes',products.ARTIFACT['size_in_bytes']+1)]:
-            r,j,a=deepcopy(run),deepcopy(job),deepcopy(artifact)
-            {'run':r,'job':j,'artifact':a}[kind][key]=value
-            with self.subTest(kind=kind,key=key),mock.patch.object(products,'api',
-                    side_effect=[r,j,{'total_count':1,'artifacts':[a]}]),self.assertRaises(WorkflowError):
-                products._official_artifact()
-        with mock.patch.object(products,'api',side_effect=[run,job,{'total_count':2,'artifacts':[artifact]}]), \
-                self.assertRaises(WorkflowError):products._official_artifact()
+    def test_current_fiber_campaign_records_the_verified_native_origin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sdk = root / 'wasi'
+            sdk.mkdir()
+            binaries = {name: root/name for name in ('latent', 'latentd', 'capsule_authoring',
+                                                      'capsule_contracts', 'package')}
+            origin = {'sourceHead': '1' * 40}
+            verify = mock.Mock(return_value=origin)
+            source = {'native': {'files': 10}}
+            exercise = mock.Mock(return_value={'status': 'passed', 'lifecycleInvocations': 4})
+            with mock.patch.object(runner, 'sys', SimpleNamespace(platform='linux')), \
+                    mock.patch.object(runner, 'build_environment', return_value={}), \
+                    mock.patch.object(runner, 'Commands') as commands, \
+                    mock.patch.object(runner, 'native_source', return_value=source), \
+                    mock.patch.object(runner, 'read_json', return_value={'sourceIdentity': source['native']}), \
+                    mock.patch.object(runner, 'build_current_native', return_value=(binaries, origin, verify)):
+                runner.run_current(exercise, root/'out', sdk)
+            exercise.assert_called_once_with(commands.return_value, binaries, sdk.resolve(),
+                                             root.resolve()/'out'/'campaign')
+            verify.assert_called_once_with()
+            result = read_json(root/'out'/'qualification.json')
+            self.assertEqual(result['nativeOrigin'], origin)
+            self.assertEqual(result['nativeProductsBuilt'], 5)
+            self.assertEqual(result['lifecycleInvocations'], 4)
 
 
 class JavaProducerReceiptPreimages(unittest.TestCase):
-    def test_modified_prepared_receipt_refuses_before_git_or_product_inspection(self):
-        from tools import java_fiber_native_products as products
+    def test_changed_native_receipt_rejects_an_otherwise_successful_run(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary)
-            (root/'native-products.json').write_bytes(b'{}')
-            (root/'source-inputs.json').write_bytes(b'{}')
-            with mock.patch.object(products,'git_source_identity',side_effect=RuntimeError('must-not-read-git')), \
-                    self.assertRaisesRegex(WorkflowError,'receipt-preimage'):
-                products.verify_prepared(root)
+            root = Path(temporary)
+            sdk = root / 'wasi'
+            sdk.mkdir()
+            exercise = mock.Mock(return_value={'status': 'passed'})
+            origin = {'sourceHead': '1' * 40}
+            with mock.patch.object(runner, 'sys', SimpleNamespace(platform='linux')), \
+                    mock.patch.object(runner, 'build_environment', return_value={}), \
+                    mock.patch.object(runner, 'Commands'), \
+                    mock.patch.object(runner, 'native_source', return_value={'native': {}}), \
+                    mock.patch.object(runner, 'read_json', return_value={'sourceIdentity': {}}), \
+                    mock.patch.object(runner, 'build_current_native', return_value=(
+                        {}, origin, lambda: {'sourceHead': '2' * 40})), \
+                    self.assertRaisesRegex(WorkflowError, 'final-native-source-or-product-drift'):
+                runner.run_current(exercise, root/'out', sdk)
+            exercise.assert_called_once()
+            self.assertFalse((root/'out'/'qualification.json').exists())
 
 
 class JavaHostImportFairness(unittest.TestCase):

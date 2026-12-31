@@ -1,6 +1,5 @@
 """AbortSignal.any source and finite-owner controls, not engine qualification."""
 from pathlib import Path
-import importlib.util
 import json
 import os
 import shutil
@@ -12,8 +11,6 @@ from tools.typescript_guest import abort_engine
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent/'fixtures/typescript_runtime_profile'
-HISTORICAL = (Path(__file__).parent/'fixtures/typescript_clock_profile'/
-              'original-sdk-e611'/'abort_engine.py')
 
 
 def any_function(source):
@@ -21,19 +18,15 @@ def any_function(source):
     return source[start:source.index(b'\n}', start)+2]
 
 
-def selected_and_previous():
+def selected_any():
     raw = (FIXTURES/'original-abort-signal.cpp').read_bytes()
     selected, receipt = abort_engine.derive_abort_timeout(raw)
-    spec = importlib.util.spec_from_file_location('historical_typescript_abort_engine', HISTORICAL)
-    historical = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(historical)
-    previous, _ = historical.derive_abort_timeout(raw)
-    return any_function(selected), any_function(previous), receipt
+    return any_function(selected), receipt
 
 
 class AbortAnySourceTests(unittest.TestCase):
-    def test_only_new_frame_admission_changes_the_previous_any_conversion(self):
-        selected, previous, receipt = selected_and_previous()
+    def test_admit_vector_owner_before_allocation_and_close_on_refusal(self):
+        selected, receipt = selected_any()
         declaration = (b'  // The vector must be destroyed before its frame\'s original native owner.\n'
                        b'  lsf::typescript::activation::NativeObjectFrameLease signals_owner;\n')
         owned = b'  bool signals_owned = false;\n'
@@ -47,13 +40,8 @@ class AbortAnySourceTests(unittest.TestCase):
         self.assertLess(selected.index(declaration), selected.index(b'  JS::RootedValueVector signals(cx);'))
         self.assertLess(selected.index(admission), selected.index(b'    if (!signals.append(value))'))
         fixed = b'    if (!signals.append(value)) { JS_ReportOutOfMemory(cx); iterator.closeThrow(); return false; }\n'
-        original = b'    if (!signals.append(value)) { JS_ReportOutOfMemory(cx); return false; }\n'
-        self.assertEqual(selected.count(fixed), 1)
-        selected = selected.replace(fixed, original, 1)
-        for change in (declaration, owned, admission):
+        for change in (declaration, owned, admission, fixed):
             self.assertEqual(selected.count(change), 1)
-            selected = selected.replace(change, b'', 1)
-        self.assertEqual(selected, previous)
         self.assertEqual(receipt['anyHeapVectorOwner'], 'one-original-native-count-per-frame-not-byte-accurate')
         self.assertEqual(receipt['anyAllocationFailure'], 'close-iterator-preserving-original-exception')
         self.assertFalse(receipt['signedLSFComponentQualified'])
@@ -72,13 +60,17 @@ class AbortAnyOwnershipControls(unittest.TestCase):
         marker = b'// INSERT_EMITTED_ABORT_ANY'
         if template.count(marker) != 1:
             raise AssertionError('unique emitted abort-any insertion point required')
-        selected, previous, _ = selected_and_previous()
+        selected, _ = selected_any()
         fixed = b'if (!signals.append(value)) { JS_ReportOutOfMemory(cx); iterator.closeThrow(); return false; }'
         original = b'if (!signals.append(value)) { JS_ReportOutOfMemory(cx); return false; }'
         if selected.count(fixed) != 1:
             raise AssertionError('unique selected allocation-failure close required')
-        pre_fix = selected.replace(fixed, original, 1)
-        for label, function in (('selected', selected), ('previous', previous), ('pre_fix', pre_fix)):
+        open_iterator = selected.replace(fixed, original, 1)
+        # Inject each defect independently into the current emitted function.
+        unowned = selected.replace(b'bool signals_owned = false;', b'bool signals_owned = true;', 1)
+        if unowned == selected:
+            raise AssertionError('missing vector ownership check')
+        for label, function in (('selected', selected), ('unowned', unowned), ('open_iterator', open_iterator)):
             source = output/(label+'.cpp')
             source.write_bytes(template.replace(marker, function, 1))
             binary = output/(label+'.exe' if os.name == 'nt' else label)
@@ -107,18 +99,18 @@ class AbortAnyOwnershipControls(unittest.TestCase):
             with self.subTest(case=case):
                 self.check_case(self.selected_binary, case, True)
 
-    def test_previous_conversion_reproduces_unowned_heap_and_refusal(self):
+    def test_control_detects_missing_vector_admission(self):
         for case in ('heap', 'growth', 'refusal', 'nested-refusal'):
             with self.subTest(case=case):
-                self.check_case(self.previous_binary, case, False)
+                self.check_case(self.unowned_binary, case, False)
         for case in ('inline', 'invalid'):
             with self.subTest(case=case):
-                self.check_case(self.previous_binary, case, True)
+                self.check_case(self.unowned_binary, case, True)
 
-    def test_previous_selected_conversion_leaves_iterator_open_on_allocation_failure(self):
+    def test_control_detects_missing_close_on_allocation_failure(self):
         for case in ('allocation-failure-first', 'allocation-failure', 'allocation-failure-return'):
             with self.subTest(case=case):
-                self.check_case(self.pre_fix_binary, case, False)
+                self.check_case(self.open_iterator_binary, case, False)
 
 
 if __name__ == '__main__':

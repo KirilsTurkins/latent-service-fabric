@@ -10,7 +10,6 @@ from types import SimpleNamespace
 from tools import go_node_stop_fixture as fixture
 from tools import go_node_stop_probe as probe
 from tools import qualify_go_node_stop as reference
-from tools import qualify_sdk_scratch as normal
 from tools.go_capsule_project import create
 from tools.rust_capsule_project import snapshot
 
@@ -255,14 +254,11 @@ class GoNodeStop(unittest.TestCase):
                 binaries[name] = path
             with patch.object(reference.sys, 'platform', 'linux'), \
                     patch.object(reference.os, 'geteuid', return_value=1000, create=True), \
-                    patch.object(reference, 'validate_producer', return_value={}), \
-                    patch.object(reference, 'prepared', return_value=(binaries, {}, {'originalInvocations': 27}, {})), \
+                    patch.object(reference, 'prepared', return_value=(binaries, {}, {'originalInvocations': 27})), \
                     patch.object(reference, 'build_component', side_effect=RuntimeError('controlled-build-failure')), \
                     patch.object(reference, 'programme', side_effect=AssertionError('node before successful component')) as run, \
                     self.assertRaisesRegex(RuntimeError, 'controlled-build-failure'):
-                producer = root / 'producer.json'
-                producer.write_bytes(b'{}')
-                reference.qualify(root / 'output', root / 'normal', producer)
+                reference.qualify(root / 'output', root / 'normal')
             run.assert_not_called()
             record = json.loads((root / 'output/FAILED.json').read_bytes())
             self.assertEqual((record['status'], record['stage']), ('failed', 'fresh-component-build'))
@@ -282,119 +278,15 @@ class GoNodeStop(unittest.TestCase):
         self.assertEqual(client.deadline, 100.0)
         stop.assert_not_called()
 
-    def test_historical_normal_tuple_allows_only_exact_unused_dotnet_extension_and_keeps_default_strict(self):
-        original = {'runtime': {'sha256': 'runtime'}, 'sdk': {'sha256': 'sdk'}, 'wit': {'sha256': 'wit'},
-            'schemas': {'sha256': 'schemas'}, 'guide': {'sha256': 'guide'},
-            'helpers': {reference.WORKFLOW_HELPER: reference.ORIGINAL_HELPER,
-                        'go_guest/compiler.py': {'sha256': 'compiler'}}}
-        current = copy.deepcopy(original)
-        current['helpers'][reference.WORKFLOW_HELPER] = reference.DOTNET_ONLY_HELPER
-        result = reference.compatible_normal_source(original, current)
-        self.assertFalse(result['originalNormalProgrammeRelabelledAsCurrent'])
-        for field in ('runtime', 'sdk', 'wit', 'schemas', 'guide'):
-            changed = copy.deepcopy(current)
-            changed[field]['sha256'] = 'drift'
-            with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, 'must-match'):
-                reference.compatible_normal_source(original, changed)
-        for name in (reference.WORKFLOW_HELPER, 'go_guest/compiler.py'):
-            changed = copy.deepcopy(current)
-            changed['helpers'][name]['sha256'] = 'unknown'
-            with self.subTest(helper=name), self.assertRaisesRegex(RuntimeError, 'Go-node-stop-'):
-                reference.compatible_normal_source(original, changed)
-        with patch.object(normal, 'current_inputs', return_value=current), \
-                patch.object(normal, '_prepared_with_inputs', return_value='actual') as checked:
-            self.assertEqual(normal.prepared(Path('normal'), 'go'), 'actual')
-            checked.assert_called_once_with(Path('normal'), 'go', current, None)
-
-    def test_exact_successful_producer_artifact_cannot_be_substituted_with_other_head_job_or_failure(self):
-        value = {'run': {'id': reference.PRODUCER_RUN, 'head_sha': reference.PRODUCER_HEAD,
-            'event': 'push', 'path': '.github/workflows/go-scratch-reference.yml',
-            'head_branch': 'feat/go-standard-scratch-20261020', 'status': 'completed', 'conclusion': 'success'},
-            'job': {'id': reference.PRODUCER_JOB, 'run_id': reference.PRODUCER_RUN,
-                'head_sha': reference.PRODUCER_HEAD, 'status': 'completed', 'conclusion': 'success',
-                'steps': [{'number': n, 'conclusion': 'success'} for n in (11, 12, 13, 14, 15, 16)]},
-            'artifact': {'id': reference.PRODUCER_ARTIFACT, 'workflow_run': {'id': reference.PRODUCER_RUN,
-                'head_sha': reference.PRODUCER_HEAD}, 'expired': False,
-                'name': 'go-scratch-prepared-' + reference.PRODUCER_HEAD, 'size_in_bytes': 68946198,
-                'digest': 'sha256:d748d316bec91a06f3856b5f64e18e16ab71dd824d7a16d1fd8f6ec8c39ec4ea'}}
-        self.assertEqual(reference.validate_producer(value)['originalNormalSignedInvocations'], 27)
-        for member, key, bad in [('run', 'head_sha', 'other'), ('run', 'event', 'pull_request'),
-                ('job', 'run_id', reference.PRODUCER_RUN + 1), ('job', 'conclusion', 'failure'),
-                ('artifact', 'digest', 'sha256:' + '0' * 64), ('artifact', 'expired', True)]:
-            changed = copy.deepcopy(value)
-            changed[member][key] = bad
-            with self.subTest(member=member, key=key), self.assertRaisesRegex(RuntimeError, 'Go-node-stop-'):
-                reference.validate_producer(changed)
-        changed = copy.deepcopy(value)
-        changed['job']['steps'][3]['conclusion'] = 'skipped'
-        with self.assertRaisesRegex(RuntimeError, 'actual-steps'):
-            reference.validate_producer(changed)
-
-    def test_exact_java_helper_extension_is_unused_and_does_not_relabel_retained_products(self):
-        original = {'runtime': {'sha256': 'same'}, 'sdk': {'sha256': 'sdk'},
-            'helpers': {reference.WORKFLOW_HELPER: reference.ORIGINAL_HELPER,
-                        'go_guest/compiler.py': {'sha256': 'compiler'}}}
-        current = copy.deepcopy(original)
-        current['helpers'][reference.WORKFLOW_HELPER] = {
-            'sha256': 'sha256:42ad89492f745d5da1904d9341ec6baa15b8eeb09192830dc17c2931ebcf9e5a', 'bytes': 33706}
-        before = copy.deepcopy((original, current))
-        result = reference.compatible_normal_source(original, current)
-        self.assertTrue(result['nativeSdkWitSchemasAndUsedHelpersEqual'])
-        self.assertIsNone(result['nativeTestOnlyComposition'])
-        self.assertFalse(result['originalNormalProgrammeRelabelledAsCurrent'])
-        self.assertEqual((original, current), before)
-        # Source-reviewed default-off resource option; this programme does not
-        # call the helper or inherit that option's unexecuted qualification.
-        current['helpers'][reference.WORKFLOW_HELPER] = {
-            'sha256': 'sha256:7c32777ab230a9c1da5a8ad99b1edce1fd2518fad81525c52376a66ec27b67d7', 'bytes': 34233}
-        self.assertFalse(reference.compatible_normal_source(original, current)[
-            'originalNormalProgrammeRelabelledAsCurrent'])
-        current['helpers'][reference.WORKFLOW_HELPER]['bytes'] += 1
-        with self.assertRaisesRegex(RuntimeError, 'reviewed-unused-helper'):
-            reference.compatible_normal_source(original, current)
-
-    def test_exact_test_only_inventory_is_distinct_from_current_native_execution(self):
-        original = {'runtime': copy.deepcopy(reference.ORIGINAL_RUNTIME),
-            'sdk': {'sha256': 'same-sdk'}, 'wit': {'sha256': 'same-wit'},
-            'helpers': {reference.WORKFLOW_HELPER: reference.ORIGINAL_HELPER}}
-        current = copy.deepcopy(original)
-        current['runtime'] = copy.deepcopy(reference.TEST_ONLY_RUNTIME)
-        current['helpers'][reference.WORKFLOW_HELPER] = reference.JAVA_ONLY_HELPER
-        before = copy.deepcopy((original, current))
-        result = reference.compatible_normal_source(original, current)
-        self.assertFalse(result['nativeSdkWitSchemasAndUsedHelpersEqual'])
-        self.assertTrue(result['nativeProductionSdkWitSchemasAndUsedHelpersEqual'])
-        composition = result['nativeTestOnlyComposition']
-        self.assertEqual(composition['originalInventory'], original['runtime'])
-        self.assertEqual(composition['currentInventory'], current['runtime'])
-        self.assertEqual(composition['soleChangedSource']['path'], 'apps/latentd/tests/standalone_node/startup.rs')
-        self.assertFalse(composition['restoredExecutablesRebuilt'])
-        self.assertEqual((original, current), before)
-        for side in ('original', 'current'):
-            for field, value in [('sha256', 'unknown'), ('files', 3300), ('bytes', 25835712),
-                                 ('scope', 'other'), ('hermetic', True)]:
-                left, right = copy.deepcopy((original, current))
-                (left if side == 'original' else right)['runtime'][field] = value
-                with self.subTest(side=side, field=field), self.assertRaisesRegex(RuntimeError, 'must-match'):
-                    reference.compatible_normal_source(left, right)
-        for field in ('sdk', 'wit'):
-            value = copy.deepcopy(current)
-            value[field]['sha256'] = 'unknown'
-            with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, 'must-match'):
-                reference.compatible_normal_source(original, value)
-
     def test_failed_tuple_integrity_never_reaches_a_new_component_or_signer(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            producer = root / 'producer.json'
-            producer.write_bytes(b'{}')
             with patch.object(reference.sys, 'platform', 'linux'), \
                     patch.object(reference.os, 'geteuid', return_value=1000, create=True), \
-                    patch.object(reference, 'validate_producer', return_value={}), \
                     patch.object(reference, 'prepared', side_effect=RuntimeError('controlled-tuple-drift')), \
                     patch.object(reference, 'build_component') as compiler, \
                     self.assertRaisesRegex(RuntimeError, 'controlled-tuple-drift'):
-                reference.qualify(root / 'output', root / 'normal', producer)
+                reference.qualify(root / 'output', root / 'normal')
             compiler.assert_not_called()
             record = json.loads((root / 'output/FAILED.json').read_bytes())
             self.assertEqual(record['stage'], 'original-normal-products')

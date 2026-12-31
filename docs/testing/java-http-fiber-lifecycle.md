@@ -7,6 +7,21 @@ and controller checks. For the live cases use the
 `http-request:6.0`. It relies on the [selected HTTP adapter](../component-development/java-httpurlconnection.md)
 and [activation scheduling](../runtime/java-activation-fibers.md).
 
+On Linux, use the pinned JDK, Gradle, Rust and WASI SDK from the
+[Java workflow](../../.github/workflows/java-guest-feasibility.yml).
+Set `WASI_SDK_PATH` to the SDK root and choose a fresh output directory
+outside the checkout. For example, run the signed fiber cases with
+
+```bash
+python3 -B tools/qualify_java_http_fibers.py \
+  --wasi-sdk "$WASI_SDK_PATH" --output "$RUNNER_TEMP/java-http-fibers"
+```
+
+The phase, mixed, late completion and public provider checks use the same
+two arguments. Each builds the CLI, node, signer, contract reader and packager
+from this checkout and checks their identities again after the signed calls.
+For the public provider on GitHub, select `java_http_spi` in the Java workflow.
+
 ## Hold a request while another worker runs
 
 Use actual peer events for the following checks.

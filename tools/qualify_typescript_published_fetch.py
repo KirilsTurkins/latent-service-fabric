@@ -1,21 +1,14 @@
 """Normal captured published Fetch clients; genuine emitted execution required."""
 from __future__ import annotations
-import argparse
 from contextlib import ExitStack
 import json
-import os
 from pathlib import Path
 import secrets
-import shutil
 import sys
 import tempfile
 import time
 
-if __package__ in {None, ''}:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
 from tools import qualify_typescript_fetch_runtime as base
-from tools import typescript_published_fetch_fixture as fixture
 from tools.build_observation import build_environment
 from tools.build_process import run_bounded_result
 from tools.build_process_signals import owned_cancellation
@@ -24,11 +17,9 @@ from tools.phase2_operator_scenario import connect, stop
 from tools.phase3_resource_identity import file_identity
 from tools.phase3_resource_os import Probe
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy
-from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_file, snapshot
+from tools.rust_capsule_project import ROOT, fresh, read_file
 from tools.standard_http.observations import validate as validate_peer
 from tools.standard_http.vectors import DOMAIN, json_bytes
-from tools.typescript_fetch_replay_inputs import native_inputs
-from tools.typescript_guest.build import build
 
 IDENTITIES = (('outside-fetch-alpha', '1.0.0'), ('outside-fetch-delta', '2.4.0'))
 CLIENT_OWNER_PROFILE = 'typescript-published-client-owners-v1'
@@ -74,20 +65,6 @@ def require_original_clients(observed, failed):
     require(not failed and observed==expected,'published-fetch-original-client-outcomes-failed')
 
 
-def owner_probe_configuration(path, probe="all"):
-    """One fixed differential profile; never used by original qualification."""
-    value=json.loads(read_file(path))
-    original=value['providers']['activationRuntime']['limits']
-    require(original==base.OWNER_LIMITS,'published-fetch-owner-probe-original-limits')
-    choices={'all':{'tasks':64,'queuedWork':64,'nativeOwners':256},
-        'task-only':{'tasks':64},'queue-only':{'queuedWork':64},'native-only':{'nativeOwners':256}}
-    require(probe in choices,'published-fetch-owner-probe-selection')
-    changed={**original,**choices[probe]}
-    value['providers']['activationRuntime']['limits']=changed
-    path.write_text(json.dumps(value,indent=2)+"\n",encoding="utf-8")
-    return changed
-
-
 def client_owner_configuration(path):
     """One explicit operator profile, independent of package or request identity."""
     value=json.loads(read_file(path))
@@ -98,10 +75,10 @@ def client_owner_configuration(path):
     return {'name':CLIENT_OWNER_PROFILE,'limits':dict(CLIENT_OWNER_LIMITS)}
 
 
-def execute(artifact, native, output, *, diagnostic_owner_profile=False, owner_probe="all"):
+def execute(artifact, native, output):
     output = fresh(output)
     record = {'schemaVersion': 'latent.typescript.published-fetch-execution.v1', 'status': 'in-progress',
-              'fullTicketQualification': False, 'cases': [], 'diagnosticOwnerProfile':diagnostic_owner_profile}
+              'fullTicketQualification': False, 'cases': [], 'diagnosticOwnerProfile': False}
     stage, expires = 'sign', time.monotonic()+300
     try:
         original = base.build_evidence(artifact)
@@ -125,11 +102,7 @@ def execute(artifact, native, output, *, diagnostic_owner_profile=False, owner_p
             cleanup.callback(peer.close)
             startup = peer.line(min(expires, time.monotonic()+10))
             config = base.configuration(work/'node', signed, startup, credential)
-            if diagnostic_owner_profile:
-                record['diagnosticLimits']=owner_probe_configuration(config,owner_probe)
-                record['diagnosticOwnerProbe']=owner_probe
-            else:
-                record['ownerProfile']=client_owner_configuration(config)
+            record['ownerProfile'] = client_owner_configuration(config)
             record['configurationIdentity'] = file_identity(config)
             stage = 'node'
             node = connect(client, native['latentd'], work/'node', config, 'examples', 1)
@@ -192,77 +165,3 @@ def execute(artifact, native, output, *, diagnostic_owner_profile=False, owner_p
         record.update(status='failed', stage=stage)
         write_json(output/'FAILED.json', record)
         raise
-
-
-def qualify(acquired, tools, output, *, diagnose_owner_profile=False):
-    require(sys.platform == 'linux' and sys.version_info >= (3, 13), 'published-fetch-Linux-Python313')
-    acquired, tools = acquired.resolve(strict=True), tools.resolve(strict=True)
-    require(output.resolve() != ROOT and ROOT not in output.resolve().parents
-            and all(output.resolve() != path and output.resolve() not in path.parents
-                    and path not in output.resolve().parents for path in (acquired, tools)),
-            'published-fetch-separate-output')
-    output = fresh(output)
-    originals, identity = native_inputs(acquired/'native')
-    selected = fresh(output/'selected-native')
-    native = {}
-    for name, source in originals.items():
-        native[name] = selected/name
-        shutil.copyfile(source, native[name]); native[name].chmod(0o700)
-    binaries = {name: file_identity(path, 192*1024**2) for name, path in native.items()}
-    record = {'schemaVersion': 'latent.typescript.published-fetch-qualification.v1', 'status': 'incomplete',
-              'fullTicketQualification': False, 'historicalNative': identity, 'variants': [],
-              'defaultClientHttpErrorQualified': False, 'statusText': 'unsupported-by-original-typed-response',
-              'ownerProfile':CLIENT_OWNER_PROFILE, 'limits':dict(CLIENT_OWNER_LIMITS),
-              'originalOwnerLimits':dict(base.OWNER_LIMITS),
-              'applicationFetchInjection': False, 'packageSourceChanges': False}
-    stage = 'capture'
-    try:
-        for index, (name, version) in enumerate(IDENTITIES, 1):
-            variant = fresh(output/f'variant-{index}')
-            app = fixture.project(variant/'application', name)
-            stage = f'capture-{index}'
-            capture = fixture.capture(app, variant/'private-library', name, version)
-            write_json(variant/'capture.json', capture)
-            before = inventory(snapshot(app))
-            stage = f'normal-build-{index}'
-            artifact = build(app, variant/'build', native['capsule_contracts'], native['package'],
-                'https://github.com/KirilsTurkins/latent-service-fabric', tools=tools,
-                runtime_engine=acquired/'engine/engine.wasm', runtime_engine_receipt=acquired/'engine/engine-input.json',
-                runtime_splicer=acquired/'splicer/splicer', runtime_splicer_receipt=acquired/'splicer/splicer-input.json')
-            stage = f'signed-execution-{index}'
-            try:
-                observed = execute(artifact, native, variant/'node')
-            except WorkflowError:
-                if diagnose_owner_profile:
-                    # A distinct node/Store uses the exact same signed input.
-                    # Its result cannot populate original variants or turn the
-                    # failed original profile into qualification success.
-                    for probe in ('task-only','queue-only','native-only'):
-                        try:
-                            execute(artifact,native,variant/('diagnostic-owner-profile-'+probe),
-                                diagnostic_owner_profile=True,owner_probe=probe)
-                        except WorkflowError:
-                            pass
-                raise
-            require(before == inventory(snapshot(app)), 'published-fetch-captured-source-changed')
-            record['variants'].append({'capture': capture, 'source': digest(before),
-                'build': base.build_evidence(artifact), 'cases': observed['cases'],
-                'execution': file_identity(variant/'node/qualification.json')})
-        require(native_inputs(acquired/'native')[1] == identity
-                and binaries == {name: file_identity(path, 192*1024**2) for name, path in native.items()},
-                'published-fetch-native-input-changed')
-        record.update(status='passed', signedExecution='passed', providerExecution='passed')
-        write_json(output/'qualification.json', record)
-        return record
-    except BaseException:
-        record.update(status='failed', stage=stage)
-        write_json(output/'FAILED.json', record)
-        raise
-
-
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('acquired', 'tools', 'output'): parser.add_argument('--'+name, type=Path, required=True)
-    parser.add_argument('--diagnose-owner-profile',action='store_true',default=os.environ.get('DIAGNOSE_OWNER_PROFILE')=='true')
-    args = parser.parse_args()
-    print(json.dumps(qualify(args.acquired, args.tools, args.output,diagnose_owner_profile=args.diagnose_owner_profile)))

@@ -62,7 +62,6 @@ jobs:
         id: current-checkpoints
         run: |
           python3 -B tools/qualify_java_dependency_checkpoints.py \
-            --build-native \
             --wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux" \
             --output "$RUNNER_TEMP/java-checkpoints"
       - name: Retain bounded source compiler and actual runtime evidence without keys

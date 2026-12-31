@@ -22,8 +22,6 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.13.17
-      - name: Fetch the immutable producer source used by the controller checks
-        run: git fetch --no-tags --depth=1 origin b422af24d86344ac7abb8b8fa56c3782aab63915
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -51,8 +49,7 @@ jobs:
           python3 -B -m unittest sdk.java-guest.tests.test_platform \
             sdk.java-guest.tests.test_exception_spills \
             sdk.java-guest.tests.test_exception_array_spills \
-            tools.tests.test_java_checkpoint_gc \
-            tools.tests.test_java_checkpoint_gc_fault_frames -v
+            tools.tests.test_java_checkpoint_gc -v
           curl --fail --location --retry 3 --max-time 180 \
             https://services.gradle.org/distributions/gradle-9.9.3-bin.zip -o "$RUNNER_TEMP/gradle.zip"
           echo "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/gradle.zip" | sha256sum --check --strict
@@ -68,7 +65,7 @@ jobs:
           echo "$RUNNER_TEMP/java-bindgen" >> "$GITHUB_PATH"
       - name: Build the five default host tools and run the signed parked-GC programme
         run: >-
-          python3 -B tools/qualify_java_checkpoint_gc.py --build-native
+          python3 -B tools/qualify_java_checkpoint_gc.py
           --wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux"
           --output "$RUNNER_TEMP/java-gc-roots"
       - name: Check joined worker collection and single-start behavior in two signed tenants

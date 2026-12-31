@@ -10,7 +10,6 @@ import time
 
 if __package__ in {None,''}:sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
-from tools import java_phase_native_products as products
 from tools import dotnet_resource_runtime_fixture as fixture, dotnet_resource_runtime_node as runtime
 from tools import dotnet_resource_timer_observer as observer, resource_tenant_node as tenants
 from tools.build_observation import build_environment
@@ -24,7 +23,7 @@ from tools.phase2_operator_scenario import connect, stop
 from tools.phase3_resource_identity import file_identity, source_identity
 from tools.phase3_resource_os import Probe
 from tools.qualify_resource_tenants import client_for_foreign, credential_denial, stop_observation_peer
-from tools.qualify_sdk_scratch import package_identity
+from tools.qualify_sdk_scratch import native_products, package_identity
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_node import RecordingClient, configure, delete_all, deploy, sample, selected_revision
 from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_file, read_json, snapshot, write_json
@@ -34,7 +33,7 @@ from tools.sdk_provider_scenario import close_failed_provider, start_provider
 MATERIALS=('tools/qualify_dotnet_resource_runtime.py','tools/dotnet_resource_runtime_fixture.py',
     'tools/dotnet_resource_runtime_node.py','tools/dotnet_resource_timer_observer.py',
     'tools/dotnet_task_runtime_fixture.py','tools/dotnet_task_runtime_probe.py',
-    'tools/java_phase_native_products.py', 'tools/sdk_native_products_reader.py','tools/java_replay_materials.py','tools/resource_runtime_node.py',
+    'tools/resource_runtime_node.py',
     'tools/go_node_stop_probe.py','tools/go_node_stop_timer_observer.py','tools/phase3_resource_profile.py',
     'tools/resource_tenant_node.py','tools/qualify_resource_tenants.py','tools/qualify_sdk_scratch.py',
     'tools/run_rust_capsule_workflow.py',
@@ -220,7 +219,7 @@ def qualify(native_directory,tools,output):
     require(output!=ROOT and ROOT not in output.parents and output not in ROOT.parents
         and all(output!=path and output not in path.parents and path not in output.parents for path in (native_directory,tools)),
         'resource-dotnet-separated-inputs')
-    compiled=products.verify_prepared(native_directory);native=products.native_products(native_directory)
+    native, compiled = native_products(native_directory, 'dotnet')
     for path in native.values():path.chmod(0o700)
     output=fresh(output);source=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,timeout=10).decode().strip()
     materials={name:file_identity(ROOT/name) for name in MATERIALS};current=source_identity(ROOT)
@@ -247,7 +246,7 @@ def qualify(native_directory,tools,output):
         record['freshBuild']=build_evidence(artifact)
         stage='normal-sign-admit-and-joined-runtime-programme';observed=execute(artifact,native,output/'node')
         require(observed['status']=='passed' and inventory(snapshot(app))==before
-            and products.verify_prepared(native_directory)==compiled and source_identity(ROOT)==current
+            and native_products(native_directory, 'dotnet')[1]==compiled and source_identity(ROOT)==current
             and runtime_inputs(ROOT)==runtime_source and read_file(tools/'runtime-inputs.json')==runtime_source
             and record['compilerInstallation']=={name:file_identity(tools/name,16*1024**2)
                 for name in record['compilerInstallation']}
@@ -263,5 +262,5 @@ def qualify(native_directory,tools,output):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    for name in ('native','tools','output'):parser.add_argument('--'+name,type=Path,required=True)
-    args=parser.parse_args();print(qualify(args.native,args.tools,args.output)['status'])
+    for name in ('native-qualification','tools','output'):parser.add_argument('--'+name,type=Path,required=True)
+    args=parser.parse_args();print(qualify(args.native_qualification,args.tools,args.output)['status'])

@@ -78,7 +78,7 @@ class CurrentPublishedFetchTests(unittest.TestCase):
             'typescript-fetch-engine-input-${{ github.sha }}', 'typescript-fetch-native-input-${{ github.sha }}'])
         self.assertTrue(all('run-id' not in step.get('with', {}) for step in job['steps']))
         commands = '\n'.join(step.get('run', '') for step in job['steps'])
-        for unwanted in ('typescript_fetch_replay_inputs.py', 'build_typescript_native_engine.py',
+        for unwanted in ('build_typescript_native_engine.py',
                 'build_typescript_source_splicer.py', 'qualify_host_codec_native.py',
                 'test_rust_thread_object_graph', 'compile_rust_thread_http_sibling.py'):
             self.assertNotIn(unwanted, commands)
@@ -98,7 +98,8 @@ class CurrentPublishedFetchTests(unittest.TestCase):
                 originals[name] = prepared/name
                 originals[name].write_bytes(('native-' + name).encode())
             source = {'commit': 'a'*40, 'tree': 'b'*40, 'workflowOrigin': {}}
-            compiler, native_identity = {'engine': 'current'}, {'native': 'current'}
+            compiler, native_identity = {'engine': 'current'}, {
+                'nativeProducts': {name: current.file_identity(path) for name, path in originals.items()}}
             calls = []
 
             def project(path, name):

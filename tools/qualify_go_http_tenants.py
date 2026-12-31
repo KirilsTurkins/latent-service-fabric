@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import time
 
@@ -19,21 +17,15 @@ from tools import go_catalogue_free_build as catalogue
 from tools.go_http_tenant_fixture import CONTROL_SOURCE, LIBRARY_SOURCE, project
 from tools.go_guest.activation import INITIALIZER_PROFILE, MANAGED_PROFILE
 from tools.go_http_tenant_node import run
-from tools.go_http_tenant_native_products import SOURCE, _git_materials, native_products, verify_prepared
-from tools.java_replay_materials import git_source_identity
+from tools.qualify_sdk_scratch import native_products
 from tools.phase2_operator_process import require
-from tools.phase3_resource_identity import file_identity, source_identity
+from tools.phase3_resource_identity import file_identity
 from tools.rust_capsule_project import ROOT, fresh, read_json
 from tools.run_rust_capsule_workflow import write_workflow_receipt
 
-CONSUMER_NATIVE = '0c31349294b74da6620f67994f1e21fba58c3454'
-NATIVE_SCOPES = ('Cargo.toml','Cargo.lock','rust-toolchain.toml','.cargo/config.toml',
-    'apps','crates','sdk/rust','tools/optimization-workloads')
-NATIVE_TEST_ONLY = frozenset(('crates/latent-wasmtime/tests/go_smtp_tls.rs',
-    'crates/latent-wasmtime/tests/go_smtp_tls/setup.rs'))
 MATERIALS = ('tools/qualify_go_http_tenants.py','tools/go_http_tenant_fixture.py','tools/go_http_tenant_node.py',
-    'tools/go_http_library_fixture.py','tools/go_catalogue_free_build.py','tools/go_http_tenant_native_products.py',
-    'tools/wait_runtime_native_products.py','tools/sdk_native_products_reader.py',
+    'tools/go_http_library_fixture.py','tools/go_catalogue_free_build.py',
+    'tools/qualify_sdk_scratch.py',
     'tools/go_standard_http_node.py','tools/go_standard_http_project.py','tools/go_http_adversarial.py',
     'tools/resource_tenant_node.py','tools/qualify_resource_tenants.py','tools/rust_capsule_node.py',
     'tools/phase2_operator_process.py','tools/phase2_operator_scenario.py','tools/phase3_resource_identity.py',
@@ -44,49 +36,6 @@ MATERIALS = ('tools/qualify_go_http_tenants.py','tools/go_http_tenant_fixture.py
     'tools/go_node_stop_timer_observer.py','tools/go_node_stop_probe.py')
 BUILD_FILES = ('BUILD-COMPLETE.json','component.wasm','capsule.json','deployment.json','build-observation.json',
     'source-inputs.json','recipe-inputs.json','go-runtime-transformations.json','bindings.json')
-
-
-def validate_native_delta(names):
-    require(type(names) is list and len(names) == len(set(names)) and set(names) == NATIVE_TEST_ONLY,
-        'go-http-tenant-only-two-reviewed-uncompiled-smtp-tests')
-
-
-def native_compatibility(prepared):
-    proof = verify_prepared(prepared)
-    current = source_identity(ROOT)
-    require(current == git_source_identity(CONSUMER_NATIVE),
-        'go-http-tenant-frozen-consumer-native-source-drift')
-    changed = subprocess.check_output(['git','diff','--name-only',SOURCE,CONSUMER_NATIVE,'--',*NATIVE_SCOPES],
-        cwd=ROOT,timeout=30).decode().splitlines()
-    validate_native_delta(changed)
-    # The exact two integration-test changes are authenticated by the immutable
-    # consumer tree above. Neither is built by the producer's five normal
-    # products or its --lib test commands. No current-native compilation claim.
-    materials = _git_materials()
-    auxiliary = {name:row for name,row in materials.items()
-        if name.startswith(('wit/','schemas/','examples/echo-contract/wit/'))}
-    require(auxiliary and all(file_identity(ROOT/name) == row for name,row in auxiliary.items()),
-        'go-http-tenant-producer-abi-or-schema-drift')
-    return {'producer':proof,'compiledSource':SOURCE,'consumerNativeSource':current,
-        'consumerNativeReference':CONSUMER_NATIVE,'reviewedUncompiledTestDelta':changed,
-        'auxiliaryCompileInputs':auxiliary,'currentNativeCompilationClaimed':False}
-
-
-def future_native_compatibility(prepared):
-    """Authenticate the current future replay tuple separately from 1ad/6f5."""
-    from tools import wait_runtime_native_products as future
-    proof = future.verify_prepared(prepared)
-    current = source_identity(ROOT)
-    require(current == git_source_identity(future.SOURCE),
-        'go-http-tenant-future-native-source-drift')
-    materials = future.READER._git_materials()
-    auxiliary = {name:row for name,row in materials.items()
-        if name.startswith(('wit/','schemas/','examples/echo-contract/wit/'))}
-    require(auxiliary and all(file_identity(ROOT/name) == row for name,row in auxiliary.items()),
-        'go-http-tenant-future-producer-abi-or-schema-drift')
-    return {'producer':proof,'compiledSource':future.SOURCE,'consumerNativeSource':current,
-        'consumerNativeReference':future.SOURCE,'reviewedUncompiledTestDelta':[],
-        'auxiliaryCompileInputs':auxiliary,'currentNativeCompilationClaimed':False}
 
 
 def qualify(prepared: Path,output: Path, *, managed_runtime=False):
@@ -104,13 +53,10 @@ def qualify(prepared: Path,output: Path, *, managed_runtime=False):
         'httpsTransportSupported':False,'runtimeProfile':runtime_profile,'commands':[]}
     stage = 'authenticate-five-native-products'
     try:
-        original_native = future_native_compatibility(prepared)
+        native, original_native = native_products(prepared, 'go')
         record['native'] = original_native
-        from tools.wait_runtime_native_products import native_products as future_products
-        products = future_products(prepared)
-        for path in products.values():path.chmod(0o700)
-        native = {name:products[name]
-            for name in ('latent','latentd','capsule_authoring','capsule_contracts','package')}
+        for path in native.values():
+            path.chmod(0o700)
         go = Path(shutil.which('go') or 'missing-go').resolve(strict=True)
         original_go = file_identity(go)
         stage = 'fresh-client-source-and-private-worker'
@@ -159,7 +105,7 @@ def qualify(prepared: Path,output: Path, *, managed_runtime=False):
             output/'node',min(deadline,time.monotonic()+300),runtime_profile=runtime_profile)
         require(record['node']['status'] == 'passed' and len(record['node']['cases']) == (3 if managed_runtime else 19)
             and before == {name:file_identity(ROOT/name) for name in MATERIALS}
-            and original_native == future_native_compatibility(prepared) and original_go == file_identity(go)
+            and original_native == native_products(prepared, 'go')[1] and original_go == file_identity(go)
             and record['build'] == {name:file_identity(output/'build'/name,64*1024**2) for name in BUILD_FILES}
             and catalogue.verify(compiler) == staged and time.monotonic() < deadline,
             'go-http-tenant-final-source-component-native-and-compiler-freeze')
@@ -174,9 +120,10 @@ def qualify(prepared: Path,output: Path, *, managed_runtime=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--prepared',required=True,type=Path)
+    parser.add_argument('--native-qualification', required=True, type=Path,
+                        help='Current Go template qualification with native binaries')
     parser.add_argument('--output',required=True,type=Path)
     parser.add_argument('--managed-runtime',action='store_true')
     args = parser.parse_args()
-    print(qualify(args.prepared.resolve(strict=True), args.output.resolve(),
+    print(qualify(args.native_qualification.resolve(strict=True), args.output.resolve(),
                   managed_runtime=args.managed_runtime)['status'])

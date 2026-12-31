@@ -162,10 +162,10 @@ const result = await componentize({
   } : diagnosticTap,
   lsfBindings(source) {
     generatedBindings = explicitResourceOwners(coreIntegerLowering(source));
-    if (selectedEngine) {
-      generatedBindings = retireGeneratedTaskSlots(lazySyncImportWaiters(generatedBindings));
-    }
     if (selectedSplicer) {
+      // Only the import splicer emits the task queue and sync-import waiters.
+      // Promise and clock engines use the ordinary synchronous core bindings.
+      generatedBindings = retireGeneratedTaskSlots(lazySyncImportWaiters(generatedBindings));
       generatedBindings = directIdleTaskSlots(generatedBindings);
       generatedBindings = fuseNativeImportAwaits(generatedBindings, parseBindings);
       generatedBindings = nativeCarrierImports(generatedBindings, parseBindings);

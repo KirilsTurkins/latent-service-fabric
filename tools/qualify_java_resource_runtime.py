@@ -13,7 +13,6 @@ if __package__ in {None,''}:sys.path.insert(0,str(Path(__file__).resolve().paren
 from tools import application_dependencies as inputs
 from tools import java_resource_runtime_fixture as fixture, java_resource_runtime_node as runtime
 from tools import java_resource_timer_observer as observer, resource_tenant_node as tenants
-from tools import wait_runtime_native_products as products
 from tools.build_observation import build_environment
 from tools.build_process_signals import owned_cancellation
 from tools.java_capsule_build import FIBER_IO_PROFILE, RECIPE, build
@@ -25,17 +24,16 @@ from tools.phase2_operator_scenario import connect,stop
 from tools.phase3_resource_identity import file_identity,source_identity
 from tools.phase3_resource_os import Probe
 from tools.qualify_resource_tenants import client_for_foreign,credential_denial,stop_observation_peer
-from tools.qualify_sdk_scratch import package_identity
+from tools.qualify_sdk_scratch import native_products, package_identity
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_node import RecordingClient,configure,delete_all,deploy,sample
-from tools.rust_capsule_project import ROOT,digest,fresh,inventory,read_file,read_json,snapshot,write_json
+from tools.rust_capsule_project import ROOT, fresh, inventory, read_file, read_json, snapshot, write_json
 from tools.run_rust_capsule_workflow import write_workflow_receipt
 from tools.sdk_provider_scenario import close_failed_provider,start_provider
 
 MATERIALS=tuple(sorted(set((*fixture.MATERIALS,*RECIPE,
     'tools/qualify_java_resource_runtime.py','tools/java_resource_runtime_fixture.py',
     'tools/java_resource_runtime_node.py','tools/java_resource_timer_observer.py',
-    'tools/sdk_native_products_reader.py','tools/wait_runtime_native_products.py',
     'tools/java_replay_materials.py','tools/java_standard_http_library.py',
     'tools/resource_runtime_node.py','tools/resource_tenant_node.py','tools/qualify_resource_tenants.py',
     'tools/go_node_stop_probe.py','tools/go_node_stop_timer_observer.py','tools/phase3_resource_profile.py',
@@ -199,7 +197,7 @@ def qualify(native_directory,wasi_sdk,output,*,read_only_cache=None):
     require(output!=ROOT and ROOT not in output.parents and output not in ROOT.parents
         and all(output!=path and output not in path.parents and path not in output.parents for path in (native_directory,wasi_sdk)),
         'resource-java-separated-inputs')
-    compiled=products.verify_prepared(native_directory);native=products.native_products(native_directory)
+    native, compiled = native_products(native_directory, 'java')
     for path in native.values():path.chmod(0o700)
     output=fresh(output);source=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,timeout=10).decode().strip()
     materials={name:file_identity(ROOT/name) for name in MATERIALS};current=source_identity(ROOT)
@@ -241,7 +239,7 @@ def qualify(native_directory,wasi_sdk,output,*,read_only_cache=None):
             and inputs.verify_inputs(app,'java').identity==record['fixture']['capturedInputIdentity']
             and materials=={name:file_identity(ROOT/name) for name in materials}
             and native_before=={name:file_identity(path,512*1024**2) for name,path in native.items()}
-            and compiled==products.verify_prepared(native_directory) and current==source_identity(ROOT)
+            and compiled==native_products(native_directory, 'java')[1] and current==source_identity(ROOT)
             and time.monotonic()<commands.deadline,'resource-java-final-source-products-unchanged')
         record.update(status='passed',commands=commands.records)
         write_json(output/'qualified.json',record);return record
@@ -252,7 +250,7 @@ def qualify(native_directory,wasi_sdk,output,*,read_only_cache=None):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    for name in ('native','wasi-sdk','output'):parser.add_argument('--'+name,type=Path,required=True)
+    for name in ('native-qualification','wasi-sdk','output'):parser.add_argument('--'+name,type=Path,required=True)
     parser.add_argument('--read-only-cache',type=Path)
     args=parser.parse_args()
-    print(qualify(args.native,args.wasi_sdk,args.output,read_only_cache=args.read_only_cache)['status'])
+    print(qualify(args.native_qualification,args.wasi_sdk,args.output,read_only_cache=args.read_only_cache)['status'])

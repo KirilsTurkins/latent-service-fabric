@@ -1,17 +1,13 @@
-"""One fresh offline ordinary Java mixed-body component; no native rebuild."""
+"""Check a captured Java mixed-body component on this checkout's native products."""
 from __future__ import annotations
 
-import argparse
-import os
 from pathlib import Path
-import subprocess
 import sys
 import time
 
 if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.build_observation import build_environment
 from tools.java_capsule_build import RECIPE, FIBER_IO_PROFILE, build
 from tools.java_guest.compiler import Compiler, read_only_dependency_cache, tool_inventory
 from tools.java_guest.c_failure_context import PHASE_FIXTURE_SOURCES
@@ -19,14 +15,10 @@ from tools.java_http_mixed_fixture import project, SOURCE, CASES
 from tools.java_http_mixed_node import run as node_controls, identities
 from tools.java_http_phase_fixture import WORLD
 from tools.phase2_operator_process import require
-from tools.phase3_resource_identity import file_identity, inventory, source_identity
-from tools.qualify_java_http_phases import resolve_review, component_profile, MATERIALS as PHASE_MATERIALS
-from tools.sdk_native_products_reader import MATERIALS as NATIVE_MATERIALS
-from tools import release_preparation_cli_native_products as native
-from tools.rust_capsule_build import Commands
+from tools.phase3_resource_identity import file_identity
+from tools.qualify_java_http_phases import main, resolve_review, component_profile, MATERIALS as PHASE_MATERIALS
 from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
 
-MAX_SECONDS = 1800
 CACHE_TASK = '''
 // Public pinned compiler inputs only: no Java, C, Wasm or application build.
 tasks.register('captureCompilerDependencies') {
@@ -38,25 +30,7 @@ tasks.register('captureCompilerDependencies') {
 MATERIALS = tuple(dict.fromkeys((*RECIPE, *PHASE_MATERIALS, SOURCE, WORLD,
     'tools/java_http_mixed_fixture.py', 'tools/java_http_mixed_node.py',
     'tools/qualify_java_http_mixed.py',
-    'tools/java_http_release_preparation.py', 'tools/release_preparation_cli_native_products.py')))
-
-
-def current_native(prepared):
-    record = read_json(prepared/'native-products.json')
-    current = source_identity(ROOT)
-    require(record['sourceRevision'] == native.SOURCE and current == record['source'],
-        'java-prepared-tenants-current-native-source-drift')
-    actual = {name: file_identity(ROOT/name) for name in NATIVE_MATERIALS}
-    for directory, maximum_files, maximum_bytes in (
-            ('wit', 2048, 8*1024**2), ('schemas', 256, 4*1024**2),
-            ('examples/echo-contract/wit', 128, 1024**2), ('api/proto', 128, 1024**2)):
-        observed = inventory(ROOT/directory, maximum_files=maximum_files,
-            maximum_bytes=maximum_bytes, deadline=time.monotonic()+30)
-        actual.update({directory+'/'+row['path']: {key: row[key] for key in ('sha256', 'bytes')}
-            for row in observed['files']})
-    require(len(actual) == 134 and actual == record['materials'],
-        'java-prepared-tenants-current-native-or-protocol-material-drift')
-    return {'native': current, 'materials': actual, 'equalToCompiledProducer': True}
+    'tools/java_http_release_preparation.py')))
 
 
 def compiler_cache(wasi_sdk, output, timeout):
@@ -122,7 +96,7 @@ def execute(commands, binaries, wasi_sdk, output):
             'materials': before, 'nativeProducts': products, 'capturedLibraries': captured,
             'artifact': identities(artifact), 'nodeReceipt': file_identity(output/'node/qualification.json'),
             'invocations': 10, 'authorityDenials': 1, 'httpContacts': 11,
-            'nativeRecompiledByConsumer': False, 'newGuestComponentsCompiled': 1,
+            'newGuestComponentsCompiled': 1,
             'full688Qualified': False, 'full741Qualified': False, 'lateCompletionClaimed': False,
             'limitations': ['Finite body-view/borrowed-output/partial-read/boundary/cancel controls only.',
                 'The peer observes body gating and socket closure; a stale gate is never a late-completion witness.',
@@ -136,27 +110,5 @@ def execute(commands, binaries, wasi_sdk, output):
         raise
 
 
-def run(output, prepared, wasi_sdk):
-    history = native.verify_prepared(prepared);production = current_native(prepared)
-    output = fresh(output);environment = build_environment(output)
-    if 'JAVA_HOME' in os.environ: environment['JAVA_HOME'] = os.environ['JAVA_HOME']
-    commands = Commands(ROOT, fresh(output/'commands'), environment,
-        deadline_seconds=MAX_SECONDS, command_seconds=300)
-    result = execute(commands, native.native_products(prepared), wasi_sdk, output/'campaign')
-    require(history == native.verify_prepared(prepared) and production == current_native(prepared),
-        'java-mixed-final-native-source-protocol-drift')
-    result.update(nativeProducer=history, nativeProductionSourceProof=production,
-        fixtureSource=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip())
-    write_json(output/'qualification.json', result)
-    return result
-
-
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--prepared', type=Path, required=True)
-    parser.add_argument('--wasi-sdk', type=Path, required=True)
-    args = parser.parse_args();output = args.output.resolve()
-    require(sys.platform == 'linux' and output != ROOT and ROOT not in output.parents,
-        'java-mixed-owned-linux-output-required')
-    run(output, args.prepared.resolve(strict=True), args.wasi_sdk.resolve(strict=True))
+    main(execute, __doc__)

@@ -1,16 +1,10 @@
-"""Compile, admit and invoke eight finite Buffer cases through the normal node.
-
-Compiler inputs may come from a completed engine stage of a failed diagnostic
-producer. That producer remains failed; no native case or Buffer runtime credit
-is inferred. This programme must itself typecheck, bundle, compile and execute.
-"""
+"""Build and run eight signed Buffer cases on the current toolchain."""
 from __future__ import annotations
 
 import argparse
 from contextlib import ExitStack
 import json
 from pathlib import Path
-import shutil
 import sys
 import tempfile
 import time
@@ -18,7 +12,7 @@ import time
 if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools import java_phase_native_products as host
+from tools.qualify_typescript_dependencies import prepared_native, stage_native, staged_unchanged
 from tools import typescript_buffer_fixture as fixture
 from tools import typescript_standard_clock_probe as clocks
 from tools.build_observation import build_environment
@@ -37,7 +31,6 @@ from tools.typescript_guest.build import build
 from tools.typescript_guest.runtime_profile import IMPORT_PROFILE
 
 SERVICE = 'examples/my-greeting'
-PRODUCTS = ('latent', 'latentd', 'capsule_contracts', 'package', 'capsule_authoring')
 
 
 def build_evidence(artifact):
@@ -173,29 +166,20 @@ def execute(artifact, native, output, *, cases=fixture.CASES, scope=None):
         raise
 
 
-def qualify(output, tools, engine, splicer, prepared_native):
-    output, tools, engine, splicer, prepared_native = (
-        Path(path).resolve() for path in (output, tools, engine, splicer, prepared_native))
+def qualify(output, tools, engine, splicer, prepared):
+    output, tools, engine, splicer, prepared = (
+        Path(path).resolve() for path in (output, tools, engine, splicer, prepared))
     require(output != ROOT and ROOT not in output.parents, 'buffer-output-outside-checkout')
     require(all(output != path and output not in path.parents and path not in output.parents
-        for path in (tools, engine, splicer, prepared_native)), 'buffer-input-output-separation')
-    original_native = host.verify_prepared(prepared_native)
-    originals = host.native_products(prepared_native)
-    require(set(originals) == set(PRODUCTS), 'buffer-normal-five-host-products')
+        for path in (tools, engine, splicer, prepared)), 'buffer-input-output-separation')
+    originals, original_native = prepared_native(prepared)
     output = fresh(output)
     stage = 'normal-project-capture'
     try:
         app = fixture.project(output/'application')
         source = inventory(snapshot(app))
         write_json(output/'native-inputs.json', original_native)
-        selected = fresh(output/'selected-native')
-        binaries = {name: selected/name for name in PRODUCTS}
-        for name, original in originals.items():
-            shutil.copyfile(original, binaries[name])
-            binaries[name].chmod(0o700)
-        identities = {name: file_identity(path, 512*1024**2) for name, path in originals.items()}
-        require(identities == {name: file_identity(path, 512*1024**2) for name, path in binaries.items()},
-            'buffer-host-copy-byte-identity')
+        binaries = stage_native(originals, output/'selected-native', original_native['nativeProducts'])
         stage = 'normal-typecheck-bundle-component-package'
         artifact = build(app, output/'build', binaries['capsule_contracts'], binaries['package'],
             'https://github.com/KirilsTurkins/latent-service-fabric', tools=tools,
@@ -203,8 +187,8 @@ def qualify(output, tools, engine, splicer, prepared_native):
             runtime_splicer=splicer/'splicer', runtime_splicer_receipt=splicer/'splicer-input.json')
         stage = 'eight-signed-standalone-invocations'
         observed = execute(artifact, binaries, output/'node')
-        require(host.verify_prepared(prepared_native) == original_native
-            and identities == {name: file_identity(path, 512*1024**2) for name, path in binaries.items()}
+        require(prepared_native(prepared)[1] == original_native
+            and staged_unchanged(binaries, original_native)
             and source == inventory(snapshot(app)), 'buffer-original-inputs-unchanged')
         result = {'schemaVersion': 'latent.typescript.signed-buffer-subset.v1', 'status': 'passed',
             'fullTicketQualification': False, 'sourceIdentityDigest': digest(source),

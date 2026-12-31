@@ -1,22 +1,22 @@
 {
-  "kind":"workflow",
-  "policy":{
-    "concurrency":{
-      "cancel-in-progress":false,
-      "group":"java-checkpoint-gc-${{ github.ref }}"
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "java-checkpoint-gc-${{ github.ref }}"
     },
-    "name":"Java parked continuation GC witnesses",
-    "on":{
-      "workflow_dispatch":null
+    "name": "Java parked continuation GC witnesses",
+    "on": {
+      "workflow_dispatch": null
     },
-    "permissions":{
-      "contents":"read"
+    "permissions": {
+      "contents": "read"
     }
   },
-  "requiredJobs":[
+  "requiredJobs": [
     "gc-roots"
   ],
-  "reviewReason":"Build the ordinary host from the selected checkout and verify parked Java roots plus completed thread collection with the same binaries.",
-  "schemaVersion":"latent.ci.contracts.v1",
-  "workflow":".github/workflows/java-checkpoint-gc.yml"
+  "reviewReason": "Compile ordinary native products alongside the Java collection and dependency checks and verify their identity again after the signed calls.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/java-checkpoint-gc.yml"
 }

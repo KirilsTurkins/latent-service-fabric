@@ -6,6 +6,12 @@ timer goroutines. In the draining case, return the root result while an
 accepted child still owns a timer. Neither case should let the node report a successful invocation while
 the timer is pending.
 
+Use the [signed stop check](../../tools/qualify_go_node_stop.py) as an
+unprivileged user on Linux. Pass the [current Go template bundle](../testing/guest-runtime-checks.md#reuse-the-matching-build)
+with `--native-qualification` and a fresh directory outside the checkout
+with `--output`. The check builds the timer component and uses the same
+verified binaries for shutdown and restart.
+
 ## Confirm shutdown
 
 1. Invoke the signed component. Check that the caller is still waiting and

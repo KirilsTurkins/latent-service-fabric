@@ -296,10 +296,21 @@ class PrivateEntryFrames(unittest.TestCase):
         self.assertTrue(all('run' not in step for step in steps[index+1:]))
         cache = next(step for step in steps if 'rust-cache@' in step.get('uses', ''))
         self.assertIs(cache['with']['save-if'], False)
-        from tools.tests.qualification_selection import check_http_upload
         retained = steps[index+2]
         self.assertEqual(retained['id'], 'upstream_observations')
-        check_http_upload(self, steps[index+1], 'go', retained['uses'])
+        reports = steps[index+1]
+        self.assertEqual(reports['uses'], retained['uses'])
+        self.assertEqual(reports['if'], "startsWith(github.head_ref, 'sdk/') || "
+                         "(github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))")
+        paths = [name + '/qualification.json' for name in
+                 ('go-standard-http-signed', 'go-http-adversarial', 'go-http-libraries')]
+        paths.extend('go-' + group + '-result/receipt.json'
+                     for group in ('admission', 'queued', 'managed-timers', 'synchronization'))
+        self.assertEqual(reports['with'], {
+            'name': 'sdk-http-go-${{ github.sha }}',
+            'path': ''.join('${{ runner.temp }}/' + path + '\n' for path in paths),
+            'if-no-files-found': 'error', 'retention-days': 7,
+        })
         artifacts = retained['with']['path']
         selected = [line.strip() for line in artifacts.splitlines() if 'go-entry-private-frames/' in line]
         self.assertEqual(selected, ['${{ runner.temp }}/go-entry-private-frames/observation.json',

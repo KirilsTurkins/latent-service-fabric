@@ -21,7 +21,6 @@ development-rust-http-combined = ["development-test-node", "latent-wasmtime/deve
 development-rust-worker-http = ["development-test-node", "latent-wasmtime/development-rust-worker-http", "latent-packaging/development-rust-worker-http"]
 development-outbound-streams = ["latent-streams/development-outbound"]
 rust-thread-trap-diagnostic = ["latent-wasmtime/rust-thread-trap-diagnostic"]
-java-checkpoint-gc-trap-diagnostic = ["latent-wasmtime/java-checkpoint-gc-trap-diagnostic"]
 
 [lints]
 workspace = true

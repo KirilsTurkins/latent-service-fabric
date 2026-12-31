@@ -195,42 +195,19 @@ class PreparedInputsTests(unittest.TestCase):
                     self.prepare()
                 command.assert_not_called()
 
-    def test_missing_measurement_feature_is_not_the_all_features_profile(self):
-        for record in self.records[:-1]:
-            record["features"] = []
-        self.write_inventory()
-        with self.assertRaisesRegex(inputs.InputError, "feature"):
-            self.prepare()
-
-    def test_network_witness_closure_is_exact_before_any_preparation(self):
+    def test_all_products_must_match_the_reviewed_feature_set(self):
         inputs.inventory_inputs(self.inventory, self.repo)
-        for mutation in ("missing", "duplicate", "foreign"):
-            with self.subTest(mutation=mutation):
-                for record in self.records[:-1]:
-                    record["features"] = list(inputs.FEATURES)
-                features = self.records[0]["features"]
-                if mutation == "missing":
-                    features.remove("development-go-network-read-witness")
-                elif mutation == "duplicate":
-                    features.append("development-go-network-read-witness")
-                else:
-                    features.append("unreviewed-extra-feature")
-                self.write_inventory()
-                with self.assertRaisesRegex(inputs.InputError, "incompatible-cargo-feature-sets"):
-                    inputs.inventory_inputs(self.inventory, self.repo)
-
-    def test_previous_feature_closure_is_not_the_current_profile(self):
-        for previous in ([name for name in inputs.FEATURES if name != "development-go-network-read-witness"],
-                         ["aot-test-timings"],
-                         ["aot-test-timings", "development-test-host", "java-guest-diagnostic"],
-                         ["aot-test-timings", "development-clock-fixture", "development-test-host",
-                          "java-guest-diagnostic"],
-                         ["aot-test-timings", "development-clock-fixture", "development-local-service-fixture",
-                          "development-rust-http-combined", "development-test-host", "java-checkpoint-gc-trap-diagnostic",
-                          "java-guest-diagnostic", "rust-thread-trap-diagnostic"]):
-            with self.subTest(features=previous):
-                for record in self.records[:-1]:
-                    record["features"] = previous
+        expected = list(inputs.FEATURES)
+        for label, changed, all_products in (
+            ("empty", [], True),
+            ("incomplete", expected[1:], True),
+            ("mixed", [name for name in expected if name != "development-go-network-read-witness"], False),
+            ("duplicate", expected + expected[-1:], False),
+            ("foreign", expected + ["unreviewed-extra-feature"], False),
+        ):
+            with self.subTest(case=label):
+                for i, record in enumerate(self.records[:-1]):
+                    record["features"] = changed if all_products or i == 0 else expected
                 self.write_inventory()
                 with self.assertRaisesRegex(inputs.InputError, "incompatible-cargo-feature-sets"):
                     self.prepare()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -69,6 +70,16 @@ def native(commands, output, pins):
         "tupleRole": "ordinary-defaults", "features": [], "hostAbiProfile": "lsf-host-abi-phase3-v5",
         "wasmtimeVersion": versions[0], "head": head, "tree": tree, "sourceIdentity": before, "binaries": products})
     return frozen, receipt
+
+
+def build_current_native(commands, output):
+    commands.environment.update(CARGO_TARGET_DIR=os.environ.get('CARGO_TARGET_DIR', str(ROOT / 'target')),
+        CARGO_PROFILE_DEV_DEBUG='0', CARGO_PROFILE_TEST_DEBUG='0', CARGO_INCREMENTAL='0')
+    pins = tomllib.loads((ROOT / 'tools/toolchain.toml').read_text())
+    directory, receipt = native(commands, output, pins)
+    binaries = {name: directory / name for name in PRODUCTS}
+    verify = partial(ordinary_tuple, receipt, binaries)
+    return binaries, verify(), verify
 
 
 def signed_views(commands, output, artifacts):

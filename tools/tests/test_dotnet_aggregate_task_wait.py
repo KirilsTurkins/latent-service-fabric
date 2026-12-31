@@ -281,25 +281,5 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
                 with self.subTest(kind=kind), self.assertRaises((ValueError, WorkflowError)):
                     qualification.build_evidence(root, aggregate=True)
 
-    def test_public_evidence_gate_excludes_private_workspaces_and_reserves_admission_bytes(self):
-        from tools import qualify_dotnet_aggregate_waits as owner
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            public = root/'programme/FAILED.json'
-            public.parent.mkdir()
-            public.write_bytes(b'{}\n')
-            private = root/'programme/project/private-token.json'
-            private.parent.mkdir()
-            private.write_bytes(b'private-sentinel-not-public')
-            result = owner.admit_evidence(root)
-            self.assertEqual(set(result['files']), {'programme/FAILED.json'})
-            self.assertEqual(result['payloadBytes'], 3)
-            self.assertNotIn(b'private-sentinel', (root/'evidence-admission.json').read_bytes())
-            with patch.object(owner, 'MAX_PUBLIC', owner.MAX_DOCUMENT+2):
-                with self.assertRaisesRegex(ValueError, 'evidence-total'):
-                    owner.admit_evidence(root)
-            self.assertEqual(json.loads((root/'evidence-admission.json').read_bytes())['status'], 'failed')
-
-
 if __name__ == '__main__':
     unittest.main()

@@ -1,4 +1,4 @@
-"""One fresh captured Java phase component using authenticated V7 native products."""
+"""Compile and run the Java HTTP phase checks on the current ordinary node."""
 from __future__ import annotations
 
 import argparse
@@ -21,7 +21,7 @@ from tools.java_guest.c_failure_context import PHASE_FIXTURE_SOURCES as FIXTURE_
 from tools.java_http_client import PHASE_PROFILE_ID
 from tools.java_http_phase_fixture import project, SOURCE, WORLD
 from tools.java_http_phase_node import run as node_controls
-from tools.wait_runtime_native_products import native_products, verify_prepared
+from tools.qualify_java_server_lifecycle_suite import build_current_native
 from tools.java_http_tenant_node import run as tenant_controls
 from tools.java_standard_http_library import COORDINATE, ORIGINAL_JAR, compiler_cache
 from tools.qualify_java_published_http import PRIMARY, CHILD, PUBLISHED_CHECKSUMS, selected_jars
@@ -33,9 +33,8 @@ from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json
 MAX_SECONDS = 1800
 MATERIALS = tuple(dict.fromkeys((*RECIPE, SOURCE, WORLD,
     'tools/java_http_phase_fixture.py', 'tools/java_http_phase_node.py', 'tools/http_phase_wit.py',
-    'tools/qualify_java_http_phases.py', 'tools/java_phase_native_products.py',
-    'tools/http_phase_native_products.py', 'tools/http_tenant_native_products.py',
-    'tools/sdk_native_products_reader.py', 'tools/wait_runtime_native_products.py',
+    'tools/qualify_java_http_phases.py', 'tools/qualify_java_server_lifecycle.py',
+    'tools/qualify_java_server_lifecycle_suite.py',
     'tools/java_http_tenant_node.py', 'tools/qualify_resource_tenants.py',
     'tools/resource_tenant_node.py', 'tools/java_server_tenants.py',
     'tools/java_replay_materials.py', 'tools/java_standard_http_library.py',
@@ -109,24 +108,22 @@ def resolve_review(commands, app, candidate):
         'normalDependencyReview': True, 'sdkLockDigest': digest(sdk)}
 
 
-def native_source(prepared):
-    record = read_json(prepared/'native-products.json')
-    current = source_identity(ROOT)
-    require(current == record['source'], 'java-phase-current-native-production-source-drift')
-    selected = {name: identity for name, identity in record['materials'].items()
-        if name.startswith(('wit/', 'schemas/', 'examples/echo-contract/wit/'))
-        or name == '.cargo/managed-guest.toml'}
-    actual = {'.cargo/managed-guest.toml': file_identity(ROOT/'.cargo/managed-guest.toml')}
-    for directory, maximum_files, maximum_bytes in (
-            ('wit', 2048, 8*1024**2), ('schemas', 256, 4*1024**2),
-            ('examples/echo-contract/wit', 128, 1024**2)):
+def native_source():
+    """Cover the WIT, protocol and schema sources outside the native source inventory."""
+    directories = (('wit', 2048, 8*1024**2), ('schemas', 256, 4*1024**2),
+                   ('examples/echo-contract/wit', 128, 1024**2), ('api/proto', 128, 1024**2))
+    names = ('.cargo/managed-guest.toml', 'tools/toolchain.toml', 'tools/build_observation.py',
+             'tools/build_process.py', 'tools/build_process_linux.py', 'tools/rust_capsule_build.py')
+    tracked = subprocess.check_output(['git', 'ls-files', '-z', '--', *names,
+        *(d for d, _, _ in directories)], cwd=ROOT, timeout=30).decode().split('\0')
+    actual = {name: file_identity(ROOT/name) for name in names}
+    for directory, maximum_files, maximum_bytes in directories:
         observed = inventory(ROOT/directory, maximum_files=maximum_files,
             maximum_bytes=maximum_bytes, deadline=time.monotonic()+30)
         actual.update({directory+'/'+row['path']: {key: row[key] for key in ('sha256', 'bytes')}
                        for row in observed['files']})
-    require(len(selected) == 107 and selected == actual,
-            'java-phase-current-native-auxiliary-input-drift')
-    return {'native': current, 'auxiliaryInputs': selected, 'equalToCompiledProducer': True}
+    require(set(actual) == set(filter(None, tracked)), 'java-http-auxiliary-input-drift')
+    return {'native': source_identity(ROOT), 'auxiliaryInputs': actual}
 
 
 def component_profile(artifact, reason='java-phase-actual-selected-profile-drift'):
@@ -199,29 +196,41 @@ def execute(commands, binaries, wasi_sdk, output):
         raise
 
 
-def run(output, prepared, wasi_sdk):
-    history = verify_prepared(prepared);source = native_source(prepared)
-    output = fresh(output);environment = build_environment(output)
-    if 'JAVA_HOME' in os.environ: environment['JAVA_HOME'] = os.environ['JAVA_HOME']
+def run_current(exercise, output, wasi_sdk, **options):
+    """Build the five ordinary products once and verify them on both sides of the signed calls."""
+    require(sys.platform == 'linux', 'java-http-linux-required')
+    output = output.resolve()
+    wasi_sdk = wasi_sdk.resolve(strict=True)
+    require(all(output != p and p not in output.parents and output not in p.parents
+                for p in (ROOT, wasi_sdk)), 'java-http-separate-output-required')
+    source = native_source()
+    output = fresh(output)
+    environment = build_environment(output)
+    if 'JAVA_HOME' in os.environ:
+        environment['JAVA_HOME'] = os.environ['JAVA_HOME']
     commands = Commands(ROOT, fresh(output/'commands'), environment,
-        deadline_seconds=MAX_SECONDS, command_seconds=300)
-    result = execute(commands, native_products(prepared), wasi_sdk, output/'campaign')
-    require(history == verify_prepared(prepared) and source == native_source(prepared),
-            'java-phase-final-prepared-source-drift')
-    result.update(schemaVersion='latent.java.http-phase-replay.v1', nativeSource=history,
-        nativeProductionSourceProof=source, nativeRecompiledByConsumer=False,
-        fixtureSource=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip())
-    write_json(output/'qualification.json', result)
+        deadline_seconds=MAX_SECONDS, command_seconds=600)
+    binaries, origin, verify = build_current_native(commands, output)
+    require(read_json(output/'native/native-tuple.json')['sourceIdentity'] == source['native']
+            and native_source() == source, 'java-http-native-build-drift')
+    result = exercise(commands, binaries, wasi_sdk, output/'campaign', **options)
+    require(verify() == origin and native_source() == source,
+            'java-http-final-native-source-or-product-drift')
+    write_json(output/'qualification.json', {**result, 'nativeOrigin': origin,
+        'nativeProductionSourceProof': source, 'nativeProductsBuilt': len(binaries)})
     return result
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(exercise, description, *, compiler_cache_option=False):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--prepared', type=Path, required=True)
     parser.add_argument('--wasi-sdk', type=Path, required=True)
+    if compiler_cache_option:
+        parser.add_argument('--compiler-cache', type=Path, dest='selected_cache')
     args = parser.parse_args()
-    output = args.output.resolve()
-    require(sys.platform == 'linux' and output != ROOT and ROOT not in output.parents,
-            'java-phase-owned-linux-output-required')
-    run(output, args.prepared.resolve(strict=True), args.wasi_sdk.resolve(strict=True))
+    result = run_current(exercise, **vars(args))
+    print(result['status'])
+
+
+if __name__ == '__main__':
+    main(execute, __doc__)

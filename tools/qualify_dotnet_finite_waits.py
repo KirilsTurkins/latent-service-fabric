@@ -1,4 +1,4 @@
-"""One fresh captured finite Task.Wait component on authenticated .7 products."""
+"""One fresh captured finite Task.Wait component on the current managed template products."""
 from __future__ import annotations
 import argparse
 from pathlib import Path
@@ -9,15 +9,13 @@ if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import dotnet_finite_wait_fixture as fixture, dotnet_finite_wait_node as node
-from tools import wasmtime_48_0_7_native_products as products
 from tools.dotnet_guest import task_wait, runtime
 from tools.dotnet_guest.build import RECIPE, build
 from tools.dotnet_guest.compiler import runtime_inputs
 from tools.guest_compatibility_build import HOST_MANIFESTS, declared_host_abi
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity, source_identity
-from tools.java_replay_materials import git_source_identity
-from tools.qualify_sdk_scratch import package_identity
+from tools.qualify_sdk_scratch import native_products, package_identity
 from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_file, read_json, snapshot, write_json
 
 DECLARATIONS = (runtime.CLOCK, runtime.ACTIVATION, runtime.WALL, runtime.RANDOM)
@@ -25,7 +23,6 @@ MATERIALS = tuple(sorted(set((*RECIPE,
     'tools/qualify_dotnet_finite_waits.py', 'tools/dotnet_finite_wait_fixture.py',
     'tools/dotnet_finite_wait_node.py', fixture.LIBRARY,
     'tools/dotnet_task_runtime_fixture.py', 'tools/dotnet_task_runtime_probe.py',
-    'tools/wasmtime_48_0_7_native_products.py', 'tools/sdk_native_products_reader.py', 'tools/java_replay_materials.py',
     'tools/dotnet_resource_runtime_node.py', 'tools/dotnet_resource_runtime_fixture.py',
     'tools/dotnet_resource_timer_observer.py', 'tools/resource_tenant_node.py',
     'tools/resource_runtime_node.py', 'tools/go_node_stop_probe.py', 'tools/go_node_stop_timer_observer.py',
@@ -44,12 +41,6 @@ MATERIALS = tuple(sorted(set((*RECIPE,
 def recipe_inputs(artifact):
     host=HOST_MANIFESTS[declared_host_abi(read_json(artifact/'surface.json'))]
     return inventory({n:read_file(ROOT/n) for n in {*RECIPE,host}})
-
-
-def current_native_source(selected_products=products):
-    current=source_identity(ROOT)
-    require(current==git_source_identity(selected_products.SOURCE), 'finite-wait-current-native-source-must-match-producer')
-    return current
 
 
 def build_evidence(artifact, *, aggregate: bool=False):
@@ -105,26 +96,23 @@ def build_evidence(artifact, *, aggregate: bool=False):
 
 def qualify(native_directory, tools, output, *, aggregate: bool=False):
     require(type(aggregate) is bool, 'finite-wait-closed-owner-selection')
-    selected_fixture, selected_products=fixture,products
-    selected_materials=MATERIALS
+    selected_fixture = fixture
+    selected_materials = MATERIALS
     if aggregate:
         from tools import dotnet_aggregate_wait_fixture as selected_fixture
-        from tools import wasmtime_48_0_7_v10_native_products as selected_products
-        selected_materials=tuple(sorted(set((*MATERIALS,
-            'tools/qualify_dotnet_aggregate_waits.py', 'tools/dotnet_aggregate_wait_fixture.py',
-            selected_fixture.LIBRARY, 'tools/dotnet_published_task_fixture.py',
-            'tools/wasmtime_48_0_7_v10_native_products.py'))))
+        selected_materials = tuple(sorted(set((*MATERIALS, 'tools/dotnet_aggregate_wait_fixture.py',
+            selected_fixture.LIBRARY, 'tools/dotnet_published_task_fixture.py'))))
     require(sys.platform=='linux' and sys.version_info>=(3,13), 'finite-wait-linux-python313')
     native_directory, tools = (Path(p).resolve(strict=True) for p in (native_directory,tools))
     output=Path(output).absolute()
     require(output!=ROOT and ROOT not in output.parents and output not in ROOT.parents
         and all(output!=p and output not in p.parents and p not in output.parents for p in (native_directory,tools)),
         'finite-wait-separated-inputs')
-    compiled=selected_products.verify_prepared(native_directory); native=selected_products.native_products(native_directory)
+    native, compiled = native_products(native_directory, 'dotnet')
     for path in native.values(): path.chmod(0o700)
     output=fresh(output)
     source=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,timeout=10).decode().strip()
-    materials={n:file_identity(ROOT/n) for n in selected_materials}; current=current_native_source(selected_products)
+    materials={n:file_identity(ROOT/n) for n in selected_materials}; current=source_identity(ROOT)
     runtime_source=runtime_inputs(ROOT)
     require(read_file(tools/'runtime-inputs.json')==runtime_source, 'finite-wait-current-installer-runtime-inputs')
     installation={n:file_identity(tools/n,16*1024**2) for n in ('INSTALL-COMPLETE.json','runtime-inputs.json','wasi-sdk.json')}
@@ -156,7 +144,7 @@ def qualify(native_directory, tools, output, *, aggregate: bool=False):
         stage='signed-admitted-finite-waits-and-pending-root-terminals'
         actual=node.run(artifact,native,output/'node',**({'aggregate':True} if aggregate else {}))
         require(actual['status']=='passed' and len(actual['cases'])==(14 if aggregate else 18)
-            and inventory(snapshot(app))==captured and selected_products.verify_prepared(native_directory)==compiled
+            and inventory(snapshot(app))==captured and native_products(native_directory, 'dotnet')[1]==compiled
             and source_identity(ROOT)==current and runtime_inputs(ROOT)==runtime_source
             and read_file(tools/'runtime-inputs.json')==runtime_source
             and installation=={n:file_identity(tools/n,16*1024**2) for n in installation}
@@ -172,5 +160,7 @@ def qualify(native_directory, tools, output, *, aggregate: bool=False):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    for name in ('native','tools','output'):parser.add_argument('--'+name,type=Path,required=True)
-    args=parser.parse_args();print(qualify(args.native,args.tools,args.output)['status'])
+    for name in ('native-qualification','tools','output'):parser.add_argument('--'+name,type=Path,required=True)
+    parser.add_argument('--aggregate', action='store_true', help='Run the aggregate Task.WaitAll cases')
+    args=parser.parse_args()
+    print(qualify(args.native_qualification, args.tools, args.output, aggregate=args.aggregate)['status'])

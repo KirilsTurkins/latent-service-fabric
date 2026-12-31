@@ -1,22 +1,22 @@
 {
-  "kind":"workflow",
-  "policy":{
-    "concurrency":{
-      "cancel-in-progress":false,
-      "group":"java-dependency-checkpoints-${{ github.ref }}"
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "java-dependency-checkpoints-${{ github.ref }}"
     },
-    "name":"Java published dependency checkpoints",
-    "on":{
-      "workflow_dispatch":null
+    "name": "Java published dependency checkpoints",
+    "on": {
+      "workflow_dispatch": null
     },
-    "permissions":{
-      "contents":"read"
+    "permissions": {
+      "contents": "read"
     }
   },
-  "requiredJobs":[
+  "requiredJobs": [
     "dependency-checkpoints"
   ],
-  "reviewReason":"Build the ordinary native tools from the selected checkout and exercise all six signed dependency checkpoints.",
-  "schemaVersion":"latent.ci.contracts.v1",
-  "workflow":".github/workflows/java-dependency-checkpoints.yml"
+  "reviewReason": "Compile ordinary native products alongside the Java collection and dependency checks and verify their identity again after the signed calls.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/java-dependency-checkpoints.yml"
 }
