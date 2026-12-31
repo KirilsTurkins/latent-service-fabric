@@ -20,22 +20,6 @@ from tools.rust_capsule_project import ROOT, read_json, snapshot
 from tools.standard_http.peer import Peer
 
 
-from tools.tests.test_sdk_scratch_qualification import historical_security_actions
-
-
-def historical_checkout(value):
-    """Authenticate the current action before the exact historical pin inverse."""
-    value = historical_security_actions(value)
-    prefix = 'KirilsTurkins/lsf-checkout@'
-    current = prefix + '4d310727149d3abacc52b5dcb0a1c4d18b345d13'
-    previous = prefix + 'c3024dfac542bb46ebccc7829ddf1f95e0be8da9'
-    if type(value) is bytes:
-        prefix, current, previous = (item.encode('ascii') for item in (prefix, current, previous))
-    if type(value) not in (str, bytes) or not value.count(current) or value.count(prefix) != value.count(current):
-        raise AssertionError('historical-workflow-exact-current-checkout-required')
-    return value.replace(current, previous)
-
-
 class DotnetHttpMixed(unittest.TestCase):
     def test_tenant_configuration_preserves_limits_and_uses_independent_http_not_aliases(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -102,36 +86,6 @@ class DotnetHttpMixed(unittest.TestCase):
             else:value['counters'] = []
             client.call.return_value = changed
             with self.subTest(mutation=mutation), self.assertRaises(WorkflowError):node.usage(client, {'name': 'owned'})
-
-    def test_manual_only_selector_restores_entire_previous_workflow_without_any_step_changes(self):
-        from tools.ci_lane_inventory import workflow_model
-        value = workflow_model(historical_checkout((ROOT/'.github/workflows/dotnet-published-http.yml').read_text()))
-        diagnostic = value['on']['workflow_dispatch']['inputs'].pop('periodic_diagnostic')
-        self.assertEqual(diagnostic['type'], 'boolean');self.assertIs(diagnostic['default'], False)
-        diagnostic_job = value['jobs'].pop('periodic-diagnostic')
-        self.assertEqual(diagnostic_job['if'], "github.event_name == 'workflow_dispatch' && inputs.periodic_diagnostic && !inputs.owner_capacity && !inputs.mixed_content && !inputs.fresh_component")
-        for old_job in ('owner-capacity', 'mixed-content', 'published-http', 'exact-component'):
-            self.assertTrue(value['jobs'][old_job]['if'].endswith(' && !inputs.periodic_diagnostic'))
-            value['jobs'][old_job]['if'] = value['jobs'][old_job]['if'].removesuffix(' && !inputs.periodic_diagnostic')
-        capacity = value['on']['workflow_dispatch']['inputs'].pop('owner_capacity')
-        self.assertEqual(capacity['type'], 'boolean');self.assertIs(capacity['default'], False)
-        capacity_job = value['jobs'].pop('owner-capacity')
-        self.assertEqual(capacity_job['if'], "github.event_name == 'workflow_dispatch' && inputs.owner_capacity")
-        for old_job in ('mixed-content', 'published-http', 'exact-component'):
-            self.assertTrue(value['jobs'][old_job]['if'].endswith(' && !inputs.owner_capacity'))
-            value['jobs'][old_job]['if'] = value['jobs'][old_job]['if'].removesuffix(' && !inputs.owner_capacity')
-        selection = value['on']['workflow_dispatch']['inputs'].pop('mixed_content')
-        self.assertEqual(selection['type'], 'boolean');self.assertIs(selection['default'], False)
-        job = value['jobs'].pop('mixed-content')
-        self.assertEqual(job['if'], "github.event_name == 'workflow_dispatch' && inputs.mixed_content")
-        self.assertEqual(value['jobs']['published-http']['if'],
-            "github.event_name == 'workflow_dispatch' && inputs.fresh_component && !inputs.mixed_content")
-        self.assertEqual(value['jobs']['exact-component']['if'],
-            "(github.event_name != 'workflow_dispatch' || !inputs.fresh_component) && !inputs.mixed_content")
-        value['jobs']['published-http']['if'] = "github.event_name == 'workflow_dispatch' && inputs.fresh_component"
-        value['jobs']['exact-component']['if'] = "github.event_name != 'workflow_dispatch' || !inputs.fresh_component"
-        self.assertEqual(hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-            'be7b04874a1e666ffe5816c7908b9e0af681a03bc3057c585c62f9cfccad8441')
 
     def test_project_keeps_normal_sdk_authoritative_wit_and_all_original_limits(self):
         with tempfile.TemporaryDirectory() as temporary:

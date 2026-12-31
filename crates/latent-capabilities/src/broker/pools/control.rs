@@ -560,6 +560,25 @@ fn charge(owner: &Inner, kind: Kind, bytes: usize) -> Result<JobCharge, Platform
         changed: Arc::clone(&owner.changed),
     })
 }
+fn drained(owner: &Inner) -> bool {
+    // The full diagnostics snapshot takes the admission lock and inspects
+    // every client. Only shutdown needs to decide whether to exit.
+    owner.closed.load(Ordering::Acquire)
+        && owner.snapshot().is_ok_and(|snapshot| {
+            snapshot.closed
+                && snapshot.connections == 0
+                && snapshot.pending_requests == 0
+                && snapshot.running_requests == 0
+        })
+        && owner
+            .control
+            .tasks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .all(Option::is_none)
+}
+
 pub(super) fn start(inner: &Arc<Inner>) {
     inner.control.owners.store(1, Ordering::Release);
     let owner = Arc::clone(inner);
@@ -577,15 +596,10 @@ pub(super) fn start(inner: &Arc<Inner>) {
             changed.as_mut().enable();
             reap(&owner).await;
             owner.maintain();
-            if let Ok(snapshot) = owner.snapshot() {
-                let joined = owner.control.tasks.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .iter().all(Option::is_none);
-                if snapshot.closed && joined && snapshot.connections == 0 && snapshot.pending_requests == 0
-                    && snapshot.running_requests == 0 {
-                    owner.changed.notify_waiters();
-                    guard.finished = true;
-                    break;
-                }
+            if drained(&owner) {
+                owner.changed.notify_waiters();
+                guard.finished = true;
+                break;
             }
             tokio::select! { () = &mut changed => {}, () = tokio::time::sleep(Duration::from_millis(25)) => {} }
         }

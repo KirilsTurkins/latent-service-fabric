@@ -34,15 +34,29 @@ for (const [location, expected] of Object.entries(lock.packages)) {
 const npmRoot = path.join(root, 'toolchain/node_modules/npm');
 const npmRequire = createRequire(path.join(npmRoot, 'package.json'));
 const semver = npmRequire('semver');
+// Only these two replacement packages still declare glob 14. Check their
+// upstream ranges and the exact installed override independently.
+const globConsumers = new Map([
+  ['@npmcli/map-workspaces', '^14.0.5'],
+  ['@npmcli/package-json', '^14.0.3'],
+]);
 for (const pin of source.patches) {
   const local = createRequire(path.join(npmRoot, 'node_modules', pin.name, 'package.json'));
   for (const [dependency, range] of Object.entries(pin.dependencies)) {
     const target = read(`toolchain/node_modules/npm/node_modules/${dependency}/package.json`);
-    assert.ok(semver.satisfies(target.version, range), `Unexpected dependency version: ${pin.name} -> ${dependency}`);
+    let required = range;
+    if (dependency === 'glob') {
+      assert.equal(globConsumers.get(pin.name), range);
+      globConsumers.delete(pin.name);
+      required = toolchain.overrides.glob;
+      assert.equal(target.version, required);
+    }
+    assert.ok(semver.satisfies(target.version, required), `Unexpected dependency version: ${pin.name} -> ${dependency}`);
     assert.equal(fs.realpathSync(local.resolve(dependency)), fs.realpathSync(npmRequire.resolve(dependency)),
       `Unexpected dependency path: ${pin.name} -> ${dependency}`);
   }
 }
+assert.equal(globConsumers.size, 0, 'Missing bundled glob consumer');
 for (const [consumer, dependency] of [['socks', 'ip-address'], ['minimatch', 'brace-expansion'], ['brace-expansion', 'balanced-match'],
   ['@npmcli/query', 'postcss-selector-parser'], ['postcss-selector-parser', 'util-deprecate']]) {
   const consumerRequire = createRequire(npmRequire.resolve(consumer));

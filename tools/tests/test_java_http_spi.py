@@ -9,7 +9,7 @@ from tools import java_http_spi_fixture as fixture, java_http_spi_node as node
 from tools import qualify_java_http_spi as campaign
 from tools.phase2_operator_process import WorkflowError
 from tools.rust_capsule_project import ROOT, read_json, digest
-from tools.tests.test_java_scratch_wiring import historical_package_sources, original_compiler_parent
+from tools.tests.test_java_scratch_wiring import model
 
 
 def response(mode, selected):
@@ -160,116 +160,22 @@ class JavaSpiComponentIdentityFence(unittest.TestCase):
 
 
 class JavaSpiManualWorkflow(unittest.TestCase):
-    def test_explicit_false_selector_restores_entire_baseline_and_duplicates_only_same_spi_job(self):
-        import subprocess
-        import yaml
-        name = '.github/workflows/java-guest-feasibility.yml'
-        old = yaml.safe_load(subprocess.check_output(['git', 'show',
-            'aa56bdebad8c12f20acce4ec4ecfeca73cf554be:'+name], cwd=ROOT, text=True))
-        # Apply only the exact reviewed action identity migrations; every other
-        # baseline field is still compared after the existing selector inversion.
-        java_steps = [step for job in old['jobs'].values() for step in job.get('steps', [])
-                      if step.get('uses', '').startswith('actions/setup-java@')]
-        self.assertTrue(java_steps)
-        for step in java_steps:
-            self.assertEqual(step['uses'], 'actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6')
-            step['uses'] = 'KirilsTurkins/lsf-setup-java@8aaa4ea8191b36cb3f394e91d099da0d31dc02c2'
-        action_migrations = {
-            'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1': 'KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13',
-            'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97': 'KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee',
-            'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333': 'KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389',
-            'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9': 'KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc',
-            'Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6': 'KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334',
-            'bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613': 'KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce',
-        }
-        migrated = set()
-        for job in old['jobs'].values():
-            for step in job.get('steps', []):
-                reference = step.get('uses')
-                if reference in action_migrations:
-                    step['uses'] = action_migrations[reference]
-                    migrated.add(reference)
-        self.assertEqual(migrated, set(action_migrations))
-        from tools.tests.test_sdk_scratch_qualification import historical_toolchain, historical_action_repositories
-        selected = historical_package_sources(yaml.safe_load(
-            historical_toolchain(historical_action_repositories((ROOT/name).read_text()))))
-        from tools.tests.qualification_selection import restore_java_pre_tooling_view
-        restore_java_pre_tooling_view(self, selected)
-        private = selected[True]['workflow_dispatch']['inputs'].pop('public_fiber_private_scalar_llvm')
-        self.assertEqual(private['type'], 'boolean');self.assertIs(private['default'], False)
-        clause = " && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_private_scalar_llvm)"
-        for name in ('compiler-component', 'dependency-ingestion', 'http-public-spi'):
-            self.assertEqual(selected['jobs'][name]['if'].count(clause), 1)
-            selected['jobs'][name]['if'] = selected['jobs'][name]['if'].replace(clause, '', 1)
-        self.assertEqual(selected['jobs']['public-fiber-assembly']['if'],
-            "${{ github.event_name == 'workflow_dispatch' && (inputs.public_fiber_assembly || inputs.public_fiber_derived_llvm || inputs.public_fiber_private_scalar_llvm) }}")
-        selected['jobs']['public-fiber-assembly']['if'] = "${{ github.event_name == 'workflow_dispatch' && (inputs.public_fiber_assembly || inputs.public_fiber_derived_llvm) }}"
-        derived = selected[True]['workflow_dispatch']['inputs'].pop('public_fiber_derived_llvm')
-        self.assertEqual(derived['type'], 'boolean');self.assertIs(derived['default'], False)
-        for name, clause in (
-                ('compiler-component', " && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_derived_llvm)"),
-                ('dependency-ingestion', " && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_derived_llvm)"),
-                ('http-public-spi', ' && !inputs.public_fiber_derived_llvm')):
-            self.assertEqual(selected['jobs'][name]['if'].count(clause), 1)
-            selected['jobs'][name]['if'] = selected['jobs'][name]['if'].replace(clause, '', 1)
-        self.assertEqual(selected['jobs']['public-fiber-assembly']['if'],
-            "${{ github.event_name == 'workflow_dispatch' && (inputs.public_fiber_assembly || inputs.public_fiber_derived_llvm) }}")
-        selected['jobs']['public-fiber-assembly']['if'] = "${{ github.event_name == 'workflow_dispatch' && inputs.public_fiber_assembly }}"
-        public = selected[True]['workflow_dispatch']['inputs'].pop('public_fiber_assembly')
-        self.assertEqual(public['type'], 'boolean');self.assertIs(public['default'], False)
-        assembly = selected['jobs'].pop('public-fiber-assembly')
-        self.assertEqual(assembly['if'],
-            "${{ github.event_name == 'workflow_dispatch' && inputs.public_fiber_assembly }}")
-        self.assertEqual(selected['jobs']['compiler-component']['if'],
-            "${{ (github.event_name != 'workflow_dispatch' || !inputs.java_http_spi) && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_assembly) }}")
-        selected['jobs']['compiler-component']['if'] = "${{ github.event_name != 'workflow_dispatch' || !inputs.java_http_spi }}"
-        for name, clause in (
-                ('dependency-ingestion', " && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_assembly)"),
-                ('http-public-spi', ' && !inputs.public_fiber_assembly')):
-            self.assertEqual(selected['jobs'][name]['if'].count(clause), 1)
-            selected['jobs'][name]['if'] = selected['jobs'][name]['if'].replace(clause, '', 1)
-        flag = selected[True]['workflow_dispatch']['inputs'].pop('java_http_spi')
-        self.assertEqual(flag['type'], 'boolean');self.assertIs(flag['default'], False)
-        job = selected['jobs'].pop('http-public-spi')
-        focused = yaml.safe_load(historical_toolchain(historical_action_repositories((ROOT/'.github/workflows/java-http-fiber-lifecycle.yml').read_text())))
-        self.assertEqual(job, focused['jobs']['http-public-spi'])
-        fetch=next(i for i,step in enumerate(job['steps']) if step.get('name')=='Fetch exact original workflow baseline before SPI preservation controls')
-        controls=next(i for i,step in enumerate(job['steps']) if step.get('name')=='Check optional SPI authority, original exception and native receipt controls')
-        self.assertLess(fetch,controls)
-        self.assertEqual(job['steps'][fetch]['run'],'git fetch --no-tags --depth=1 origin aa56bdebad8c12f20acce4ec4ecfeca73cf554be')
-        self.assertEqual(selected['jobs']['compiler-component'].pop('if'),
-            "${{ github.event_name != 'workflow_dispatch' || !inputs.java_http_spi }}")
-        self.assertEqual(selected['jobs']['dependency-ingestion']['if'],
-            "${{ (github.event_name != 'workflow_dispatch' || !inputs.qualify-scratch-refusals) && (github.event_name != 'workflow_dispatch' || !inputs.java_http_spi) }}")
-        selected['jobs']['dependency-ingestion']['if'] = old['jobs']['dependency-ingestion']['if']
-        selected['jobs']['compiler-component'] = original_compiler_parent(
-            self, selected['jobs']['compiler-component'], historical_security=False)
-        steps = selected['jobs']['compiler-component']['steps']
-        retained = next(step for step in steps if step.get('name') ==
-            'Retain diagnostics, generated source and component candidates')
-        added = '${{ runner.temp }}/java-activation-fibers/build/component-inputs/**'
-        self.assertEqual(retained['with']['path'].splitlines().count(added), 1)
-        self.assertNotIn(added, str(old))
-        retained['with']['path'] = retained['with']['path'].replace(added + '\n', '', 1)
-        index = next(i for i, step in enumerate(steps) if step.get('name') ==
-            'Export only exact normal public prerequisites for the separate Java scratch packet')
-        qualified = next(i for i, step in enumerate(steps) if step.get('name') ==
-            'Qualify standalone Java projects, nine SDK components, signed node and printed guide')
-        self.assertEqual(index, qualified + 1)
-        moved = steps[index:index + 2]
-        self.assertEqual(moved, old['jobs']['compiler-component']['steps'][-2:])
-        del steps[index:index + 2]; steps.extend(moved)
-        # The resource lane additionally retains its actual compiler acquisition
-        # logs. Preserve the original workflow comparison around these two
-        # explicit diagnostic additions.
-        resource_steps = selected['jobs']['resource-conformance']['steps']
-        upload = next(step for step in resource_steps if step.get('name') ==
-            'Retain public source resource provenance actual results and cleanup')
-        paths = upload['with']['path']
-        for suffix in ('*-java-to-c.log', '*-java-to-c.command.json'):
-            added = '${{ runner.temp }}/java-resource-conformance/compiler/compiler-acquisition/' + suffix
-            self.assertEqual(paths.splitlines().count(added), 1)
-            self.assertNotIn(added, str(old['jobs']['resource-conformance']))
-            paths = paths.replace(added + '\n', '', 1)
-        upload['with']['path'] = paths
-        self.assertEqual(selected, old)
+    def test_public_spi_is_an_explicit_isolated_dispatch(self):
+        workflow = model()
+        selector = workflow['on']['workflow_dispatch']['inputs']['java_http_spi']
+        self.assertEqual(selector['type'], 'boolean')
+        self.assertIs(selector['default'], False)
+        jobs = workflow['jobs']
+        for name in ('compiler-component', 'dependency-ingestion'):
+            self.assertIn('!inputs.java_http_spi', jobs[name]['if'])
+        spi = jobs['http-public-spi']
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.java_http_spi", spi['if'])
+        self.assertEqual(spi['needs'], 'tooling-selection')
+        self.assertEqual(spi['permissions'], {'contents': 'read', 'actions': 'read'})
+        commands = [s.get('run', '') for s in spi['steps']]
+        checks, = [i for i, cmd in enumerate(commands) if 'tools.tests.test_java_http_spi' in cmd]
+        acquire, = [i for i, cmd in enumerate(commands) if 'tools/wait_runtime_native_products.py' in cmd]
+        build, = [i for i, cmd in enumerate(commands) if 'tools/qualify_java_http_spi.py' in cmd]
+        self.assertLess(checks, acquire)
+        self.assertLess(acquire, build)
+        self.assertNotIn('cargo ', '\n'.join(commands))

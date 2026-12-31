@@ -143,8 +143,8 @@ class KubernetesArchiveTests(unittest.TestCase):
         self.assertEqual(archive.MAX_PART_BYTES, 50_000_000)
 
     def test_kubernetes_extraction_uses_its_cap_and_keeps_dependency_separate(self):
-        extract = archive.phase0_evidence.extract_tar_stream
-        with self.mocks(), patch.object(archive.phase0_evidence, "extract_tar_stream", wraps=extract) as calls:
+        extract = archive.paths.extract_tar_stream
+        with self.mocks(), patch.object(archive.paths, "extract_tar_stream", wraps=extract) as calls:
             package.package(self.source, self.output, self.root / "unused", split_archive=True,
                             docker_package=self.dependency)
         limits = [call.kwargs.get("maximum_files") for call in calls.call_args_list]
@@ -152,7 +152,7 @@ class KubernetesArchiveTests(unittest.TestCase):
         self.assertIn(6000, limits)
         self.assertTrue(set(limits) <= {6000, 8000})
         with self.assertRaisesRegex(ValueError, "invalid explicit member limit"):
-            archive.phase0_evidence.extract_tar_stream(BytesIO(), self.root / "invalid-limit", "test",
+            archive.paths.extract_tar_stream(BytesIO(), self.root / "invalid-limit", "test",
                                                        maximum_files=8001)
         self.assertFalse((self.root / "invalid-limit").exists())
 
@@ -161,7 +161,7 @@ class KubernetesArchiveTests(unittest.TestCase):
             kubernetes.verify(self.source, docker_package=self.dependency)
 
     def test_dependency_reference_and_extracted_bytes_are_rechecked(self):
-        original = kubernetes.phase0_evidence.extract_tar_stream
+        original = kubernetes.paths.extract_tar_stream
 
         def changed(stream, destination, label, **options):
             result = original(stream, destination, label, **options)
@@ -169,7 +169,7 @@ class KubernetesArchiveTests(unittest.TestCase):
                 (destination / "build" / "opaque.json").write_bytes(b"changed")
             return result
 
-        with self.mocks(), patch.object(kubernetes.phase0_evidence, "extract_tar_stream", side_effect=changed), \
+        with self.mocks(), patch.object(kubernetes.paths, "extract_tar_stream", side_effect=changed), \
              self.assertRaisesRegex(ValueError, "extraction-checksum"):
             kubernetes.verify(self.source, docker_package=self.dependency)
         value = deepcopy(self.reference)

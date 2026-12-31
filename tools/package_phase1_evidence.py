@@ -11,13 +11,13 @@ import tarfile
 import tempfile
 
 try:
-    from . import package_phase0_evidence as paths
+    from . import benchmark_archive as paths
     from .validate_phase1_archive import (ARCHIVE, MANIFEST, MAX_COMPRESSED, MAX_EXPANDED,
                                          MAX_FILES, evidence_kind, file_reference, relative_path, require,
                                          verify_package, CHUNK, MAX_SPLIT_COMPRESSED, PARTS_MANIFEST,
                                          split_layout, archive_bounds, archive_file_limit)
 except ImportError:
-    import package_phase0_evidence as paths
+    import benchmark_archive as paths
     from validate_phase1_archive import (ARCHIVE, MANIFEST, MAX_COMPRESSED, MAX_EXPANDED,
                                         MAX_FILES, evidence_kind, file_reference, relative_path, require,
                                         verify_package, CHUNK, MAX_SPLIT_COMPRESSED, PARTS_MANIFEST,

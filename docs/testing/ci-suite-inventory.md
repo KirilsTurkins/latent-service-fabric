@@ -8,27 +8,13 @@ metadata views; they do not guess undiscovered cases or imply execution.
 
 Website validation is required in every profile, including host correctness.
 The result aggregator independently checks the complete expected job set.
-Workflow command contracts preserve current run blocks and delegated owners;
-completed migration evidence remains archived. Their current counts come from
-`tools/ci_coverage.py`, not a copied count in a guide. See the
-[ownership-local contract guide](ci-command-contracts.md) for scoped review.
+The [command contract guide](ci-command-contracts.md) explains how to
+review changes to required jobs and ordered steps. Run
+`python3 tools/ci_coverage.py` to validate the workflows and see the current
+number of required commands and delegated scripts. CI also discovers each
+Python module and checks the cases it executed.
 
-The retained `tools/ci/evidence/current-discovery.json` filename denotes an
-original build/discovery snapshot at `9a99d1f3`, not current-head qualification.
-The later publication regression and shared-helper/AOT integrations retained
-separate exact sources and cases. Earlier host execution receipts below also
-keep their original source; the maintained CI produces fresh discovery and
-execution receipts for subsequent changes.
-
-The versioned contracts live in the suite catalogue and its fragments, and in
-`tools/ci/contracts/`. The catalogue identifies Cargo artifacts and explicit qualification selections;
-the latter shards workflow policy and per-job commands. Delegated scripts and
-test controllers use owner review and generated source evidence; Python cases
-are discovered from current modules.
-See the [contract update and rebase guide](ci-command-contracts.md). They extend `tools/ci_profile.py` and
-`tools/ci_rust_artifacts.py`; they do not introduce another change classifier.
-
-## Boundaries and rollout
+## Coverage by profile
 
 | Boundary | Coverage | Execution owner |
 | --- | --- | --- |
@@ -172,80 +158,3 @@ retains workspace discovery and ordinary/custom execution logs separately. On a
 full change, the fast job additionally executes the genuinely narrow
 reverse-dependent regression fixture and retains a separate receipt. That replay
 does not waive the full affected CI jobs.
-
-## Historical discovery and execution
-
-These observations retain their recorded sources and original package roles.
-They do not define current counts, package selections or runtime support.
-
-Baseline GitHub Actions run `35516070488` successfully built and discovered the
-workspace at `047035f5d6007b8f4f1e84ff3ddd02a529ae3077`: **160 executable targets,
-2,729 cases, 147 deliberately ignored cases, 344 compiled package identities**.
-The measured Cargo build took **298.059 seconds**, including that command's
-compilation/dependency work, not toolchain setup. The unchanged raw discovery
-receipt is `tools/ci/evidence/baseline-discovery.json`. This establishes discovery
-completeness and names, **not execution success** for the runtime test suite.
-Actual host/full execution qualification must use the current CI receipts.
-
-### Hosted host-correctness execution, 2026-09-21
-
-[CI run 35553538203, attempt 1](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35553538203)
-executed the affected host set and the separate narrow dependency fixture for
-PR #445 head `149abd76ad4752007babf467c46d392c7464519d`. Both unchanged receipts
-identify the tested pull-request merge `888f9fceb36344675ee1604c02d0acddd9c13234`.
-They are actual execution receipts, separate from the earlier listing-only
-discovery evidence.
-
-| Observed selection | Selected packages | Compiled package identities | Active cases | Cargo test build | Listed test execution |
-| --- | --- | --- | --- | --- | --- |
-| [Affected host set](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/ci-suite-inventory-35553538203/affected.json) | 14 | 95 | 358 | 24.947669 s | 1.258160 s |
-| [Narrow reverse dependents](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/ci-suite-inventory-35553538203/narrow.json) | 5 | 21 | 88 | 3.049295 s | 0.070497 s |
-
-The narrow selection contains `latent-commit`, `latent-core`, `latent-effects`,
-`latent-state` and `latent-workflows`. Its actual dependency list contains no
-Wasmtime, Cranelift, renderer or `latent-testkit`. The timing columns are the
-observed Cargo test build and sum of per-suite execution durations; they exclude
-job setup, formatting, checking, Clippy and the affected set's separate doctests.
-They are not cold-cache performance guarantees. Both receipts preserve every
-command, discovered case, ignore state and compiled package identity, with an
-adjacent checksum for their exact bytes.
-
-The full CI run also completed successfully: exact workspace discovery,
-Rust/runtime/product execution, six-language provider contracts, catalog, MSRV,
-OCI, website and selected security checks passed. All 18 PR checks were successful
-or intentionally unselected. The host receipts remain evidence for their own
-scopes; they do not substitute for those separately executed jobs.
-
-## Before/after command review
-
-The original rollout baseline was `50f003dd006e0786494936c49e55dc683cf26fd6`.
-The later reviewed snapshot at development
-`2c52ff1a9d260da2fbcd81aa0c420926a5820d98` contains **88 historical replacement
-obligations and 208 current run blocks**. Issue #732 migrates those exact records
-without resetting them to source discovery; all historical relationships remain
-active in their destination job contracts. The archived snapshot is
-`tools/ci/history/commands-v1.json`, not a validation input. The original
-four replacement categories remain:
-
-| Original block | After this change | Coverage preserved |
-| --- | --- | --- |
-| Documentation/profile tests | Original validators plus inventory, selection, discovery and aggregation regressions | Documentation rules and SVG validation still execute |
-| Workspace tests | Same full Cargo command, captured log and exact discovery/custom marker checks | All ordinary tests, both AOT custom harnesses, separate doctests and signing compatibility remain required |
-| MSRV workspace check | Original full check under `full`; selected transitive package check under the narrowly qualified `fast` profile | Runtime-sensitive changes still check the entire workspace at MSRV |
-| Inline CI aggregation | Independently tested `tools/ci_result.py` with the complete expected job topology | The unconditional protected check stays fail-closed |
-
-The existing build/check/Clippy, generated bindings, production-package checks,
-Angular/provider/OCI suites, catalog regressions, SDK matrix, optimization smoke,
-security profile, offline/publication workflows, bounded resource gates and
-explicit large qualification commands retain their existing owners and full
-triggering conditions. Source/foundation validators run in the docs job only
-when `fast` omits `contracts`; the full profile still runs them once through
-`validate_contracts.sh`, preserving issue #183's duplicate-validation removal.
-The inventories and this map are review inputs: the validator does not
-silently regenerate or bless modified commands, ignored cases or test lists.
-
-The catalogue retains its three inventory-owned OCI/renderer process contracts,
-their prerequisites, normal/fault controls and diagnostics. Deterministic
-dependency checks remain in the documentation job. Completion is checked against
-the actual current listing and execution logs, never inferred from an earlier
-successful or failing workflow.

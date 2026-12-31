@@ -40,9 +40,8 @@ def _identity(value):
 class FrozenNativeProducts:
     """One explicit, immutable-producer configuration; never select a branch tip.
 
-    The original HTTP8f consumer remains independently frozen. This shared reader
-    retains its fixed members, source/material verification, limits and origin
-    checks for later exact tuples without copying another acquisition algorithm.
+    Each producer retains its source, job, archive, receipts and ordered stages.
+    Verification of file membership and source identities is shared.
     """
     def __init__(self, *, source, run, job, artifact, receipts, branch, stages, event='push', include_protocol=False):
         require(type(source) is str and re.fullmatch(r'[0-9a-f]{40}', source)

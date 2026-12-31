@@ -1,7 +1,9 @@
 # Check Java HTTP progress and cancellation
 
-Run the [fiber lifecycle workflow](../../.github/workflows/java-http-fiber-lifecycle.yml)
-with the `teavm-activation-fibers-io-v1` runtime. The fixture uses ordinary
+Run `python3 -B -m unittest tools.tests.test_java_http_fibers` for source
+and controller checks. For the live cases use the
+[HTTP fixture](../../examples/java-http-fiber-lifecycle) with the
+`teavm-activation-fibers-io-v1` runtime. The fixture uses ordinary
 `http-request:6.0`. It relies on the [selected HTTP adapter](../component-development/java-httpurlconnection.md)
 and [activation scheduling](../runtime/java-activation-fibers.md).
 

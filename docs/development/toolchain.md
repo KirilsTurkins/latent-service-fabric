@@ -12,7 +12,7 @@ See the [build foundation](build-foundation.md) for generated sources, checks an
 | Rust MSRV | 1.95.0 | Oldest compiler checked for all native workspace targets |
 | Rust binding-check target | `wasm32-wasip2` | Compile generated Rust guest bindings against Preview 2 |
 | Rust component-core target | `wasm32-unknown-unknown` | Build self-contained cores before explicit componentization |
-| Tokio | 1.55.0 | Fixed node runtimes, async adapters, and explicit test runtimes |
+| Tokio | 1.55.1 | Fixed node runtimes, async adapters, and explicit test runtimes |
 | Prost | 0.14.6 | Generated Protobuf message implementation |
 | Tonic / `tonic-prost` | 0.14.11 / 0.14.11 | Generated RPC clients, servers, and Prost codec |
 | `tonic-prost-build` | 0.14.11 | Build-time Rust generation from every authoritative `.proto` |
@@ -27,7 +27,7 @@ See the [build foundation](build-foundation.md) for generated sources, checks an
 | `wit-parser` | 0.264.0 | Direct WIT parsing and component decoding; guest tooling retains its separately locked parser dependencies |
 | `wit-bindgen` Rust macro | 0.64.1 | Rust guest bindings generated from WIT |
 | `wit-bindgen-cli` | 0.62.0 | Separately pinned C/C#/Java and canonical ABI source fixtures |
-| Serde / `serde_json` | 1.0.230 / 1.0.157 | Rust contract serialization |
+| Serde / `serde_json` | 1.0.230 / 1.0.158 | Rust contract serialization |
 | TOML | 1.2.3 | Configuration parsing and serialization |
 | BLAKE3 / SHA-256 | 1.8.9 / 0.11.3 | Cache/prepared identity and artifact digest verification |
 | Clap / `tempfile` | 4.6.10 / 3.27.0 | CLI surfaces and test-only temporary storage |

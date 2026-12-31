@@ -36,8 +36,7 @@ in a fresh activation after a trap.
 
 ## Already-entered late callback
 
-The [late callback fixture](../../.github/workflows/go-resource-late.yml)
-uses `time.AfterFunc` with an entry signal. Once the callback is running,
+Use `time.AfterFunc` with an entry signal. Once the callback is running,
 `Timer.Stop()` should return false. Allow the root to return while the
 accepted callback still holds its two readers. The callback reads the binary
 data, obtains entropy, checks both clocks, logs completion and closes both

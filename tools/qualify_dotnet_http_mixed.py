@@ -36,8 +36,7 @@ MATERIALS = (
     'tools/java_http_tenant_node.py', 'tools/java_http_release_preparation.py',
     'tools/release_preparation_cli_native_products.py', 'tools/sdk_native_products_reader.py',
     'tools/rust_capsule_node.py', 'tools/phase2_operator_process.py', 'tools/phase2_operator_scenario.py',
-    'tools/phase3_resource_identity.py', 'tools/phase3_resource_os.py', 'tools/phase3_resource_profile.py',
-    '.github/workflows/dotnet-published-http.yml')
+    'tools/phase3_resource_identity.py', 'tools/phase3_resource_os.py', 'tools/phase3_resource_profile.py')
 REFERENCE = b'managed-reference:incomplete-producer:4096:borrowed-output:owned-dispose:late-cancel-preserved'
 
 

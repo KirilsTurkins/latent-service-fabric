@@ -19,7 +19,50 @@ from tools.phase0_collector_identity import (
 
 ROOT = Path(__file__).resolve().parents[2]
 AGGREGATOR = ROOT / "tools" / "aggregate_phase0_calibration.py"
-REFERENCE_RAW = ROOT / "benchmarks" / "phase0" / "raw-results.json"
+
+
+def calibration_fixture():
+    """Synthetic parser input. Exercise every metric without shipping a raw run."""
+    phases = {name: 1 for name, _ in calibration_aggregate.PHASE_METRICS}
+    phases.update(acquire_or_queue_wait_micros=1, acquisition_queued=False)
+    scenarios = (
+        "warm_echo", "domain_error", "trap", "timeout", "cancellation", "memory_pressure",
+        "recovery_after_domain_error", "recovery_after_trap", "recovery_after_timeout",
+        "recovery_after_cancellation", "recovery_after_memory_pressure", "throughput_bounded_queue_saturation",
+    )
+    return {
+        "schema_version": "latent.phase0.baseline.v2", "status": "pass",
+        "environment": {
+            "operating_system": "linux", "architecture": "x86_64", "kernel": "Linux native-test 1.0 x86_64",
+            "cpu_model": "Test Processor 1", "logical_cpu_count": 4, "total_memory_bytes": 16_000_000_000,
+            "rustc": "rustc fixture", "cargo": "cargo fixture", "rust_target": "x86_64-unknown-linux-gnu",
+            "build_profile": "release", "wasmtime_version": "fixture", "repository_commit": "a" * 40,
+        },
+        "artifact": {"component_digest": "sha256:" + "b" * 64, "component_bytes": 4096},
+        "config": {"mode": "full", "warm_samples": 1},
+        "checks": [{"name": name, "passed": True} for name in ("activation", "retirement")],
+        "executable_harness": {
+            "samples": [{"launch_to_completion_micros": 200 + i, "activation_elapsed_micros": 30 + i}
+                        for i in range(12)],
+            "failure_recovery_samples": [{"scenario": s} for s in ("trap", "timeout", "trap_then_recovery")],
+        },
+        "timings": {
+            "process_launch_to_runtime_ready_micros": 10, "rust_entry_to_runtime_ready_micros": 8,
+            "rust_entry_to_first_invocation_ready_micros": 60, "capsule_validation_and_load_micros": 4,
+            "wasmtime_engine_construction_micros": 12, "component_preparation_micros": 30,
+            "prepared_component_release_micros": 2,
+        },
+        "activation_samples": [
+            {"scenario": s, "elapsed_micros": 20 + i, "timeout_or_cancel_overshoot_micros": 1,
+             "phase_timings": dict(phases, acquisition_queued=s == "throughput_bounded_queue_saturation")}
+            for i, s in enumerate(scenarios)
+        ],
+        "pool_probe": {name: {"p50": 1} for name in ("acquire_micros", "queued_wait_micros", "release_micros")},
+        "activation_throughput": {name: {"activations_per_second": 100}
+                                  for name in ("at_capacity", "bounded_queue_saturation")},
+        "process_snapshots": [{"rss_bytes": 2048, "virtual_memory_bytes": 4096, "thread_count": 2,
+                               "file_descriptor_count": 4, "open_socket_count": 0, "listening_socket_count": 0}],
+    }
 
 
 class Phase0CalibrationAggregateTests(unittest.TestCase):
@@ -33,7 +76,7 @@ class Phase0CalibrationAggregateTests(unittest.TestCase):
     ) -> tuple[tempfile.TemporaryDirectory[str], Path, str, str]:
         temporary = tempfile.TemporaryDirectory()
         archive = Path(temporary.name)
-        baseline = json.loads(REFERENCE_RAW.read_text(encoding="utf-8"))
+        baseline = calibration_fixture()
         source_commit = baseline["environment"]["repository_commit"]
         source_tree = "1" * 40
         collector_bytes = b"phase0-baseline retained collector fixture\n"
@@ -55,7 +98,6 @@ class Phase0CalibrationAggregateTests(unittest.TestCase):
             run = runs / f"run-{index:02d}"
             run.mkdir(parents=True)
             document = copy.deepcopy(baseline)
-            document["environment"]["kernel"] = "Linux native-test 1.0 x86_64"
             if legacy_provenance:
                 document["artifact"].pop("collector", None)
             else:

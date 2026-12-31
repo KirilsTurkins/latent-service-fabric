@@ -28,11 +28,11 @@ inputs/secrets, and aggregation. Unknown fields cannot disappear during
 comparison. JSON unknown envelope fields, duplicate identities, duplicate/merge
 YAML keys, aliases/tags, unsafe paths, symlinks and unsupported schemas fail closed.
 
-Historical Python and owner records remain readable by the isolated migration
-fixture, but active validation does not compare ordinary case names, setup ASTs,
-or delegated script bytes to committed snapshots. Discovery fails on an empty
-suite, duplicate cases, missing execution, failures, unauthorized skips and
-expected failures. Named special qualifications remain explicit obligations.
+Review delegated scripts and test changes in their source files. CI checks the
+script paths, computes digests from the tested revision and discovers the
+current Python cases. An empty module, duplicate cases, missing execution,
+failures, unauthorized skips or unexpected successes fail validation.
+The suite inventory lists explicitly required qualifications.
 
 Step lists are never sorted. Use an explicit step `id` for new commands. Existing
 name-based run identities remain supported. An existing explicit ID takes
@@ -81,26 +81,7 @@ additions do not require a fingerprint or case-list proposal. Run the tests
 that exercise the changed behavior and request the required owner review for
 protected controllers. Source-observation receipts do not approve changes.
 
-## Generated evidence and diagnostics
-
-The documentation path invokes the validator once, in the receipt-producing
-step before its Python tests. Its exit status is required and the receipt upload
-runs with `always()` when a receipt could be written.
-
-A bounded pre-change execution observation is development CI run `40861664839`
-on 2026-10-29 (`29b0cc3e4eff`): Ubuntu 24.04 and Python 3.13.5; the docs job
-ran its native-required tooling group (336 tests, no skips), native-required
-process group (94 tests, one skip) and deterministic group (16 tests, no skips).
-The full-profile Python contract job ran unittest discovery (8,551 tests, 50
-skips) without the native-required environment variable, after its own toolchain
-and fixture setup. Job elapsed times were 2m30s and 9m24s respectively; their
-sum was 11m54s, excluding other jobs. These are a single historical sample,
-not a measured saving. The deterministic modules have no native-required
-environment or external service prerequisites: the full profile runs them in its
-Python discovery job, while docs, website and fast profiles retain the docs-job
-execution. The native-required tooling and process groups remain in the docs job
-because the full Python context has different prerequisite and skip behavior.
-A completed comparable hosted run is needed before reporting any savings.
+## Reading the CI inventory
 
 The validator writes `target/ci/observed-inventory.json`, including on validation
 failure when source/Git inspection is possible. The documentation lane runs it
@@ -130,15 +111,11 @@ expectations. Never copy an observed aggregate back into reviewed inputs.
 
 ## Protected controller review
 
-On 4 November 2026, the GitHub branch-protection API for `development` reported
-one required approval, required code-owner review, and dismissal of stale
-approvals. The current CODEOWNERS file covers workflows, CI contracts, test
-controllers and their policy tests. The API reported no CODEOWNERS syntax
-errors. The protected aggregate contexts remain `CI result` and `Security
-baseline result`. Administrators are not subject to protection enforcement and
-can bypass it; an admin merge is not evidence that a code-owner approved the
-change. Review source changes and verify the current protection configuration
-rather than treating a generated digest as an approval token.
+[CODEOWNERS](../../.github/CODEOWNERS) identifies reviewers for workflows,
+contracts, test controllers and policy tests. Check the target branch's
+current review settings and the results for the tested commit. A source
+digest establishes file identity. Review the behavior of each changed
+controller independently.
 
 Python suppression checks compare the current test sources with the
 GitHub-provided event base without executing a second base-branch test build.
@@ -147,42 +124,15 @@ against the tested source and recipe. Existing platform exceptions are checked
 against their baseline source. Direct new skip or discovery controls fail closed;
 review must also examine indirect helper and environment changes. A missing comparison commit is a failure, not an approval.
 
-The release branch last published before this policy existed. For the one
-promotion based on [that exact commit](https://github.com/KirilsTurkins/latent-service-fabric/commit/0ad80497604b2815487e4e5c870aa8fa1f1a0a61),
-CI also fetches the [reviewed development source](https://github.com/KirilsTurkins/latent-service-fabric/commit/a1377b7e46139d70d00bd78dab039b16a7d0581f).
-Only identical test modules, allowing Git line endings, inherit its platform
-conditions. CI checks existing class discovery against the release and
-imported predicates against both commits. Edited modules still need the
-original comparison. A missing input fails the check. Later promotions
-use the usual event base.
+## Reviewing and rebasing workflow changes
 
-## Lossless migration and rebasing existing PRs
+Rebase on the target branch before changing a workflow. Review each
+modified job against its current contract. Keep independent changes in
+their own workflow and job files. If two changes affect one job, check
+the combined steps, conditions and prerequisites before updating its
+contract.
 
-The migration source is development
-`2c52ff1a9d260da2fbcd81aa0c420926a5820d98`. Its byte-preserved historical inventory
-is `tools/ci/history/commands-v1.json`: **88 historical obligations, 208 current
-run blocks, 124 delegated owners, 260 Python modules and 2,675 exact cases**.
-Initial sharding compares every `before`, `after`, `coverage`, owner, module/case
-and baseline-revision record for exact equality before writing output. The
-initial workflow/owner byte hashes must also match, so running migration on a
-stale or combined snapshot fails instead of blessing it.
-
-The archive remains unchanged for historical inspection and the one-time
-migration tool validates a self-contained old input before converting it.
-Current job records no longer carry the old baseline revision, command copies,
-or replacement table. Ordinary validation compares current workflow structure
-and commands to their ownership-local records and independently checks action
-pins and the unconditional result topology. An archived success does not qualify
-later source.
-
-At development commit `e8e6b20ffd851ae1f032c8a66943214fe4c628de`, the
-transition review checked all 88 archived before rows against the old local
-coverage rows and verified that each mapped to a current command in its owner
-job. No historical row needed an unmapped retirement. This one-time audit is
-not a current source-identity or execution receipt. The obligations map to
-current owners as follows:
-
-| Retained obligation | Current owner and evidence |
+| Check | Current owner |
 | --- | --- |
 | Profile selection, unconditional aggregate and missing/failing job refusal | `ci.yml` profile/result jobs, `ci_profile.py`, `ci_result.py` and their tests |
 | Docs, repository contracts and SDK checks | Current `ci.yml` docs/contracts/sdks job contracts and their maintained validators |
@@ -191,31 +141,3 @@ current owners as follows:
 | Resource/catalog and phase measurements | Current catalog and phase measurement workflow contracts and their resource owners |
 | Native release, candidate, VM, attestation and publication | Current native-runtime and native-runtime-release workflow contracts and release gate tests |
 | Security scope, secrets, static analysis, dependency audits and fail-closed canaries | Current security-baseline/security-rustsec workflow contracts and security tests |
-
-Exact legacy step spelling, global totals, manual-mode string substitutions and
-dated feature-branch exceptions are retired as migration mechanics, not as
-runtime evidence. The C qualification tests retain current ordinary PR,
-development push and manual-mode coverage. The derived historical C workflow
-is frozen at `tools/ci/history/c-guest-closed-filesystem.yml` and checked against
-its recorded SHA-256 and historical job identities. The scratch qualification
-test checks the current workflow directly. Archived source checks do not execute
-or qualify today's workflow. Current job contracts still detect a removed
-step or changed prerequisite until its owner is reviewed.
-
-Rebase onto current `development` and transfer only affected current workflow
-or job records. Do not regenerate the archive or
-add a shared migration exception for independent owner changes. Real conflicts
-in the same current job or test still require joint review. The isolated Git
-fixture exercises independent job and test-module changes without a shared
-migration table.
-
-## Dependency grouping evaluation
-
-The existing Dependabot configuration already limits GitHub Actions proposals
-and schedules weekly updates to `development`. Grouping related minor/patch
-action updates could reduce concurrent PR volume, but also combines more upstream
-executable changes into one review and complicates isolating regressions. Keep
-major migrations separate and retain manual pin/provenance review in either
-case. This change leaves grouping unchanged: ownership-local structural contracts
-solve the artificial hash conflict without depending on grouping or changing the
-supply-chain review policy.

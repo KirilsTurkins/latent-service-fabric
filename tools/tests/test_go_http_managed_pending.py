@@ -109,24 +109,6 @@ class ManagedGoHttpPendingControls(unittest.TestCase):
         changed=copy.deepcopy(usage);changed['nextPageToken']='next'
         with self.assertRaises(WorkflowError):pending.live(inventory,changed,accepted(),'node-stop-pending')
 
-    def test_exact_owning_workflow_reuses_products_and_selects_actual_managed_guest_without_native_build(self):
-        from tools.ci_lane_inventory import workflow_model
-        original=workflow_model((ROOT/'.github/workflows/go-http-tenant-catalogue.yml').read_text())
-        selected=workflow_model((ROOT/'.github/workflows/go-http-managed-accounting.yml').read_text())
-        steps=selected['jobs']['tenants']['steps']
-        normal_namespace=next(row['run'] for row in original['jobs']['tenants']['steps']
-            if row.get('name')=='Install captured Go compiler namespace')
-        self.assertEqual(next(row['run'] for row in steps if row.get('name')=='Install captured Go compiler namespace'),normal_namespace)
-        run=[row['run'] for row in steps if 'tools/qualify_go_http_tenants.py' in row.get('run','')]
-        self.assertEqual(len(run),2)
-        self.assertEqual(sum(command.endswith('--managed-runtime') for command in run),1)
-        self.assertEqual(sum(command.endswith('--managed-runtime --reuse-reviewed-component') for command in run),1)
-        self.assertTrue(all('inputs.recompile == true' in row['if'] for row in steps
-            if row.get('name') in ('Install captured Go compiler namespace','Authenticate the maintained Go compiler and official generator')))
-        self.assertEqual(selected['on']['workflow_dispatch']['inputs']['recompile']['default'],False)
-        self.assertEqual(sum('tools/wait_runtime_native_products.py --output' in row.get('run','') for row in steps),1)
-        self.assertNotIn('cargo ',str(steps));self.assertNotIn('build_native_runtime',str(steps))
-
     def test_real_peer_retains_unreleased_header_gate_without_response_for_both_clients(self):
         token=b'Bearer '+b'1'*64
         for tenant in node.TENANTS:

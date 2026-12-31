@@ -42,6 +42,7 @@ public final class Activation {
     private static java.util.concurrent.Executor defaultAsyncExecutor;
     private static boolean queueClockCaptured;
     private static long queueClock;
+    private static long queueCheckedAt;
     private static int pendingTimerStops;
     private static int pendingTimerStarts;
     private static int pendingRegistrations;
@@ -770,7 +771,16 @@ public final class Activation {
     public static long queueMonotonicMillis() {
         long now = monotonicMillis();
         if (!queueClockCaptured) { queueClock = now; queueClockCaptured = true; }
+        queueCheckedAt = now;
         return now;
+    }
+
+    private static long queueDelay(long delay) {
+        // TeaVM can run the head event on its second clock sample and still
+        // return that event's deadline minus the first sample. Rescan the
+        // queue instead of charging another timer for an event already run.
+        if (delay > 0 && queueClockCaptured && delay <= queueCheckedAt - queueClock) return 0;
+        return delay;
     }
 
     /** TeaVM inserts this at verified application/dependency loop headers. */
@@ -948,7 +958,7 @@ public final class Activation {
                 if (!pending()) break;
                 queueClockCaptured = false;
                 HostCalls.poll();
-                long delay = EventQueue.processSingle();
+                long delay = queueDelay(EventQueue.processSingle());
                 // The queue may become empty because that event completed the
                 // last accepted task. Establish quiescence before parking.
                 closeCompletedRoot();

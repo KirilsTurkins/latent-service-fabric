@@ -53,7 +53,7 @@ PUBLIC_FILES = ('RESULT.json', 'FAILED.json', 'COMMANDS.json', 'INPUTS.json', 'P
     *(f'probe-{name}' for name in (*fixture.SOURCES, 'world.wit')))
 RECIPE = tuple(dict.fromkeys((*COMPILER_RECIPE, 'tools/qualify_typescript_buffer_globals.py',
     'tools/typescript_buffer_globals_fixture.py', 'tools/typescript_guest/borrow_signed_inputs.py',
-    'tools/java_phase_native_products.py', 'tools/qualify_typescript_buffer.py',
+    'tools/java_phase_native_products.py', 'tools/sdk_native_products_reader.py', 'tools/qualify_typescript_buffer.py',
     'tools/qualify_typescript_fetch_runtime.py', 'tools/rust_capsule_node.py',
     'tools/typescript_standard_clock_probe.py', 'tools/native_runtime/files.py',
     'tools/tests/test_typescript_buffer_globals.py', 'tools/tests/test_typescript_buffer_globals_qualification.py',

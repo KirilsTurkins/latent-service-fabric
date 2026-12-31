@@ -10,52 +10,7 @@ from tools import dotnet_managed_capacity_node as node
 from tools.phase2_operator_process import WorkflowError
 
 
-from tools.tests.test_sdk_scratch_qualification import historical_security_actions
-
-
-def historical_checkout(value):
-    """Authenticate the current action before the exact historical pin inverse."""
-    value = historical_security_actions(value)
-    prefix = 'KirilsTurkins/lsf-checkout@'
-    current = prefix + '4d310727149d3abacc52b5dcb0a1c4d18b345d13'
-    previous = prefix + 'c3024dfac542bb46ebccc7829ddf1f95e0be8da9'
-    if type(value) is bytes:
-        prefix, current, previous = (item.encode('ascii') for item in (prefix, current, previous))
-    if type(value) not in (str, bytes) or not value.count(current) or value.count(prefix) != value.count(current):
-        raise AssertionError('historical-workflow-exact-current-checkout-required')
-    return value.replace(current, previous)
-
-
 class ManagedCapacityTests(unittest.TestCase):
-    def test_manual_selector_restores_entire_original_three_job_workflow(self):
-        import hashlib
-        from tools.ci_lane_inventory import workflow_model
-        from tools.rust_capsule_project import ROOT
-        value = workflow_model(historical_checkout((ROOT/'.github/workflows/dotnet-published-http.yml').read_text(encoding='utf8')))
-        diagnostic = value['on']['workflow_dispatch']['inputs'].pop('periodic_diagnostic')
-        self.assertEqual(diagnostic['type'], 'boolean');self.assertIs(diagnostic['default'], False)
-        value['jobs'].pop('periodic-diagnostic')
-        for original in value['jobs'].values():
-            self.assertTrue(original['if'].endswith(' && !inputs.periodic_diagnostic'))
-            original['if'] = original['if'].removesuffix(' && !inputs.periodic_diagnostic')
-        selector = value['on']['workflow_dispatch']['inputs'].pop('owner_capacity')
-        self.assertEqual(selector['type'], 'boolean');self.assertIs(selector['default'], False)
-        job = value['jobs'].pop('owner-capacity')
-        self.assertEqual(job['if'], "github.event_name == 'workflow_dispatch' && inputs.owner_capacity")
-        expected = {'mixed-content': "github.event_name == 'workflow_dispatch' && inputs.mixed_content",
-            'published-http': "github.event_name == 'workflow_dispatch' && inputs.fresh_component && !inputs.mixed_content",
-            'exact-component': "(github.event_name != 'workflow_dispatch' || !inputs.fresh_component) && !inputs.mixed_content"}
-        self.assertEqual(set(value['jobs']), set(expected))
-        for name, previous in expected.items():
-            self.assertEqual(value['jobs'][name]['if'], previous+' && !inputs.owner_capacity')
-            value['jobs'][name]['if'] = previous
-        self.assertEqual(hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-            'f99e0b898d7c2bb8f2b5bc73574fc10ddf8b194b54b42970189dcac61181abf1')
-        commands = [step.get('run', '') for step in job['steps']]
-        self.assertEqual(sum('tools/qualify_dotnet_managed_capacity.py' in line for line in commands), 1)
-        self.assertFalse(any('tools/qualify_dotnet_http_mixed.py' in line for line in commands))
-        self.assertEqual(job['timeout-minutes'], 40)
-
     def test_selected_ceilings_only_narrow_original_queue_and_native_owners(self):
         original = {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
             'timers': 8, 'results': 8, 'nativeOwners': 8}

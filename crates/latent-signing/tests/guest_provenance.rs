@@ -481,8 +481,8 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
         (
             &secure,
             RUST_WASI_SOCKET_WALL_ENTROPY_TIMERS_V4_BUILD_TYPE,
-            "sha256:4160074c99cbf39e7241a56bd9d9e57c3e62d71c6eb0e8049851e1a6c1d7100f",
-            167_771,
+            "sha256:e94a27f0d1795ad5d8d28e1f5dcbc6e85271428023fe271e65316513c2684392",
+            167_668,
         ),
         (
             &value,
@@ -493,8 +493,8 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
         (
             &value,
             RUST_WASI_SOCKET_TIMERS_V4_BUILD_TYPE,
-            "sha256:0631518a01b45677f4139d7585abe42d94794afea619e69e0e480324961d5ed5",
-            162_283,
+            "sha256:3197fa39a8684835cbe14a7c77ccef22663cc9f26b1eaf2156d0ca3b7dccfce6",
+            162_229,
         ),
         (
             &value,
@@ -505,8 +505,8 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
         (
             &value,
             RUST_WASI_SOCKET_V4_BUILD_TYPE,
-            "sha256:998e0a0912b2b9c1d92759df79bb231afa1783e3291f7680879a852ee93a673f",
-            150_686,
+            "sha256:2720140c954ea3c26e9b0f979cd117c68fc970fd9522a946c435cfd661e9a4c4",
+            150_619,
         ),
         (
             &secure,
@@ -517,8 +517,8 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
         (
             &secure,
             RUST_WASI_SOCKET_WALL_ENTROPY_V4_BUILD_TYPE,
-            "sha256:45b07d3da7442e219b02e0deb1794e8ba7ace074c52fb82afa72f86f6f45d9ec",
-            155_028,
+            "sha256:03ca131235c84140548336c152b5868deaf8f044fcb590d7cc97f47451e555de",
+            154_956,
         ),
     ] {
         let mut current = legacy.clone();

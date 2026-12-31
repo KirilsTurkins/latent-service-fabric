@@ -23,8 +23,15 @@ class ReleasePreparationCliNativeProducts(unittest.TestCase):
         self.assertEqual(evidence['rustControlsPassed'], 50)
         self.assertEqual(evidence['pythonControlsPassed'], 15)
         self.assertIs(evidence['signedGuestQualification'], False)
+        # Keep the unsuccessful consumer distinct from both successful native builds.
+        self.assertEqual(evidence['priorSuccessfulNativeSource'], '21b2c84c74881701149115dd8511063c85800b47')
+        self.assertEqual(evidence['priorSuccessfulNativeRun'], 39509107706)
+        self.assertNotEqual(native.READER.source, evidence['priorSuccessfulNativeSource'])
+        self.assertEqual(evidence['priorFailedConsumerRun'], 39514296963)
+        self.assertEqual(evidence['priorFailedConsumerJob'], 118942636746)
+        self.assertEqual(evidence['priorFailedConsumerArtifact']['id'], 12307672432)
 
-    def test_protocol_selection_and_twenty_stages_do_not_change_historical_tuple(self):
+    def test_protocol_and_dispatch_stages_extend_the_historical_tuple(self):
         self.assertIs(native.READER.include_protocol, True)
         self.assertEqual(native.READER.event, 'workflow_dispatch')
         self.assertEqual(native.STAGES[:12], historical.STAGES)

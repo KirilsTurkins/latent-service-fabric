@@ -636,6 +636,17 @@ public final class TimerReadinessSourceControl {
         set("queueClockCaptured", false);
         long captured = Activation.queueMonotonicMillis(); Thread.sleep(5); long fresh = Activation.queueMonotonicMillis();
         require(fresh > captured && ((Long)get("queueClock")) == captured, "millisecond-crossing-retains-first-clock");
+        // Use the two samples from the maintained queue hook. The old head
+        // may have run between them while both host timers remain owned.
+        var normalize = Activation.class.getDeclaredMethod("queueDelay", long.class);
+        normalize.setAccessible(true);
+        long elapsed = fresh - captured;
+        require((long)normalize.invoke(null, 1L) == 0, "consumed-head-must-rescan");
+        require((long)normalize.invoke(null, elapsed) == 0, "just-due-head-must-rescan");
+        require((long)normalize.invoke(null, elapsed + 1) == elapsed + 1, "future-deadline-relative-to-first-sample");
+        require((long)normalize.invoke(null, -1L) == -1, "indefinite-wait-preserved");
+        set("queueClockCaptured", false);
+        require((long)normalize.invoke(null, 1L) == 1, "uncaptured-clock-does-not-discard-wait");
         pair(deadline - 50); Activation.waitFor(50);
         require(Bindings.LatentRuntimeActivation.selected.size() == 1 && Bindings.LatentRuntimeActivation.waits == 0, "first-tie-reuses-existing-timer");
         require(Bindings.LatentRuntimeActivation.timers() == 2, "fired-timer-held-through-java-frame");

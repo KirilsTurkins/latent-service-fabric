@@ -1,75 +1,15 @@
 {
   "exceptions": [
     {
-      "created": "2026-12-13",
-      "expires": "2026-12-27",
-      "finding": "generic-api-key",
-      "fingerprint": "3f3625c889b4f1f37296ea7bdbb08ac9daddd096b4b65762d63a29901d7262f8",
-      "owner": "@KirilsTurkins",
-      "package": "",
-      "path": "docs/testing/evidence/stream-credential-handoff-2026-11-08.json",
-      "rationale": "Public Git blob identity in the explicit pythonSourceGitBlobs evidence map. Automated review on 2026-12-13 reproduced this exact PR 2248 fingerprint with Gitleaks 8.30.1 on unchanged source. Only this file content, location, path and rule qualify through 2026-12-26. See docs/evidence/security-false-positive-review-2026-12-13.json. No human approval is claimed.",
-      "review": "https://github.com/KirilsTurkins/latent-service-fabric/pull/2408",
-      "scanner": "gitleaks"
-    },
-    {
-      "created": "2026-12-13",
-      "expires": "2026-12-27",
-      "finding": "generic-api-key",
-      "fingerprint": "7fa563c4b29a4470a319b2ceb2bdc14516a1244c9f4544cf0f935ae8a6dcce8b",
-      "owner": "@KirilsTurkins",
-      "package": "",
-      "path": "docs/testing/evidence/stream-credential-handoff-2026-11-08.json",
-      "rationale": "Public Git blob identity in the explicit pythonSourceGitBlobs evidence map. Automated review on 2026-12-13 reproduced this exact PR 2248 fingerprint with Gitleaks 8.30.1 on unchanged source. Only this file content, location, path and rule qualify through 2026-12-26. See docs/evidence/security-false-positive-review-2026-12-13.json. No human approval is claimed.",
-      "review": "https://github.com/KirilsTurkins/latent-service-fabric/pull/2408",
-      "scanner": "gitleaks"
-    },
-    {
-      "created": "2026-12-13",
-      "expires": "2026-12-27",
-      "finding": "generic-api-key",
-      "fingerprint": "0670b003c6f2c89c64320a0376978dab73817b5e4f9855abb211ee59f507ff76",
-      "owner": "@KirilsTurkins",
-      "package": "",
-      "path": "docs/testing/evidence/stream-credential-handoff-ready-2026-11-08.json",
-      "rationale": "Public Git blob identity in the explicit pythonSourceGitBlobs evidence map. Automated review on 2026-12-13 reproduced this exact PR 2248 fingerprint with Gitleaks 8.30.1 on unchanged source. Only this file content, location, path and rule qualify through 2026-12-26. See docs/evidence/security-false-positive-review-2026-12-13.json. No human approval is claimed.",
-      "review": "https://github.com/KirilsTurkins/latent-service-fabric/pull/2408",
-      "scanner": "gitleaks"
-    },
-    {
-      "created": "2026-12-13",
-      "expires": "2026-12-27",
-      "finding": "generic-api-key",
-      "fingerprint": "0bbaed15a02968939489f3986dbc7d22d43e83a2c85bd0a30356868fd4accab4",
-      "owner": "@KirilsTurkins",
-      "package": "",
-      "path": "docs/testing/evidence/stream-credential-handoff-ready-2026-11-08.json",
-      "rationale": "Public Git blob identity in the explicit pythonSourceGitBlobs evidence map. Automated review on 2026-12-13 reproduced this exact PR 2248 fingerprint with Gitleaks 8.30.1 on unchanged source. Only this file content, location, path and rule qualify through 2026-12-26. See docs/evidence/security-false-positive-review-2026-12-13.json. No human approval is claimed.",
-      "review": "https://github.com/KirilsTurkins/latent-service-fabric/pull/2408",
-      "scanner": "gitleaks"
-    },
-    {
-      "created": "2026-12-13",
-      "expires": "2026-12-27",
+      "created": "2026-12-30",
+      "expires": "2027-01-29",
       "finding": "generic-api-key",
       "fingerprint": "09fe13d6f3a012f51dc743d3cbdc4997835fc8c3aead62800c3bea7a29c90723",
       "owner": "@KirilsTurkins",
       "package": "",
       "path": "sdk/c-guest/runtime-fixtures/libucl/upstream/src/mum.h",
-      "rationale": "Public integer MUM hash-mixing prime in upstream source. Automated review on 2026-12-13 reproduced this exact PR 2248 fingerprint with Gitleaks 8.30.1 on unchanged source. Only this file content, location, path and rule qualify through 2026-12-26. See docs/evidence/security-false-positive-review-2026-12-13.json. No human approval is claimed.",
-      "review": "https://github.com/KirilsTurkins/latent-service-fabric/pull/2408",
-      "scanner": "gitleaks"
-    },
-    {
-      "created": "2026-12-13",
-      "expires": "2026-12-27",
-      "finding": "generic-api-key",
-      "fingerprint": "ce2bf2a6c8faf386f12e9cc3e00b377f0abf6165d40263bef12ed82043ce2ac8",
-      "owner": "@KirilsTurkins",
-      "package": "",
-      "path": "tools/qualify_c_http_media.py",
-      "rationale": "Python environment update passes a runtime variable; the matched source expression contains no credential value. Automated review on 2026-12-13 reproduced this exact PR 2248 fingerprint with Gitleaks 8.30.1 on unchanged source. Only this file content, location, path and rule qualify through 2026-12-26. See docs/evidence/security-false-positive-review-2026-12-13.json. No human approval is claimed.",
-      "review": "https://github.com/KirilsTurkins/latent-service-fabric/pull/2408",
+      "rationale": "The pinned Gitleaks 8.30.1 scan reproduced this exact fingerprint on 2026-12-30. Line 91 initializes the public _mum_key_step_prime integer in the unmodified upstream libucl fixture. It contains no credential. The exception binds the full file, rule and location. Review recorded in issue 2603, comment 8234798331.",
+      "review": "https://github.com/KirilsTurkins/latent-service-fabric/issues/2603",
       "scanner": "gitleaks"
     }
   ],

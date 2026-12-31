@@ -83,30 +83,10 @@ always reports `productionReadiness: false`, `installedStreamProvider: false`
 and `streamExecution: false`. Workload readiness is not silently inferred from
 successful policy mutations or a clean process exit.
 
-The [8 November 2026 observation](evidence/stream-credential-handoff-2026-11-08.json)
-records three passing native cases and six clean node stops on Linux/Python
-3.13.5. Its selected binaries came from CI run `42493744737`, artifact
-`13624015987`, at tested merge `0e99b2b7303b6540d45c447c8593defebb947bf7`.
-The archive and executable hashes were checked. The Python controller and every
-executing helper have separate Git blob identities in the receipt; these are
-not newly rebuilt native binaries from the later continuation commit.
-
-All six node health observations were not ready. A separate authenticated
-inspection reported `load-unavailable` in this container. The initial campaign
-that required workload readiness failed; the final command explicitly measures
-management recovery only and preserves the false readiness observations. A
-foreign tenant's receipt lookup returned `not-found` with `outcomeKnown: false`,
-whereas the removed bearer returned a typed `unauthenticated` platform error.
-Neither is relabelled as a successful recovery or a definite mutation rollback.
-
-A separate [ready-node follow-up](evidence/stream-credential-handoff-ready-2026-11-08.json)
-used the same authenticated older native binaries with the revised controller.
-All three cases and six clean stops passed with `ready: true` at both inspections.
-The original controller rejected the node's valid `ready` startup event before
-management checks; the revised controller accepts `ready` and `started` only
-when each agrees with the boolean readiness field. The source and binary
-identities, local environment, negative result and limits are recorded separately.
-This does not qualify an installed stream provider or signed guest.
+Check the startup event against the readiness flag. The controller accepts
+both `ready` and `started` when the event agrees with that flag. Inspect
+each case and confirm the controller stopped both nodes. Keep the selected
+binary and controller identities with the result when comparing runs.
 
 The additional controller unit tests use explicit protocol doubles to check
 response-loss selection, failure preservation, finite calls, readiness typing,
@@ -116,7 +96,7 @@ new-directory protection and public-error redaction. Run them separately:
 python3.13 -m unittest tools.tests.test_outbound_stream_credential_scenario
 ```
 
-This observation does not qualify a frozen frontend, Windows, live bearer
+This scenario does not qualify a frozen frontend, Windows, live bearer
 expiry/reload, TLS credentials, DNS/address enforcement, signed standard-library
 networking, provider quotas, quarantined physical owners or live stream
 rotation/revocation/drain. No production gate or whole acceptance

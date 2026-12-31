@@ -47,9 +47,22 @@ class FrozenNativeReader(unittest.TestCase):
                 with self.assertRaises(WorkflowError):self.reader.validate_record(changed,self.snapshot,self.native,self.materials)
         with self.assertRaises(WorkflowError):self.reader.validate_record(self.record,{},self.native,self.materials)
 
+    def test_unknown_fields_and_changed_product_sets_are_refused(self):
+        for mutation in ('extra', 'missing', 'unknown-field'):
+            record = copy.deepcopy(self.record)
+            if mutation == 'extra':
+                record['products']['extra'] = record['products']['latent']
+            elif mutation == 'missing':
+                del record['products']['latentd']
+            else:
+                record['rawPayload'] = 'unrecognized'
+            with self.subTest(mutation=mutation), self.assertRaises(WorkflowError):
+                self.reader.validate_record(record, self.snapshot, self.native, self.materials)
+
     def test_failed_reordered_missing_and_nonfinite_command_outcomes_are_refused(self):
         variants=[]
-        for key,value in [('exitCode',1),('seconds',-1),('seconds',math.nan),('seconds',1321)]:
+        for key,value in [('exitCode',1), ('exitCode',False), ('seconds', True), ('seconds',-1),
+                           ('seconds',math.nan), ('seconds',math.inf), ('seconds',1321)]:
             row=copy.deepcopy(self.record);row['commands'][0][key]=value;variants.append(row)
         row=copy.deepcopy(self.record);row['commands'].reverse();variants.append(row)
         row=copy.deepcopy(self.record);row['commands'].pop();variants.append(row)
@@ -88,6 +101,36 @@ class FrozenNativeReader(unittest.TestCase):
                           ('receipts',{'native-products.json':self.receipts['native-products.json']})]:
             with self.subTest(key=key),self.assertRaises(WorkflowError):
                 reader.FrozenNativeProducts(**{**arguments,key:value})
+
+    def test_fixed_member_preflight_rejects_missing_oversize_and_links(self):
+        def archive(change=None):
+            stream = io.BytesIO()
+            with zipfile.ZipFile(stream, 'w') as output:
+                for name in reader.ALLOWED:
+                    if change == 'missing' and name == 'native-products.json': continue
+                    info = zipfile.ZipInfo(name)
+                    if change == 'link' and name == 'native-products.json':
+                        info.create_system = 3;info.external_attr = 0o120777 << 16
+                    output.writestr(info, b'x')
+            stream.seek(0)
+            return zipfile.ZipFile(stream)
+        with archive() as value:
+            self.assertEqual(set(self.reader.preflight(value)), set(reader.ALLOWED))
+        for kind in ('missing', 'link'):
+            with archive(kind) as value, self.subTest(kind=kind), self.assertRaises((WorkflowError, KeyError)):
+                self.reader.preflight(value)
+        with archive() as value:
+            value.getinfo('source-inputs.json').file_size = 1024**2+1
+            with self.assertRaises(WorkflowError): self.reader.preflight(value)
+
+    def test_extract_refuses_nonallowlisted_traversal_before_any_write(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)/'not-created'
+            for name in ('../secret', '/absolute', 'native-binaries/../latent',
+                    'native-binaries\\latent', 'raw/private.txt'):
+                with self.subTest(name=name), self.assertRaises(WorkflowError):
+                    self.reader.extract(None, name, output)
+                self.assertFalse(output.exists())
 
     def test_only_fixed_regular_members_are_materialized_and_rechecked(self):
         data=io.BytesIO()

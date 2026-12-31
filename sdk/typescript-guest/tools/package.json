@@ -15,7 +15,7 @@
   },
   "overrides": {
     "@bytecodealliance/weval": "0.5.1",
-    "minimatch": "11.0.13",
-    "tar": "8.1.9"
+    "minimatch": "11.0.31",
+    "tar": "8.2.3"
   }
 }

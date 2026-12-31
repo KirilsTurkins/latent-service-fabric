@@ -11,6 +11,7 @@ files. Measuring the current code produces a new result.
 
 | Input | Where to find it |
 | --- | --- |
+| Raw calibration, profiling and soak runs | [Original inputs and matching tools](https://github.com/KirilsTurkins/latent-service-fabric/tree/2741abaf1b3b6538b4c4c1e5b72cca111724e89c/benchmarks/phase0) |
 | Comparison reports, paired results and analysis scripts | [Experiment index](https://github.com/KirilsTurkins/latent-service-fabric/blob/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/README.md) |
 | Conformance checks, namespace isolation, baseline and paired measurements | [Original packages and manifests](https://github.com/KirilsTurkins/latent-service-fabric/tree/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/phase1) |
 | Kubernetes comparison and its three archive parts | [Kubernetes package](https://github.com/KirilsTurkins/latent-service-fabric/tree/dbf87d65216ff4a3718fef11d8f2034b8cfec86c/benchmarks/optimization/kubernetes-comparison/2026-09-11-container-linux-8b0441f) |
@@ -66,8 +67,11 @@ Use the [measurement validator](../../tools/validate_phase1_evidence.py) on a
 raw file, suite, aggregate or comparison when you already have the extracted
 files. The [comparison tool](../../tools/compare_phase1_evidence.py) writes a
 new comparison beside the candidate aggregate and retains the calibration
-reference. Supply the original run directory for matched warm populations.
-An incompatible measurement has no delta.
+reference. The [calibration fixture](../../tools/tests/fixtures/calibration-reference.json)
+keeps the original aggregate byte for byte. It supports comparisons that
+only require the aggregate. For matched warm populations, restore the raw
+files and the matching verifier from the linked calibration revision.
+Supply its original run directory. An incompatible measurement has no delta.
 
 ## Frozen resource workload
 

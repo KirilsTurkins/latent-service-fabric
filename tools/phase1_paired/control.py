@@ -1,6 +1,5 @@
 """Parse the immutable historical targeted report without relabelling full proof."""
 
-from ..aggregate_phase0_hot_path_profiles import verify_targeted_profile_document
 from ..phase0_collector_identity import require_native_collector_identity
 from ..phase1_evidence.common import fields, integer, require
 from .common import INPUT
@@ -13,13 +12,28 @@ CHECKS = {"targeted_profile_" + suffix for suffix in (
 
 
 def parse(document, plan, identity, bootstrap):
-    verify_targeted_profile_document(document, "paired control", "warm-execution")
-    require(document["observational_only"] is True, "historical-scope-changed")
-    checks = document["checks"]
-    require(len(checks) == len(CHECKS) and {row["name"] for row in checks} == CHECKS
-            and all(row["passed"] is True for row in checks), "historical-targeted-checks-incomplete")
+    # The control collector also supports other workloads. Accept only the
+    # warm echo profile and reject mixed measurements before comparing arms.
+    require(isinstance(document, dict)
+            and document.get("schema_version") == "latent.phase0.targeted-profile.v2"
+            and document.get("status") == "pass" and document.get("observational_only") is True
+            and document.get("full_invariant_proof_required") is True, "historical-scope-changed")
+    require(document.get("profile_workload") == "warm-execution"
+            and document.get("selected_scenarios") == ["warm_echo"]
+            and document.get("workload_semantics") == (
+                "repeated successful warm echoes after one preparation; no failure sequence, pool probe, or throughput")
+            and all(document.get(key) is None for key in
+                    ("activation_throughput", "preparation_cache_reuse", "targeted_contention")),
+            "historical-workload-changed")
+    checks = document.get("checks")
+    require(isinstance(checks, list) and len(checks) == len(CHECKS)
+            and all(isinstance(row, dict) and isinstance(row.get("name"), str)
+                    and row.get("passed") is True for row in checks)
+            and {row["name"] for row in checks} == CHECKS, "historical-targeted-checks-incomplete")
+    config = document.get("config")
+    require(isinstance(config, dict) and config.get("mode") == "full"
+            and config.get("profile_workload") == "warm-execution", "historical-profile-changed")
     count = plan["warmup_samples"] + plan["measured_samples"]
-    config = document["config"]
     expected = {"pool_capacity": 2, "pool_queue_capacity": 3, "runtime_workers": 2,
                 "warm_samples": count, "fuel": 10_000_000_000, "memory_bytes": 16_777_216,
                 "wasmtime_allocator": "on_demand", "wasmtime_copy_on_write_images": True,

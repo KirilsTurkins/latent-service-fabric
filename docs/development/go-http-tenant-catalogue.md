@@ -7,12 +7,17 @@ tenant's network authority.
 
 ## Build and isolate the application
 
-The [tenant workflow](../../.github/workflows/go-http-tenant-catalogue.yml)
-runs [the Go HTTP fixture](../../tools/qualify_go_http_tenants.py) on Linux.
-Keep the pinned compiler, Bubblewrap, the selected native products and their
-source checks together. The [native product reader](../../tools/go_http_tenant_native_products.py)
-owns the accepted producer identities and build receipts. If a selected
-product is unavailable or differs from its declared inputs, stop the test.
+Start with the builder, tenant and pending-request checks from the
+repository root.
+
+```sh
+python3 -B -m unittest tools.tests.test_go_catalogue_free_build \
+  tools.tests.test_go_http_tenants tools.tests.test_go_http_managed_pending
+```
+
+These tests check source capture, isolation and peer behavior. To check a
+signed guest on Linux, follow [the Go HTTP fixture](../../tools/qualify_go_http_tenants.py)
+with the pinned compiler, Bubblewrap and matching native products.
 
 The fixture captures Sling `v1.4.0`, Requests `v0.24.3` and a private
 module with a goroutine, a WaitGroup, a timer and embedded content. It
@@ -42,12 +47,9 @@ Check the full ordinary [node schedule](../../tools/go_http_tenant_node.py).
 
 ## Separate managed worker selection
 
-The [managed workflow](../../.github/workflows/go-http-managed-accounting.yml)
-selects `--managed-runtime`. Require `go-component-activation-v5` in
-both the module selection and the actual build observation. For
-`--reuse-reviewed-component` the [component reader](../../tools/go_http_managed_component.py)
-authenticates the original construction, recipe, captured SDK and WIT.
-Report a replay separately from a fresh compilation.
+Select `--managed-runtime` when building the fixture for managed workers.
+Require `go-component-activation-v5` in both the module selection and
+the actual build observation.
 
 This schedule exercises three signed calls. Each client times out with
 the response headers held, then a fresh Sling request uses the private

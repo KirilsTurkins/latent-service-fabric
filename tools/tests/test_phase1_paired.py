@@ -44,6 +44,18 @@ class PairedEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(EvidenceError, "does-not-match"):
             replay(path)
 
+    def test_control_rejects_mixed_or_relabelled_profiles(self):
+        control = self.root / "pair-01/control/baseline.json"
+        original = control.read_bytes()
+        for changed in (
+            {"workload_semantics": "warm"}, {"selected_scenarios": ["warm_echo", "warm_echo"]},
+            {"profile_workload": "cleanup"}, {"full_invariant_proof_required": False},
+            {"targeted_contention": {}}, {"preparation_cache_reuse": {}}, {"activation_throughput": {}},
+        ):
+            with self.subTest(changed=changed):
+                control.write_bytes(original)
+                self.mutate("control/baseline.json", lambda doc: doc.update(changed))
+
     def test_rehashed_malformed_success_payload_rejected(self):
         self.mutate("control/baseline.json", lambda doc: doc["activation_samples"][0]["outcome"].update(output_utf8="other"))
 

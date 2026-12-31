@@ -184,15 +184,7 @@ Only an exact successful decoded fallback can create the source-bound
 `unsupported-reached` observation. A generic terminal trap remains unresolved;
 the report does not infer its cause, retry safety or general worker quiescence.
 The fixture's target-selected branch checks are not promoted to arbitrary API
-elimination. The [retained signed Rust result](../testing/evidence/rust-compatibility-signed-2026-10-21.json)
-passed all four cases on development source `7f169e7d2279f71bc10adaaac58625ae914fe8ed`:
-catchable denial with explicit fallback, the target-selected branch, an uncaught
-terminal trap, and a fresh successful fallback invocation after the trap. Each
-case has an idle physical node observation; the node shut down cleanly and was
-reaped. Its original machine report remains `blocked`, because the selected
-closed profile does not implement thread creation. The native references remain
-separate. Initialization failure, arbitrary API elimination, arbitrary worker
-quiescence and the six-language diagnostics matrix remain unqualified.
+elimination.
 
 `unsupported-reached` requires an initialization, invocation or retirement
 observation labelled `actual-component` or `native-reference`. Compile/link,
@@ -316,29 +308,12 @@ finite implemented and qualified surfaces, explicit profile limits and proposed
 ports without using sample package names as API eligibility. Its versioned data
 binds source files and original evidence; it installs no runtime or authority.
 
-The [six-language final-import control](../testing/evidence/six-language-final-import-controls-2026-10-21.json)
-checks actual retained C, Rust, Go, TypeScript, Java and .NET components with
-`wasm-tools 1.254.0` and the normal final-component inspector. Each original
-passes. A declaration-only suffix adds the callable
-`diagnostic:unknown/final-import@0.1.0` interface while preserving every original
-byte, core module, initializer and existing import. Both binaries validate; the
-inspector then rejects the added interface as `unknown-import` at link time.
-No guest is compiled, signed or executed by this check. Runtime compatibility,
-permission, fallback and physical retirement still require their own evidence.
-
-To reproduce, restore `component.wasm` and `capsule.json` for each language into
-`INPUTS/LANGUAGE/`, matching the exact file and origin identities in
-`tools/tests/fixtures/final-import-components.json`, then run:
-
-```sh
-python -B tools/qualify_guest_final_imports.py --inputs INPUTS --output NEW_OUTPUT --wasm-tools PATH_TO_WASM_TOOLS
-```
-
-The fresh output contains the original and changed components, actual WIT,
-refusal reports and bounded command diagnostics. The index-space decoder refuses
-unsupported forms or bounds; it never treats its own decoding as Wasm validation.
-The published record includes all 32 successful tool calls, source and original
-input hashes, and the two earlier control failures and their precise corrections.
+Check the emitted component with the final-component inspector. The
+[Java import control](../../tools/qualify_java_final_import.py) uses a fresh
+timer fixture and adds a callable interface while preserving the original
+component bytes. The changed component must still validate. Expect a link
+failure for the unknown import. This check covers the inspector. Test
+permission, fallback and retirement separately on a signed guest.
 
 ### Ordinary API and compiler observations
 
@@ -365,17 +340,8 @@ bind an implementation revision, prove a library caused the terminal failure,
 or prove physical retirement. Guest stack exhaustion is identified only from
 the engine's actual StackOverflow classification, not a generic unreachable trap.
 
-The fixed completion programme requires eight cells and one source-exact native
-prerequisite. Five passed cells retain their exact `cc8b88b18abda6e03fc3097d8af658f5e16022f6`
-or `723ffc6a304737b000af03ddb65499b30e0a25f4` execution receipts; current passive diagnostics are checked separately on their
-original components without rebuilding or invoking guests. Only the three remaining
-cells are executed again. Each executed cell captures its original dependency
-inputs once, then starts a separate 1,800-second compiler/node phase. Its workflow
-job also bounds setup and capture; 1,800 seconds is not a whole-programme claim.
-Initializer cases preserve the captured libraries: C constructors and Go package
-variables are eager language initialization, Rust LazyLock and TypeScript class
-static fields are initialized during invocation. Caught Unsupported permits
-initializer completion and is not labeled initializer failure or component start.
-The strict rollup requires actual results and fresh-store checks, while preserving
-the original source/profile of older signed and final-import evidence. Source
-controls and a configured workflow alone do not complete the runtime matrix.
+When checking an initializer, distinguish eager C constructors and Go
+package variables from Rust `LazyLock` and TypeScript class fields first
+used during an invocation. A caught refusal can allow initialization to
+finish. For an uncaught failure, check the terminal result and repeat in
+a fresh Store.

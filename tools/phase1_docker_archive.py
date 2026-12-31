@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import re
 
-from tools import package_phase0_evidence as paths
+from tools import benchmark_archive as paths
 from tools.optimization_docker import aggregate, evidence, model
 from tools.optimization_evidence.common import (
     canonical, decode, fields, integer, read_json, require, sha256, text, uint, verify_artifact,

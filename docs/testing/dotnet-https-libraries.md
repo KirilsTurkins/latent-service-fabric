@@ -1,7 +1,6 @@
 # Check .NET clients over HTTPS
 
-Use the [HTTPS workflow](../../.github/workflows/dotnet-https-libraries.yml)
-to exercise [Flurl and Refit](../development/dotnet-published-http.md)
+Exercise [Flurl and Refit](../development/dotnet-published-http.md)
 through the typed HTTP provider. The provider owns the TLS connection.
 The grant does not authorize raw TCP or provide a general client socket.
 Use an explicit test trust root and disable public roots for this check.

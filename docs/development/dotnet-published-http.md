@@ -29,12 +29,13 @@ attempt. A POST whose reply was lost can already have changed remote state.
   contact. Check [HTTPS trust and name failures](../testing/dotnet-https-libraries.md)
   separately from HTTP status handling.
 
-Use the [published client workflow](../../.github/workflows/dotnet-published-http.yml)
-with `fresh_component` for a new build, or select `mixed_content` for
+Check the project inputs and peer behavior with
+`python3 -B -m unittest tools.tests.test_dotnet_published_http_fixture`.
+For a running application, use the
 [body, task and tenant controls](../testing/dotnet-http-mixed.md).
-The [library edge workflow](../../.github/workflows/dotnet-http-library-edges.yml)
-checks malformed JSON, oversized and truncated responses and fresh calls.
-A replay consumes existing build products.
+Have a test peer return malformed JSON, an oversized body and a truncated
+response. Check that the client reports each failure and can make a fresh
+request afterward.
 
 The optional [versioned compatibility observations](../compatibility-catalogue/v3/README.md)
 bind these two NuGet packages to their original graph, component, configuration,

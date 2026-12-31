@@ -24,6 +24,31 @@ function child(args) {
   return result.stdout;
 }
 
+test('the documentation build can minify HTML from both CommonJS consumers', () => {
+  const preload = new URL('../toolchain/html-minifier.mjs', import.meta.url).href;
+  const program = `
+    const {createRequire} = require('node:module');
+    const assert = require('node:assert/strict');
+    const path = require('node:path');
+    async function check() {
+      for (const owner of ['@docusaurus/bundler', 'html-webpack-plugin']) {
+        const load = createRequire(path.join(process.cwd(), 'node_modules', owner, 'package.json'));
+        const minifier = load('html-minifier-terser');
+        assert.equal(load('html-minifier-terser/package.json').name, 'html-minifier');
+        const result = await minifier.minify('<p>One   two</p><!-- private -->', {
+          collapseWhitespace: true, removeComments: true,
+        });
+        assert.equal(result, '<p>One two</p>');
+      }
+    }
+    check().catch(error => { console.error(error); process.exitCode = 1; });
+  `;
+  const result = spawnSync(process.execPath, ['--import', preload, '-e', program],
+    {cwd: root, encoding: 'utf8', timeout: 15000, maxBuffer: 64 * 1024});
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test('the website installer omits the interactive initializer', () => {
   const bundle = path.join(root, 'toolchain/node_modules/npm');
   const manifest = JSON.parse(fs.readFileSync(path.join(bundle, 'package.json')));
@@ -50,12 +75,12 @@ test('the website installer omits the interactive initializer', () => {
 test('npm consumes the exact prepared package versions and dependency graph', () => {
   const source = JSON.parse(fs.readFileSync(path.join(root, 'toolchain/source.json')));
   const lock = JSON.parse(fs.readFileSync(path.join(root, 'toolchain/package-lock.json')));
-  assert.equal(source.profile, 'npm-12.2.3-lsf-bundle-v10');
+  assert.equal(source.profile, 'npm-12.2.3-lsf-bundle-v11');
   assert.deepEqual(Object.fromEntries(source.patches.map(pin => [pin.name, pin.version])), {
-    'ip-address': '10.7.7', undici: '6.29.2', 'brace-expansion': '5.1.5', 'http-cache-semantics': '4.3.0',
-    'postcss-selector-parser': '7.2.1', tar: '8.1.9',
-    'lru-cache': '11.6.0', 'path-scurry': '3.0.3', glob: '14.0.9', minimatch: '11.0.13',
-    '@isaacs/nonrecursive-glob-match': '1.1.0', '@npmcli/package-json': '8.0.1', '@npmcli/map-workspaces': '6.0.1',
+    'ip-address': '10.7.8', undici: '6.29.2', 'brace-expansion': '5.1.6', 'http-cache-semantics': '4.3.0',
+    'postcss-selector-parser': '7.2.1', tar: '8.2.3',
+    'lru-cache': '11.6.8', 'path-scurry': '4.1.8', glob: '15.0.20', minimatch: '11.0.31',
+    '@isaacs/nonrecursive-glob-match': '1.1.14', '@npmcli/package-json': '8.0.1', '@npmcli/map-workspaces': '6.0.1',
   });
   for (const pin of source.patches) {
     const location = `node_modules/npm/node_modules/${pin.name}`;

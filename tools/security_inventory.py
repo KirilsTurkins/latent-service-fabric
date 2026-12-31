@@ -132,10 +132,10 @@ def reviewed_npm_derivation(repo: Path, entry: dict, manifest: dict, owner: dict
         require(digest(read_file(repo, path).replace(b"\r\n", b"\n")) == profile[field],
                 "npm-derivation-input-drift")
     source = decode_json(read_file(repo, "website/toolchain/source.json"))
-    require(source.get("schema") == 1 and source.get("profile") == "npm-12.2.3-lsf-bundle-v10"
+    require(source.get("schema") == 1 and source.get("profile") == "npm-12.2.3-lsf-bundle-v11"
             and source["base"]["name"] == "npm" and source["base"]["version"] == owner.get("version"),
             "npm-derivation-identity-drift")
-    archive = "file:../../target/website-package-manager/npm-12.2.3-lsf-bundle-v10.tar"
+    archive = "file:../../target/website-package-manager/npm-12.2.3-lsf-bundle-v11.tar"
     require(manifest.get("dependencies", {}).get("npm") == archive
             and owner.get("resolved") == archive and owner.get("integrity") == profile["integrity"]
             and re.fullmatch(r"sha512-[A-Za-z0-9+/]{86}==", profile["integrity"]),
@@ -200,7 +200,7 @@ def npm_packages(repo: Path, entry: dict) -> list[Package]:
 
 
 def reviewed_npm_libraries(repo: Path, entry: dict, manifest: dict, lock: dict) -> dict:
-    """Admit only complete byte-pinned locks for the two maintained libraries.
+    """Admit only complete byte-pinned locks for the maintained libraries.
 
     Package names and upstream versions remain in the advisory inventory. A
     separate verifier authenticates the upstream bytes and reconstructs each

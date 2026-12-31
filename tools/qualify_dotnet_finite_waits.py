@@ -38,8 +38,7 @@ MATERIALS = tuple(sorted(set((*RECIPE,
     'sdk/dotnet-guest/tools/http-errors/AggregateTaskWait.cs',
     'sdk/dotnet-guest/tools/http-errors/MonitorCondition.cs',
     'sdk/dotnet-guest/tools/http-errors/TaskWait.targets', 'sdk/dotnet-guest/tools/http-errors/IdleTimerDriver.cs',
-    'sdk/dotnet-guest/tools/http-errors/ClosedFilesystem.cs', 'sdk/dotnet-guest/tools/http-errors/ClosedFilesystem.targets',
-    '.github/workflows/dotnet-finite-task-waits.yml'))))
+    'sdk/dotnet-guest/tools/http-errors/ClosedFilesystem.cs', 'sdk/dotnet-guest/tools/http-errors/ClosedFilesystem.targets'))))
 
 
 def recipe_inputs(artifact):
@@ -114,8 +113,7 @@ def qualify(native_directory, tools, output, *, aggregate: bool=False):
         selected_materials=tuple(sorted(set((*MATERIALS,
             'tools/qualify_dotnet_aggregate_waits.py', 'tools/dotnet_aggregate_wait_fixture.py',
             selected_fixture.LIBRARY, 'tools/dotnet_published_task_fixture.py',
-            'tools/wasmtime_48_0_7_v10_native_products.py',
-            '.github/workflows/dotnet-aggregate-task-waits.yml'))))
+            'tools/wasmtime_48_0_7_v10_native_products.py'))))
     require(sys.platform=='linux' and sys.version_info>=(3,13), 'finite-wait-linux-python313')
     native_directory, tools = (Path(p).resolve(strict=True) for p in (native_directory,tools))
     output=Path(output).absolute()

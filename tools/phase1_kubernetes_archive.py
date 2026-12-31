@@ -9,8 +9,7 @@ from pathlib import Path
 import re
 import tempfile
 
-from tools import package_phase0_evidence as paths
-from tools import phase0_evidence
+from tools import benchmark_archive as paths
 from tools.optimization_docker import aggregate as docker_aggregate
 from tools.optimization_evidence.common import canonical, fields, read_json, require, sha256, text, uint, verify_artifact
 from tools.optimization_kubernetes import aggregate, model, replay
@@ -54,7 +53,7 @@ def _dependency(directory, docker_package):
         with tempfile.TemporaryDirectory(prefix="latent-kubernetes-docker-") as temporary:
             extracted = Path(temporary) / "docker"
             with gzip.open(compressed, "rb") as stream:
-                names = phase0_evidence.extract_tar_stream(stream, extracted, "original Docker dependency",
+                names = paths.extract_tar_stream(stream, extracted, "original Docker dependency",
                                                          maximum_files=archive.MAX_DOCKER_FILES)
             expected = {row["path"]: row for row in manifest["files"]}
             require(names == set(expected), "kubernetes-docker-extraction-file-set")

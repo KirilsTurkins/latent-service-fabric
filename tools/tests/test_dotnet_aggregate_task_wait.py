@@ -299,10 +299,6 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'evidence-total'):
                     owner.admit_evidence(root)
             self.assertEqual(json.loads((root/'evidence-admission.json').read_bytes())['status'], 'failed')
-            workflow = (ROOT/'.github/workflows/dotnet-aggregate-task-waits.yml').read_text()
-            self.assertEqual({line.strip().split('/dotnet-aggregate/', 1)[1]
-                for line in workflow.splitlines() if line.strip().startswith('${{ runner.temp }}/dotnet-aggregate/')},
-                {*owner.PUBLIC_PATTERNS, 'evidence-admission.json'})
 
 
 if __name__ == '__main__':

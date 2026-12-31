@@ -37,8 +37,9 @@ getter must not open another request.
 
 ## Isolate tenants
 
-Use the [prepared-tenant runner](../../tools/qualify_java_http_prepared_tenants.py)
-to exercise two publications against different origins on a shared cell.
+Exercise two publications against different origins on a shared cell.
+The [tenant checks](../../tools/java_http_tenant_node.py) cover origin
+selection, timeouts and cleanup.
 Give each tenant its own installation, credentials, configuration digest
 and grants. Prepare each publication at the observed lifecycle generation.
 The reply must have `prepared: true` and `executionAuthorized: false`.

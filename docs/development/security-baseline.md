@@ -104,7 +104,7 @@ code cannot silently preserve that allowance. NuGet source configuration files
 and custom `dependencies.lock.json` files participate in manifest discovery.
 
 The [website toolchain](website.md) builds a deterministic
-`npm-12.2.3-lsf-bundle-v10` distribution. The
+`npm-12.2.3-lsf-bundle-v11` distribution. The
 [repair policy](../../.github/security/npm-source-repairs.json)
 identifies the exact input files for the npm bundle, the website
 and the framework examples. The [independent verifier](../../tools/security_npm_sources.py)

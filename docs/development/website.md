@@ -17,14 +17,18 @@ flowchart TD
 ```
 
 The main docs plugin reads `../docs` directly from `website/`; decisions use a
-separate `../adr` plugin. There is no edited `website/docs` copy. Current guides
-may be consolidated as the product changes; frozen releases retain their
-recorded bytes. The public Wiki and its publishers are already disabled. The
-[migration record](wiki-migration.md) identifies the maintained replacement
-pages and the successful complete-site cutover checks. Historical evidence remains
-unchanged; obsolete Wiki URLs have no compatibility requirement.
+separate `../adr` plugin. There is no edited `website/docs` copy. Edit the current guides in those source directories and preserve
+the recorded files of frozen releases. The Wiki and its publishers are
+disabled. For a failed deployment, follow the
+[protected publication procedure](website-publication.md).
 
 ## Toolchain and installation
+
+The site and framework example pin the maintained `html-minifier` package
+under the name requested by Docusaurus and html-webpack-plugin. The build
+[preload](../../website/toolchain/html-minifier.mjs) lets those CommonJS
+consumers use its ES module entry point on Node 24. Use the repository
+build commands so both consumers receive the same entry point.
 
 Use Node **24.22.3**, Python **3.11 or newer**, and the repository-prepared
 npm **12.2.3** bundle. These website pins do not change the SDK or
@@ -35,7 +39,7 @@ root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.1 and TypeScript 7.1
 are exact pins, not floating recommendations. There is no root npm workspace.
 
 The [package manager inputs](../../website/toolchain/source.json) define
-`npm-12.2.3-lsf-bundle-v10`. Preparation verifies 16 registry archives
+`npm-12.2.3-lsf-bundle-v11`. Preparation verifies 16 registry archives
 and four local change descriptions before writing deterministic TARs
 under `target/`. It executes no downloaded code. The toolchain lock
 authenticates the whole npm archive. The website and framework locks
@@ -45,22 +49,25 @@ Use this npm distribution for existing projects. It omits the interactive
 project initializer and its template evaluator. The command `npm init` exits
 with an error before writing a project or executing a generator.
 
-The bundle uses upstream glob 14.0.9 and minimatch 11.0.13. The glob
-stream API is required for the cancellation checks. Pattern expansion
+The bundle uses upstream glob 15.0.20 and minimatch 11.0.31. The two
+npm workspace and package metadata helpers still declare glob 14. The
+toolchain checks their declared ranges and the exact glob override.
+Tests exercise workspace matching, manual page discovery and cancellation
+in synchronous, asynchronous and iterator calls. Pattern expansion
 beyond its limit raises an error. For a hidden workspace, list its
 directory explicitly. A recursive pattern such as `**/.*` must not
 silently add a workspace. The [consumer changes](../../website/toolchain/repairs/npm-consumers.json)
-preserve this rule and adapt npm tools to the tar 8.1.9 stream API.
+preserve this rule and adapt npm tools to the tar 8.2.3 stream API.
 
 Preparation verifies the dependencies of all 13 selected packages,
-including scoped packages. The matcher uses brace-expansion 5.1.5
+including scoped packages. The matcher uses brace-expansion 5.1.6
 and the existing balanced-match 4.0.4. The selector parser uses
 util-deprecate 1.0.2. All installed packages remain in advisory
 scanning. The website and framework inventories also
 pin tinypool 2.2.0, source-map-js 1.3.0, postcss-selector-parser 7.2.1 and KaTeX
 0.19.1, including transitive copies, for the October 2026 advisory fixes. Current
 website overrides also pin serialize-javascript 7.1.5, launch-editor 2.14.2 and
-follow-redirects 1.16.3 and qs 6.17.1. The source/lock and authenticated distribution records
+follow-redirects 1.16.3 and qs 6.17.2. The source/lock and authenticated distribution records
 own the exact graph; older build receipts keep their v4 identity.
 This is not an upstream npm release. The [toolchain instructions](../../website/README.md)
 describe offline inputs and the explicit maintainer-only refresh path.

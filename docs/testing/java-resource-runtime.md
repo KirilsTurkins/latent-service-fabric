@@ -19,9 +19,9 @@ entropy callback or manual task pump.
 
 ## Check a joined call
 
-Use [the Linux runner](../../tools/qualify_java_resource_runtime.py) with
-the tools and authenticated native directory from the
-[resource workflow](../../.github/workflows/java-resource-runtime.yml).
+Start with `python3 -B -m unittest tools.tests.test_java_joined_owners`
+to check the ownership rules. For a signed execution, follow the
+[fixture's call sequence](../../tools/qualify_java_resource_runtime.py).
 Retain the same application, JARs, WIT and grants across positive cases.
 The programme has eleven joined calls and two missing-runtime denials.
 It includes overlapping callbacks, clear, a root trap, caught callback error,

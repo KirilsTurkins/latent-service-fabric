@@ -67,7 +67,7 @@ for (const format of ['commonjs', 'esm']) {
         }
         const ordinary = await glob.glob('**', {cwd: directory, posix: true});
         assert.ok(ordinary.includes('d0/d0'));
-        for (const mode of ['async', 'stream', 'sync']) {
+        for (const mode of ['async', 'iterate', 'iterateSync', 'sync']) {
           const controller = new AbortController();
           let calls = 0;
           let afterAbort = 0;
@@ -92,13 +92,10 @@ for (const format of ['commonjs', 'esm']) {
           const options = {cwd: directory, fs: customFs, signal: controller.signal};
           if (mode === 'sync') {
             assert.throws(() => glob.globSync('**', options), /expected-test-abort/);
-          } else if (mode === 'stream') {
-            await assert.rejects(new Promise((resolve, reject) => {
-              const stream = glob.globStream('**', options);
-              stream.on('data', () => {});
-              stream.on('end', resolve);
-              stream.on('error', reject);
-            }), /expected-test-abort/);
+          } else if (mode === 'iterateSync') {
+            assert.throws(() => Array.from(glob.globIterateSync('**', options)), /expected-test-abort/);
+          } else if (mode === 'iterate') {
+            await assert.rejects(Array.fromAsync(glob.globIterate('**', options)), /expected-test-abort/);
           } else {
             await assert.rejects(glob.glob('**', options), /expected-test-abort/);
           }
@@ -112,6 +109,22 @@ for (const format of ['commonjs', 'esm']) {
     });
   }
 }
+
+test('npm package normalization discovers manual pages with the bundled glob', async () => {
+  const PackageJson = npmRequire('@npmcli/package-json');
+  const directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'lsf-package-manuals-'));
+  try {
+    await fsp.mkdir(path.join(directory, 'man'));
+    await fsp.writeFile(path.join(directory, 'package.json'),
+      JSON.stringify({name: 'manuals', version: '1.0.0', directories: {man: 'man'}}));
+    await fsp.writeFile(path.join(directory, 'man', 'manuals.1'), 'manual');
+    await fsp.writeFile(path.join(directory, 'man', 'notes.txt'), 'notes');
+    const {content} = await PackageJson.normalize(directory, {steps: ['mans']});
+    assert.deepEqual(content.man, ['man/manuals.1']);
+  } finally {
+    await fsp.rm(directory, {recursive: true, force: true});
+  }
+});
 
 test('the original hidden workspace selection remains unchanged', async () => {
   const mapWorkspaces = npmRequire('@npmcli/map-workspaces');

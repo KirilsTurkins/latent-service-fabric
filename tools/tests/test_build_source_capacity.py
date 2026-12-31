@@ -62,7 +62,7 @@ class SourceCapacityTests(unittest.TestCase):
                 self.assertEqual(sum(row["size"] for row in rows),
                                  selected_bytes + len(archived) - len(raw))
                 self.assertLessEqual(sum(expected_sizes.values()), limits.max_total_bytes)
-                self.assertIn("tools/ci/history/commands-v1.json", selected)
+                self.assertIn("tools/ci/suites.json", selected)
                 self.assertTrue(any(name.startswith("tools/ci/contracts/") for name in selected))
                 check_captured_inputs(captured.root, captured.inventory)
                 reader = ManifestReader(captured.root, captured.inventory, cache)
