@@ -131,6 +131,8 @@
           "tools/tests/test_typescript_promise_library.py",
           "tools/qualify_typescript_capsules.py",
           "tools/qualify_typescript_standard_clocks.py",
+          "tools/qualify_typescript_scratch_refusals.py",
+          "tools/tests/test_typescript_clock_qualification.py",
           "tools/qualify_typescript_runtime_retirement.py",
           "tools/typescript_runtime_retirement_fixture.py",
           "tools/tests/test_typescript_runtime_retirement*.py",
@@ -296,6 +298,8 @@
           "tools/tests/test_typescript_promise_library.py",
           "tools/qualify_typescript_capsules.py",
           "tools/qualify_typescript_standard_clocks.py",
+          "tools/qualify_typescript_scratch_refusals.py",
+          "tools/tests/test_typescript_clock_qualification.py",
           "tools/qualify_typescript_runtime_retirement.py",
           "tools/typescript_runtime_retirement_fixture.py",
           "tools/tests/test_typescript_runtime_retirement*.py",
@@ -346,16 +350,6 @@
       },
       "workflow_dispatch": {
         "inputs": {
-          "observe-failed-fetch": {
-            "default": false,
-            "description": "Replay the authenticated d412 Fetch failure with bounded private frames",
-            "type": "boolean"
-          },
-          "observe-fetch-boundaries": {
-            "default": false,
-            "description": "Compile only new boundary probes using authenticated d412 SDK products",
-            "type": "boolean"
-          },
           "qualify-current-borrow": {
             "default": false,
             "description": "Build this source and run the existing signed canonical borrow programme",
@@ -378,22 +372,17 @@
           },
           "qualify-scratch-refusals": {
             "default": false,
-            "description": "Require reachable node:fs refusal using existing authenticated native tools",
+            "description": "Check node:fs refusals with the native tools from this run",
             "type": "boolean"
           },
           "qualify-standard-clocks": {
             "default": false,
-            "description": "Build two ordinary clock probes using original engine and native products",
+            "description": "Run signed clock probes with the engine and native tools from this run",
             "type": "boolean"
           },
           "qualify-stream-reachability": {
             "default": false,
             "description": "Build the published reachability client and exercise a standalone stream grant",
-            "type": "boolean"
-          },
-          "replay-entropy-policy": {
-            "default": false,
-            "description": "Re-sign unchanged02f components and qualify the explicit zero-input policy ceiling",
             "type": "boolean"
           }
         }
@@ -408,19 +397,15 @@
     "current-buffered-fetch",
     "current-published-fetch",
     "current-signed-borrow",
-    "entropy-policy-replay",
-    "fetch-boundaries",
     "fetch-component",
-    "fetch-failure-frames",
     "fetch-runtime",
     "promise-library",
     "runtime-retirement",
-    "scratch-refusals",
     "signed-stream-reachability",
     "source-splicer",
     "standard-clocks"
   ],
-  "reviewReason": "The installed compiler now reads the reviewed project type options from this recipe input. Exercise that input on pull requests and development pushes.",
+  "reviewReason": "Use the same workflow run for signed clock and Promise checks, exercise scratch refusals in the existing compiler job and remove the expired Fetch and entropy replays.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

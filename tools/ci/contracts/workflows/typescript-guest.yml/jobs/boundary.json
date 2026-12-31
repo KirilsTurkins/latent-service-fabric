@@ -1,6 +1,6 @@
 {
   "definition": {
-    "if": "${{ !inputs.observe-failed-fetch && !inputs.observe-fetch-boundaries && !inputs.replay-entropy-policy && !inputs.qualify-standard-clocks && !inputs.qualify-scratch-refusals && !inputs.qualify-runtime-retirement && !inputs.qualify-current-borrow && !inputs.qualify-stream-reachability }}",
+    "if": "${{ !inputs.qualify-current-borrow && !inputs.qualify-stream-reachability }}",
     "name": "TypeScript guest value and ownership boundary",
     "runs-on": "ubuntu-24.04",
     "steps": [
@@ -136,6 +136,11 @@
       {
         "name": "Observe actual captured dynamic-loading and snapshot refusals",
         "run": "python3 tools/qualify_typescript_dependency_refusals.py --tools \"$RUNNER_TEMP/typescript-guest-tools\" --contracts-tool \"$RUNNER_TEMP/typescript-capsule-dependencies/native-binaries/examples-capsule_contracts\" --packager \"$RUNNER_TEMP/typescript-capsule-dependencies/native-binaries/examples-package\" --output \"$RUNNER_TEMP/typescript-dependency-refusals\""
+      },
+      {
+        "if": "${{ inputs.qualify-scratch-refusals }}",
+        "name": "Check scratch refusals with the current compiler",
+        "run": "python3 -B tools/qualify_typescript_scratch_refusals.py \\\n  --tools \"$RUNNER_TEMP/typescript-guest-tools\" \\\n  --contracts-tool \"$RUNNER_TEMP/typescript-capsule-dependencies/native-binaries/examples-capsule_contracts\" \\\n  --packager \"$RUNNER_TEMP/typescript-capsule-dependencies/native-binaries/examples-package\" \\\n  --output \"$RUNNER_TEMP/typescript-scratch-refusals\"\n"
       },
       {
         "name": "Rebuild the verified npm closure and test library integrity and fresh state",

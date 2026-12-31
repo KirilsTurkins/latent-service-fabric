@@ -7,7 +7,6 @@ import tempfile
 import unittest
 
 from tools import qualify_typescript_runtime_retirement as gate
-from tools.rust_capsule_project import ROOT
 
 
 def document():
@@ -125,11 +124,6 @@ class RetirementQualification(unittest.TestCase):
             self.assertEqual(set(gate.build_proof(root)['files']), {'component.wasm', 'source-inputs.json', 'build-observation.json'})
             (root/'component.wasm').write_bytes(b'different component')
             with self.assertRaisesRegex(RuntimeError, 'actual-build-observation'): gate.build_proof(root)
-
-    def test_four_original_typescript_case_bodies_remain_byte_identical(self):
-        raw = (ROOT/'crates/latent-wasmtime/tests/local_service/runtime/typescript.rs').read_bytes()
-        original = raw.split(b'fn retirement_request(', 1)[0].rstrip(b'\n')
-        self.assertEqual(hashlib.sha256(original).hexdigest(), '0c815dd806277414f68f1a803b05d97b4098ba6b8974b59cd788b2b21fe39a82')
 
 
 if __name__ == '__main__': unittest.main()

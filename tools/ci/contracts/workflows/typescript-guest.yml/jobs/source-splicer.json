@@ -3,7 +3,7 @@
     "env": {
       "PYTHONDONTWRITEBYTECODE": "1"
     },
-    "if": "${{ !inputs.observe-failed-fetch && !inputs.observe-fetch-boundaries && !inputs.replay-entropy-policy && !inputs.qualify-standard-clocks && !inputs.qualify-scratch-refusals && !inputs.qualify-runtime-retirement }}",
+    "if": "${{ !inputs.qualify-scratch-refusals || inputs.qualify-standard-clocks || inputs.qualify-runtime-retirement }}",
     "name": "Source-owned asynchronous import compiler",
     "outputs": {
       "qualify-socket": "${{ steps.socket-programme.outputs.qualify }}"
