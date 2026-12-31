@@ -9,7 +9,7 @@ use std::{
     any::Any,
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        Arc, Mutex, Weak,
+        Arc, Mutex, RwLock, Weak,
     },
     time::Instant,
 };
@@ -206,6 +206,10 @@ pub(super) struct Inner {
     // only its original weak row without taking the caller/pool state lock.
     requests: Vec<Mutex<admission::RequestSlot>>,
     state: Mutex<State>,
+    // Maintenance must not compete with nonblocking ingress for admission.
+    // Registration takes state first. Scans release this index before taking
+    // state for retirement or running any physical client work.
+    retained_clients: RwLock<Vec<Weak<dyn ErasedClient>>>,
     maintenance: Mutex<()>,
     changed: Arc<Notify>,
     closed: AtomicBool,
@@ -219,7 +223,6 @@ struct State {
     epochs: Vec<Arc<Epoch>>,
     retained_epochs: Vec<Weak<Epoch>>,
     clients: Vec<Arc<dyn ErasedClient>>,
-    retained_clients: Vec<Weak<dyn ErasedClient>>,
     tenants: Vec<Weak<admission::Tenant>>,
     last_tenant: String,
 }
@@ -327,10 +330,10 @@ impl ProviderPools {
                 epochs: Vec::with_capacity(limits.maximum_configurations),
                 retained_epochs: Vec::with_capacity(limits.maximum_configurations),
                 clients: Vec::with_capacity(limits.maximum_clients),
-                retained_clients: Vec::with_capacity(limits.maximum_clients),
                 tenants: std::iter::repeat_with(Weak::new).take(slots).collect(),
                 last_tenant: String::with_capacity(256),
             }),
+            retained_clients: RwLock::new(Vec::with_capacity(limits.maximum_clients)),
             maintenance: Mutex::new(()),
             changed: Arc::new(Notify::new()),
             closed: AtomicBool::new(false),
@@ -487,8 +490,11 @@ impl ProviderPools {
                         > limits.maximum_requests_per_provider
                     || e.credentials.len() > limits.maximum_configuration_bytes
             })
-            || state
+            || self
+                .inner
                 .retained_clients
+                .try_read()
+                .map_err(|_| busy())?
                 .iter()
                 .filter_map(Weak::upgrade)
                 .any(|c| {
@@ -516,23 +522,11 @@ impl ProviderPools {
         {
             return;
         }
-        let count = match self.inner.state.try_lock() {
-            Ok(state) => state.retained_clients.len(),
-            Err(_) => return,
-        };
-        for index in 0..count {
-            let client = {
-                let Ok(state) = self.inner.state.try_lock() else {
-                    return;
-                };
-                state.retained_clients.get(index).and_then(Weak::upgrade)
-            };
-            if let Some(client) =
-                client.filter(|client| Arc::ptr_eq(&client.core().epoch, &provider.epoch))
-            {
+        self.inner.visit_retained_clients(|client| {
+            if Arc::ptr_eq(&client.core().epoch, &provider.epoch) {
                 client.progress_stream_quarantine();
             }
-        }
+        });
     }
     pub fn retire(&self) {
         self.inner.retire();
@@ -626,7 +620,8 @@ impl Inner {
         let use_of = |kind| self.quotas.use_of(kind);
         let mut connecting = 0;
         let mut retired = 0;
-        for client in state.retained_clients.iter().filter_map(Weak::upgrade) {
+        let retained = self.retained_clients.try_read().map_err(|_| busy())?;
+        for client in retained.iter().filter_map(Weak::upgrade) {
             connecting += usize::from(client.core().is_connecting()?);
             if client.core().epoch.retired.load(Ordering::Acquire) {
                 retired += client.core().connections.load(Ordering::Acquire);
@@ -654,34 +649,42 @@ impl Inner {
             closed: self.closed.load(Ordering::Acquire),
         })
     }
+    fn visit_retained_clients(&self, mut visit: impl FnMut(&Arc<dyn ErasedClient>)) {
+        let count = match self.retained_clients.try_read() {
+            Ok(clients) => clients.len(),
+            Err(_) => return,
+        };
+        // At most the fixed client ceiling. No scratch allocation or lock
+        // across a callback, including the last drop of a retired client.
+        for index in 0..count {
+            let client = {
+                let Ok(clients) = self.retained_clients.try_read() else {
+                    return;
+                };
+                clients.get(index).and_then(Weak::upgrade)
+            };
+            if let Some(client) = client {
+                visit(&client);
+            }
+        }
+    }
     fn maintain(&self) {
         let Ok(_maintenance) = self.maintenance.try_lock() else {
             return;
         };
-        let count = match self.state.try_lock() {
-            Ok(state) => state.retained_clients.len(),
-            Err(_) => return,
-        };
-        for index in 0..count {
-            let Ok(mut state) = self.state.try_lock() else {
-                return;
-            };
-            let Some(client) = state.retained_clients.get(index).and_then(Weak::upgrade) else {
-                continue;
-            };
+        self.visit_retained_clients(|client| {
             if client.core().epoch.retired.load(Ordering::Acquire) {
-                if let Some(slot) = state
-                    .clients
-                    .iter()
-                    .position(|old| Arc::ptr_eq(old, &client))
-                {
-                    state.clients.swap_remove(slot);
+                if let Ok(mut state) = self.state.try_lock() {
+                    if let Some(slot) = state
+                        .clients
+                        .iter()
+                        .position(|old| Arc::ptr_eq(old, client))
+                    {
+                        state.clients.swap_remove(slot);
+                    }
                 }
             }
-            drop(state);
-            // No scratch vector, and no physical resource is destroyed under
-            // the registry lock. At most the fixed configured client ceiling.
             client.maintain(Instant::now(), self.closed.load(Ordering::Acquire));
-        }
+        });
     }
 }

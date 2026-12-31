@@ -48,7 +48,23 @@ async fn ingress_uses_shared_tenant_and_provider_limits_without_claiming_cleanup
         maximum_running_per_provider: 2,
         ..ProviderPoolLimits::default()
     });
-    let first = request(&setup, "first").unwrap();
+    // Maintenance can still visit a live client while admission owns the
+    // registry. It must release the index before calling client code.
+    {
+        let _admission = setup.pools.inner.state.lock().unwrap();
+        let mut visited = 0;
+        setup.pools.inner.visit_retained_clients(|_| {
+            assert!(setup.pools.inner.retained_clients.try_write().is_ok());
+            visited += 1;
+        });
+        assert_eq!(visited, 1);
+    }
+    // The periodic scan can be inspecting the retained client list during
+    // an effect claim. It cannot consume the first admission as a false busy.
+    let first = {
+        let _scan = setup.pools.inner.retained_clients.read().unwrap();
+        request(&setup, "first").unwrap()
+    };
     assert!(request(&setup, "first").is_err());
     let second = request(&setup, "second").unwrap();
     assert!(request(&setup, "third").is_err());

@@ -290,7 +290,7 @@ NET_RECIPE = tuple(dict.fromkeys((*RECIPE, *NET_INPUTS.values(),
     NET_PREFIX+'application-native-lock.json', NET_PIPE_INPUTS['src/main.ts'],
     'tools/typescript_guest/socket_pipe_reference.mjs',
     'crates/latent-wasmtime/tests/typescript_import_borrow_release/node_net.rs',
-    'tools/java_phase_native_products.py', 'tools/tests/test_typescript_node_net.py',
+    'tools/java_phase_native_products.py', 'tools/sdk_native_products_reader.py', 'tools/tests/test_typescript_node_net.py',
     'tools/tests/fixtures/typescript_node_net_generated.json',
     'tools/guest_compatibility_outcomes.py', 'tools/dev_workflow/node_diagnostics.py')))
 

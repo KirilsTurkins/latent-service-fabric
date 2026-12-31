@@ -150,6 +150,7 @@ impl ProviderPools {
             .checked_add(4096)
             .ok_or_else(capacity)?;
         let metadata = self.inner.quotas.acquire(Kind::Metadata, bytes)?;
+        let mut retained = self.inner.retained_clients.write().map_err(|_| busy())?;
         limits::increment(
             &provider.epoch.usage.clients,
             1,
@@ -174,9 +175,9 @@ impl ProviderPools {
             )),
         });
         state.clients.push(client.clone());
-        state.retained_clients.retain(|old| old.strong_count() != 0);
+        retained.retain(|old| old.strong_count() != 0);
         let erased: Arc<dyn ErasedClient> = client.clone();
-        state.retained_clients.push(Arc::downgrade(&erased));
+        retained.push(Arc::downgrade(&erased));
         Ok(client)
     }
 }

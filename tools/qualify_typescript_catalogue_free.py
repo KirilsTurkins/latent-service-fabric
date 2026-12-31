@@ -43,7 +43,7 @@ SOURCES=(
     'tools/typescript_published_fetch_fixture.py','tools/typescript_fetch_phase_fixture.py',fixture.SOURCE,
     'tools/qualify_typescript_fetch_phases.py','tools/qualify_typescript_published_fetch.py',
     'tools/qualify_typescript_fetch_runtime.py','tools/typescript_fetch_conformance.py',
-    'tools/qualify_typescript_fetch_conformance.py','tools/http_tenant_native_products.py',
+    'tools/qualify_typescript_fetch_conformance.py','tools/http_tenant_native_products.py', 'tools/sdk_native_products_reader.py',
     'tools/typescript_resource_runtime_inputs.py','tools/typescript_fetch_replay_inputs.py',
     'tools/rust_capsule_node.py','tools/phase2_operator_process.py','tools/phase2_operator_scenario.py',
     'tools/standard_http/peer.py','tools/standard_http/protocol.py','tools/standard_http/vectors.py',

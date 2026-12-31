@@ -34,7 +34,7 @@ from tools.sdk_provider_scenario import close_failed_provider, start_provider
 MATERIALS=('tools/qualify_dotnet_resource_runtime.py','tools/dotnet_resource_runtime_fixture.py',
     'tools/dotnet_resource_runtime_node.py','tools/dotnet_resource_timer_observer.py',
     'tools/dotnet_task_runtime_fixture.py','tools/dotnet_task_runtime_probe.py',
-    'tools/java_phase_native_products.py','tools/java_replay_materials.py','tools/resource_runtime_node.py',
+    'tools/java_phase_native_products.py', 'tools/sdk_native_products_reader.py','tools/java_replay_materials.py','tools/resource_runtime_node.py',
     'tools/go_node_stop_probe.py','tools/go_node_stop_timer_observer.py','tools/phase3_resource_profile.py',
     'tools/resource_tenant_node.py','tools/qualify_resource_tenants.py','tools/qualify_sdk_scratch.py',
     'tools/run_rust_capsule_workflow.py',
