@@ -13,7 +13,6 @@ on:
       - 'tools/java_dependency_resolution.py'
       - 'tools/java_registry_tls.py'
       - 'sdk/java-guest/fibers/**'
-      - 'tools/qualify_java_published_workers.py'
       - 'tools/java_guest/compiler.py'
       - 'tools/java_guest/enum_guard.py'
       - 'tools/java_guest/date_link_guard.py'

@@ -1,6 +1,4 @@
-"""Pure ownership and observation controls, without JVM/native execution."""
-import copy
-import json
+"""Worker library capture and bounded compiler invocation."""
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -10,7 +8,6 @@ from unittest.mock import patch
 from tools import java_capsule_project, java_dependency_authoring
 from tools import java_dependency_resolution as resolution, java_fiber_library_inputs as capture
 from tools import java_registry_tls, qualify_java_fibers
-from tools import qualify_java_retained_fibers as observed
 from tools.java_guest import compiler as compiler_module, compiler_profile_distribution as distribution
 
 
@@ -94,36 +91,6 @@ class PublishedJavaWorkerOwnership(unittest.TestCase):
                     self.assertEqual(run.call_args.args[0], ['fixed-java', '-cp', 'original', 'Main'])
                     self.assertEqual(run.call_args.kwargs['timeout_seconds'], expected)
                 self.assertEqual(compiler.records[0]['exitCode'], 0)
-
-    def test_closed_worker_rows_require_actual_ids_original_budgets_and_idle_counters(self):
-        rows = [{**dict.fromkeys(observed.ZERO_FIELDS, 0),
-            'activationId': f'java-worker-libraries-{index // 4}-{index % 4}',
-            'iteration': index // 4, 'mode': index % 4, 'value': 42,
-            'cpuFuel': 123, 'reportedPeakMemoryBytes': 4096,
-            'storesBefore': index, 'storesCreated': index + 1} for index in range(12)]
-
-        def output(values, worker=True):
-            case = observed.WORKER_CASE if worker else observed.CASE
-            profile = 'teavm-activation-fibers-io-v1' if worker else 'teavm-activation-fibers-v1'
-            return ('\n'.join(['test ' + case + ' ... ok',
-                profile + ' signed-preparation-setup-micros=1 stores-created=0 guest-activations=0',
-                *['LSF_JAVA_RETAINED=' + json.dumps(row) for row in values],
-                'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out;']) + '\n').encode()
-
-        self.assertEqual(observed.observations(output(rows), worker=True)['calls'], rows)
-        for field, value in (('activationId', rows[0]['activationId']), ('liveStores', 1),
-                ('storesBefore', 0), ('cpuFuel', 10_000_000_001), ('cpuFuel', True),
-                ('reportedPeakMemoryBytes', 64 * 1024**2 + 1)):
-            bad = copy.deepcopy(rows)
-            bad[11][field] = value
-            with self.assertRaises(ValueError):
-                observed.observations(output(bad), worker=True)
-        with self.assertRaisesRegex(ValueError, 'exact-case'):
-            observed.observations(output(rows, False), worker=True)
-        legacy = [{**row, 'activationId': f'java-fibers-{index // 4}-{index % 4}'}
-                  for index, row in enumerate(rows)]
-        self.assertEqual(observed.observations(output(legacy, False))['calls'], legacy)
-
 
 if __name__ == '__main__':
     unittest.main()

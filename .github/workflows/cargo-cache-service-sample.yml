@@ -98,7 +98,7 @@ jobs:
           import os
           from pathlib import Path
           import sys
-          from tools.qualify_stream_outers import FIXTURE_ENV, WAT, fixture_identity
+          from tools.prepare_workspace_stream import FIXTURE_ENV, WAT, fixture_identity
 
           assert WAT == 'crates/latent-wasmtime/src/host/native-stream-outers.wat'
           assert FIXTURE_ENV == 'LSF_TEST_STREAM_OUTERS_COMPONENT'

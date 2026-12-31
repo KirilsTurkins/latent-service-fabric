@@ -34,6 +34,8 @@ CONTROL = SDK/'fibers/conformance/compiler/CheckpointContextControl.java'
 COMPILER_CONTROL = SDK/'fibers/conformance/compiler/CheckpointCompilerControl.java'
 MONITOR_CONTROL = SDK/'fibers/compiler-patch/MonitorAsyncControl.java'
 CLASSLOADER_CONTROL = SDK/'fibers/conformance/compiler/CheckpointClassloaderControl.java'
+SELF_LOOP_CONTROL = SDK/'fibers/conformance/compiler/SelfLoopCheckpointControl.java'
+CONTROL_SOURCES = (CONTROL, COMPILER_CONTROL, MONITOR_CONTROL, CLASSLOADER_CONTROL, SELF_LOOP_CONTROL)
 # Include the core POM's complete runtime closure for the real dependency analyzer,
 # including extension-spi's API/util dependencies, not only javac's model surface.
 NAMES = frozenset(('teavm-classlib', 'teavm-core', 'teavm-extension-apis',
@@ -136,7 +138,7 @@ def qualify(output):
     cache = output/'model-cache';cache.mkdir()
     sources = sorted((SDK/'fibers/compiler/dev/latent/guest/runtime/compiler').glob('*.java'))
     raw_finder = SDK/'fibers/compiler-patch/AsyncMethodFinder.java'
-    observed = [*sources, CONTROL, COMPILER_CONTROL, MONITOR_CONTROL, CLASSLOADER_CONTROL, raw_finder, ROOT/'tools/java_guest/coroutine_patch.py',
+    observed = [*sources, *CONTROL_SOURCES, raw_finder, ROOT/'tools/java_guest/coroutine_patch.py',
         ROOT/'tools/java_guest/field_read_patch.py',
         Path(__file__).resolve(), ROOT/'tools/tests/test_java_checkpoint_context.py',
         ROOT/'tools/tests/test_java_checkpoint_compiler.py', SDK/'feasibility/dependencies.lock.json',
@@ -164,7 +166,14 @@ def qualify(output):
         source_module(SDK/'tools/feasibility.py').verify_version('java-version', version, pins['sdk']['java'])
         model = output/'model';model.mkdir()
         commands.run('checkpoint-context-control-compile', javac, '--release', '25', '-proc:none',
-            '-encoding', 'UTF-8', '-cp', tooling, '-d', model, *sources, CONTROL, COMPILER_CONTROL, MONITOR_CONTROL, CLASSLOADER_CONTROL)
+            '-encoding', 'UTF-8', '-cp', tooling, '-d', model, *sources, *CONTROL_SOURCES)
+        result = commands.run('self-loop-model', java, '-Xmx256m', '-cp', str(model)+os.pathsep+tooling,
+            'dev.latent.guest.runtime.compiler.SelfLoopCheckpointControl').decode().strip()
+        prefix = ('SELF_LOOP_CONTROL PASS synthetic-single;reachable-only;deduplicated;unselected;'
+            'unmanaged;initializer;real-java-loop;real-java-self-edge=')
+        require(result in {prefix+'0;GUEST_QUALIFICATION=pending', prefix+'1;GUEST_QUALIFICATION=pending'},
+            'java-self-loop-model-verdict')
+        report['selfLoopControl'] = result
         corrected = output/'corrected';corrected.mkdir()
         source = output/'AsyncMethodFinder.java'
         source.write_bytes(corrected_async_source(read_file(raw_finder)))

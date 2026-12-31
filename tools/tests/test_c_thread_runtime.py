@@ -277,7 +277,7 @@ class CThreadRuntime(unittest.TestCase):
         from tools import qualify_c_thread_runtime as qualification
         from tools import host_codec_native_products as guard
         compiled = json.loads((qualification.ROOT /
-            'docs/testing/evidence/host-codec-native-7b-2026-10-22.json').read_bytes())['compiledNativeSource']
+            'tools/tests/fixtures/host-codec-inputs.json').read_bytes())['v1']
         products = Mock(SOURCE=guard.SOURCE)
         products.verify_prepared.return_value = {'compiledSource': guard.SOURCE, 'products': {
             name: {'sha256': 'sha256:' + '0'*64, 'bytes': 1} for name in

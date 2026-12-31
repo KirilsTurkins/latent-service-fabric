@@ -27,7 +27,7 @@
       {
         "if": "matrix.lane == 'python'",
         "name": "Fetch exact historical source inputs for Python preservation controls",
-        "run": "git fetch --no-tags --depth=1 origin \\\n  6f5f180136d140ac670561695260f71514781015 \\\n  36eaed79dbd92cac12bad2dd1f52cd5d1acd525f \\\n  8f7780dd0a35e3375524d72e7dfaddf847deaa5c \\\n  77bf0e3f3b68e17342b6146abd6f2de34a3efa00 \\\n  f9192fb5785ca7bed8b33dbb869b3d775b72ab4b \\\n  fc9b44a6b8dce9effd6b490f1a169a7ad8edbf12 \\\n  955da9c7465b88541e39b043203abb92782ae26a \\\n  fb79a7ab6ea86f53baec78ee341aca075c14a2ef \\\n  f6251df89851de98cb869784d095ad5cc2e5b385 \\\n  7b6365ee39dea9770591a931b96711965f8a1aaf \\\n  050b9e71ba04a4bdc559f4a7fa48d6bd94c2ff38 \\\n  3e4178271b4b7fe75a69c8f0665dbe275b41d7c3 \\\n  ea118974d93843265a504f5d30571ed7cfe8a7d2 \\\n  f5351a9331ed954c49ae83f2f4004e0f96d25d0e \\\n  ff5aadaecd11874f53aa80e56ffdfff0efda312b \\\n  4ed0db7f07245732d07f867e95ec008a804485e5 \\\n  cb8ceefc5f6343301871dbde1d8a853d3581cc30 \\\n  b606b1402961593dd918722a66fe293bfab9b319 \\\n  b422af24d86344ac7abb8b8fa56c3782aab63915 \\\n  e3f0edf822c10e84bbeede276174ac3217542afc \\\n  c7134289f446cb3171eb0ffd800a94afc2a5209f \\\n  cddfb5d016a6311ed0db4673e490dc9caad917dd\n"
+        "run": "git fetch --no-tags --depth=1 origin \\\n  6f5f180136d140ac670561695260f71514781015 \\\n  36eaed79dbd92cac12bad2dd1f52cd5d1acd525f \\\n  8f7780dd0a35e3375524d72e7dfaddf847deaa5c \\\n  77bf0e3f3b68e17342b6146abd6f2de34a3efa00 \\\n  f9192fb5785ca7bed8b33dbb869b3d775b72ab4b \\\n  fc9b44a6b8dce9effd6b490f1a169a7ad8edbf12 \\\n  955da9c7465b88541e39b043203abb92782ae26a \\\n  fb79a7ab6ea86f53baec78ee341aca075c14a2ef \\\n  f6251df89851de98cb869784d095ad5cc2e5b385 \\\n  7b6365ee39dea9770591a931b96711965f8a1aaf \\\n  ea118974d93843265a504f5d30571ed7cfe8a7d2 \\\n  f5351a9331ed954c49ae83f2f4004e0f96d25d0e \\\n  ff5aadaecd11874f53aa80e56ffdfff0efda312b \\\n  4ed0db7f07245732d07f867e95ec008a804485e5 \\\n  cb8ceefc5f6343301871dbde1d8a853d3581cc30 \\\n  b606b1402961593dd918722a66fe293bfab9b319 \\\n  b422af24d86344ac7abb8b8fa56c3782aab63915 \\\n  e3f0edf822c10e84bbeede276174ac3217542afc \\\n  c7134289f446cb3171eb0ffd800a94afc2a5209f \\\n  cddfb5d016a6311ed0db4673e490dc9caad917dd\n"
       },
       {
         "name": "Install Python validator dependencies",
@@ -128,6 +128,12 @@
         "with": {
           "dotnet-version": "8.0.428"
         }
+      },
+      {
+        "if": "matrix.lane == 'python'",
+        "name": "Install the pinned TypeScript frontend for Python contract checks",
+        "run": "set -euo pipefail\npython3 tools/typescript_capsule.py install-tools \"$RUNNER_TEMP/contract-typescript\"\nprintf 'LSF_TYPESCRIPT_FRONTEND=%s\\n' \"$RUNNER_TEMP/contract-typescript\" >> \"$GITHUB_ENV\"\n",
+        "shell": "bash"
       },
       {
         "env": {

@@ -380,7 +380,7 @@ jobs:
           import os
           from pathlib import Path
           import sys
-          from tools.qualify_stream_outers import FIXTURE_ENV, WAT, fixture_identity
+          from tools.prepare_workspace_stream import FIXTURE_ENV, WAT, fixture_identity
 
           assert WAT == 'crates/latent-wasmtime/src/host/native-stream-outers.wat'
           assert FIXTURE_ENV == 'LSF_TEST_STREAM_OUTERS_COMPONENT'
@@ -969,8 +969,6 @@ jobs:
             fb79a7ab6ea86f53baec78ee341aca075c14a2ef \
             f6251df89851de98cb869784d095ad5cc2e5b385 \
             7b6365ee39dea9770591a931b96711965f8a1aaf \
-            050b9e71ba04a4bdc559f4a7fa48d6bd94c2ff38 \
-            3e4178271b4b7fe75a69c8f0665dbe275b41d7c3 \
             ea118974d93843265a504f5d30571ed7cfe8a7d2 \
             f5351a9331ed954c49ae83f2f4004e0f96d25d0e \
             ff5aadaecd11874f53aa80e56ffdfff0efda312b \
@@ -1094,6 +1092,13 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 8.0.428
+      - name: Install the pinned TypeScript frontend for Python contract checks
+        if: matrix.lane == 'python'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/typescript_capsule.py install-tools "$RUNNER_TEMP/contract-typescript"
+          printf 'LSF_TYPESCRIPT_FRONTEND=%s\n' "$RUNNER_TEMP/contract-typescript" >> "$GITHUB_ENV"
       - name: Validate contracts, echo component, and generated bindings
         if: matrix.lane != 'optimization'
         env:

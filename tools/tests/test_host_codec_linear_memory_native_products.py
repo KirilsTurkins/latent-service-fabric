@@ -16,7 +16,7 @@ from tools.sdk_native_products_reader import PRODUCTS
 
 class HostCodecLinearMemoryNativeProducts(unittest.TestCase):
     def test_fixed_tuple_matches_whole_authenticated_archive_and_its_finite_native_only_scope(self):
-        proof = json.loads((ROOT / 'docs/testing/evidence/host-codec-retained-context-native-2026-10-22.json').read_bytes())
+        proof = json.loads((ROOT / 'tools/tests/fixtures/host-codec-inputs.json').read_bytes())['v7']
         origin = proof['origin']
         self.assertEqual((owner.SOURCE, owner.RUN, owner.JOB),
             (proof['sourceRevision'], origin['run'], origin['job']))

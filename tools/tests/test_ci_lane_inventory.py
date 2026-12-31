@@ -262,8 +262,6 @@ class RepositoryInventoryTests(unittest.TestCase):
         expected.update((
             'f6251df89851de98cb869784d095ad5cc2e5b385',
             '7b6365ee39dea9770591a931b96711965f8a1aaf',
-            '050b9e71ba04a4bdc559f4a7fa48d6bd94c2ff38',
-            '3e4178271b4b7fe75a69c8f0665dbe275b41d7c3',
             'ea118974d93843265a504f5d30571ed7cfe8a7d2',
             'f5351a9331ed954c49ae83f2f4004e0f96d25d0e',
             'ff5aadaecd11874f53aa80e56ffdfff0efda312b',

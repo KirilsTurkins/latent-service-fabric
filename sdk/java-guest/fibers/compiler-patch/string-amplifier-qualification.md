@@ -103,8 +103,7 @@ python3 -B tools/qualify_java_amplifier.py --output /tmp/lsf-java-amplifier
 ```
 
 The output must be fresh. `--read-only-cache PATH` selects the normal locked
-cache layout without bypassing archive verification. The branch-scoped
-`java-string-amplifier.yml` workflow runs this owner on the pinned JDK.
+cache layout without bypassing archive verification.
 
 Inspect `result.json`, `commands.json` and `commands/logs/`. Each selected case
 requires its own complete marker and correct bounded output. Unknown modes,
@@ -114,12 +113,10 @@ math transformation and arithmetic reference sources. Input identities are
 checked again after the cases finish. Both component and guest execution flags
 remain false; the arithmetic reference has a separate JVM-only observation.
 
-The `java-worker-compiler.yml` focused workflow uses the **normal promoted
-compiler product**, not the old diagnostic SDK, and invokes the unchanged
-`worker-libraries` fixture plus the original signed worker-library runtime test.
-It retains only checked public products and bounded logs, not keys or compiler
-caches. Its result is distinct from the frontend owner. The full Java authoring
-workflow remains required to cover later SDK qualification steps.
+The [Java guest workflow](../../../../.github/workflows/java-guest-feasibility.yml)
+uses the promoted compiler to build the published worker libraries and runs the
+signed worker test. These steps check component compilation and runtime behavior
+separately from this frontend check.
 
 Supplementary local runs with another JDK remain labelled separately from
 pinned hosted results. A frontend pass is never a waiver for failed component
