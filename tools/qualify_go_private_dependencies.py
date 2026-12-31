@@ -5,6 +5,7 @@ import argparse
 import base64
 import json
 from pathlib import Path
+import re
 import secrets
 import shutil
 import sys
@@ -34,6 +35,33 @@ MATERIALS = ('tools/qualify_go_private_dependencies.py', 'tools/go_private_proxy
              'tools/go_proxy_tls.py', 'tools/go_application_dependencies.py',
              'tools/go_native_authoring.py', 'tools/go_dependency_authoring.py',
              'tools/run_rust_capsule_workflow.py')
+
+
+def restore_tools(directory):
+    """Verify the pinned Go archive and restore both observed generator executables."""
+    pins = read_json(ROOT/'sdk/go-guest/toolchain.lock.json')
+    archive = file_identity(directory/'go.tar.gz', 128*1024**2)
+    require(archive['sha256'] == 'sha256:'+pins['go']['linuxAmd64']['sha256'],
+            'private-Go-Go-archive-preimage')
+    lines = read_file(directory/'tools.sha256', 4096).decode('ascii').splitlines()
+    require(len(lines) == 2, 'private-Go-tool-manifest-count')
+    observed = {}
+    for line in lines:
+        fields = line.split('  ')
+        require(len(fields) == 2 and re.fullmatch('[0-9a-f]{64}', fields[0])
+                and fields[1].startswith('/') and '\\' not in fields[1],
+                'private-Go-tool-manifest-shape')
+        name = Path(fields[1]).name
+        require(name in {'componentize-go', 'wasm-tools'} and name not in observed,
+                'private-Go-tool-manifest-selection')
+        actual = file_identity(directory/name, 128*1024**2)
+        require(actual['sha256'] == 'sha256:'+fields[0], 'private-Go-tool-bytes')
+        observed[name] = actual
+    for name in observed:
+        (directory / name).chmod(0o700)
+    return {'goArchive': archive,
+        'goArchiveOrigin': {'url': pins['go']['linuxAmd64']['url'], 'version': pins['go']['version']},
+        'tools': observed}
 
 
 def frozen(prepared):

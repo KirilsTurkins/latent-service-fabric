@@ -89,7 +89,7 @@ def acquire(output):
         require(len(metadata_raw) <= 65536, 'fetch-replay-metadata-bound')
         metadata = json.loads(metadata_raw)
         artifact_metadata(metadata, identity, size, sha)
-        from tools.go_entropy_replay_inputs import NoRedirect
+        from tools.java_replay_materials import NoRedirect
         try:
             urllib.request.build_opener(NoRedirect).open(
                 urllib.request.Request(endpoint+'/zip', headers=headers), timeout=30)

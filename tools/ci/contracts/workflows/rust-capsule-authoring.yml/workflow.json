@@ -73,15 +73,7 @@
           "docs/component-development/rust-dependencies.md"
         ]
       },
-      "workflow_dispatch": {
-        "inputs": {
-          "replay-scratch-refusals": {
-            "default": false,
-            "description": "Fresh offline Rust scratch component with authenticated passed38 normal products",
-            "type": "boolean"
-          }
-        }
-      }
+      "workflow_dispatch": null
     },
     "permissions": {
       "contents": "read"
@@ -94,14 +86,13 @@
     "git-closure",
     "git-components",
     "scratch-refusals",
-    "scratch-replay",
     "selection-result",
     "standard-clocks",
     "standard-entropy",
     "standard-stdio",
     "tooling-selection"
   ],
-  "reviewReason": "Run ordinary Rust capsule qualification for changes to the captured standard networking crate on pull requests and development pushes.",
+  "reviewReason": "Keep normal Rust authoring and the signed 33-call scratch checks that consume its fresh products. Drop the manual replay of the missing native bundle.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-capsule-authoring.yml"
 }

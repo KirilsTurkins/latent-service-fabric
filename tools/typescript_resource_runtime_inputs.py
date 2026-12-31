@@ -14,7 +14,7 @@ import zipfile
 
 if __package__ in {None, ''}:sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools import typescript_fetch_replay_inputs as original
-from tools.go_entropy_replay_inputs import NoRedirect
+from tools.java_replay_materials import NoRedirect
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.rust_capsule_project import fresh, read_file, read_json, write_json

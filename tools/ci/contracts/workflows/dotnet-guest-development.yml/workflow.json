@@ -143,14 +143,13 @@
       }
     },
     "permissions": {
-      "actions": "read",
       "contents": "read"
     }
   },
   "requiredJobs": [
     "qualify"
   ],
-  "reviewReason": "Run the existing qualification for selected development changes; grant the caller the read-only actions permission already requested by the nested diagnostic job. Include the captured executable-approval recipe dependency in the identical pull-request and development path filters; job bodies, permissions and diagnostic branches remain unchanged.",
+  "reviewReason": "The .NET workflow only reads repository contents after removing the closed artifact replay.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/dotnet-guest-development.yml"
 }

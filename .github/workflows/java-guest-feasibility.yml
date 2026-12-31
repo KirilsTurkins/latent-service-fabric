@@ -495,8 +495,8 @@ jobs:
             --native-tuple "$RUNNER_TEMP/java-server-lifecycle/native/native-tuple.json" \
             --read-only-cache "$RUNNER_TEMP/java-activation-fibers/compiler/gradle-home/caches/modules-2" \
             --wasi-sdk "$LSF_JAVA_WASI_SDK"
-      - name: Test published Java factory capture and replay identity controls
-        run: python3 -B -m unittest tools.tests.test_java_published_http tools.tests.test_java_published_replay -v
+      - name: Test published Java factory capture and provider controls
+        run: python3 -B -m unittest tools.tests.test_java_published_http -v
       - name: Qualify two unchanged published Java clients through the same standard backend
         run: >-
           python3 -B tools/qualify_java_published_http.py

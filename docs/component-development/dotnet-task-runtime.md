@@ -87,5 +87,5 @@ python3.13 tools/qualify_dotnet_task_runtime.py --root-return-current --local \
   --source-commit "$(git rev-parse HEAD)" --tools "$dotnet_tools" --output "$new_output"
 ```
 
-For the normal builds, published task cases and signed root-return jobs
+For normal builds, published task cases and the signed task runtime checks,
 see the [.NET workflow](../../.github/workflows/dotnet-guest.yml).

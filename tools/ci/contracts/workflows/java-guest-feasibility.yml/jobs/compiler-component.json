@@ -297,8 +297,8 @@
         "run": "python3 -B tools/qualify_java_private_http.py \\\n  --output \"$RUNNER_TEMP/java-private-http\" \\\n  --native \"$RUNNER_TEMP/java-server-lifecycle/selected-native\" \\\n  --native-tuple \"$RUNNER_TEMP/java-server-lifecycle/native/native-tuple.json\" \\\n  --read-only-cache \"$RUNNER_TEMP/java-activation-fibers/compiler/gradle-home/caches/modules-2\" \\\n  --wasi-sdk \"$LSF_JAVA_WASI_SDK\"\n"
       },
       {
-        "name": "Test published Java factory capture and replay identity controls",
-        "run": "python3 -B -m unittest tools.tests.test_java_published_http tools.tests.test_java_published_replay -v"
+        "name": "Test published Java factory capture and provider controls",
+        "run": "python3 -B -m unittest tools.tests.test_java_published_http -v"
       },
       {
         "name": "Qualify two unchanged published Java clients through the same standard backend",

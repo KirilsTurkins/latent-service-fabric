@@ -1,6 +1,5 @@
 {
   "definition": {
-    "if": "${{ github.event_name != 'workflow_dispatch' || (!inputs.replay-entropy-authority && !inputs.qualify-entropy-retained && !inputs.entropy-only) }}",
     "name": "Go runtime and complete capsule qualification",
     "outputs": {
       "native-artifact": "${{ steps.upstream_observations.outputs.artifact-id }}",

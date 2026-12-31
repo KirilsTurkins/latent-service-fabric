@@ -355,12 +355,8 @@ class ScratchQualification(unittest.TestCase):
         jobs = model['jobs']
         selector = model['on']['workflow_dispatch']['inputs']['qualify-scratch-refusals']
         self.assertEqual((selector['type'], selector['default']), ('boolean', False))
-        self.assertIn("!inputs.replay-closed-filesystem", jobs['runtime']['if'])
-        self.assertEqual(model['on']['workflow_dispatch']['inputs']['replay-closed-filesystem']['type'], 'boolean')
-        self.assertIs(model['on']['workflow_dispatch']['inputs']['replay-closed-filesystem']['default'], False)
         self.assertEqual(jobs['standard-facilities']['timeout-minutes'], 25)
         self.assertIn("!inputs.qualify-scratch-refusals", jobs['standard-facilities']['if'])
-        self.assertIn("!inputs.replay-closed-filesystem", jobs['standard-facilities']['if'])
         child = jobs['scratch-refusals']
         self.assertEqual(child['needs'], 'runtime')
         self.assertEqual(child['timeout-minutes'], 20)
@@ -379,6 +375,29 @@ class ScratchQualification(unittest.TestCase):
         self.assertNotIn('c-application-library', export)
         upload = jobs['runtime']['steps'][-1]['with']
         self.assertEqual(upload['name'], 'c-scratch-prepared-${{ github.sha }}')
+
+    def test_actual_c_standard_error_projection_uses_closed_attribution_tokens(self):
+        from tools import guest_compatibility as compatibility
+        from tools.qualify_sdk_scratch import execution_report
+        from tools.sdk_scratch_probe import refusal
+        from tools.rust_capsule_project import digest, write_json
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            original = compatibility.report('c', digest(b'source'), digest(b'component'),
+                'lsf-host-abi-phase3-v4', [], [compatibility.finding('lifecycle-unproven',
+                    'retirement', 'not-evaluated', owner_issue=736)])
+            write_json(root/'compatibility-report.json', original)
+            decoded = [{'ok': 'scratch|c|errno=notsup|fresh=1'}]
+            rows = [{'mode': mode, 'observation': refusal('c', decoded), 'invocation': {
+                'processReaped': True, 'exitCode': 0, 'response': {'outcomeKnown': True}, 'decoded': decoded}}
+                for mode in ('open', 'create', 'temp')]
+            node = {'releaseSet': {'releases': [{'name': 'my-greeting', 'componentDigest': original['componentDigest']}]},
+                    'standardScratchRefusal': {'status': 'passed', 'language': 'c', 'cases': rows}}
+            report = execution_report('c', root, node)
+            observed = report['findings'][1:4]
+            self.assertEqual([x['operation'] for x in observed], ['fopen/read', 'fopen/create', 'tmpfile'])
+            self.assertEqual([x['classification'] for x in observed], ['unsupported-reached']*3)
+            self.assertEqual(report['findings'][-1]['classification'], 'unresolved-behavior')
 
     def test_c_componentization_refusal_cannot_become_runtime_unsupported_or_signed_success(self):
         with tempfile.TemporaryDirectory() as temporary:
