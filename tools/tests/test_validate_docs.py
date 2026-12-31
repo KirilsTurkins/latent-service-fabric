@@ -24,6 +24,16 @@ role="img" aria-labelledby="title description">
 <rect id="shape" width="10" height="10"/>{extra}</svg>'''
 
 
+class CompatibilityEvidenceTests(unittest.TestCase):
+    def test_guest_runtime_guide_names_runnable_test_modules(self) -> None:
+        guide = "docs/testing/guest-runtime-checks.md"
+        modules = validator.test_modules(guide, (validator.ROOT / guide).read_text(encoding="utf-8"))
+        self.assertTrue(modules)
+        for module in modules:
+            with self.subTest(module=module):
+                self.assertTrue((validator.ROOT / "tools/tests" / (module + ".py")).is_file())
+
+
 class DocumentationValidationTests(unittest.TestCase):
     def test_application_examples_follow_actual_frontend_and_language_owners(self) -> None:
         documents = {name: (validator.ROOT / name).read_text(encoding="utf-8") for name in validator.APPLICATION_GUIDES}

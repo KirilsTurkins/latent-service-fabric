@@ -119,6 +119,12 @@ def application_guide_contracts(documents: dict[str, str]) -> dict:
     return {"commands": count, "errors": errors}
 
 
+def test_modules(name: str, content: str) -> list[str]:
+    """Find unittest commands and bare module names in the guest check table."""
+    pattern = r"\btest_\w+" if name == "docs/testing/guest-runtime-checks.md" else r"\btools\.tests\.(test_\w+)"
+    return sorted(set(re.findall(pattern, content)))
+
+
 def tracked_files(root: Path) -> set[str]:
     """Use NUL delimiters so Git quoting cannot change an exact tracked filename."""
     output = subprocess.check_output(
@@ -349,14 +355,8 @@ def validate_docs(root: Path = ROOT, tracked_paths: Iterable[str] | None = None,
                 if not content.strip():
                     errors.append(f"{name}: empty Markdown document")
                 documents[name] = prose(content, name, errors)
-                # Markdown links exclude the module names in runnable unittest commands.
                 if not name.startswith("website/versioned_docs/"):
-                    guest_table = name == "docs/testing/guest-runtime-checks.md"
-                    pattern = r"\btest_\w+" if guest_table else r"\btools\.tests\.(test_\w+)"
-                    modules = set(re.findall(pattern, content))
-                    if guest_table and not modules:
-                        errors.append(f"{name}: no guest test modules listed")
-                    for module in sorted(modules):
+                    for module in test_modules(name, content):
                         target = f"tools/tests/{module}.py"
                         if target not in tracked or not ordinary_path(root, target) or not (root / target).is_file():
                             errors.append(f"{name}: missing test module {target}")
