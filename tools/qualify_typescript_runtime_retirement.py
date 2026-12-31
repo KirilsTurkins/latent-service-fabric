@@ -142,14 +142,14 @@ def build_proof(directory):
             'packageInputs': file_identity(directory/'package-inputs.json')}
 
 
-def qualify(prepared, engine, tools, output):
+def qualify(prepared, engine, splicer, tools, output):
     require(sys.platform == 'linux' and sys.version_info >= (3, 13), 'typescript-retirement-Linux-Python313')
     output = fresh(output)
     record = {'schemaVersion': 'latent.typescript.runtime-retirement-qualification.v2',
               'status': 'incomplete', 'currentNativeTestTarget': True}
     stage, commands = 'compiler-inputs', None
     try:
-        products, core, envelope, identity = compiler_inputs(prepared, engine, output)
+        products, core, envelope, identity = compiler_inputs(prepared, engine, splicer, output)
         record['compiler'] = identity
         source = source_identity(ROOT)
         material = {name: file_identity(ROOT/name) for name in MATERIALS}
@@ -164,7 +164,7 @@ def qualify(prepared, engine, tools, output):
         inputs = output/'compiler'
         commands.run(stage, sys.executable, '-B', ROOT/'tools/typescript_runtime_retirement_fixture.py',
             '--output', inputs, '--tools', tools, '--contracts', products['capsule_contracts'],
-            '--packager', products['package'], '--engine', core, '--envelope', envelope)
+            '--packager', products['package'], '--engine', core, '--envelope', envelope, '--splicer', splicer)
         record['builds'] = {name: build_proof(inputs/name)
                            for name in ('typescript-runtime-retirement', 'typescript-service-callee')}
         commands.environment.update(LSF_GUEST_SDK_LANGUAGE='typescript', LSF_GUEST_CAPSULES=str(inputs),
@@ -180,7 +180,7 @@ def qualify(prepared, engine, tools, output):
         witness = witness_output(output, len(commands.records)-1, stage)
         observed = observation(raw, len(available) - 1, witness)
         write_json(output/'native-observation.json', observed)
-        check_inputs(prepared, engine, products, identity)
+        check_inputs(prepared, engine, splicer, products, identity)
         require(source_identity(ROOT) == source
                 and {name: file_identity(ROOT/name) for name in MATERIALS} == material,
                 'typescript-retirement-source-changed')
@@ -199,7 +199,7 @@ def qualify(prepared, engine, tools, output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('prepared-qualification', 'engine', 'tools', 'output'):
+    for name in ('prepared-qualification', 'engine', 'splicer', 'tools', 'output'):
         parser.add_argument('--'+name, type=Path, required=True)
     args = parser.parse_args()
-    print(json.dumps(qualify(args.prepared_qualification, args.engine, args.tools, args.output)))
+    print(json.dumps(qualify(args.prepared_qualification, args.engine, args.splicer, args.tools, args.output)))

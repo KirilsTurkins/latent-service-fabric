@@ -523,6 +523,37 @@ public final class CheckpointContextControl {
             ((BranchingInstruction) inclusiveHead.getLastInstruction()).setCondition(BranchingCondition.GREATER);
             isolatedProgress(finite, counted, corrected, null);
         }
+        // The literal is stepped before the header tests the result against zero.
+        for (boolean down : new boolean[] { true, false }) {
+            for (String variant : new String[] { "unit", "stalled", "wrong-way", "wrap", "reset" }) {
+                var guarded = new Inputs();
+                var root = ref("control.HeaderStep", "<clinit>");
+                var body = countedProgram(false);
+                var entryBlock = body.basicBlockAt(0);
+                var headBlock = body.basicBlockAt(1);
+                int initial = down ? 8 : -8;
+                if (variant.equals("wrap")) initial = down ? Integer.MIN_VALUE : Integer.MAX_VALUE;
+                ((IntegerConstantInstruction) entryBlock.getFirstInstruction()).setConstant(initial);
+                int amount = down ? -1 : 1;
+                if (variant.equals("stalled")) amount = 0;
+                if (variant.equals("wrong-way")) amount = -amount;
+                ((IntegerConstantInstruction) entryBlock.getFirstInstruction().getNext()).setConstant(amount);
+                var update = (BinaryInstruction) body.basicBlockAt(2).getFirstInstruction();
+                update.delete();
+                headBlock.getFirstInstruction().delete(); // old bound
+                headBlock.getFirstInstruction().delete(); // old comparison
+                var test = (BranchingInstruction) headBlock.getLastInstruction();
+                test.insertPrevious(update);
+                test.setCondition(down ? BranchingCondition.LESS : BranchingCondition.GREATER);
+                test.setOperand(update.getReceiver());
+                if (variant.equals("reset")) {
+                    var phi = headBlock.getPhis().get(0);
+                    phi.getIncomings().get(1).setValue(phi.getIncomings().get(0).getValue());
+                }
+                method(guarded.source, root, null).setProgram(body);
+                isolatedProgress(guarded, root, corrected, variant.equals("unit") ? null : refusal);
+            }
+        }
         var dynamic = new Inputs();
         var dynamicEntry = ref("control.InclusiveDynamic", "<clinit>");
         var dynamicMethod = method(dynamic.source, dynamicEntry, null);

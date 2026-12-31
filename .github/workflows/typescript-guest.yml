@@ -1435,8 +1435,13 @@ jobs:
         with:
           name: typescript-clock-engine-input-${{ github.sha }}
           path: ${{ runner.temp }}/typescript-clock-engine
+      - name: Read the matching source splicer from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: typescript-source-splicer-input-${{ github.sha }}
+          path: ${{ runner.temp }}/typescript-clock-splicer
       - name: Compile clock components and companions and check all 47 signed outcomes
-        run: python3 -B tools/qualify_typescript_standard_clocks.py --prepared-qualification "$RUNNER_TEMP/typescript-clock-native" --engine "$RUNNER_TEMP/typescript-clock-engine" --tools "$RUNNER_TEMP/typescript-clock-tools" --output "$RUNNER_TEMP/typescript-standard-clocks"
+        run: python3 -B tools/qualify_typescript_standard_clocks.py --prepared-qualification "$RUNNER_TEMP/typescript-clock-native" --engine "$RUNNER_TEMP/typescript-clock-engine" --splicer "$RUNNER_TEMP/typescript-clock-splicer" --tools "$RUNNER_TEMP/typescript-clock-tools" --output "$RUNNER_TEMP/typescript-standard-clocks"
       - name: Retain source-bound compiler refusals authority results and physical cleanup
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1505,11 +1510,17 @@ jobs:
         with:
           name: typescript-clock-engine-input-${{ github.sha }}
           path: ${{ runner.temp }}/typescript-clock-engine
+      - name: Read the matching source splicer from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: typescript-source-splicer-input-${{ github.sha }}
+          path: ${{ runner.temp }}/typescript-clock-splicer
       - name: Build genuine observations then execute only the exact signed native retirement case
         run: >-
           python3 -B tools/qualify_typescript_runtime_retirement.py
           --prepared-qualification "$RUNNER_TEMP/typescript-clock-native"
           --engine "$RUNNER_TEMP/typescript-clock-engine"
+          --splicer "$RUNNER_TEMP/typescript-clock-splicer"
           --tools "$RUNNER_TEMP/typescript-retirement-tools"
           --output "$RUNNER_TEMP/typescript-runtime-retirement"
       - name: Retain bounded component provenance actual pending owners and every idle boundary

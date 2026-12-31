@@ -83,15 +83,22 @@ class TypeScriptRuntimeBundleTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'project-profile-mismatch'):
                     bundle.compiler_options(root,project)
 
-    def test_exact_import_selection_passes_only_bound_file_paths(self):
-        with tempfile.TemporaryDirectory()as name:
-            root=Path(name);project=self.project(root,runtime.IMPORT_PROFILE)
-            with patch.object(bundle,'validate',return_value={'profile':runtime.IMPORT_PROFILE}):
-                value=bundle.compiler_options(root,project)
-            selected=root/'typescript-runtime'
-            self.assertEqual(value,{'runtime_engine':selected/'engine.wasm',
-                'runtime_engine_receipt':selected/'engine-input.json',
-                'runtime_splicer':selected/'splicer','runtime_splicer_receipt':selected/'splicer-input.json'})
+    def test_native_selection_passes_engine_and_matching_compiler_paths(self):
+        for profile in runtime.NATIVE_PROFILES:
+            with self.subTest(profile=profile), tempfile.TemporaryDirectory() as name:
+                root=Path(name);project=self.project(root,profile)
+                with patch.object(bundle,'validate',return_value={'profile':profile}):
+                    value=bundle.compiler_options(root,project)
+                selected=root/'typescript-runtime'
+                self.assertEqual(value,{'runtime_engine':selected/'engine.wasm',
+                    'runtime_engine_receipt':selected/'engine-input.json',
+                    'runtime_splicer':selected/'splicer','runtime_splicer_receipt':selected/'splicer-input.json'})
+
+    def test_clock_bundle_must_supply_matching_splicer(self):
+        with tempfile.TemporaryDirectory() as name:
+            selected, _ = self.tools(Path(name), runtime.CLOCK_PROFILE)
+            with self.assertRaisesRegex(ValueError, 'source-splicer-required'):
+                bundle.validate(selected)
 
     def test_changed_payload_byte_is_rejected_before_engine_validation(self):
         with tempfile.TemporaryDirectory()as name:

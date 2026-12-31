@@ -318,8 +318,9 @@ def compiled_world_matches(selected: dict, component: dict, world: str, *, profi
             return False
     elif profile == CLOCK_PROFILE:
         # Bind the complete, reproducible clock receipt. Only the reviewed
-        # core, source recipe, SDK and WIT may omit unused readiness members.
-        if (source_splicer_digest is not None
+        # core, splicer, source recipe, SDK and WIT may omit unused readiness members.
+        if (source_splicer_digest !=
+                'sha256:8d768604d13a25dbf6e36534f62efc8e0f225cf9a83538f54bde863272fe3e4e'
                 or digest(json.dumps(engine_input, sort_keys=True, separators=(',', ':')).encode()) !=
                 'sha256:8e48bcf28750ddc8111a4f5e19255fd7dc65b86011a6cf61ff0b40cc2061b0e4'):
             return False

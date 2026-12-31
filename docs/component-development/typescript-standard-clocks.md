@@ -42,8 +42,11 @@ gh workflow run typescript-guest.yml --ref YOUR_REVIEWED_BRANCH \
 
 The [clock checks](../../tools/qualify_typescript_standard_clocks.py) verify
 the engine against the current SDK files and activation interface. The job
-uses the native tools from the same run to compile a clock greeting, a
-word-count probe without clock imports and the companion applications.
+pairs the engine with the source-built compiler splicer from the same run.
+Both use the same private memory and allocation bindings. The default
+synchronous compiler has a different binding layout. The job compiles a
+clock greeting, a word-count probe without clock imports and the companion
+applications.
 The greeting captures an outside library and transitive resources through
 normal npm authoring. Its original source directory is removed before compilation.
 

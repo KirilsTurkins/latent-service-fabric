@@ -21,6 +21,10 @@ The phase, mixed, late completion and public provider checks use the same
 two arguments. Each builds the CLI, node, signer, contract reader and packager
 from this checkout and checks their identities again after the signed calls.
 For the public provider on GitHub, select `java_http_spi` in the Java workflow.
+The public client reads the response through its normal text decoder.
+The fiber compiler reuses the class library's six fixed character sets for
+both managed and ordinary calls. It keeps the original name validation and
+unknown-charset error without initializing a mutable lookup table.
 
 ## Hold a request while another worker runs
 

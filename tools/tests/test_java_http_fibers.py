@@ -1334,6 +1334,37 @@ class JavaPendingConnectBarrier(unittest.TestCase):
 
 
 class JavaExplicitNativeProducer(unittest.TestCase):
+    def test_native_build_checks_live_protocol_bytes_and_rejects_untracked_inputs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ('wit/runtime.wit', 'schemas/test.json', 'api/proto/test.proto',
+                         'examples/echo-contract/wit/example.wit'):
+                path = root/name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'v1')
+            tracked = [path.relative_to(root).as_posix() for path in root.rglob('*') if path.is_file()]
+
+            def files(arguments, **options):
+                self.assertEqual(arguments[:4], ['git', 'ls-files', '-z', '--'])
+                self.assertEqual(options['cwd'], root)
+                for name in arguments[4:]:
+                    path = root/name
+                    if not path.exists():
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(b'tool')
+                        tracked.append(name)
+                return '\0'.join(tracked).encode()
+
+            with mock.patch.object(runner, 'ROOT', root), \
+                    mock.patch.object(runner.subprocess, 'check_output', side_effect=files), \
+                    mock.patch.object(runner, 'source_identity', return_value={}):
+                first = runner.native_source()
+                (root/'api/proto/test.proto').write_bytes(b'v2')
+                self.assertNotEqual(first, runner.native_source())
+                (root/'schemas/untracked.json').write_bytes(b'new')
+                with self.assertRaisesRegex(WorkflowError, 'auxiliary-input-drift'):
+                    runner.native_source()
+
     def test_current_fiber_campaign_records_the_verified_native_origin(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

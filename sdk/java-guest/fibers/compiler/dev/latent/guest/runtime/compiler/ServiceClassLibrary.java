@@ -29,7 +29,6 @@ final class ServiceClassLibrary {
         StringAppends.specialize(cls);
         Base64Tables.initialize(cls, context);
         switch (cls.getName()) {
-            case "java.nio.charset.Charset" -> charsets(cls);
             case "java.io.File" -> separators(cls, context);
             case "java.util.TimeZone" -> fixedConstructor(cls);
             case IANA -> fixedOffset(cls);
@@ -54,7 +53,10 @@ final class ServiceClassLibrary {
         }
     }
 
-    private static void charsets(ClassHolder cls) {
+    static void charsets(ClassHolder cls) {
+        if (!cls.getName().equals("java.nio.charset.Charset")) return;
+        // The six canonical labels in the pinned class library are fixed.
+        // Look them up without populating a map during class initialization.
         // Preserve the original checks, normalization and unknown-charset exception.
         for (var method : cls.getMethods()) {
             if (method.getProgram() == null) continue;

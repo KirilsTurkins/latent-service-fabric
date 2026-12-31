@@ -31,7 +31,8 @@ class ClockQualification(unittest.TestCase):
             self.assertEqual(set(job['needs']), {'boundary', 'promise-library'})
             downloads = {step['with']['name'] for step in job['steps']
                          if step.get('uses', '').startswith('actions/download-artifact')}
-            self.assertEqual(downloads, {'typescript-clock-engine-input-${{ github.sha }}',
+            self.assertEqual(downloads, {'typescript-source-splicer-input-${{ github.sha }}',
+                                         'typescript-clock-engine-input-${{ github.sha }}',
                                          'typescript-fetch-native-input-${{ github.sha }}'})
             self.assertFalse(any('run-id' in step.get('with', {}) for step in job['steps']))
         scratch = next(step for step in jobs['boundary']['steps']
@@ -75,7 +76,7 @@ class ClockQualification(unittest.TestCase):
             with patch('tools.qualify_typescript_standard_clocks.run_bounded_result',
                        side_effect=subprocess.TimeoutExpired('owned-clock-fixture', 300)):
                 with self.assertRaises(subprocess.TimeoutExpired):
-                    qualification.snapshot_controls(project, root/'engine.wasm', root/'engine-input.json',
+                    qualification.snapshot_controls(project, root/'engine.wasm', root/'engine-input.json', root/'compiler',
                         {'capsule_contracts': root/'contracts', 'package': root/'package'}, root/'tools', output)
             self.assertEqual(source.read_bytes(), original)
 
@@ -93,7 +94,7 @@ class ClockQualification(unittest.TestCase):
                 return SimpleNamespace(returncode=1, stdout=b'', stderr=b'bounded public fixture')
             with patch('tools.qualify_typescript_standard_clocks.run_bounded_result', side_effect=child), \
                     patch('tools.qualify_typescript_dependency_refusals.observed_refusal', return_value={'status': 'refused', 'successfulComponentProduced': False}):
-                rows = qualification.snapshot_controls(project, root/'engine.wasm', root/'engine-input.json',
+                rows = qualification.snapshot_controls(project, root/'engine.wasm', root/'engine-input.json', root/'compiler',
                     {'capsule_contracts': root/'contracts', 'package': root/'package'}, root/'tools', output)
             self.assertEqual(inventory(snapshot(project)), before)
             self.assertEqual([r['observationForm'] for r in rows], ['direct', 'reference'])
@@ -101,6 +102,9 @@ class ClockQualification(unittest.TestCase):
             for arguments, options, body in calls:
                 self.assertEqual(arguments[arguments.index('--runtime-engine')+1], str(root/'engine.wasm'))
                 self.assertEqual(arguments[arguments.index('--runtime-engine-receipt')+1], str(root/'engine-input.json'))
+                self.assertEqual(arguments[arguments.index('--runtime-splicer')+1], str(root/'compiler/splicer'))
+                self.assertEqual(arguments[arguments.index('--runtime-splicer-receipt')+1],
+                                 str(root/'compiler/splicer-input.json'))
                 self.assertEqual(options['timeout_seconds'], 300)
                 self.assertIn(b'Date.now', body)
 

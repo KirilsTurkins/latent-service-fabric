@@ -481,7 +481,8 @@ class TypeScriptClockCompiledGraphTests(unittest.TestCase):
         return value
 
     def matches(self, value, **options):
-        arguments = {'profile': runtime.CLOCK_PROFILE, 'engine_input': value['engineInput']}
+        arguments = {'profile': runtime.CLOCK_PROFILE, 'engine_input': value['engineInput'],
+                     'source_splicer_digest': value['sourceSplicerInputDigest']}
         arguments.update(options)
         return runtime.compiled_world_matches(value['selected'], value['component'],
                                               value['selectedWorld'], **arguments)
@@ -493,7 +494,8 @@ class TypeScriptClockCompiledGraphTests(unittest.TestCase):
         self.assertTrue(self.matches(value))
         self.assertEqual(value, original)
         for options in ({'profile': runtime.ASYNC_PROFILE}, {'profile': runtime.IMPORT_PROFILE},
-                        {'engine_input': None}, {'source_splicer_digest': runtime.digest(b'other source')}):
+                        {'engine_input': None}, {'source_splicer_digest': None},
+                        {'source_splicer_digest': runtime.digest(b'other source')}):
             with self.subTest(options=options): self.assertFalse(self.matches(value, **options))
 
     def test_clock_pruning_refuses_any_engine_receipt_change_including_core_source_and_version(self):

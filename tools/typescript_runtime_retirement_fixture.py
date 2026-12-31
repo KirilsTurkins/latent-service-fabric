@@ -105,7 +105,7 @@ def capture(app, outside):
                        'accepted-callback-error', 'pending-then-resolved', 'accepted-nested-timer']}
 
 
-def compile_fixture(output, tools, contracts, packager, engine, envelope):
+def compile_fixture(output, tools, contracts, packager, engine, envelope, splicer):
     from tools.rust_capsule_project import fresh, write_json
     from tools.typescript_guest.build import build
     output = fresh(output)
@@ -115,16 +115,17 @@ def compile_fixture(output, tools, contracts, packager, engine, envelope):
     before = inventory(snapshot(app))
     result = build(app, output/'typescript-runtime-retirement', contracts, packager,
         'https://github.com/KirilsTurkins/latent-service-fabric', tools=tools,
-        runtime_engine=engine, runtime_engine_receipt=envelope)
+        runtime_engine=engine, runtime_engine_receipt=envelope,
+        runtime_splicer=splicer/'splicer', runtime_splicer_receipt=splicer/'splicer-input.json')
     require(inventory(snapshot(app)) == before and read_file(result/'source-inputs.json') == before,
             'typescript-retirement-compiled-source-changed')
     return result
 
 
-def compile_inputs(output, tools, contracts, packager, engine, envelope):
+def compile_inputs(output, tools, contracts, packager, engine, envelope, splicer):
     """Build genuine caller/callee observations for the existing signed test fixture."""
     from tools.typescript_guest.build import build
-    caller = compile_fixture(output, tools, contracts, packager, engine, envelope)
+    caller = compile_fixture(output, tools, contracts, packager, engine, envelope, splicer)
     callee = create(output/'project-callee', 'greeting', 'typescript-runtime-callee')
     descriptor = json.loads(read_file(callee/'capsule-project.json'))
     descriptor.update(world='examples:typescript-runtime-callee/service@1.0.0',
@@ -147,8 +148,8 @@ export const api: typeof Contract = { run(_mode) { return 42; } };
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('output', 'tools', 'contracts', 'packager', 'engine', 'envelope'):
+    for name in ('output', 'tools', 'contracts', 'packager', 'engine', 'envelope', 'splicer'):
         parser.add_argument('--'+name, type=Path, required=True)
     args = parser.parse_args()
-    compiled = compile_inputs(args.output, args.tools, args.contracts, args.packager, args.engine, args.envelope)
+    compiled = compile_inputs(args.output, args.tools, args.contracts, args.packager, args.engine, args.envelope, args.splicer)
     print(json.dumps({name: str(path) for name, path in compiled.items()}))

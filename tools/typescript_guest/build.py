@@ -188,10 +188,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             if runtime_profile in runtime.NATIVE_PROFILES:
                 options.update(isolated_workspace=temporary, runtime_profile=runtime_profile,
                                engine=runtime_engine, engine_receipt=runtime_engine_receipt)
-                if runtime_profile == runtime.IMPORT_PROFILE:
-                    options.update(splicer=runtime_splicer,splicer_receipt=runtime_splicer_receipt)
-                elif runtime_splicer is not None or runtime_splicer_receipt is not None:
-                    raise ValueError('source-built splicer requires the explicit TypeScript import candidate')
+                options.update(splicer=runtime_splicer, splicer_receipt=runtime_splicer_receipt)
             elif any(value is not None for value in (runtime_engine,runtime_engine_receipt,runtime_splicer,runtime_splicer_receipt)):
                 raise ValueError('native engine input requires the explicit TypeScript Promise candidate')
             compiler = Compiler(tools, commands, {name: files["vendor/lsf/sdk/typescript-guest/tools/" + name]

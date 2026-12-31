@@ -35,10 +35,10 @@ cargo test --locked -p latent-wasmtime --test local_service -- \
 
 Select `qualify-runtime-retirement` in the [TypeScript guest workflow](../../.github/workflows/typescript-guest.yml).
 The [runner](../../tools/qualify_typescript_runtime_retirement.py) checks the
-native tools and clock engine from the same run, compiles both components
-and builds the locked `latent-wasmtime` test target `local_service`. It
-compares test discovery with the registry at the same revision and requires
-the selected case to run exactly once.
+native tools, clock engine and matching source splicer from the same run,
+compiles both components and builds the locked `latent-wasmtime` test target
+`local_service`. It compares test discovery with the registry at the same
+revision and requires the selected case to run exactly once.
 
 The case signs and admits the actual products, waits for the original
 Store/read-wait/broker pending-timer witness before root cancellation, and

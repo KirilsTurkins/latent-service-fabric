@@ -117,7 +117,7 @@ def parser() -> argparse.ArgumentParser:
     compile_.add_argument("--packager", type=Path, default=ROOT / "target/debug/examples/package")
     compile_.add_argument('--runtime-engine', type=Path, help='Source-bound engine input for the selected Promise candidate')
     compile_.add_argument('--runtime-engine-receipt', type=Path, help='Exact engine provenance envelope; never API qualification')
-    compile_.add_argument('--runtime-splicer',type=Path,help='Source-bound compiler splicer for the unqualified import candidate')
+    compile_.add_argument('--runtime-splicer',type=Path,help='Matching source-built compiler splicer for a native runtime profile')
     compile_.add_argument('--runtime-splicer-receipt',type=Path,help='Exact compiler tool input envelope; never API qualification')
     return parser
 
