@@ -368,17 +368,25 @@ def wait_audit_idle(client, target, output, activation):
     names = ('audit_queued_operations', 'audit_queued_bytes', 'audit_reserved_records',
         'audit_reserved_bytes', 'audit_pending_attempts', 'audit_query_owners',
         'audit_query_bytes', 'audit_recovery_pending', 'audit_closed')
+    # Publishing each record can require durable I/O. Space out the same
+    # bounded samples before starting the cancellation or deadline call.
+    deadline = min(client.deadline, time.monotonic() + 8)
     for attempt in range(16):
+        if time.monotonic() >= deadline:
+            break
         observed = usage(client, target, idle=True)
         write_json(output / ('audit-before-' + activation + '-' + str(attempt) + '.json'), observed)
         counters = observed['nodeUsage']['counters']
         require(integer(counters['audit_closed']) == 0
             and integer(counters['audit_recovery_pending']) == 0, 'c-thread-precall-audit-live')
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
         if all(integer(counters[name]) == 0 for name in names):
             write_json(output / ('audit-before-' + activation + '.json'), observed)
             return observed
         if attempt < 15:
-            time.sleep(0.01)
+            time.sleep(min(0.01 * 2**attempt, 0.5, remaining))
     raise ValueError('c-thread-precall-audit-idle-premise')
 
 

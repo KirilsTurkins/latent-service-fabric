@@ -11,6 +11,10 @@ from tools import rust_wasi_http_runtime_node as node
 from tools.rust_capsule_project import canonical,digest
 
 
+def runtime_inputs():
+    return json.loads((Path(__file__).parent / 'fixtures/rust-http-runtime.json').read_bytes())
+
+
 class SourceAndNativeSeparation(unittest.TestCase):
     def test_actual_pressure_requires_seven_complete_responses_and_one_exact_preparse_close(self):
         actual=json.loads((Path(__file__).parent/'fixtures/rust-http-pressure-peer-7e9.json').read_bytes())
@@ -87,9 +91,7 @@ class SourceAndNativeSeparation(unittest.TestCase):
             self.assertEqual(actual['after']['foreign']['openConnections'],1)
 
     def test_actual_available_usage_list_and_all_original_owner_counters_are_required(self):
-        path=Path(__file__).resolve().parents[2]/'docs/testing/evidence/rust-wasi-http-runtime-provider-counter-failure-2026-10-21.json'
-        actual=json.loads(path.read_bytes())['observedNodeUsage']
-        self.assertIsNot(actual['unavailable'],False) # exact retained payload: old reader RED
+        actual=runtime_inputs()['node']
         client=Mock();client.call.return_value={'data':{'nodeUsage':actual}}
         self.assertEqual(node.usage(client,{'name':'controlled'})['nodeUsage'],actual)
         self.assertEqual(len(node.ACTIVE_COUNTERS),18)
@@ -174,41 +176,6 @@ class SourceAndNativeSeparation(unittest.TestCase):
             if mutate=='changed':altered['sdk/src/lib.rs']['size']=8
             with self.subTest(mutate=mutate),self.assertRaises(Exception):
                 qualification.catalogue_inputs(source,recipe,altered)
-
-    def test_native_tuple_requires_exact_source_digest_and_file_count(self):
-        from tools import activation_stack_native_source as guard
-        original=copy.deepcopy(guard.COMPILED)
-        with patch.object(guard,'git_source_identity',return_value=copy.deepcopy(original)), \
-                patch.object(guard,'source_identity',return_value=copy.deepcopy(original)):
-            result=qualification.assert_current(qualification.ROOT)
-        self.assertTrue(result['compiledSourceByteExact'])
-        self.assertEqual(result['reviewedSourceChanges'],[])
-        for selected in (dict(original,sha256='sha256:'+'1'*64),dict(original,files=original['files']+1),{}):
-            with self.subTest(selected=selected), \
-                    patch.object(guard,'git_source_identity',return_value=copy.deepcopy(original)), \
-                    patch.object(guard,'source_identity',return_value=selected), \
-                    self.assertRaisesRegex(RuntimeError,'exact-current-source'):
-                qualification.assert_current(qualification.ROOT)
-
-    def test_only_the_reviewed_unlinked_frontend_pair_may_differ(self):
-        # The newer historical C tuple already contains the reviewed frontend.
-        # Its entire auxiliary manifest must now match, with no old-pair waiver.
-        original={f'wit/unchanged-{i}.wit':{'sha256':'sha256:'+'1'*64,'bytes':3} for i in range(133)}
-        original['tools/rust_capsule_build.py']={'sha256':'sha256:'+'2'*64,'bytes':4}
-        current=copy.deepcopy(original)
-        value=qualification.native_compatibility(original,current)
-        self.assertEqual(value['unchangedAuxiliaryRows'],134)
-        self.assertTrue(value['allAuxiliaryRowsCurrentAtProducerCompilation'])
-        self.assertEqual(value['unlinkedFrontendChanges'],[])
-        for mutate in ('new-source','new-WIT','missing','extra','old-frontend'):
-            changed=copy.deepcopy(current)
-            if mutate=='new-source':changed['tools/rust_capsule_build.py']['sha256']='sha256:'+'3'*64
-            if mutate=='new-WIT':changed['wit/unchanged-0.wit']['bytes']=4
-            if mutate=='missing':changed.pop('wit/unchanged-1.wit')
-            if mutate=='extra':changed['unknown']={'sha256':'sha256:'+'3'*64,'bytes':1}
-            if mutate=='old-frontend':changed['tools/rust_capsule_build.py']['bytes']=5
-            with self.subTest(mutate=mutate),self.assertRaises(Exception):
-                qualification.native_compatibility(original,changed)
 
     def test_unsupported_platform_refuses_before_output_or_product_acquisition(self):
         with tempfile.TemporaryDirectory() as temporary,patch.object(qualification.sys,'platform','win32'):
@@ -355,12 +322,8 @@ class RuntimeOracles(unittest.TestCase):
                 node.library_error('library-error:'+json.dumps(changed),'golem','error:response-size')
 
     def test_actual_waki_header_error_requires_its_complete_exact_public_format(self):
-        evidence=json.loads((qualification.ROOT/'docs/testing/evidence/rust-wasi-http-forbidden-reader-failure-2026-10-21.json').read_bytes())
-        row=evidence['actualInvocation'];payload=row['decoded'][0]['ok'].removeprefix('fresh:waki:')
-        actual=json.loads(payload.removeprefix('library-error:'))
-        self.assertFalse(actual['debug']=='Forbidden') # exact failed original reader
-        self.assertEqual(row['response']['data']['consumption']['outboundRequests'],0)
-        self.assertTrue(row['processReaped'])
+        actual=runtime_inputs()['reservedHeader']
+        payload='library-error:'+json.dumps(actual)
         self.assertTrue(node.library_error(payload,'waki','error:reserved-header')['exactUnderlyingCategoryProven'])
         for field,value in (('debug','Forbidden'),('display','Forbidden'),
                 ('typedWasiErrorCode','HttpRequestDenied'),('phase','body'),('serdeJsonError',True)):
@@ -372,12 +335,10 @@ class RuntimeOracles(unittest.TestCase):
             with self.subTest(field=field),self.assertRaises(RuntimeError):
                 node.library_error('library-error:'+json.dumps(changed),'waki','error:reserved-header')
 
-    def test_source_authenticated_library_formatters_refuse_unprefixed_or_wrong_typed_variants(self):
-        proof=json.loads((qualification.ROOT/'docs/testing/evidence/rust-wasi-http-library-formatter-source-2026-10-21.json').read_bytes())
-        self.assertEqual((proof['compileExitCode'],proof['runExitCode']),(0,0))
-        self.assertFalse(proof['guestOrNativeProductExecuted'])
+    def test_library_formatters_refuse_unprefixed_or_wrong_typed_variants(self):
+        formats=runtime_inputs()['formatterStrings']
         for client in ('waki','golem'):
-            for code in proof['formatterStrings']:
+            for code in formats:
                 expected=('error:reserved-header' if code=='HeaderError::Forbidden' else
                     'error:request-denied' if code=='ErrorCode::HttpRequestDenied' else
                     'error:resource-capacity' if 'latent-runtime-resource-exhausted' in code else
@@ -398,13 +359,8 @@ class RuntimeOracles(unittest.TestCase):
                     node.library_error('library-error:'+json.dumps(changed),client,expected)
 
     def test_actual_ambiguous_cl_te_error_has_its_own_send_only_oracle(self):
-        evidence=json.loads((qualification.ROOT/'docs/testing/evidence/rust-wasi-http-malformed-framing-failure-2026-10-21.json').read_bytes())
-        row=evidence['actualInvocation'];payload=row['decoded'][0]['ok'].removeprefix('fresh:waki:')
-        actual=json.loads(payload.removeprefix('library-error:'))
-        self.assertEqual(row['response']['data']['consumption']['outboundRequests'],1)
-        self.assertEqual(actual['phase'],'send')
-        # Retained exact payload: original body/protocol oracle was RED and
-        # remains RED. Only the dedicated ambiguous-head case becomes GREEN.
+        actual=runtime_inputs()['ambiguousFraming']
+        payload='library-error:'+json.dumps(actual)
         with self.assertRaisesRegex(RuntimeError,'specific-protocol'):
             node.library_error(payload,'waki','error:body-or-protocol')
         self.assertTrue(node.library_error(payload,'waki','error:malformed-framing')['exactUnderlyingCategoryProven'])
@@ -428,9 +384,12 @@ class RuntimeOracles(unittest.TestCase):
                 with self.subTest(client=client,kind=kind),self.assertRaisesRegex(RuntimeError,'ambiguous-framing-send'):
                     node.library_error('library-error:'+json.dumps(changed),client,'error:malformed-framing')
         spec=list(next(r for r in node.cases() if r[0]=='malformed-framing'))
+        row,_,revision,budget=self.row()
+        row['decoded']=[{'ok':'fresh:waki:'+payload}]
+        node.outcome(row,spec,'waki',revision,budget)
         spec[0]='truncated'
         with self.assertRaisesRegex(RuntimeError,'only-for-its-exact-vector'):
-            node.outcome(row,spec,'waki',{}, {})
+            node.outcome(row,spec,'waki',revision,budget)
 
     def test_actual_peer_bytes_bind_ambiguous_framing_to_one_current_request(self):
         import socket,time
@@ -555,9 +514,7 @@ class RuntimeOracles(unittest.TestCase):
     def test_pending_requires_all_five_original_physical_owners_and_current_tenant_provider_work(self):
         physical={'inventory':{'topology':{'available':True,'complete':True,
             'entries':[{'name':name,'activeCount':'1'} for name in node.PHYSICAL]}}}
-        proof=json.loads((qualification.ROOT/'docs/testing/evidence/rust-wasi-http-tenant-counter-failure-2026-10-21.json').read_bytes())
-        counts={'nodeUsage':proof['observedNodeUsage'], 'tenantUsage':proof['observedTenantUsage']}
-        self.assertIsNot(counts['tenantUsage']['unavailable'],False) # actual old RED
+        counts=runtime_inputs()['usage']
         for name in ('broker_calls','pool_active_connections','pool_running_requests'):
             counts['nodeUsage']['counters'][name]='1'
         with patch.object(node,'sample',return_value=physical),patch.object(node,'usage',return_value=counts):

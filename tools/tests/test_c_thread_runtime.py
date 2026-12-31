@@ -40,9 +40,10 @@ class CThreadRuntime(unittest.TestCase):
         zero = {'nodeUsage': {'counters': dict.fromkeys(names, 0)}}
         busy = {'nodeUsage': {'counters': {**zero['nodeUsage']['counters'], 'audit_query_owners': 1}}}
         output = Path('/unused-private-output')
+        client = SimpleNamespace(deadline=10**12)
         with patch.object(node, 'usage', side_effect=[busy, zero]) as sample, \
                 patch.object(node, 'write_json') as write, patch.object(node.time, 'sleep') as sleep:
-            self.assertIs(node.wait_audit_idle(object(), 'target', output, 'activation'), zero)
+            self.assertIs(node.wait_audit_idle(client, 'target', output, 'activation'), zero)
             self.assertEqual(sample.call_count, 2)
             self.assertEqual(write.call_count, 3)
             self.assertIs(write.call_args.args[1], zero)
@@ -51,16 +52,34 @@ class CThreadRuntime(unittest.TestCase):
         with patch.object(node, 'usage', return_value=busy) as sample, \
                 patch.object(node, 'write_json') as write, patch.object(node.time, 'sleep') as sleep:
             with self.assertRaisesRegex(ValueError, 'precall-audit-idle-premise'):
-                node.wait_audit_idle(object(), 'target', output, 'activation')
+                node.wait_audit_idle(client, 'target', output, 'activation')
             self.assertEqual((sample.call_count, write.call_count, sleep.call_count), (16, 16, 15))
             self.assertTrue(all(call.args[0].name != 'audit-before-activation.json'
                                 for call in write.call_args_list))
+        # A slow writer can still retire before the last allowed sample.
+        clock = [0.0]
+        def advance(seconds):
+            clock[0] += seconds
+
+        def draining(*args, **kwargs):
+            return busy if clock[0] < 4 else zero
+
+        with patch.object(node, 'usage', side_effect=draining), patch.object(node, 'write_json'), \
+                patch.object(node.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(node.time, 'sleep', side_effect=advance):
+            self.assertIs(node.wait_audit_idle(client, 'target', output, 'activation'), zero)
+            self.assertLess(clock[0], 8)
+            clock[0] = 0.0
+            with self.assertRaisesRegex(ValueError, 'precall-audit-idle-premise'):
+                node.wait_audit_idle(SimpleNamespace(deadline=0.25), 'target', output, 'activation')
+            self.assertEqual(clock[0], 0.25)
+
         for field in ('audit_closed', 'audit_recovery_pending'):
             bad = {'nodeUsage': {'counters': {**zero['nodeUsage']['counters'], field: 1}}}
             with self.subTest(field=field), patch.object(node, 'usage', return_value=bad) as sample, \
                     patch.object(node, 'write_json'), patch.object(node.time, 'sleep') as sleep:
                 with self.assertRaisesRegex(WorkflowError, 'precall-audit-live'):
-                    node.wait_audit_idle(object(), 'target', output, 'activation')
+                    node.wait_audit_idle(client, 'target', output, 'activation')
                 sample.assert_called_once()
                 sleep.assert_not_called()
 

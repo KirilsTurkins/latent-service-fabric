@@ -79,8 +79,29 @@ undeclared authority before packaging.
 
 ## Verify an installed build
 
-Run the [signed runtime checks](../../tools/qualify_rust_wasi_http_runtime.py)
-with the prepared input. Exercise both clients, separate tenant
+Run the [Rust WASI HTTP checks](https://github.com/KirilsTurkins/latent-service-fabric/actions/workflows/rust-wasi-http-runtime.yml)
+with `signed_clients` enabled to build the adapter and the five native tools
+from the same checkout and exercise both external clients.
+
+To run this locally on Linux x86-64, use a clean checkout, the prepared
+adapter above and the workflow's pinned versions of Rust, Python, Zig,
+`wasm-tools` and `wit-bindgen`. The isolated compiler needs Bubblewrap
+with unprivileged user namespaces. In a shallow checkout, fetch the
+comparison tree with
+`git fetch --no-tags --depth=1 origin b606b1402961593dd918722a66fe293bfab9b319`.
+
+```sh
+work=$(mktemp -d)
+cargo fetch --locked --target wasm32-unknown-unknown --target x86_64-unknown-linux-gnu
+python3 -B tools/qualify_host_codec_native.py \
+  --source-commit "$(git rev-parse HEAD)" --output "$work/native"
+python3 -B tools/qualify_rust_wasi_http_runtime.py \
+  --native-products "$work/native" --http-runtime /absolute/owned/http-runtime \
+  --output "$work/signed"
+```
+
+The [signed runtime checks](../../tools/qualify_rust_wasi_http_runtime.py)
+exercise separate tenant
 authorizations, a missing grant, partial reads, cancellation and an
 uncertain POST. Verify that no request is repeated. Observe provider
 and process retirement, then make a fresh call from the other tenant.

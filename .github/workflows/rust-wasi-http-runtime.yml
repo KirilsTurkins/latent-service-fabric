@@ -1,21 +1,12 @@
 name: Rust standard WASI HTTP backend
 
 on:
-  push:
-    branches: ['feat/rust-wasi-http-profile-20261021', 'diag/rust-http-combined-host-20261105', 'fix/rust-http-finish-length-20261108']
-    paths:
-      - '.github/workflows/rust-wasi-http-runtime.yml'
-      - 'sdk/wasi-http-runtime/**'
-      - 'tools/fixtures/wasi-http-request-options/**'
-      - 'tools/rust_wasi_http_finish_control.py'
-      - 'tools/rust_wasi_http_inputs.py'
-      - 'tools/toolchain-smoke/examples/rust_wasi_http_runtime.rs'
-      - 'tools/toolchain-smoke/examples/rust_http_pump_probe.rs'
-      - 'tools/toolchain-smoke/examples/rust_http_pump_control.rs'
-      - 'tools/toolchain-smoke/Cargo.toml'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
   workflow_dispatch:
+    inputs:
+      signed_clients:
+        description: Build the default native tools and run both clients with signed tenant checks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,7 +19,7 @@ jobs:
   standard-backend:
     name: Compile exact standard WASI backend and bounded resource controls
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 70
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       CARGO_BUILD_JOBS: '2'
@@ -63,7 +54,8 @@ jobs:
       - name: Check source ownership, original whole WIT and private bridge guards
         run: |
           python3 -m pip install --requirement tools/requirements.lock
-          python3 -B -m unittest tools.tests.test_rust_wasi_http_profile tools.tests.test_rust_wasi_http_inputs_prepared -v
+          python3 -B -m unittest tools.tests.test_rust_wasi_http_profile tools.tests.test_rust_wasi_http_inputs_prepared \
+            tools.tests.test_rust_wasi_http_runtime tools.tests.test_rust_wasi_http_installed -v
       - name: Execute only the actual bounded options and fields implementation controls
         shell: bash
         run: |
@@ -104,6 +96,29 @@ jobs:
           wasm-tools validate --features all "$RUNNER_TEMP/rust-http-pump-probe.wasm"
           cargo --config .cargo/managed-guest.toml --config profile.dev.opt-level=1 run --locked --offline -p latent-toolchain-smoke --example rust-http-pump-control -- "$RUNNER_TEMP/rust-http-pump-probe.wasm" 2>&1 | tee "$RUNNER_TEMP/rust-http-pump-guest.txt"
           cargo --config .cargo/managed-guest.toml --config profile.dev.opt-level=1 run --locked --offline -p latent-toolchain-smoke --example rust-http-pump-control -- "$RUNNER_TEMP/rust-http-pump-probe.wasm" --native-profile 2>&1 | tee "$RUNNER_TEMP/rust-http-pump-native-guest.txt"
+      - name: Build current native products for the signed clients
+        if: inputs.signed_clients
+        run: |
+          git fetch --no-tags --depth=1 origin b606b1402961593dd918722a66fe293bfab9b319
+          python3 -B tools/qualify_host_codec_native.py --source-commit "$GITHUB_SHA" --output "$RUNNER_TEMP/rust-http-native"
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        if: inputs.signed_clients
+        with:
+          version: '0.16.0'
+      - name: Prepare the isolated compiler for external client crates
+        if: inputs.signed_clients
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap
+          python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/rust-http-tools"
+          echo "$RUNNER_TEMP/rust-http-tools" >> "$GITHUB_PATH"
+      - name: Exercise both signed clients with the current backend and node
+        if: inputs.signed_clients
+        run: >-
+          python3 -B tools/qualify_rust_wasi_http_runtime.py
+          --native-products "$RUNNER_TEMP/rust-http-native"
+          --http-runtime "$RUNNER_TEMP/rust-http-runtime"
+          --output "$RUNNER_TEMP/rust-http-signed"
       - name: Retain bounded compiler observations without build cache or signer credentials
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -129,5 +144,9 @@ jobs:
             ${{ runner.temp }}/rust-http-pump-native-guest.txt
             ${{ runner.temp }}/rust-http-pump-guest.txt
             ${{ runner.temp }}/rust-http-pump-probe.wasm
+            ${{ runner.temp }}/rust-http-native/native-products.json
+            ${{ runner.temp }}/rust-http-signed/qualification.json
+            ${{ runner.temp }}/rust-http-signed/FAILED.json
+            ${{ runner.temp }}/rust-http-signed/node/qualification.json
           if-no-files-found: warn
           retention-days: 3

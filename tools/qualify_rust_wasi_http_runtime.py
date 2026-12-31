@@ -1,7 +1,7 @@
 """One current captured ordinary two-client guest, normal signing and real HTTP.
 
-The immutable native producer is authenticated independently of the selected
-unlinked frontend/guest recipe. No compiler receipt is rebound to that producer.
+Verify the current checkout and the five native products before and after the
+signed calls. The adapter has its own compiler receipt and source inventory.
 """
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ import json
 import re
 from pathlib import Path
 import secrets
-import subprocess
 import sys
 import time
 import tomllib
@@ -21,35 +20,22 @@ if __package__ in {None,''}:
 
 from tools import rust_wasi_http_runtime_fixture as fixture, rust_wasi_http_runtime_node as node
 from tools import rust_wasi_http_inputs as runtime
-from tools.activation_stack_native_source import assert_current
+from tools.c_timed_current_products import native_evidence
 from tools.application_dependencies import verify_inputs
 from tools.build_observation import build_environment, resolve_tools
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
-from tools.qualify_rust_capsules import source_identity
 from tools.qualify_rust_wasi_http_inputs import execution_request
 from tools.rust_capsule_build import selected_recipe, build
-from tools.rust_capsule_project import ROOT, canonical, digest, fresh, inventory, read_file, read_json, snapshot, write_json
+from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_file, read_json, snapshot, write_json
 from tools.rust_wasi_http_profile import AUTHORITY, PROFILE
 from tools.dotnet_guest.internal_io import core_modules
 
-NATIVE_SOURCE='c7134289f446cb3171eb0ffd800a94afc2a5209f'
-# Every original native auxiliary input remains byte exact. Selected current
-# guest/compiler-root recipes and the fresh adapter are attested separately.
 MATERIALS=('tools/qualify_rust_wasi_http_runtime.py','tools/rust_wasi_http_runtime_fixture.py',
     'tools/rust_wasi_http_fixture.py','tools/rust_wasi_http_runtime_node.py','tools/qualify_rust_wasi_http_inputs.py',
-    'tools/activation_stack_native_products.py','tools/activation_stack_native_source.py',
-    'tools/sdk_native_products_reader.py',
+    'tools/c_timed_current_products.py', 'tools/qualify_host_codec_native.py',
     'tools/java_replay_materials.py','tools/qualify_rust_capsules.py',
     'tools/install_guest_bindgen.py','tools/toolchain.toml',*node.MATERIALS)
-
-
-def native_compatibility(original,current):
-    require(type(original) is dict and len(original)==134 and set(current)==set(original),
-        'rust-http-exact-original-native-auxiliary-set')
-    require(current==original,'rust-http-unreviewed-native-auxiliary-change')
-    return {'auxiliaryRows':134,'unchangedAuxiliaryRows':134,
-        'unlinkedFrontendChanges':[], 'allAuxiliaryRowsCurrentAtProducerCompilation':True}
 
 
 def verify_composition(record,component,adapter):
@@ -177,8 +163,6 @@ def qualify(native_directory,adapter_directory,output):
     # This one owning lane uses actual emitted guest code. Refuse on Windows
     # before fresh output, executable approval or any tool/network operation.
     require(sys.platform=='linux' and sys.version_info>=(3,13),'rust-http-runtime-linux-python313')
-    from tools import activation_stack_native_products as products
-    require(products.SOURCE==NATIVE_SOURCE,'rust-http-exact-current-native-producer')
     native_directory=Path(native_directory).resolve(strict=True)
     adapter_directory=Path(adapter_directory).resolve(strict=True)
     output=Path(output).absolute()
@@ -186,17 +170,7 @@ def qualify(native_directory,adapter_directory,output):
         and all(output!=p and output not in p.parents and p not in output.parents
             for p in (native_directory,adapter_directory)),'rust-http-separated-owned-output')
     output=fresh(output);deadline=time.monotonic()+1100
-    original_native=products.verify_prepared(native_directory)
-    source_proof=assert_current(ROOT)
-    require(source_proof['compiledSourceRevision']==products.SOURCE,
-        'rust-http-source-proof-producer-binding')
-    before=source_proof['consumerNativeSource']
-    compiled_source=source_proof['compiledNativeSource']
-    original_inputs=read_json(native_directory/'source-inputs.json')
-    require(original_inputs['native']==compiled_source,'rust-http-authenticated-compiled-native-identity')
-    aux_current={name:file_identity(ROOT/name) for name in original_inputs['materials']}
-    compatibility=native_compatibility(original_inputs['materials'],aux_current)
-    binaries=products.native_products(native_directory)
+    original_native, source_proof, binaries = native_evidence(native_directory)
     for path in binaries.values():path.chmod(0o700)
     tools,_identities=resolve_tools(tomllib.loads(read_file(ROOT/'tools/toolchain.toml').decode()),ROOT,build_environment(output))
     (adapter_directory/'component-composer/wac').chmod(0o700)
@@ -205,10 +179,9 @@ def qualify(native_directory,adapter_directory,output):
     materials={name:file_identity(ROOT/name) for name in names}
     native_files={name:file_identity(path,512*1024**2) for name,path in binaries.items()}
     record={'schemaVersion':'latent.rust.wasi-http.runtime-qualification.v1','status':'incomplete',
-        'source':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,timeout=10).decode().strip(),
-        'nativeProducer':original_native,'compiledNativeSource':compiled_source,
-        'consumerNativeSource':before,'nativeSourceCompatibility':source_proof,
-        'nativeAuxiliaryCompatibility':compatibility,
+        'source':source_proof['compiledSourceRevision'],
+        'nativeProducer':original_native,'compiledNativeSource':source_proof['compiledNativeSource'],
+        'consumerNativeSource':source_proof['consumerNativeSource'],'nativeSourceCompatibility':source_proof,
         'materials':materials,'nativeProducts':native_files,'adapterProducer':prepared.value,
         'adapterProducerOrigin':adapter_origin(adapter_directory),
         'freshApplicationComponentsCompiled':0,'nativeProductsBuilt':0,'libraryCodePatched':False,
@@ -243,12 +216,10 @@ def qualify(native_directory,adapter_directory,output):
             and execution['preEntryRefusalsCount']==11,'rust-http-all-original-owning-cases-required')
         record['node']=file_identity(output/'node/qualification.json',16*1024**2)
         prepared.check()
-        require(original_native==products.verify_prepared(native_directory)
-            and before==source_identity(ROOT) and aux_current=={n:file_identity(ROOT/n) for n in aux_current}
-            and native_files=={n:file_identity(p,512*1024**2) for n,p in binaries.items()}
+        require(native_evidence(native_directory) == (original_native, source_proof, binaries)
             and materials=={n:file_identity(ROOT/n) for n in materials}
             and inventory(snapshot(app))==captured and time.monotonic()<deadline,
-            'rust-http-final-original-native-current-guest-and-recipe')
+            'rust-http-final-native-current-guest-and-recipe')
         record.update(status='passed',ordinaryLibraryCases=52,guestExecutions=53,invocationAttempts=64,preEntryRefusals=11,
             publisherAuthenticated=False,hermetic=False,signedQualification=True)
         write_json(output/'qualification.json',record);return record

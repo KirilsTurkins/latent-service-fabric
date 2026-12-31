@@ -222,7 +222,7 @@ class RepositoryInventoryTests(unittest.TestCase):
     def test_python_preservation_inputs_fetch_only_exact_frozen_source_commits(self):
         import shlex
         from tools.ci_lane_inventory import workflow_model
-        from tools import qualify_go_write_progress, activation_stack_native_source
+        from tools import qualify_go_write_progress
         import ast
         # The frozen Rust reader authenticates historical producer source on import.
         # This inventory check runs before the Python lane fetches that source, so
@@ -246,9 +246,6 @@ class RepositoryInventoryTests(unittest.TestCase):
         words = shlex.split(logical)
         self.assertEqual(words[:5], ['git', 'fetch', '--no-tags', '--depth=1', 'origin'])
         expected = {rust_thread_source}
-        # Rust thread products no longer share the C/ordinary-worker origin.
-        # Its independently frozen source still needs the historical object.
-        expected.add(activation_stack_native_source.SOURCE)
         expected.update((qualify_go_write_progress.BASELINE,
             qualify_go_write_progress.CLOSE_BASELINE))
         # These exact additional C, Java and codec origins are needed by the preservation
@@ -264,7 +261,6 @@ class RepositoryInventoryTests(unittest.TestCase):
             'b606b1402961593dd918722a66fe293bfab9b319',
             'b422af24d86344ac7abb8b8fa56c3782aab63915',
             'e3f0edf822c10e84bbeede276174ac3217542afc',
-            'c7134289f446cb3171eb0ffd800a94afc2a5209f',
         ))
         self.assertEqual(len(words[5:]), len(expected))
         self.assertEqual(set(words[5:]), expected)

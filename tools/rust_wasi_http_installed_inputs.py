@@ -15,7 +15,7 @@ import tomllib
 
 from tools import dev_tool_distribution as distribution
 from tools import dev_rust_http_runtime as installed
-from tools import activation_stack_native_products as products
+from tools.c_timed_current_products import native_evidence
 from tools import rust_wasi_http_inputs as runtime
 from tools.build_observation import build_environment, resolve_tools
 from tools.build_process import run_bounded_result
@@ -23,15 +23,13 @@ from tools.dev_distribution import file_digest
 from tools.dev_guest_tools import ZIG_BYTES, ZIG_SHA256
 from tools.dev_workflow import tool_inventory
 from tools.dev_workflow.common import HOST_ABI
-from tools.activation_stack_native_source import assert_current
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
-from tools.qualify_rust_capsules import source_identity
-from tools.rust_capsule_project import ROOT, fresh, read_file, read_json, write_json
+from tools.rust_capsule_project import ROOT, fresh, read_file, write_json
 
 MATERIALS = ('tools/rust_wasi_http_installed_inputs.py', 'tools/dev_tool_distribution.py',
-    'tools/activation_stack_native_products.py', 'tools/activation_stack_native_source.py',
-    'tools/sdk_native_products_reader.py', 'tools/java_replay_materials.py',
+    'tools/c_timed_current_products.py', 'tools/qualify_host_codec_native.py',
+    'tools/qualify_rust_capsules.py', 'tools/java_replay_materials.py',
     'tools/rust_wasi_http_installed_build.py',
     'tools/dev_rust_http_runtime.py', 'tools/dev_guest_recipe.py', 'tools/dev_guest_tools.py',
     'tools/dev_distribution.py', 'tools/dev_workflow/tool_inventory.py',
@@ -59,21 +57,6 @@ def inventory_descriptor(payload, value):
             'sha256': file_digest(payload/'guest-tools.json')[0]}, 'tools': []}}
 
 
-def native_evidence(native_directory):
-    original = products.verify_prepared(native_directory)
-    proof = assert_current(ROOT)
-    require(products.SOURCE == proof['compiledSourceRevision'],
-        'rust-http-installed-exact-native-origin')
-    source_inputs = read_json(native_directory/'source-inputs.json')
-    require(source_inputs['native'] == proof['compiledNativeSource'],
-        'rust-http-installed-authenticated-compiled-native-identity')
-    auxiliary = {name: file_identity(ROOT/name) for name in source_inputs['materials']}
-    require(type(source_inputs['materials']) is dict and len(auxiliary) == 134
-        and auxiliary == source_inputs['materials'],
-        'rust-http-installed-current-native-auxiliary-exact')
-    return original, proof, auxiliary, products.native_products(native_directory)
-
-
 def prepare(native_directory: Path, adapter_directory: Path, zig_archive: Path,
             python_prefix: Path, output: Path) -> dict:
     require(sys.platform == 'linux' and platform.machine() == 'x86_64'
@@ -85,7 +68,7 @@ def prepare(native_directory: Path, adapter_directory: Path, zig_archive: Path,
         path = Path(path).resolve(strict=True)
         require(output != path and output not in path.parents and path not in output.parents,
             'rust-http-installed-output-separated-from-inputs')
-    original_native, native_proof, auxiliary, native = native_evidence(native_directory)
+    original_native, native_proof, native = native_evidence(native_directory)
     before_native = native_proof['consumerNativeSource']
     original_binaries = {name: file_identity(path, 512*1024**2) for name, path in native.items()}
     tools, _ = resolve_tools(tomllib.loads(read_file(ROOT/'tools/toolchain.toml').decode()),
@@ -144,7 +127,7 @@ def prepare(native_directory: Path, adapter_directory: Path, zig_archive: Path,
         executables.update(installed.prepare(payload, adapter_directory))
         distribution.recipe(payload, 'rust', rust_http_runtime=True)
         write_json(payload/'sdk/native-compiler-origin.json', {
-            'assemblySource': record['assemblySource'], 'compiledSource': products.SOURCE,
+            'assemblySource': record['assemblySource'], 'compiledSource': native_proof['compiledSourceRevision'],
             'producer': original_native, 'copiedProducts': {
                 'sdk/bin/capsule-contracts': original_binaries['capsule_contracts'],
                 'sdk/bin/capsule-test-signer': original_binaries['capsule_authoring']},
@@ -160,11 +143,9 @@ def prepare(native_directory: Path, adapter_directory: Path, zig_archive: Path,
             'rust-http-installed-original-adapter-receipt')
         require(all(read_file(payload/'recipe'/name) == body
             for name, body in runtime.consumer_files().items()), 'rust-http-installed-current-consumer-source')
-        require(original_native == products.verify_prepared(native_directory)
+        require(native_evidence(native_directory) == (original_native, native_proof, native)
             and original_adapter == {name: file_identity(adapter_directory/name, 64*1024**2)
                 for name in installed.MEMBERS}
-            and before_native == source_identity(ROOT)
-            and auxiliary == {name: file_identity(ROOT/name) for name in auxiliary}
             and loaded_sources()<=set(names)
             and tool_ids=={name:file_identity(path,512*1024**2) for name,path in selected_tools.items()}
             and file_digest(zig_archive)==file_digest(payload/'sdk/zig.tar.xz')==('sha256:'+ZIG_SHA256,ZIG_BYTES)

@@ -88,6 +88,13 @@ def complete_installed_package(artifact, native, output, deadline):
     return record
 
 
+def selected_products(directory, assembled):
+    receipt, proof, native = inputs.native_evidence(directory)
+    require(assembled['nativeProducer'] == receipt and assembled['nativeSourceCompatibility'] == proof,
+            'installed-rust-native-selection-changed')
+    return native
+
+
 def qualify(native_directory, adapter_directory, zig_archive, python_prefix, output):
     require(sys.platform == 'linux' and sys.version_info[:3] == (3, 13, 17),
         'installed-rust-owning-linux-python31317')
@@ -159,7 +166,7 @@ def qualify(native_directory, adapter_directory, zig_archive, python_prefix, out
         require(read_json(artifact/'BUILD-COMPLETE.json')['packageAssembled'] is False,
             'installed-rust-controller-packaging-required')
         record['guestComponentsCompiled'] = 1
-        native = inputs.products.native_products(native_directory)
+        native = selected_products(native_directory, assembled)
         for path in native.values():
             path.chmod(0o700)
         stage = 'normal-controller-package-and-compiler-observation-join'
@@ -174,7 +181,7 @@ def qualify(native_directory, adapter_directory, zig_archive, python_prefix, out
         adapter.check()
         check_installed_inventory(payload, assembled, inventory_before)
         require(sandbox_before == file_identity(sandbox)
-            and assembled['nativeProducer'] == inputs.products.verify_prepared(native_directory)
+            and selected_products(native_directory, assembled) == native
             and assembled['adapterInputs'] == {name: file_identity(adapter_directory/name, 64*1024**2)
                 for name in inputs.installed.MEMBERS}
             and assembled['source'] == {name: file_identity(ROOT/name) for name in assembled['source']}
