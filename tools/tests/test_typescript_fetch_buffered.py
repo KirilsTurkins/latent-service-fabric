@@ -1,5 +1,4 @@
 """The separate zero-contact programme must retain original limits and witnesses."""
-import inspect
 from contextlib import closing
 import json
 from pathlib import Path
@@ -24,6 +23,8 @@ class BufferedFetchTests(unittest.TestCase):
                 patch.object(qualification.base,'build_evidence',side_effect=RuntimeError('normal-build-observation')):
             with self.assertRaisesRegex(RuntimeError,'normal-build-observation'):
                 qualification.execute(object(),{},Path(temporary)/'run')
+            recorded=json.loads((Path(temporary)/'run/FAILED.json').read_bytes())
+            self.assertIs(recorded['bufferedOnly'],False)
 
     def test_original_manifest_and_source_are_preserved_except_exact_probe_source(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -35,9 +36,7 @@ class BufferedFetchTests(unittest.TestCase):
             self.assertEqual(json.loads((actual/'sdk-lock.json').read_bytes())['template']['sourceDigest'],
                 buffered.digest((actual/'src/main.ts').read_bytes()))
 
-    def test_only_the_explicit_separate_selection_can_replace_full_network_cases(self):
-        self.assertIs(inspect.signature(qualification.execute).parameters['buffered_only'].default,False)
-        self.assertIs(inspect.signature(qualification.qualify).parameters['buffered_only'].default,False)
+    def test_buffered_cases_preserve_zero_outbound_and_response_witnesses(self):
         rows=buffered.vectors()
         self.assertEqual(len(rows),7)
         self.assertEqual([row[1] for row in rows],list(range(7)))
