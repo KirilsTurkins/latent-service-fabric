@@ -10,14 +10,16 @@ on:
       - 'sdk/rust-standard-runtime/**'
       - 'tools/rust_wasi_http_inputs.py'
       - 'tools/qualify_rust_worker_http.py'
+      - 'tools/rust_thread_http_combined_node.py'
+      - 'tools/rust_thread_http_combined_package.py'
+      - 'tools/qualify_rust_thread_http_combined.py'
+      - 'tools/tests/test_rust_thread_http_combined_node.py'
       - 'tools/rust_atomic_loops.py'
       - 'tools/rust_standard_thread_profile.py'
       - 'tools/sdk_runtime_costs.py'
       - 'tools/sdk_http_qualification.py'
       - 'tools/sdk_http_cases.py'
       - 'tools/sdk_managed_runtime.py'
-  push:
-    branches: ['sdk/689-ordinary-two-pool-http-20261203']
 permissions:
   contents: read
 concurrency:
@@ -64,9 +66,7 @@ jobs:
           version: '0.16.0'
       - name: Prepare the existing captured compiler isolation and binding tool
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sh packaging/dev/prepare-ci-bubblewrap.sh
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/rust-thread-tools"
           echo "$RUNNER_TEMP/rust-thread-tools" >> "$GITHUB_PATH"
       - name: Check original compilation, WIT projection and separate provider grants
@@ -75,6 +75,15 @@ jobs:
           python3 -B -m unittest tools.tests.test_rust_owned_thread_application
           tools.tests.test_rust_thread_http_combined_node tools.tests.test_rust_thread_http_sibling
           tools.tests.test_rust_wasi_http_inputs_prepared -v
+      - name: Check default refusal and fixed diagnostic inspection
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rust-combined-inspector"
+          cargo test --locked -p latent-packaging --lib semantics::wasm::tests::combined_creator_recognition_is_explicit_and_fixed -- --exact --nocapture 2>&1 | tee "$RUNNER_TEMP/rust-combined-inspector/default.log"
+          cargo test --locked -p latent-packaging --lib --features development-rust-http-combined semantics::wasm::tests::combined_creator_recognition_is_explicit_and_fixed -- --exact --nocapture 2>&1 | tee "$RUNNER_TEMP/rust-combined-inspector/diagnostic.log"
+          grep -F 'test semantics::wasm::tests::combined_creator_recognition_is_explicit_and_fixed ... ok' "$RUNNER_TEMP/rust-combined-inspector/default.log"
+          grep -F 'test semantics::wasm::tests::combined_creator_recognition_is_explicit_and_fixed ... ok' "$RUNNER_TEMP/rust-combined-inspector/diagnostic.log"
       - name: Build the outside package and run the signed sibling programme
         id: signed-application
         run: >-

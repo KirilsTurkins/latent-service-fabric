@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from tools.build_process import BuildProcessError, MAX_OUTPUT_BYTES, run_bounded_result
+from tools.ci_lane_inventory import workflow_model
 from tools.java_guest import public_wineh as observer, wineh_ir, wineh_filter
 from tools.java_guest.compiler import Compiler
 from tools.java_guest.fiber_component_inputs import retain as retain_inputs
@@ -95,6 +96,26 @@ class JavaPublicWinEH(unittest.TestCase):
         if incomplete:
             value.update(reason='print-incomplete', refusalStage='collect')
         return subprocess.CompletedProcess([], 1 if incomplete else 0, canonical(value), b'')
+
+    def test_public_fiber_job_rejects_mixed_selections_before_downloading_tools(self):
+        workflow = workflow_model((ROOT / '.github/workflows/java-guest-feasibility.yml').read_text())
+        job = workflow['jobs']['public-fiber-assembly']
+        first = job['steps'][0]
+        self.assertEqual(job['permissions'], {'contents': 'read'})
+        self.assertIn("github.event_name == 'workflow_dispatch'", job['if'])
+        self.assertIs(workflow['on']['workflow_dispatch']['inputs']['public_fiber_assembly']['default'], False)
+        self.assertEqual(set(first['env']), {'PUBLIC_FIBER_ASSEMBLY', 'JAVA_HTTP_SPI', 'QUALIFY_SCRATCH_REFUSALS'})
+        script = '\n'.join(first['run'].splitlines()[1:-1])
+        with tempfile.TemporaryDirectory() as tmp:
+            for public, spi, scratch in (('true', 'false', 'false'), ('false', 'false', 'false'),
+                                         ('true', 'true', 'false'), ('true', 'false', 'true'),
+                                         ('True', 'false', 'false'), ('true', 'false', '0')):
+                env = dict(os.environ, PUBLIC_FIBER_ASSEMBLY=public, JAVA_HTTP_SPI=spi,
+                           QUALIFY_SCRATCH_REFUSALS=scratch)
+                with self.subTest(public=public, spi=spi, scratch=scratch):
+                    result = run_bounded_result([sys.executable, '-I', '-B', '-c', script], Path(tmp), env,
+                                                timeout_seconds=5, max_output_bytes=4096)
+                    self.assertEqual(result.returncode == 0, (public, spi, scratch) == ('true', 'false', 'false'))
 
     def test_synthetic_pinned_print_text_is_counted_and_unknown_formats_refuse(self):
         good = wineh_ir.observe(IR)

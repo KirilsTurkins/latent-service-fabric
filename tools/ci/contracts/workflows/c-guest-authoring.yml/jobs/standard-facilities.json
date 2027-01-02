@@ -62,7 +62,7 @@
       },
       {
         "name": "Prepare pinned bindings and supported compiler containment",
-        "run": "python3 -m pip install --requirement tools/requirements.lock\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/guest-tools\"\necho \"$RUNNER_TEMP/guest-tools\" >> \"$GITHUB_PATH\"\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
+        "run": "python3 -m pip install --requirement tools/requirements.lock\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/guest-tools\"\necho \"$RUNNER_TEMP/guest-tools\" >> \"$GITHUB_PATH\"\nsh packaging/dev/prepare-ci-bubblewrap.sh\n"
       },
       {
         "name": "Execute the actual captured standard library on current default native products",
@@ -122,7 +122,7 @@
   },
   "jobId": "standard-facilities",
   "kind": "job",
-  "reviewReason": "Install the same guest build prerequisites from Ubuntu 24.04 signed sources. Fail on index errors and exclude unrelated runner package feeds.",
+  "reviewReason": "Use the pinned Ubuntu compiler sandbox without changing the host-wide namespace policy.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-guest-authoring.yml"
 }

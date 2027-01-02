@@ -3,7 +3,7 @@
     "env": {
       "PYTHONDONTWRITEBYTECODE": 1
     },
-    "if": "${{ needs.tooling-selection.outputs.reason != 'isolated-tooling:documentation-validator-tests' && ((github.event_name != 'workflow_dispatch' || !inputs.java_http_spi) && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_assembly) && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_derived_llvm) && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_private_scalar_llvm)) }}",
+    "if": "${{ needs.tooling-selection.outputs.reason != 'isolated-tooling:documentation-validator-tests' && ((github.event_name != 'workflow_dispatch' || !inputs.java_http_spi) && (github.event_name != 'workflow_dispatch' || !inputs.public_fiber_assembly)) }}",
     "name": "Actual Java sources, SDK ownership and enforced node",
     "needs": "tooling-selection",
     "permissions": {
@@ -282,7 +282,7 @@
       },
       {
         "name": "Qualify exact-approved contained processors and signed generated Java source",
-        "run": "set -euo pipefail\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\npython3 tools/qualify_java_annotation_processors.py \\\n  --output \"$RUNNER_TEMP/java-annotation-processors\" \\\n  --native-directory \"$RUNNER_TEMP/java-server-lifecycle/selected-native\" \\\n  --native-tuple \"$RUNNER_TEMP/java-server-lifecycle/native/native-tuple.json\" \\\n  --read-only-cache \"$RUNNER_TEMP/java-activation-fibers/compiler/gradle-home/caches/modules-2\" \\\n  --wasi-sdk \"$LSF_JAVA_WASI_SDK\" 2>&1 | tee \"$RUNNER_TEMP/java-annotation-processors.log\"\n"
+        "run": "set -euo pipefail\nsh packaging/dev/prepare-ci-bubblewrap.sh\npython3 tools/qualify_java_annotation_processors.py \\\n  --output \"$RUNNER_TEMP/java-annotation-processors\" \\\n  --native-directory \"$RUNNER_TEMP/java-server-lifecycle/selected-native\" \\\n  --native-tuple \"$RUNNER_TEMP/java-server-lifecycle/native/native-tuple.json\" \\\n  --read-only-cache \"$RUNNER_TEMP/java-activation-fibers/compiler/gradle-home/caches/modules-2\" \\\n  --wasi-sdk \"$LSF_JAVA_WASI_SDK\" 2>&1 | tee \"$RUNNER_TEMP/java-annotation-processors.log\"\n"
       },
       {
         "name": "Qualify captured original JAR native and reflection compiler failures with a signed ordinary entry",
@@ -334,7 +334,7 @@
   },
   "jobId": "compiler-component",
   "kind": "job",
-  "reviewReason": "Reserve 90 minutes for the complete signed Java compiler and HTTP exercises on slower hosted runners. Keep the commands, step limits and diagnostic paths unchanged.",
+  "reviewReason": "Reuse the pinned Bubblewrap package and check compiler isolation on the runner. Only the sandbox launcher may need an additional namespace rule. Retire the expired LLVM input jobs and run the public fiber assembly with the standard SDK.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/java-guest-feasibility.yml"
 }

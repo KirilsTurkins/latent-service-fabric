@@ -62,12 +62,17 @@
       },
       {
         "name": "Prepare the existing captured compiler isolation and binding tool",
-        "run": "sudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/rust-thread-tools\"\necho \"$RUNNER_TEMP/rust-thread-tools\" >> \"$GITHUB_PATH\"\n"
+        "run": "sh packaging/dev/prepare-ci-bubblewrap.sh\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/rust-thread-tools\"\necho \"$RUNNER_TEMP/rust-thread-tools\" >> \"$GITHUB_PATH\"\n"
       },
       {
         "id": "source-controls",
         "name": "Check original compilation, WIT projection and separate provider grants",
         "run": "python3 -B -m unittest tools.tests.test_rust_owned_thread_application tools.tests.test_rust_thread_http_combined_node tools.tests.test_rust_thread_http_sibling tools.tests.test_rust_wasi_http_inputs_prepared -v"
+      },
+      {
+        "name": "Check default refusal and fixed diagnostic inspection",
+        "run": "set -euo pipefail\nmkdir -p \"$RUNNER_TEMP/rust-combined-inspector\"\ncargo test --locked -p latent-packaging --lib semantics::wasm::tests::combined_creator_recognition_is_explicit_and_fixed -- --exact --nocapture 2>&1 | tee \"$RUNNER_TEMP/rust-combined-inspector/default.log\"\ncargo test --locked -p latent-packaging --lib --features development-rust-http-combined semantics::wasm::tests::combined_creator_recognition_is_explicit_and_fixed -- --exact --nocapture 2>&1 | tee \"$RUNNER_TEMP/rust-combined-inspector/diagnostic.log\"\ngrep -F 'test semantics::wasm::tests::combined_creator_recognition_is_explicit_and_fixed ... ok' \"$RUNNER_TEMP/rust-combined-inspector/default.log\"\ngrep -F 'test semantics::wasm::tests::combined_creator_recognition_is_explicit_and_fixed ... ok' \"$RUNNER_TEMP/rust-combined-inspector/diagnostic.log\"\n",
+        "shell": "bash"
       },
       {
         "id": "signed-application",
@@ -90,7 +95,7 @@
   },
   "jobId": "signed-worker-http",
   "kind": "job",
-  "reviewReason": "Retain the original offline SDK adapter diagnostic when the signed Cargo qualification fails.",
+  "reviewReason": "Reuse the pinned Bubblewrap package and check compiler isolation on the runner. Only the sandbox launcher may need an additional namespace rule. Test default refusal and explicit fixed-component recognition alongside the current signed worker application.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-worker-http-sdk.yml"
 }

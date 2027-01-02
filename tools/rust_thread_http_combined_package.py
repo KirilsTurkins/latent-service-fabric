@@ -155,10 +155,8 @@ def prepare(artifact: Path, native: dict, output: Path, commands) -> dict:
         'tools/rust_combined_diagnostic_envelope.py', 'tools/rust_original_delta.py',
         'tools/rust_thread_http_sibling_gate.py', 'tools/rust_thread_http_sibling_node.py',
         'tools/rust_thread_http_combined_package.py', 'tools/rust_thread_http_combined_node.py',
-        'tools/rust_combined_http_materials.py',
-        'crates/latent-component-threading/src/rust_catalogue/combined-corrected-v1/origin.json',
-        '.github/workflows/rust-combined-signed-witness.yml',
-        'tools/qualify_rust_thread_http_combined.py')))
+            'crates/latent-component-threading/src/rust_catalogue/combined-corrected-v1/origin.json',
+            'tools/qualify_rust_thread_http_combined.py')))
     require(len(recipe_names) <= 256, 'rust-http-thread-assembly-recipe-bound')
     recipe = inventory({name: read_file(ROOT / name, 4 * 1024 * 1024) for name in recipe_names})
     (output / 'recipe-inputs.json').write_bytes(recipe)

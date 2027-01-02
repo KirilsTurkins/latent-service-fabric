@@ -63,9 +63,7 @@ jobs:
       - name: Prepare the existing captured compiler isolation and binding tool
         if: ${{ inputs.application-diagnostic || (github.event_name == 'push' && (github.ref == 'refs/heads/diag/rust-thread-frames-20261023' || github.ref == 'refs/heads/feat/rust-thread-runtime-20261023')) }}
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sh packaging/dev/prepare-ci-bubblewrap.sh
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/rust-thread-tools"
           echo "$RUNNER_TEMP/rust-thread-tools" >> "$GITHUB_PATH"
       - name: Build the two exact owned compiler inputs once

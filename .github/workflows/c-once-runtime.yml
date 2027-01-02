@@ -198,9 +198,7 @@ jobs:
           python3 -m pip install --requirement tools/requirements.lock
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"
           echo "$RUNNER_TEMP/guest-tools" >> "$GITHUB_PATH"
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sh packaging/dev/prepare-ci-bubblewrap.sh
       - name: Build current products and qualify signed once and root-drain activations
         run: |
           python3 -B -m unittest tools.tests.test_c_once_runtime

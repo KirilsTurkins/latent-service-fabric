@@ -1969,7 +1969,6 @@ def recipe_inputs() -> dict[str, str]:
     from tools.java_capsule_build import RECIPE
     paths = [Path(__file__), *sorted((ROOT / "tools/java_guest").glob("*.py")),
              ROOT / "tools/java_fiber_library_inputs.py", ROOT / "tools/java_public_maven_fixture.py",
-             ROOT / "tools/data/java-public-wineh/e782-baseline.json",
              ROOT / "tools/data/java-llvm-private-stores/supplement.json",
              ROOT / "tools/stage_runtime_wit.py", ROOT / "tools/rust_capsule_project.py",
              ROOT / "tools/build_observation.py", ROOT / "tools/build_process.py",
@@ -1983,8 +1982,7 @@ def recipe_inputs() -> dict[str, str]:
 
 
 def prepare(output: Path, wasi_sdk: Path, *, gradle="gradle", offline_cache: Path | None = None,
-            read_only_cache: Path | None = None, fixture="threads", observe_public_wineh=False,
-            derived_llvm_public=False, private_scalar_llvm_public=False, _deadline=None):
+            read_only_cache: Path | None = None, fixture="threads", observe_public_wineh=False, _deadline=None):
     if _deadline is not None:
         if (fixture not in {'worker-libraries', 'scheduled-library', 'shutdown-now', 'future-queue'} or type(_deadline) not in (int, float)
                 or not math.isfinite(_deadline) or _deadline <= time.monotonic() + 5):
@@ -1994,27 +1992,8 @@ def prepare(output: Path, wasi_sdk: Path, *, gradle="gradle", offline_cache: Pat
     if fixture not in {"threads", "completable", "timers", "fiber-io", "worker-libraries", "scheduled-library", "shutdown-now", "future-queue"}: raise ValueError("unknown Java fiber fixture")
     if type(observe_public_wineh) is not bool or observe_public_wineh and fixture != 'threads':
         raise ValueError('WinEH observation requires only the fixed normal public fiber fixture')
-    if (type(derived_llvm_public) is not bool
-            or derived_llvm_public and fixture != 'threads'):
-        raise ValueError('Derived LLVM requires only the fixed public fiber compiler without replay')
-    if (type(private_scalar_llvm_public) is not bool
-            or private_scalar_llvm_public and (fixture != 'threads' or derived_llvm_public or observe_public_wineh)):
-        raise ValueError('Private scalar LLVM requires its distinct fixed public backend mode')
     if offline_cache is not None and read_only_cache is not None:
         raise ValueError("Java dependency cache selections are mutually exclusive")
-    admitted, derived_deadline = None, None
-    if derived_llvm_public:
-        from tools.java_guest import llvm_ssa_consumer as derived
-        derived_deadline = derived.deadline()
-        admitted = derived.inputs.prepare(derived_deadline)
-        if wasi_sdk.resolve(strict=True) != admitted.sdk:
-            raise ValueError('Derived LLVM requires its fixed authenticated input root')
-    if private_scalar_llvm_public:
-        from tools.java_guest import llvm_private_store_consumer as private_backend
-        derived_deadline = private_backend.deadline()
-        admitted = private_backend.inputs.prepare(derived_deadline)
-        if wasi_sdk.resolve(strict=True) != admitted.sdk:
-            raise ValueError('Private scalar LLVM requires its fixed authenticated input root')
     output = fresh(output)
     common = ROOT / "sdk/java-guest/fibers/conformance"
     selected = common if fixture == "threads" else common / fixture
@@ -2041,13 +2020,6 @@ def prepare(output: Path, wasi_sdk: Path, *, gradle="gradle", offline_cache: Pat
         if observe_public_wineh:
             from tools.java_guest.public_wineh import PublicWinEHCompiler
             selected_compiler = PublicWinEHCompiler
-        if derived_llvm_public:
-            selected_compiler = (derived.CopyCostWinEHDiagnosticCompiler if observe_public_wineh
-                                 else derived.CopyCostPublicCompiler)
-            extra['admitted'] = admitted
-        if private_scalar_llvm_public:
-            selected_compiler = private_backend.PrivateScalarPublicCompiler
-            extra['admitted'] = admitted
         compiler = selected_compiler(output / "compiler", wasi_sdk, gradle=gradle, offline_cache=offline_cache,
                             read_only_cache=read_only_cache, timeout=1200, **extra)
         library_jars, reference_jars = (), ()
@@ -2121,17 +2093,6 @@ def prepare(output: Path, wasi_sdk: Path, *, gradle="gradle", offline_cache: Pat
         report["sdkInputs"] = {name: digest(data) for name, data in compiler.original_sdk.items()}
         report["componentDigest"] = digest(read_file(component, 64 * 1024 * 1024))
         compiler.check_unchanged()
-        if derived_llvm_public:
-            from tools.java_guest.llvm_ssa_consumer import retain_products
-            report['derivedLlvm'] = compiler.qualification_record()
-            report['derivedPublicProducts'] = retain_products(output)
-            if time.monotonic() >= derived_deadline:
-                raise ValueError('Derived LLVM public compiler job deadline exceeded')
-        if private_scalar_llvm_public:
-            report['privateScalarLlvm'] = compiler.qualification_record()
-            report['derivedPublicProducts'] = private_backend.retain_products(output)
-            if time.monotonic() >= derived_deadline:
-                raise ValueError('Private scalar LLVM public compiler job deadline exceeded')
         if recipe_inputs() != before: raise ValueError("Java fiber qualification recipe changed during preparation")
         if _deadline is not None and time.monotonic() >= _deadline:
             raise ValueError('Java-worker-parent-deadline')
@@ -2145,7 +2106,7 @@ def prepare(output: Path, wasi_sdk: Path, *, gradle="gradle", offline_cache: Pat
                 retain(compiler, output)
             except BaseException:
                 pass  # Failure-only retention must preserve the original compiler exception.
-            if observe_public_wineh and not derived_llvm_public:
+            if observe_public_wineh:
                 try:
                     from tools.java_guest.public_wineh import retain as retain_wineh
                     retain_wineh(compiler, output)
@@ -2169,17 +2130,11 @@ def main():
     caches.add_argument("--read-only-cache", type=Path)
     parser.add_argument("--fixture", choices=("threads", "completable", "timers", "fiber-io", "worker-libraries", "scheduled-library", "shutdown-now", "future-queue"), default="threads")
     parser.add_argument('--observe-public-wineh', action='store_true',
-                        help='Fixed-public-only WinEH observation: historical postfailure, or explicit derived pre-Clang diagnostic only')
-    parser.add_argument('--derived-llvm-public', action='store_true',
-                        help='Only the fixed authenticated LLVM candidate and unchanged public compiler fixture')
-    parser.add_argument('--private-scalar-llvm-public', action='store_true',
-                        help='Only the independently qualified private-scalar backend and unchanged public C')
+                        help='Observe WinEH after a failed compile of the public fiber fixture')
     args = parser.parse_args()
     prepare(args.output, args.wasi_sdk, gradle=args.gradle, offline_cache=args.offline_cache,
             read_only_cache=args.read_only_cache, fixture=args.fixture,
-            observe_public_wineh=args.observe_public_wineh,
-            derived_llvm_public=args.derived_llvm_public,
-            private_scalar_llvm_public=args.private_scalar_llvm_public)
+            observe_public_wineh=args.observe_public_wineh)
 
 
 if __name__ == "__main__": main()

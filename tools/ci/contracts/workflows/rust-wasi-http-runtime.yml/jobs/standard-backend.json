@@ -101,7 +101,7 @@
       {
         "if": "inputs.signed_clients",
         "name": "Prepare the isolated compiler for external client crates",
-        "run": "sudo apt-get update\nsudo apt-get install --yes bubblewrap\n# Only the sandbox launcher needs to create namespaces on Ubuntu 24.04.\nif ! bwrap --unshare-all --ro-bind / / /usr/bin/true; then\n  sudo apparmor_parser -a <<'PROFILE'\nabi <abi/4.0>,\n/usr/bin/bwrap flags=(unconfined) {\n  userns,\n}\nPROFILE\n  bwrap --unshare-all --ro-bind / / /usr/bin/true\nfi\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/rust-http-tools\"\necho \"$RUNNER_TEMP/rust-http-tools\" >> \"$GITHUB_PATH\"\n"
+        "run": "sh packaging/dev/prepare-ci-bubblewrap.sh\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/rust-http-tools\"\necho \"$RUNNER_TEMP/rust-http-tools\" >> \"$GITHUB_PATH\"\n"
       },
       {
         "if": "inputs.signed_clients",
@@ -124,7 +124,7 @@
   },
   "jobId": "standard-backend",
   "kind": "job",
-  "reviewReason": "Run the original backend compilation and controls, adding the bounded Content-Length finish and owner-retention control without changing deadlines or authority.",
+  "reviewReason": "Reuse the pinned Bubblewrap package and check compiler isolation on the runner. Only the sandbox launcher may need an additional namespace rule.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-wasi-http-runtime.yml"
 }

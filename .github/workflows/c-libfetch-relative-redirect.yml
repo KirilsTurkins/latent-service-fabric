@@ -86,8 +86,8 @@ jobs:
         python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"
         echo "$RUNNER_TEMP/guest-tools" >> "$GITHUB_PATH"
         sudo apt-get -o Acquire::Retries=3 update
-        sudo apt-get -o Acquire::Retries=3 install --yes bubblewrap protobuf-compiler pkg-config libssl-dev
-        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        sudo apt-get -o Acquire::Retries=3 install --yes protobuf-compiler pkg-config libssl-dev
+        sh packaging/dev/prepare-ci-bubblewrap.sh
     - name: Check selected source profiles and libfetch close ordering
       run: |-
         set -euo pipefail

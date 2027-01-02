@@ -67,6 +67,66 @@ class PinnedUbuntuPackageTests(unittest.TestCase):
         for command in ("sh", "sha256sum", "timeout"):
             self.assertIsNotNone(shutil.which(command), f"required test command unavailable: {command}")
 
+    def test_sandbox_probes_before_applying_a_launcher_only_rule(self):
+        from tools.experience.linux_host import BWRAP_SHA256
+
+        source = (INSTALLER.parent / "prepare-ci-bubblewrap.sh").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("qualification-ubuntu.lock", "qualification.Dockerfile"):
+                shutil.copyfile(INSTALLER.parent / name, root / name)
+            lock = (root / "qualification-ubuntu.lock").read_text(encoding="utf-8")
+            archive, = [line.split()[1] for line in lock.splitlines() if "/bubblewrap/" in line]
+            version = Path(archive).name.split("_")[1]
+            launcher = root / "bwrap"
+            launcher.write_text("""#!/bin/sh
+echo probe >> "$TEST/calls"
+test "$*" = '--unshare-all --ro-bind / / -- /usr/bin/true' || exit 1
+test -e "$TEST/ready"
+""", encoding="utf-8")
+            query = root / "dpkg-query"
+            query.write_text(f"#!/bin/sh\necho 'installed {version} amd64'\n", encoding="utf-8")
+            sudo = root / "sudo"
+            sudo.write_text("""#!/bin/sh
+test "$*" = '-n apparmor_parser -a' || exit 1
+echo rule >> "$TEST/calls"
+cat > "$TEST/policy"
+test "$PREPARE" = yes && touch "$TEST/ready"
+exit 0
+""", encoding="utf-8")
+            for path in (launcher, query, sudo):
+                path.chmod(0o755)
+            setting = root / "restriction"
+            setting.write_text("1\n", encoding="ascii")
+            script = root / "prepare.sh"
+            self.assertIn(BWRAP_SHA256, source)
+            script.write_text(source.replace("launcher=/usr/bin/bwrap", 'launcher="$TEST/bwrap"')
+                              .replace(BWRAP_SHA256, hashlib.sha256(launcher.read_bytes()).hexdigest())
+                              .replace("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", str(setting)),
+                              encoding="utf-8")
+            calls = root / "calls"
+            env = dict(os.environ, TEST=str(root), PATH=str(root) + os.pathsep + os.environ["PATH"],
+                       GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted", RUNNER_OS="Linux",
+                       RUNNER_ARCH="X64", PREPARE="yes")
+
+            def check(expected, **changes):
+                calls.write_text("", encoding="ascii")
+                result = subprocess.run(["sh", str(script)], env={**env, **changes},
+                                        capture_output=True, text=True, timeout=5, check=False)
+                self.assertEqual(result.returncode == 0, expected, result.stderr)
+                return calls.read_text(encoding="ascii").splitlines()
+
+            self.assertEqual(check(False, RUNNER_ENVIRONMENT="self-hosted"), [])
+            self.assertEqual(check(False, PREPARE="no"), ["probe", "rule", "probe"])
+            self.assertEqual(check(True), ["probe", "rule", "probe"])
+            policy = (root / "policy").read_text(encoding="ascii")
+            self.assertEqual(policy.splitlines(), ["abi <abi/4.0>,", "/usr/bin/bwrap flags=(unconfined) {",
+                                                    "  userns,", "}"])
+            self.assertEqual(check(True), ["probe"])
+            launcher.write_text("#!/bin/sh\nexit 0\n", encoding="ascii")
+            self.assertEqual(check(False), [])
+            self.assertEqual(setting.read_text(encoding="ascii"), "1\n")
+
     def run_installer(self, success_url: str, *, corrupt: bool = False,
                       second_package: bool = False, concurrent: bool = False, stall_first: bool = False,
                       later_batch: bool = False) -> tuple[subprocess.CompletedProcess, list[dict], dict | None]:

@@ -52,8 +52,7 @@ class JavaScratchWiring(unittest.TestCase):
         self.assertIn('--wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux"', commands)
         self.assertIn('--native-qualification "$RUNNER_TEMP/java-scratch-prepared"', commands)
         self.assertNotIn('--runtime-profile', commands)
-        self.assertIn('install --yes bubblewrap', commands)
-        self.assertIn('sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0', commands)
+        self.assertIn('sh packaging/dev/prepare-ci-bubblewrap.sh', commands)
         retained = child['steps'][-1]
         self.assertEqual(retained['if'], 'always()')
         for name in ('FAILED.json', 'compatibility-execution-report.json', 'node/workflow.json', 'node/controls/*.json'):

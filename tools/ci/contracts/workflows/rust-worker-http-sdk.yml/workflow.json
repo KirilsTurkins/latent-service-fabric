@@ -18,17 +18,16 @@
           "sdk/rust-standard-runtime/**",
           "tools/rust_wasi_http_inputs.py",
           "tools/qualify_rust_worker_http.py",
+          "tools/rust_thread_http_combined_node.py",
+          "tools/rust_thread_http_combined_package.py",
+          "tools/qualify_rust_thread_http_combined.py",
+          "tools/tests/test_rust_thread_http_combined_node.py",
           "tools/rust_atomic_loops.py",
           "tools/rust_standard_thread_profile.py",
           "tools/sdk_runtime_costs.py",
           "tools/sdk_http_qualification.py",
           "tools/sdk_http_cases.py",
           "tools/sdk_managed_runtime.py"
-        ]
-      },
-      "push": {
-        "branches": [
-          "sdk/689-ordinary-two-pool-http-20261203"
         ]
       },
       "workflow_dispatch": {}
@@ -40,7 +39,7 @@
   "requiredJobs": [
     "signed-worker-http"
   ],
-  "reviewReason": "Run the signed two-pool default HTTP client for changes to worker compilation and SDK cost attribution",
+  "reviewReason": "Reuse the pinned Bubblewrap package and check compiler isolation on the runner. Only the sandbox launcher may need an additional namespace rule. Test default refusal and explicit fixed-component recognition alongside the current signed worker application.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-worker-http-sdk.yml"
 }

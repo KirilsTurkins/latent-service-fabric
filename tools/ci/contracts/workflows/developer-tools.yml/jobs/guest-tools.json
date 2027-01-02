@@ -173,7 +173,7 @@
       },
       {
         "name": "Prepare the captured watch compiler namespace",
-        "run": "set -euo pipefail\nsudo sh packaging/dev/install-watch-bubblewrap.sh\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n/usr/bin/bwrap --unshare-all --ro-bind / / -- /usr/bin/true\n",
+        "run": "set -euo pipefail\nsh packaging/dev/prepare-ci-bubblewrap.sh\n",
         "shell": "bash",
         "timeout-minutes": 5
       },
@@ -564,7 +564,7 @@
   },
   "jobId": "guest-tools",
   "kind": "job",
-  "reviewReason": "Reuse the verified routing engine and signer in a separately attested and retained archive for static-only sites.",
+  "reviewReason": "Reuse the pinned Bubblewrap package and check compiler isolation on the runner. Only the sandbox launcher may need an additional namespace rule.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-tools.yml"
 }
