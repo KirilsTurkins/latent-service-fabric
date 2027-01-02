@@ -43,6 +43,9 @@ impl Fixture {
     }
 
     pub async fn restore_paused(&self) {
+        // A restore is offline. Stop the due-index reader before publishing
+        // either guard so it cannot mistake the review barrier for failed I/O.
+        self.pause_effect_dispatch();
         self.store
             .with_store(StoreIoKind::Write, 8192, |store| {
                 let original = RecoveryGuard::staging([1; 32], [2; 32], [3; 32]).unwrap();
@@ -53,5 +56,7 @@ impl Fixture {
             .await
             .unwrap()
             .unwrap();
+        // Keep command admission live so the durable guard must refuse the call.
+        self.dispatcher.command_admission().unwrap().retire();
     }
 }

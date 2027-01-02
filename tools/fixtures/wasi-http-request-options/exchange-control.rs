@@ -101,10 +101,9 @@ mod pump {
     thread_local! { static RETIRED: RefCell<Vec<Box<dyn FnOnce()>>> = RefCell::new(Vec::new()); }
     impl Pump {
         pub fn track(_: &Rc<dyn Progress>) {}
-        pub fn current() -> Rc<Self> {
-            Rc::new(Self)
-        }
-        pub fn step(&self) {}
+        // The native controls advance each exchange explicitly. A signal
+        // never polls the host from inside a synchronous API call.
+        pub fn signal_driver() {}
         pub fn retire(action: impl FnOnce() + 'static) {
             RETIRED.with(|retired| retired.borrow_mut().push(Box::new(action)));
         }
