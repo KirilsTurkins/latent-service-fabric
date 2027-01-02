@@ -2473,11 +2473,12 @@ CHECKPOINT_VALIDATION = '''    private void validateCheckpointCallers() {
             hex.append(Character.forDigit(value & 15, 16));
         }
         String identity = hex.toString();
-        // Exact compiler-control overlay or exact owned runtime replacements;
-        // an arbitrary mixture or any unknown helper/replacement is refused.
+        // The finder-only control is first. The second manifest covers the
+        // full production patch, including CoroutineTransformation and its
+        // SplittingBackend. Any change to either class needs a new review.
         return entries.size() == 1877 && skipped == 1
                 && (identity.equals("27dd98bd0940cc205d0546a00182fc5225dfbeec1ce8de843c63825600302df7")
-                    || identity.equals("f4489efb9c1efeb88646972720ef12f2a642fa41ef499848fc6607191aca760d"));
+                    || identity.equals("9209b98880b6b5db9094571d13a2ff729c59ea915854cc88c123fe4b7e3609b8"));
     }
 
     // The platform emitter for this one method is an identity operation. This

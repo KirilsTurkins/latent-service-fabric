@@ -13,6 +13,20 @@
         ],
         "paths": [
           ".github/workflows/rust-worker-http-sdk.yml",
+          "Cargo.lock",
+          "Cargo.toml",
+          "rust-toolchain.toml",
+          "tools/toolchain-smoke/Cargo.toml",
+          "tools/toolchain-smoke/examples/rust_wasi_http_runtime.rs",
+          "sdk/wasi-http-runtime/**",
+          "sdk/dotnet-guest/runtime/http/owner.rs",
+          "sdk/dotnet-guest/runtime/http/quota.rs",
+          "tools/rust_capsule.lock",
+          "tools/rust_owned_thread_component.py",
+          "tools/rust_wasi_http_root.py",
+          "tools/rust_wasi_http_compose.py",
+          "tools/rust_wasi_http_io.py",
+          "tools/rust_wasi_http_worker_composer.py",
           "crates/latent-component-threading/src/rust_component/worker_http.rs",
           "crates/latent-component-threading/src/rust_objects.rs",
           "sdk/rust-standard-runtime/**",
@@ -39,7 +53,7 @@
   "requiredJobs": [
     "signed-worker-http"
   ],
-  "reviewReason": "Reuse the pinned Bubblewrap package and check compiler isolation on the runner. Only the sandbox launcher may need an additional namespace rule. Test default refusal and explicit fixed-component recognition alongside the current signed worker application.",
+  "reviewReason": "Exercise both inspection modes and the signed worker when a dependency, the HTTP adapter or the forwarding root can change the authenticated component layout.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-worker-http-sdk.yml"
 }
