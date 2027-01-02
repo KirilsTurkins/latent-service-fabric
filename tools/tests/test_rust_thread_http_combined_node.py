@@ -299,6 +299,18 @@ class CorrectedCompilerControls(unittest.TestCase):
         self.assertEqual({'bytes': len(wrapped), 'sha256': package.digest(wrapped)}, package.WRAPPED)
         self.assertNotEqual(component, (package.CATALOGUE.parent / 'combined-final-component.wasm').read_bytes())
 
+    def test_retained_compiler_members_are_checked_before_unpacking(self):
+        from tools import rust_thread_http_combined_package as package
+
+        with tempfile.TemporaryDirectory() as directory:
+            inputs = Path(directory)
+            for name in package.MEMBERS:
+                (inputs / name).write_bytes(b'changed retained member')
+            with patch.object(package.tarfile, 'open') as unpack, \
+                    self.assertRaisesRegex(WorkflowError, 'rust-http-thread-retained-member'):
+                package.original_files(inputs)
+            unpack.assert_not_called()
+
     def test_incomplete_relabelled_crossed_or_mutated_compiler_evidence_refuses(self):
         original = self.retained()
         changes = [

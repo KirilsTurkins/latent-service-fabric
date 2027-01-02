@@ -131,12 +131,9 @@ def main() -> int:
             raise ValueError('ticket-digest')
         report['ticketDigest'] = ticket_digest
         environment = dict(os.environ)
-        ticket = load_ticket(output, ticket_digest, environment, deadline=started + INNER_SECONDS)
+        ticket = load_ticket(output, ticket_digest, environment)
         if Path.cwd() != output / 'compiler':
             raise ValueError('ticket-context')
-        if ticket['schemaVersion'] == 'latent.java.public-wineh-preclang-ticket.v1':
-            from tools.java_guest.wineh_preclang import child_environment
-            environment = child_environment(ticket, environment)
         report.update(sourceCommit=ticket['source']['revision'],
                       diagnosticCommandDigest='sha256:' + hashlib.sha256(
                           canonical(ticket['diagnosticCommand'])).hexdigest())

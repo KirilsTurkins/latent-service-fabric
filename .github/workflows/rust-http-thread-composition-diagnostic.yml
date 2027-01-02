@@ -60,9 +60,7 @@ jobs:
           version: '0.16.0'
       - name: Prepare the existing bounded compiler namespace and binding tool
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sh packaging/dev/prepare-ci-bubblewrap.sh
           python3 -m pip install --requirement tools/requirements.lock
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/rust-http-thread-tools"
           echo "$RUNNER_TEMP/rust-http-thread-tools" >> "$GITHUB_PATH"

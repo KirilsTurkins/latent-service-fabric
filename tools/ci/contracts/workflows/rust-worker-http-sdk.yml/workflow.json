@@ -13,22 +13,35 @@
         ],
         "paths": [
           ".github/workflows/rust-worker-http-sdk.yml",
+          "Cargo.lock",
+          "Cargo.toml",
+          "rust-toolchain.toml",
+          "tools/toolchain-smoke/Cargo.toml",
+          "tools/toolchain-smoke/examples/rust_wasi_http_runtime.rs",
+          "sdk/wasi-http-runtime/**",
+          "sdk/dotnet-guest/runtime/http/owner.rs",
+          "sdk/dotnet-guest/runtime/http/quota.rs",
+          "tools/rust_capsule.lock",
+          "tools/rust_owned_thread_component.py",
+          "tools/rust_wasi_http_root.py",
+          "tools/rust_wasi_http_compose.py",
+          "tools/rust_wasi_http_io.py",
+          "tools/rust_wasi_http_worker_composer.py",
           "crates/latent-component-threading/src/rust_component/worker_http.rs",
           "crates/latent-component-threading/src/rust_objects.rs",
           "sdk/rust-standard-runtime/**",
           "tools/rust_wasi_http_inputs.py",
           "tools/qualify_rust_worker_http.py",
+          "tools/rust_thread_http_combined_node.py",
+          "tools/rust_thread_http_combined_package.py",
+          "tools/qualify_rust_thread_http_combined.py",
+          "tools/tests/test_rust_thread_http_combined_node.py",
           "tools/rust_atomic_loops.py",
           "tools/rust_standard_thread_profile.py",
           "tools/sdk_runtime_costs.py",
           "tools/sdk_http_qualification.py",
           "tools/sdk_http_cases.py",
           "tools/sdk_managed_runtime.py"
-        ]
-      },
-      "push": {
-        "branches": [
-          "sdk/689-ordinary-two-pool-http-20261203"
         ]
       },
       "workflow_dispatch": {}
@@ -40,7 +53,7 @@
   "requiredJobs": [
     "signed-worker-http"
   ],
-  "reviewReason": "Run the signed two-pool default HTTP client for changes to worker compilation and SDK cost attribution",
+  "reviewReason": "Exercise both inspection modes and the signed worker when a dependency, the HTTP adapter or the forwarding root can change the authenticated component layout.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-worker-http-sdk.yml"
 }

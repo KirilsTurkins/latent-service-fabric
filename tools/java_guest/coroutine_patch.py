@@ -102,148 +102,6 @@ COPY_COST_REPLACEMENTS = (
     ('            return copies;\n',
      '            totalCopyWeight = checkedTotal;\n            return copies;\n'),
 )
-# Default-off, fixed public-source observation; never selects production weights.
-COPY_OBSERVER_PROPERTY = 'latent.java.coroutine.public-copy-cost.v1'
-COPY_OBSERVER_TOKEN = '6a2f7a5a13b3295761b0f18989e47cc7ff106a7c9546c559492247fcd36430c8:14c7bb47a7634153b4dcf39473a31f7f87f971f8c90a602b378be498dc938236'
-COPY_OBSERVER_FIELDS = '''    private java.security.MessageDigest observedDecisions;
-    private int observedSplitCalls;
-    private int observedCopiedNodes;
-    private int observedTraceNodes;
-    private static int publicObservationCount;
-'''
-COPY_OBSERVER_HELPERS = r'''    private static java.security.MessageDigest copyDecisionDigest() {
-        try {
-            return java.security.MessageDigest.getInstance("SHA-256");
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException("coroutine-copy-observer-sha256", e);
-        }
-    }
-
-    private void observeInteger(int value) {
-        observedDecisions.update((byte) (value >>> 24));
-        observedDecisions.update((byte) (value >>> 16));
-        observedDecisions.update((byte) (value >>> 8));
-        observedDecisions.update((byte) value);
-    }
-
-    private void observeSplit(int[] remaining, int[] toCopy) {
-        if (observedDecisions == null) {
-            return;
-        }
-        observedSplitCalls = Math.addExact(observedSplitCalls, 1);
-        observedCopiedNodes = Math.addExact(observedCopiedNodes, toCopy.length);
-        observedTraceNodes = Math.addExact(observedTraceNodes,
-                Math.addExact(remaining.length, toCopy.length));
-        if (observedSplitCalls > 65536 || observedTraceNodes > 1048576
-                || observedCopiedNodes > 1048576) {
-            throw new IllegalStateException("coroutine-copy-observer-trace-bound");
-        }
-        observeInteger(remaining.length);
-        for (int node : remaining) {
-            observeInteger(node);
-        }
-        observeInteger(toCopy.length);
-        for (int node : toCopy) {
-            observeInteger(node);
-        }
-    }
-
-    private static String observedHex(byte[] bytes) {
-        var result = new StringBuilder(64);
-        for (byte value : bytes) {
-            result.append(Character.forDigit((value >>> 4) & 15, 16));
-            result.append(Character.forDigit(value & 15, 16));
-        }
-        return result.toString();
-    }
-
-    private static synchronized void claimPublicObservation() {
-        if (++publicObservationCount != 1) {
-            throw new IllegalStateException("coroutine-copy-observer-ambiguous");
-        }
-    }
-
-    private boolean observePublicCopyCost(MethodReference method) {
-        if (!"__COPY_OBSERVER_TOKEN__".equals(System.getProperty(
-                "latent.java.coroutine.public-copy-cost.v1"))) {
-            return false;
-        }
-        if (!method.getClassName().equals("dev.latent.app.Capsule") || !method.getName().equals("pools")) {
-            return false;
-        }
-        if (method.parameterCount() != 0 || !method.getReturnType().equals(ValueType.object("java.lang.Long"))) {
-            throw new IllegalStateException("coroutine-copy-observer-method-shape");
-        }
-        claimPublicObservation();
-        int blocks = program.basicBlockCount();
-        if (blocks > 65536 || program.variableCount() > 262144) {
-            throw new IllegalStateException("coroutine-copy-observer-input-bound");
-        }
-        int instructions = 0;
-        int phis = 0;
-        int incoming = 0;
-        int handlers = 0;
-        int exceptions = 0;
-        int structural = 0;
-        for (var block : program.getBasicBlocks()) {
-            instructions = Math.addExact(instructions, block.instructionCount());
-            phis = Math.addExact(phis, block.getPhis().size());
-            for (var phi : block.getPhis()) {
-                incoming = Math.addExact(incoming, phi.getIncomings().size());
-            }
-            handlers = Math.addExact(handlers, block.getTryCatchBlocks().size());
-            exceptions = Math.addExact(exceptions, block.getExceptionVariable() == null ? 0 : 1);
-            structural = Math.addExact(structural, structuralCopyCost(block));
-        }
-        if (structural > 1048576) {
-            throw new IllegalStateException("coroutine-copy-observer-input-bound");
-        }
-        // Copy the actual post-resume-split, pre-normalization Program once.
-        // Run the SAME splitter and corrected PHI backend, not a graph model.
-        var old = new CoroutineTransformation(classSource, asyncMethods, hasThreads);
-        old.program = ProgramUtils.copy(program);
-        old.observedDecisions = copyDecisionDigest();
-        var oldGraph = ProgramUtils.buildControlFlowGraph(old.program);
-        boolean irreducible = GraphUtils.isIrreducible(oldGraph);
-        if (irreducible) {
-            old.initializeCopyWeights(); // Conservative global safety bound on copies.
-            int[] oldWeights = new int[blocks];
-            for (int i = 0; i < blocks; ++i) {
-                oldWeights[i] = old.program.basicBlockAt(i).instructionCount();
-            }
-            GraphUtils.splitIrreducibleGraph(oldGraph, oldWeights, old.new SplittingBackend());
-        }
-        observedDecisions = copyDecisionDigest();
-        observedSplitCalls = observedCopiedNodes = observedTraceNodes = 0;
-        processIrreducibleCfg();
-        String oldDigest = observedHex(old.observedDecisions.digest());
-        String newDigest = observedHex(observedDecisions.digest());
-        observedDecisions = null;
-        System.err.println("latent.java.coroutine-copy-observation.v1 {"
-                + "\"schemaVersion\":\"latent.java.coroutine-copy-observation.v1\","
-                + "\"hookCount\":1,\"blocks\":" + blocks
-                + ",\"instructions\":" + instructions + ",\"phis\":" + phis
-                + ",\"incomings\":" + incoming + ",\"handlers\":" + handlers
-                + ",\"exceptionBindings\":" + exceptions + ",\"structuralWeight\":" + structural
-                + ",\"irreducible\":" + irreducible
-                + ",\"oldSplitCalls\":" + old.observedSplitCalls + ",\"newSplitCalls\":" + observedSplitCalls
-                + ",\"oldCopiedNodes\":" + old.observedCopiedNodes + ",\"newCopiedNodes\":" + observedCopiedNodes
-                + ",\"oldFinalBlocks\":" + old.program.basicBlockCount()
-                + ",\"newFinalBlocks\":" + program.basicBlockCount()
-                + ",\"oldFinalWeight\":" + old.totalCopyWeight + ",\"newFinalWeight\":" + totalCopyWeight
-                + ",\"oldDecisionSha256\":\"" + oldDigest + "\",\"newDecisionSha256\":\"" + newDigest + "\"}");
-        return true;
-    }
-
-'''.replace('__COPY_OBSERVER_TOKEN__', COPY_OBSERVER_TOKEN)
-COPY_OBSERVER_REPLACEMENTS = (
-    (COPY_COST_FIELDS, COPY_COST_FIELDS + COPY_OBSERVER_FIELDS),
-    ('        processIrreducibleCfg();\n        RedundantJumpElimination.optimize(program);',
-     '        if (!observePublicCopyCost(methodReference)) {\n            processIrreducibleCfg();\n        }\n        RedundantJumpElimination.optimize(program);'),
-    (COPY_COST_HELPERS, COPY_COST_HELPERS + COPY_OBSERVER_HELPERS),
-    ('            int checkedTotal = checkedCopiedTotal(toCopy);\n',
-     '            int checkedTotal = checkedCopiedTotal(toCopy);\n            observeSplit(remaining, toCopy);\n'),
-)
 TYPE_INFERER_SHA256 = 'a1139fea2ab16d6b520e6c975f5fb04f9a54077269c811ee9853bf301db8489d'
 TYPE_SEED_BEFORE = 'if (types[i] != null && graph.outgoingEdgesCount(i) > 0) {'
 TYPE_SEED_AFTER = ('if (types[i] != null && (graph.outgoingEdgesCount(i) > 0\n'
@@ -2615,11 +2473,12 @@ CHECKPOINT_VALIDATION = '''    private void validateCheckpointCallers() {
             hex.append(Character.forDigit(value & 15, 16));
         }
         String identity = hex.toString();
-        // Exact compiler-control overlay or exact owned runtime replacements;
-        // an arbitrary mixture or any unknown helper/replacement is refused.
+        // The finder-only control is first. The second manifest covers the
+        // full production patch, including CoroutineTransformation and its
+        // SplittingBackend. Any change to either class needs a new review.
         return entries.size() == 1877 && skipped == 1
                 && (identity.equals("27dd98bd0940cc205d0546a00182fc5225dfbeec1ce8de843c63825600302df7")
-                    || identity.equals("f4489efb9c1efeb88646972720ef12f2a642fa41ef499848fc6607191aca760d"));
+                    || identity.equals("9209b98880b6b5db9094571d13a2ff729c59ea915854cc88c123fe4b7e3609b8"));
     }
 
     // The platform emitter for this one method is an identity operation. This
@@ -3242,10 +3101,6 @@ def corrected_source(raw: bytes) -> bytes:
         if source.count(before) != 1:
             raise ValueError('unreviewed-teavm-coroutine-copy-cost')
         source = source.replace(before, after)
-    for before, after in COPY_OBSERVER_REPLACEMENTS:
-        if source.count(before) != 1:
-            raise ValueError('unreviewed-teavm-copy-observer')
-        source = source.replace(before, after)
     # The published 0.15.0 artifacts relocate HPPC, unlike the Git source tree.
     for name in RELOCATED_IMPORTS:
         before = 'import com.carrotsearch.hppc.' + name + ';'
@@ -3460,15 +3315,9 @@ def _groovy_path(path: Path) -> str:
 
 
 def stage(compiler, project: Path, destination: Path) -> dict:
-    observe_copy_cost = getattr(compiler, '_observe_public_copy_cost', False)
-    if type(observe_copy_cost) is not bool:
-        raise ValueError('coroutine-copy-observer-selection')
     guarded_enum = getattr(compiler, '_guarded_enum_compile', False)
     if type(guarded_enum) is not bool:
         raise ValueError('guarded-enum-compiler-selection')
-    if observe_copy_cost:
-        from tools.java_guest.public_wineh import public_sources
-        public_sources(compiler.directory.parent)
     # The first ordinary classes task has already populated the strictly checked cache.
     jars = checked_jars(compiler, project)
     check_relocated_classes(jars)
@@ -3583,7 +3432,6 @@ tasks.named('generateC') {
             loadedClasses[name] = classHash
         }
         __ENUM_GUARD_INDEX__
-        __COPY_COST_OBSERVER__
         file('compiler-patch/loaded.json').text = groovy.json.JsonOutput.toJson([
             schemaVersion: 'latent.java.coroutine-compiler-load.v1',
             selectedOwnedReplacement: true, replacementJarSha256: hash,
@@ -3593,12 +3441,6 @@ tasks.named('generateC') {
 '''.replace('__PATCH_SHA256__', receipt['replacementJarSha256']).replace('__EXPECTED_CLASSES__',
         json.dumps({name: row['replacementSha256'] for name, row in receipt['replacedClasses'].items()},
                    sort_keys=True, separators=(',', ':')))
-    observer_hook = ("if (System.getProperty('" + COPY_OBSERVER_PROPERTY + "') != null) "
-        "throw new GradleException('coroutine-copy-observer-ambient-selection');")
-    if observe_copy_cost:
-        observer_hook += ("\n        System.setProperty('" + COPY_OBSERVER_PROPERTY + "', '"
-                          + COPY_OBSERVER_TOKEN + "');")
-    script = script.replace('__COPY_COST_OBSERVER__', observer_hook)
     enum_hook = ("if (System.getProperty('latent.java.enum-guard-index.v1') != null) "
                  "throw new GradleException('guarded-enum-ambient-selection');")
     if guarded_enum:
@@ -3619,8 +3461,6 @@ tasks.named('generateC') {
         realCorrectedArrayTypesAndReferenceRootsPreserved=True,
         realCorrectedRestoredArrayPrimitiveTypePreserved=True,
         structuralCopyCostPolicy='initial-ir-structural-copy-v1',
-        publicCopyCostObserverSelected=observe_copy_cost,
-        publicCopyCostObserverMaximumRecordBytes=131072,
         realStructuralCopyCostControls=cost_controls,
         upstreamAsyncFinderSourceSha256=ASYNC_SOURCE_SHA256,
         correctedAsyncFinderSourceSha256=hashlib.sha256(corrected_async).hexdigest(),

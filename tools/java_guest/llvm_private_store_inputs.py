@@ -1,17 +1,13 @@
-"""One compiler-only producer input; no wildcard, artifact rebuild or SDK fallback."""
+"""Validate the pinned LLVM producer archive used by the Java compiler profile."""
 from __future__ import annotations
 
 import hashlib
 import json
-import os
 from pathlib import Path, PurePosixPath
 import re
-import shutil
 import stat
 import tarfile
 import time
-import urllib.error
-import urllib.parse
 import urllib.request
 import zipfile
 
@@ -19,8 +15,6 @@ from tools.java_guest import llvm_private_store_distribution as carrier
 from tools.java_guest import llvm_private_store_patch as patch, llvm_private_store_results as observations
 from tools.java_guest import llvm_ssa_io as io
 from tools.java_guest import llvm_private_store_producer as producer
-from tools.build_observation import build_environment
-from tools.build_process import run_bounded_result
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -36,7 +30,6 @@ JOB = 121263514074
 ATTEMPT = 1
 REPOSITORY = 'KirilsTurkins/latent-service-fabric'
 WORKFLOW = '.github/workflows/java-llvm-private-stores-producer.yml'
-CONSUMER_BRANCH = 'feat/java-llvm-ssa-consumer-20261025'
 RECIPE_SHA = 'eebc8920624c8a0b40b89648154bab16eaa5a3a9e54eb38ca4dfd18a3211366d'
 QUALIFIED = {'artifactId': 12612367767, 'archiveBytes': 167429041, 'archiveSha256': '593006fad3362dc340959e57392e1379a79bfc2bd8e36c33cbe950d4fed1cc46', 'carrier': {'bytes': 159519677, 'sha256': 'c6fe95c061c6bd58658fd131288e0469fff6acca2d2c4c4fd86565a21f2c997d'}, 'manifest': {'bytes': 2102159, 'sha256': '896fdd53ffcd9400218ed63bb9a3d52af0c467bd232966bf54d4b4e8a2f532fa'}, 'originVersion': {'bytes': 90, 'sha256': 'cb9fa6c932384a5f2f90f576936415a7f256eeb1d9a7c38a3c300320bfad6e23'}}
 NOTICES = {'NOTICE': {'bytes': 6193, 'sha256': '88847eed7dadd32c7923c5f18342f1517ce2c29812f427c0d95bf1e1fc54fa47'}, 'LLVM-LICENSE.txt': {'bytes': 15141, 'sha256': '8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee'}, 'LLVM-PATCH.json': {'bytes': 211777, 'sha256': 'dd04c818debbb0491866ce119465526fb70a3112e85452b857d2528629b557ea'}, 'LLVM-PRIVATE-STORES.json': {'bytes': 79822, 'sha256': 'c695e9bfc6d499ebc0ec93b56e8a28ea9c1745d4d17d008ea5639cc50436ac04'}}
@@ -82,27 +75,6 @@ def pinned() -> dict:
              and type(row['sha256']) is str and re.fullmatch(r'[0-9a-f]{64}', row['sha256']),
              'qualified-tuple')
     return value
-
-
-def metadata(run: dict, job: dict, artifact: dict) -> None:
-    pin = pinned()
-    need(run.get('id') == RUN and run.get('run_attempt') == ATTEMPT
-         and run.get('head_sha') == HEAD and run.get('head_branch') == BRANCH
-         and run.get('path') == WORKFLOW and run.get('event') == 'push'
-         and run.get('status') == 'completed' and run.get('conclusion') == 'success'
-         and run.get('head_commit', {}).get('tree_id') == TREE, 'successful-producer')
-    need(job.get('id') == JOB and job.get('run_id') == RUN and job.get('head_sha') == HEAD
-         and job.get('name') == 'Build and test one private-scalar LLVM 21 compiler'
-         and job.get('status') == 'completed' and job.get('conclusion') == 'success'
-         and type(job.get('steps')) is list and job['steps']
-         and all(s.get('status') == 'completed' and s.get('conclusion') == 'success'
-                 for s in job['steps']), 'successful-job')
-    need(artifact.get('id') == pin['artifactId'] and artifact.get('expired') is False
-         and artifact.get('name') == 'java-llvm-private-stores-producer-' + HEAD
-         and artifact.get('workflow_run', {}).get('id') == RUN
-         and artifact.get('workflow_run', {}).get('head_sha') == HEAD
-         and artifact.get('size_in_bytes') == pin['archiveBytes']
-         and artifact.get('digest') == 'sha256:' + pin['archiveSha256'], 'exact-artifact')
 
 
 def read(archive, index: dict, name: str, maximum: int) -> bytes:
@@ -412,7 +384,7 @@ def verify_runtime_preservation(own: dict, manifest: dict) -> None:
     producer.install_overlay({}, {**libraries, 'bin/clang-21': after['bin/clang-21']})
 
 
-def decode(archive: Path, directory: Path, deadline: float):
+def decode(archive: Path, directory: Path, deadline: float) -> Path:
     pin = pinned()
     need(_hash_file(archive, carrier.UPLOAD_BYTES, deadline) == {
         'bytes': pin['archiveBytes'], 'sha256': pin['archiveSha256']}, 'archive-before-parse')
@@ -433,35 +405,7 @@ def decode(archive: Path, directory: Path, deadline: float):
             need(count == member.file_size, 'extract-zip-member')
     need(_hash_file(archive, carrier.UPLOAD_BYTES, deadline) == {
         'bytes': pin['archiveBytes'], 'sha256': pin['archiveSha256']}, 'archive-after-decode')
-    products = extract_payload(directory, manifest, deadline)
-    return _Admitted(directory, products, own, manifest, deadline)
-
-
-def _root() -> Path:
-    temp = os.environ.get('RUNNER_TEMP', '')
-    need(bool(temp) and Path(temp).is_absolute(), 'owned-output-context')
-    return Path(temp) / 'java-llvm-private-stores-inputs'
-
-
-class _Admitted:
-    """Private compiler-input record; no grant, refund or general SDK token."""
-    def __init__(self, directory, products, own, manifest, deadline):
-        self.directory, self.products = directory, products
-        self.sdk = products / 'toolchain'
-        self.own, self.manifest, self.deadline = own, manifest, deadline
-
-    def recheck(self, sdk: Path) -> None:
-        pin = pinned()
-        need(self.directory == _root() and self.products == self.directory / 'products'
-             and sdk == self.sdk and sdk == _root() / 'products/toolchain', 'fixed-sdk-root')
-        need(carrier.payload_rows(self.products, self.deadline) == self.manifest['members'], 'sdk-changed')
-        origin = patch.regular(self.products, 'official-origin-VERSION', 1024)
-        from tools.java_guest.llvm_ssa_producer import OFFICIAL_VERSION
-        need(identity(origin) == pin['originVersion']
-             and origin.decode('utf-8').splitlines() == OFFICIAL_VERSION, 'origin-version')
-        need(_hash_file(self.directory / carrier.ARCHIVE, carrier.CARRIER_BYTES, self.deadline) == pin['carrier']
-             and identity(patch.regular(self.directory, carrier.MANIFEST, carrier.MANIFEST_BYTES)) == pin['manifest'],
-             'carrier-changed')
+    return extract_payload(directory, manifest, deadline)
 
 
 def _response(request, deadline, *, maximum):
@@ -475,73 +419,3 @@ def _response(request, deadline, *, maximum):
             need(len(raw) <= maximum, 'api-bound')
     carrier.check_time(deadline)
     return bytes(raw)
-
-
-def prepare(deadline: float):
-    """Only the fixed reviewed successful tuple can reach any IO or HTTP."""
-    pin = pinned()
-    import sys
-    revision = os.environ.get('GITHUB_SHA', '')
-    ref = os.environ.get('GITHUB_REF', '')
-    need(sys.platform == 'linux' and os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
-         and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
-         and os.environ.get('GITHUB_WORKSPACE') == str(patch.ROOT)
-         and re.fullmatch(r'[0-9a-f]{40}', revision)
-         and os.environ.get('GITHUB_WORKFLOW_SHA') == revision
-         and ref == 'refs/heads/' + CONSUMER_BRANCH
-         and os.environ.get('GITHUB_WORKFLOW_REF') == REPOSITORY
-             + '/.github/workflows/java-guest-feasibility.yml@' + ref, 'hosted-only')
-    token = os.environ.get('GH_TOKEN', '')
-    need(0 < len(token) <= 4096, 'read-token')
-    consumer_deadline = deadline
-    deadline = min(deadline, time.monotonic() + 600)
-    network_deadline = min(deadline, time.monotonic() + 180)
-    output = io.fresh(_root())
-    env = build_environment(output)
-    git = shutil.which('git', path=env.get('PATH'))
-    need(git is not None, 'source-git')
-    head = run_bounded_result([git, '--no-lazy-fetch', 'rev-parse', '--verify', 'HEAD'],
-        patch.ROOT, env, timeout_seconds=min(5, deadline - time.monotonic()), max_output_bytes=4096)
-    need(head.returncode == 0 and head.stdout.strip() == revision.encode(), 'source-head')
-    headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json'}
-    base = 'https://api.github.com/repos/' + REPOSITORY + '/'
-    values = []
-    for path in ('actions/runs/' + str(RUN), 'actions/jobs/' + str(JOB),
-                 'actions/artifacts/' + str(pin['artifactId'])):
-        values.append(json.loads(_response(urllib.request.Request(base + path, headers=headers),
-                                           network_deadline, maximum=4 * 1024 ** 2)))
-    metadata(*values)
-    request = urllib.request.Request(base + 'actions/artifacts/' + str(pin['artifactId']) + '/zip',
-                                     headers=headers)
-    try:
-        urllib.request.build_opener(NoRedirect).open(
-            request, timeout=min(30, network_deadline - time.monotonic()))
-    except urllib.error.HTTPError as error:
-        try:
-            need(error.code == 302, 'artifact-redirect')
-            location = error.headers['Location']
-        finally:
-            error.close()
-    else:
-        raise ValueError('java-llvm-input-redirect-required')
-    parsed = urllib.parse.urlsplit(location)
-    need(parsed.scheme == 'https' and parsed.username is None and parsed.password is None
-         and parsed.port in (None, 443) and parsed.hostname is not None
-         and (parsed.hostname.endswith('.blob.core.windows.net')
-              or parsed.hostname.endswith('.githubusercontent.com')), 'artifact-origin')
-    archive = output / 'producer.zip'
-    count = 0
-    # The signed blob request has NO GitHub Authorization header.
-    with urllib.request.urlopen(location, timeout=min(30, network_deadline - time.monotonic())) as response, \
-            archive.open('xb') as destination:
-        while block := response.read1(65536):
-            carrier.check_time(network_deadline)
-            count += len(block)
-            need(count <= pin['archiveBytes'], 'artifact-transfer')
-            destination.write(block)
-    need(count == pin['archiveBytes'], 'artifact-transfer')
-    admitted = decode(archive, output, deadline)
-    admitted.deadline = consumer_deadline
-    for name, value in zip(('producer-run.json', 'producer-job.json', 'producer-artifact.json'), values):
-        (output / name).write_bytes(carrier.encode(value))
-    return admitted

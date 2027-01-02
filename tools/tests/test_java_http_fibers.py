@@ -552,109 +552,24 @@ class JavaPublicCFailureContext(unittest.TestCase):
 
 
 class PublicCopyCostObservation(unittest.TestCase):
-    def test_closed_actual_trace_and_candidate_require_changed_decisions_and_smaller_c(self):
-        import json
-        from tools.java_guest import copy_cost_observation as observe
-        row = {'schemaVersion': observe.TRACE_SCHEMA, 'irreducible': True,
-            'hookCount': 1, 'blocks': 4, 'instructions': 6, 'phis': 2, 'incomings': 2,
-            'handlers': 2, 'exceptionBindings': 1, 'structuralWeight': 17,
-            'oldSplitCalls': 1, 'newSplitCalls': 1, 'oldCopiedNodes': 2, 'newCopiedNodes': 1,
-            'oldFinalBlocks': 6, 'newFinalBlocks': 5, 'oldFinalWeight': 25, 'newFinalWeight': 20,
-            'oldDecisionSha256': 'a' * 64, 'newDecisionSha256': 'b' * 64}
-        log = observe.MARKER + json.dumps(row) + '\n'
-        self.assertEqual(observe.trace(log), row)
-        raw = b'void* meth_dla_Capsule_pools() {\n    char* s = "}"; /* { */\n    return 0;\n}\n'
-        shape = observe.c_shape(raw)
-        self.assertEqual(shape['poolsBytes'], len(raw))
-        self.assertTrue(observe.candidate(row, shape))
-        self.assertFalse(observe.candidate({**row, 'newDecisionSha256': 'a' * 64}, shape))
-        self.assertFalse(observe.candidate(row, observe.BASELINE))
-        for changed in ('', log + log, 'diagnostic ' + log,
-                log.replace('"hookCount": 1', '"hookCount": true'),
-                log.replace('"blocks": 4', '"blocks": 4.0'),
-                log.replace('"blocks": 4', '"blocks": 4, "blocks": 4'),
-                log.replace('"newFinalBlocks": 5', '"newFinalBlocks": 6'),
-                log.replace('"oldFinalWeight": 25', '"oldFinalWeight": 2147483648'),
-                log.replace('"newCopiedNodes": 1', '"newCopiedNodes": 1048577')):
-            with self.subTest(changed=changed[:100]), self.assertRaises(ValueError):
-                observe.trace(changed)
-        for changed in (raw + raw, raw.replace(b'/* { */', b'/* {'), raw[:-2], b'\0' + raw):
-            with self.assertRaises(ValueError):
-                observe.c_shape(changed)
+    def test_partial_or_ambiguous_copy_cost_patch_is_rejected(self):
+        import hashlib
+        from tools.java_guest import coroutine_patch as patch
 
-    def test_preclang_stops_missing_unchanged_and_delegates_improved_exact_parent_command(self):
-        from tools.java_guest import copy_cost_observation as observe
-        calls = []
-        class Parent:
-            def run(self, stage, tool, *args, cwd=None):
-                calls.append((stage, tool, args, cwd, self.deadline))
-                return 'original parent clang output'
-        class Selected(observe.PublicCopyCostObservationMixin, Parent):
-            pass
-        with tempfile.TemporaryDirectory() as temporary:
-            output = Path(temporary).resolve()
-            for target, original in (
-                    ('src/Capsule.java', 'Capsule.java'),
-                    ('build/project/src/main/java/Capsule.java', 'Capsule.java'),
-                    ('wit/service.wit', 'service.wit'), ('build/wit/service.wit', 'service.wit')):
-                path = output / target
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(read_file(campaign.ROOT / 'sdk/java-guest/fibers/conformance' / original))
-            raw = b'void* meth_dla_Capsule_pools() {\n    return 0;\n}\n'
-            generated = output / observe.GENERATED_C
-            generated.parent.mkdir(parents=True, exist_ok=True)
-            generated.write_bytes(raw)
-            identity = {'trees': {'generated': {'c/d/l/a/Capsule.c': {'digest': digest(raw), 'size': len(raw)}}}}
-            values = (None,
-                {'irreducible': True, 'oldSplitCalls': 1, 'newSplitCalls': 1,
-                 'oldDecisionSha256': 'a' * 64, 'newDecisionSha256': 'a' * 64},
-                {'irreducible': True, 'oldSplitCalls': 1, 'newSplitCalls': 1,
-                 'oldDecisionSha256': 'a' * 64, 'newDecisionSha256': 'b' * 64})
-            for index, observed in enumerate(values):
-                selected = Selected.__new__(Selected)
-                selected.directory = output / 'compiler'
-                selected.directory.mkdir(exist_ok=True)
-                selected.paths = {'clang': Path('/owned/clang')}
-                selected._observe_public_copy_cost = True
-                selected._copy_gate_reached = False
-                selected._copy_trace = observed
-                selected._copy_trace_log_digest = 'sha256:' + 'c' * 64
-                selected.deadline = 2195
-                selected._copy_owner_deadline = 2195
-                with mock.patch.object(observe, 'expected_command', return_value=[str(selected.paths['clang'])]), \
-                        mock.patch.object(observe, 'input_identity', return_value=identity), \
-                        mock.patch.object(observe.time, 'monotonic', return_value=1000):
-                    if index < 2:
-                        with self.assertRaises(observe.ObservationStopped):
-                            selected.run('c-to-wasm', 'clang')
-                        self.assertEqual(calls, [])
-                    else:
-                        self.assertEqual(selected.run('c-to-wasm', 'clang'), 'original parent clang output')
-                        self.assertEqual(calls, [('c-to-wasm', 'clang', (), None, 1595)])
-                        self.assertEqual(selected.deadline, 2195)
-                receipt = selected.directory / 'public-copy-cost-candidate.json'
-                value = read_json(receipt)
-                self.assertFalse(value['qualification'])
-                self.assertEqual(value['componentAcceptance'], 'not-established-by-this-record')
-                self.assertEqual(value['clangDecision'], ('refused-not-invoked' if index < 2
-                    else 'admitted-pending-original-command'))
-                self.assertEqual(value['reason'], ('missing-actual-hook', 'candidate-not-improved',
-                                                   'strictly-improved')[index])
-                receipt.unlink()
-                self.assertEqual((selected.directory/'public-copy-cost-Capsule.c').read_bytes(), raw)
-                (selected.directory/'public-copy-cost-Capsule.c').unlink()
-            # Authentication still precedes the gate, even for an otherwise
-            # apparently improved record. No alternate public-source variant.
-            (output / 'src/Capsule.java').write_bytes(b'changed public input')
-            selected._copy_gate_reached = False
-            with mock.patch.object(observe, 'expected_command', return_value=[str(selected.paths['clang'])]), \
-                    self.assertRaisesRegex(ValueError, 'public-source-identity'):
-                selected.run('c-to-wasm', 'clang')
-            self.assertFalse(receipt.exists())
+        original = read_file(campaign.ROOT / 'sdk/java-guest/fibers/compiler-patch/CoroutineTransformation.java')
+        for index, (before, _) in enumerate(patch.COPY_COST_REPLACEMENTS):
+            match = before.encode()
+            self.assertEqual(original.count(match), 1)
+            for occurrences in (0, 2):
+                updated = original.replace(match, match * occurrences)
+                with self.subTest(edit=index, occurrences=occurrences), \
+                        mock.patch.object(patch, 'UPSTREAM_SHA256', hashlib.sha256(updated).hexdigest()), \
+                        self.assertRaisesRegex(ValueError, 'unreviewed-teavm-coroutine-copy-cost'):
+                    patch.corrected_source(updated)
 
 
 class PinnedCoroutinePhiRepair(unittest.TestCase):
-    def test_exact_pinned_source_repairs_only_copied_phi_filter(self):
+    def test_coroutine_repairs_and_structural_copy_cost_match_the_pinned_source(self):
         from tools.java_guest import coroutine_patch as patch
         source = read_file(campaign.ROOT/'sdk/java-guest/fibers/compiler-patch/CoroutineTransformation.java')
         corrected = patch.corrected_source(source)
@@ -662,7 +577,7 @@ class PinnedCoroutinePhiRepair(unittest.TestCase):
             patch.BEFORE.encode(), patch.AFTER.encode())
         for before, after in patch.LIVENESS_REPLACEMENTS:
             expected = expected.replace(before.encode(), after.encode())
-        for before, after in (*patch.COPY_COST_REPLACEMENTS, *patch.COPY_OBSERVER_REPLACEMENTS):
+        for before, after in patch.COPY_COST_REPLACEMENTS:
             expected = expected.replace(before.encode(), after.encode())
         for name in patch.RELOCATED_IMPORTS:
             expected = expected.replace(('import com.carrotsearch.hppc.'+name+';').encode(),
@@ -672,7 +587,7 @@ class PinnedCoroutinePhiRepair(unittest.TestCase):
         for name in patch.RELOCATED_IMPORTS:
             inverse = inverse.replace('import org.teavm.hppc.' + name + ';',
                 'import com.carrotsearch.hppc.' + name + ';')
-        for before, after in reversed((*patch.COPY_COST_REPLACEMENTS, *patch.COPY_OBSERVER_REPLACEMENTS)):
+        for before, after in reversed(patch.COPY_COST_REPLACEMENTS):
             inverse = inverse.replace(after, before)
         for before, after in reversed(patch.LIVENESS_REPLACEMENTS):
             inverse = inverse.replace(after, before)

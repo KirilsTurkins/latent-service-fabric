@@ -61,9 +61,7 @@ jobs:
           digest-mismatch: error
       - name: Install the existing network-denied compiler namespace
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sh packaging/dev/prepare-ci-bubblewrap.sh
       - name: Install the exact maintained Go compiler and generator
         run: |
           set -euo pipefail

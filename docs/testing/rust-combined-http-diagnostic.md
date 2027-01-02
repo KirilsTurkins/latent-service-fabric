@@ -15,7 +15,23 @@ check its raw core, composition, framed component and compiler recipe
 against the catalogue before packaging. The host independently verifies
 the transformed core and final graph. A new component needs its own review.
 
-Build with
+Run the retained-input check on Linux from a clean checkout. Set
+`materials` to the directory holding the nine original files listed in
+`crates/latent-component-threading/src/rust_catalogue/combined-corrected-v1/origin.json`. Choose an unused directory for `out`.
+The command checks each member against the catalogue and fails on a
+changed source, compiler recipe or component.
+
+```sh
+python3 -B tools/qualify_rust_thread_http_combined.py \
+    --compiler-materials "$materials" --source-commit "$(git rev-parse HEAD)" \
+    --output "$out"
+```
+
+The [worker HTTP check](../../.github/workflows/rust-worker-http-sdk.yml)
+tests the fixed graph with the default and opt-in inspectors. Its signed
+application comes from the current SDK. This check needs no archived input.
+
+For a manual run of the retained component, build with
 `latentd/development-rust-http-combined,latent-packaging/development-rust-http-combined`,
 sign the fixed component, and start a
 `rust-context40-combined-http-diagnostic-v1` node. First omit the native

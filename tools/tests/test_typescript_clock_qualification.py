@@ -20,7 +20,7 @@ class ClockQualification(unittest.TestCase):
         selected = next(step['run'] for step in jobs['standard-clocks']['steps']
                         if step.get('name') == 'Install original isolated compiler prerequisites').splitlines()
         self.assertEqual(selected[:len(original)], original)
-        self.assertIn('sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0', original)
+        self.assertIn('sh packaging/dev/prepare-ci-bubblewrap.sh', original)
 
     def test_clock_and_retirement_jobs_consume_matching_compiler_products(self):
         from tools.ci_lane_inventory import workflow_model

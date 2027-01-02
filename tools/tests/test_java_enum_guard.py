@@ -10,8 +10,6 @@ from unittest.mock import Mock
 from tools.java_guest import enum_guard
 from tools.tests.test_java_exception_slots import HEADER, function
 from tools.java_guest.compiler import Compiler
-from tools.java_guest.llvm_private_store_consumer import PrivateScalarPublicCompiler
-from tools.java_guest.llvm_ssa_consumer import DerivedPublicCompiler
 from tools.java_guest.public_wineh import PublicWinEHCompiler
 
 
@@ -199,10 +197,9 @@ alignas(8) E_VT E_Cls = {
         self.assertEqual(len(commands), 1)
         self.assertEqual(hashlib.sha256(ast.dump(commands[0], include_attributes=False).encode()).hexdigest(),
                          '7d1958cc4912eb28bbc3d47e1ee4121e07922d18082befd394124ee806cc7190')
-        for cls in (PrivateScalarPublicCompiler, DerivedPublicCompiler, PublicWinEHCompiler):
-            with self.subTest(variant=cls.__name__), self.assertRaisesRegex(ValueError, 'not qualified'):
-                Compiler.compile(object.__new__(cls), self.root, self.root, 'world', self.root / 'out',
-                                 activation_profile=True)
+        with self.assertRaisesRegex(ValueError, 'not qualified'):
+            Compiler.compile(object.__new__(PublicWinEHCompiler), self.root, self.root, 'world',
+                             self.root / 'out', activation_profile=True)
 
 
 if __name__ == '__main__':

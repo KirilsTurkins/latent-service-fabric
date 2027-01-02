@@ -22,9 +22,30 @@ mod current {
         digest: [u8; 32],
     }
 
-    // The beta.2 adapter contributes 338711 bytes. Preserve each prior
-    // SDK's complete envelope and independently validate the selected guest.
+    // The current locked adapter contributes 338704 bytes. The forwarding
+    // root and the application import order changed together.
     const OUTER: Shell = Shell {
+        offset: 340588,
+        kind: 4,
+        bytes: 362971,
+        digest: [
+            0x01, 0xa2, 0xe1, 0xfb, 0x44, 0x87, 0x26, 0x70, 0x96, 0x1e, 0x78, 0x6c, 0x15, 0xdc,
+            0x70, 0xea, 0xbe, 0x70, 0x41, 0x57, 0xdb, 0x97, 0x0b, 0xe8, 0x5a, 0x38, 0x6f, 0x0b,
+            0x21, 0x75, 0x13, 0x3e,
+        ],
+    };
+
+    const CURRENT_APPLICATION: Shell = Shell {
+        digest: [
+            0x3f, 0xa2, 0x29, 0xb1, 0xb4, 0x4d, 0xfa, 0x45, 0x88, 0xee, 0x17, 0x45, 0x9c, 0xe6,
+            0xd7, 0x71, 0x63, 0x76, 0x3b, 0x18, 0xfd, 0x3f, 0x19, 0x2f, 0xd1, 0xb4, 0xd4, 0xe7,
+            0x82, 0xb9, 0x8a, 0xb0,
+        ],
+        ..APPLICATION
+    };
+
+    // Preserve the complete envelopes that earlier SDKs produced.
+    const PREVIOUS_BETA_2_OUTER: Shell = Shell {
         offset: 340595,
         kind: 4,
         bytes: 362981,
@@ -161,10 +182,12 @@ mod current {
         Ok(selected.payload)
     }
 
-    /// The caller reserves verification work before entering this operation.
-    pub fn verify(wrapped: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
-        let (component, delta) = rust_original_delta::split_unverified(wrapped)?;
-        let application = child(component, &OUTER)
+    fn routed_main(component: &[u8]) -> Result<(&[u8], bool), &'static str> {
+        // The new adapter accepts only the matching application import shim.
+        if let Ok(application) = child(component, &OUTER) {
+            return child(application, &CURRENT_APPLICATION).map(|main| (main, true));
+        }
+        let application = child(component, &PREVIOUS_BETA_2_OUTER)
             .or_else(|_| child(component, &BINDGEN_064_PREVIEW))
             .or_else(|_| child(component, &BETA_1_OUTER))
             .or_else(|_| child(component, &BETA_0_OUTER))
@@ -172,10 +195,16 @@ mod current {
             .or_else(|_| child(component, &LARGER_OUTER))
             .or_else(|_| child(component, &PREVIOUS_OUTER))
             .or_else(|_| child(component, &LEGACY_OUTER))?;
-        let (main, guard_shell) = match child(application, &APPLICATION) {
-            Ok(main) => (main, false),
-            Err(_) => (child(application, &GUARD_APPLICATION)?, true),
-        };
+        match child(application, &APPLICATION) {
+            Ok(main) => Ok((main, false)),
+            Err(_) => child(application, &GUARD_APPLICATION).map(|main| (main, true)),
+        }
+    }
+
+    /// The caller reserves verification work before entering this operation.
+    pub fn verify(wrapped: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
+        let (component, delta) = rust_original_delta::split_unverified(wrapped)?;
+        let (main, requires_guard_progress) = routed_main(component)?;
         if main.len() > MAX_ORIGINAL_BYTES {
             return Err("rust-worker-http-main-bound");
         }
@@ -187,7 +216,7 @@ mod current {
             super::super::POST,
             crate::admission::returns_start_error(main),
         )?;
-        if guard_shell && !proof.uses_guard_progress() {
+        if requires_guard_progress && !proof.uses_guard_progress() {
             return Err("rust-worker-http-guard-shell-source");
         }
         if derived.len() > MAX_ORIGINAL_BYTES {

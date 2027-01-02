@@ -24,6 +24,14 @@ per-PR storage churn. Cargo still checks current sources, feature selections,
 targets and toolchain identity. Test inventories, test results, signed packages
 and qualification receipts remain fresh outputs of the current run.
 
+Linux compiler jobs use the [shared Bubblewrap setup](../../packaging/dev/prepare-ci-bubblewrap.sh)
+on GitHub-hosted Ubuntu runners. It checks the package version and executable
+digest, then tries to create the namespaces used by the compiler. If Ubuntu
+restricts namespace creation, only the sandbox launcher gets a rule. The job
+must pass the probe before compiling. Check the package download, checksum
+and probe separately if setup fails. The script is for disposable CI runners.
+For local builds, follow the [installation guide](../how-to/install-lsf.md).
+
 Website builds use Docusaurus 3.10.2's stable Faster implementation. Both base
 paths, every maintained version, the isolated two-version fixture and all five
 browser suites remain required. The [website workflow](../../.github/workflows/docs-site.yml)

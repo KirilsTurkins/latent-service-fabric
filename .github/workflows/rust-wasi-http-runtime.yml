@@ -108,18 +108,7 @@ jobs:
       - name: Prepare the isolated compiler for external client crates
         if: inputs.signed_clients
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
-          # Only the sandbox launcher needs to create namespaces on Ubuntu 24.04.
-          if ! bwrap --unshare-all --ro-bind / / /usr/bin/true; then
-            sudo apparmor_parser -a <<'PROFILE'
-          abi <abi/4.0>,
-          /usr/bin/bwrap flags=(unconfined) {
-            userns,
-          }
-          PROFILE
-            bwrap --unshare-all --ro-bind / / /usr/bin/true
-          fi
+          sh packaging/dev/prepare-ci-bubblewrap.sh
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/rust-http-tools"
           echo "$RUNNER_TEMP/rust-http-tools" >> "$GITHUB_PATH"
       - name: Exercise both signed clients with the current backend and node

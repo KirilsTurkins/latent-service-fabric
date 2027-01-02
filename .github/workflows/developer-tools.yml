@@ -569,9 +569,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo sh packaging/dev/install-watch-bubblewrap.sh
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          /usr/bin/bwrap --unshare-all --ro-bind / / -- /usr/bin/true
+          sh packaging/dev/prepare-ci-bubblewrap.sh
       - name: Exercise delivered TypeScript dependency review and signed watch
         if: matrix.language == 'typescript'
         env:

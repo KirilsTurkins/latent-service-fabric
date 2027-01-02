@@ -25,7 +25,7 @@ from tools.rust_thread_http_combined_node import run
 PRODUCTS = {'latent': 'latent', 'latentd': 'latentd', 'package': 'examples/package',
             'capsule_contracts': 'examples/capsule_contracts', 'capsule_authoring': 'examples/capsule_authoring'}
 EXTRA_MATERIALS = ('tools/rust_thread_http_combined_package.py', 'tools/rust_thread_http_combined_node.py',
-    'tools/rust_combined_http_materials.py', 'tools/qualify_rust_thread_http_combined.py',
+    'tools/qualify_rust_thread_http_combined.py',
     'tools/rust_thread_http_sibling_gate.py', 'tools/rust_thread_http_sibling_node.py',
     'tools/rust_combined_diagnostic_envelope.py', 'tools/rust_original_delta.py')
 

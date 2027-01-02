@@ -56,7 +56,7 @@
       },
       {
         "name": "Install the normal captured compiler isolation boundary",
-        "run": "python3 -m pip install --requirement tools/requirements.lock\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes protobuf-compiler pkg-config libssl-dev bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
+        "run": "python3 -m pip install --requirement tools/requirements.lock\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes protobuf-compiler pkg-config libssl-dev libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6\nsh packaging/dev/prepare-ci-bubblewrap.sh\n"
       },
       {
         "name": "Prepare the pinned compiler and current small closed-runtime adapters",
@@ -107,7 +107,7 @@
   },
   "jobId": "signed-socket",
   "kind": "job",
-  "reviewReason": "Verify the managed foreign tenant on the same nodes after MailKit certificate failures",
+  "reviewReason": "Reuse the pinned Bubblewrap package and check compiler isolation on the runner. Only the sandbox launcher may need an additional namespace rule.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/dotnet-standard-socket.yml"
 }

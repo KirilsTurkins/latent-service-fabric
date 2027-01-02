@@ -65,7 +65,7 @@
       },
       {
         "name": "Prepare pinned bindings and existing compiler containment",
-        "run": "python3 -m pip install --requirement tools/requirements.lock\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/guest-tools\"\necho \"$RUNNER_TEMP/guest-tools\" >> \"$GITHUB_PATH\"\nsudo apt-get -o Acquire::Retries=3 update\nsudo apt-get -o Acquire::Retries=3 install --yes bubblewrap protobuf-compiler pkg-config libssl-dev\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
+        "run": "python3 -m pip install --requirement tools/requirements.lock\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/guest-tools\"\necho \"$RUNNER_TEMP/guest-tools\" >> \"$GITHUB_PATH\"\nsudo apt-get -o Acquire::Retries=3 update\nsudo apt-get -o Acquire::Retries=3 install --yes protobuf-compiler pkg-config libssl-dev\nsh packaging/dev/prepare-ci-bubblewrap.sh\n"
       },
       {
         "name": "Check selected source profiles and libfetch close ordering",
@@ -95,7 +95,7 @@
   },
   "jobId": "signed-redirect",
   "kind": "job",
-  "reviewReason": "Run typed C response-body recovery with two separately admitted tenants and retain their signed observations in the existing job.",
+  "reviewReason": "Reuse the pinned Bubblewrap package and check compiler isolation on the runner. Only the sandbox launcher may need an additional namespace rule.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-libfetch-relative-redirect.yml"
 }

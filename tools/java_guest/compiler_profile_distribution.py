@@ -206,10 +206,7 @@ def extract(source: Path, directory: Path, *, _deadline: float | None = None) ->
                       'bytes': pin['archiveBytes'], 'sha256': pin['archiveSha256']}} == value['producer'],
                  'fixed-producer-cohort')
     profile.need(pin['carrier'] == value['carrier'] and pin['manifest'] == value['manifest'], 'fixed-carrier-cohort')
-    decoded = inputs.decode(source / 'producer.zip', directory, deadline)
-    # Only data/paths escape. This is not an _Admitted grant for the closed
-    # public consumer, whose fixed-root recheck and hosted entry remain intact.
-    products = decoded.products
+    products = inputs.decode(source / 'producer.zip', directory, deadline)
     selected = profile.admit(products / 'toolchain')
     profile.need(selected is not None, 'decoded-sdk-profile')
     retained = directory / 'normal-provenance'
