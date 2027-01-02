@@ -145,13 +145,6 @@ class RustThreadRuntimeTests(unittest.TestCase):
         self.assertLess(steps.index(history[0]), next(index for index, step in enumerate(steps)
             if step.get('name') == 'Validate contracts, echo component, and generated bindings'))
 
-        # Changing the Rust runtime tuple must not move another campaign's host.
-        from tools import rust_thread_native_products as historical
-        self.assertEqual(historical.SOURCE, 'b422af24d86344ac7abb8b8fa56c3782aab63915')
-        self.assertEqual(historical.JOB, 124001233201)
-        self.assertEqual(historical.READER.control_count, 193)
-        self.assertNotEqual(historical.SOURCE, native.SOURCE)
-        self.assertNotEqual(historical.ARTIFACT, native.ARTIFACT)
         self.assertEqual(package.SOURCE, native.SOURCE)
 
         # Both readers bind one actual push event, not an either-event fallback.

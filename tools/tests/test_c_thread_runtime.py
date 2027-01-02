@@ -13,6 +13,76 @@ from tools.rust_capsule_project import snapshot
 
 
 class CThreadRuntime(unittest.TestCase):
+    def test_prepared_products_are_checked_before_any_compiler_or_node_work(self):
+        from unittest.mock import patch
+        from tools import host_codec_owned_reply_native_products as native
+        from tools import qualify_c_thread_runtime as qualification
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'refused'
+            with patch.object(qualification.sys, 'platform', 'linux'), \
+                    patch.object(qualification.sys, 'version_info', (3, 13)), \
+                    patch.object(qualification.os, 'geteuid', return_value=1000, create=True), \
+                    patch.object(qualification, 'native_evidence', side_effect=RuntimeError('fixed-v7-refusal')) as admission, \
+                    patch.object(qualification.compiler, 'build') as compiler, \
+                    patch.object(qualification.node, 'run') as node, \
+                    self.assertRaisesRegex(RuntimeError, '^fixed-v7-refusal$'):
+                qualification.qualify(Path(directory) / 'prepared', output)
+            admission.assert_called_once_with(native, Path(directory) / 'prepared')
+            compiler.assert_not_called()
+            node.assert_not_called()
+
+    def test_pre_call_audit_idle_requires_real_zero_samples_and_bounds_nonquiescent_work(self):
+        from unittest.mock import patch
+        from tools.phase2_operator_process import WorkflowError
+        names = ('audit_queued_operations', 'audit_queued_bytes', 'audit_reserved_records',
+                 'audit_reserved_bytes', 'audit_pending_attempts', 'audit_query_owners',
+                 'audit_query_bytes', 'audit_recovery_pending', 'audit_closed')
+        zero = {'nodeUsage': {'counters': dict.fromkeys(names, 0)}}
+        busy = {'nodeUsage': {'counters': {**zero['nodeUsage']['counters'], 'audit_query_owners': 1}}}
+        output = Path('/unused-private-output')
+        client = SimpleNamespace(deadline=10**12)
+        with patch.object(node, 'usage', side_effect=[busy, zero]) as sample, \
+                patch.object(node, 'write_json') as write, patch.object(node.time, 'sleep') as sleep:
+            self.assertIs(node.wait_audit_idle(client, 'target', output, 'activation'), zero)
+            self.assertEqual(sample.call_count, 2)
+            self.assertEqual(write.call_count, 3)
+            self.assertIs(write.call_args.args[1], zero)
+            self.assertEqual(write.call_args.args[0].name, 'audit-before-activation.json')
+            sleep.assert_called_once_with(0.01)
+        with patch.object(node, 'usage', return_value=busy) as sample, \
+                patch.object(node, 'write_json') as write, patch.object(node.time, 'sleep') as sleep:
+            with self.assertRaisesRegex(ValueError, 'precall-audit-idle-premise'):
+                node.wait_audit_idle(client, 'target', output, 'activation')
+            self.assertEqual((sample.call_count, write.call_count, sleep.call_count), (16, 16, 15))
+            self.assertTrue(all(call.args[0].name != 'audit-before-activation.json'
+                                for call in write.call_args_list))
+        # A slow writer can still retire before the last allowed sample.
+        clock = [0.0]
+        def advance(seconds):
+            clock[0] += seconds
+
+        def draining(*args, **kwargs):
+            return busy if clock[0] < 4 else zero
+
+        with patch.object(node, 'usage', side_effect=draining), patch.object(node, 'write_json'), \
+                patch.object(node.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(node.time, 'sleep', side_effect=advance):
+            self.assertIs(node.wait_audit_idle(client, 'target', output, 'activation'), zero)
+            self.assertLess(clock[0], 8)
+            clock[0] = 0.0
+            with self.assertRaisesRegex(ValueError, 'precall-audit-idle-premise'):
+                node.wait_audit_idle(SimpleNamespace(deadline=0.25), 'target', output, 'activation')
+            self.assertEqual(clock[0], 0.25)
+
+        for field in ('audit_closed', 'audit_recovery_pending'):
+            bad = {'nodeUsage': {'counters': {**zero['nodeUsage']['counters'], field: 1}}}
+            with self.subTest(field=field), patch.object(node, 'usage', return_value=bad) as sample, \
+                    patch.object(node, 'write_json'), patch.object(node.time, 'sleep') as sleep:
+                with self.assertRaisesRegex(WorkflowError, 'precall-audit-live'):
+                    node.wait_audit_idle(client, 'target', output, 'activation')
+                sample.assert_called_once()
+                sleep.assert_not_called()
+
     def test_deadline_matches_child_occurrence_to_a_live_sample_even_if_the_journal_finishes_later(self):
         from unittest.mock import Mock, patch
 
@@ -226,7 +296,7 @@ class CThreadRuntime(unittest.TestCase):
         from tools import qualify_c_thread_runtime as qualification
         from tools import host_codec_native_products as guard
         compiled = json.loads((qualification.ROOT /
-            'docs/testing/evidence/host-codec-native-7b-2026-10-22.json').read_bytes())['compiledNativeSource']
+            'tools/tests/fixtures/host-codec-inputs.json').read_bytes())['v1']
         products = Mock(SOURCE=guard.SOURCE)
         products.verify_prepared.return_value = {'compiledSource': guard.SOURCE, 'products': {
             name: {'sha256': 'sha256:' + '0'*64, 'bytes': 1} for name in
@@ -271,10 +341,8 @@ class CThreadRuntime(unittest.TestCase):
                     self.assertRaises(RuntimeError):
                 qualification.native_evidence(products, Path('prepared'))
             products.native_products.assert_not_called()
-        reviewed = json.loads((qualification.ROOT /
-            'docs/testing/evidence/c-thread-native-rustfmt-2026-10-21.json').read_text())
         with patch.object(qualification, 'git_source_identity', return_value=copy.deepcopy(compiled)), \
-                patch.object(qualification, 'source_identity', return_value=reviewed['formattedConsumerSource']), \
+                patch.object(qualification, 'source_identity', return_value=dict(compiled, sha256='sha256:' + '1' * 64)), \
                 self.assertRaisesRegex(RuntimeError, 'must-be-byte-exact'):
             qualification.native_evidence(products, Path('prepared'))
         products.native_products.assert_not_called()
@@ -288,26 +356,6 @@ class CThreadRuntime(unittest.TestCase):
                 self.assertRaisesRegex(RuntimeError, '^original receipt drift$'):
             qualification.native_evidence(products, Path('prepared'))
         products.native_products.assert_not_called()
-
-    def test_formatter_source_exception_is_exact_full_tree_and_digest_bound(self):
-        from unittest.mock import patch
-        from tools import c_thread_native_source as native_source
-        from tools.rust_capsule_project import ROOT
-        raw = (ROOT / native_source.REVIEW).read_bytes()
-        proof = json.loads(raw)
-        result = native_source.compatibility(proof['compiledNativeSource'], proof['formattedConsumerSource'])
-        self.assertIs(result['compiledSourceByteExact'], False)
-        self.assertEqual(len(result['reviewedFormatting']), 2)
-        self.assertEqual(result['otherNativeFilesByteExact'], 3322)
-        for field in ('sha256', 'bytes', 'files', 'scope', 'hermetic', 'implicitCompilerInputs'):
-            bad = dict(proof['formattedConsumerSource'], **{field: 'foreign'})
-            with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, 'exact-reviewed-formatting'):
-                native_source.compatibility(proof['compiledNativeSource'], bad)
-        with self.assertRaisesRegex(RuntimeError, 'exact-reviewed-formatting'):
-            native_source.compatibility(proof['formattedConsumerSource'], proof['compiledNativeSource'])
-        with patch.object(native_source, 'read_file', return_value=raw + b'\n'), \
-                self.assertRaisesRegex(RuntimeError, 'format-review-identity'):
-            native_source.compatibility(proof['compiledNativeSource'], proof['formattedConsumerSource'])
 
     def test_fresh_ordinary_project_is_selected_locked_and_uses_standard_calls(self):
         with tempfile.TemporaryDirectory() as directory:

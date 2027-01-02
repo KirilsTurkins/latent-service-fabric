@@ -19,11 +19,10 @@ if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import rust_wasi_http_fixture as fixture
-from tools import wasmtime_48_0_7_native_products as products
+from tools.qualify_sdk_scratch import native_products
 from tools.application_dependencies import LOCK, verify_inputs
 from tools.build_observation import build_environment, resolve_tools, file_identity as tool_identity
 from tools.guest_emitted_code import Budget, CORE, COMPONENT, Reader, limits, value_type
-from tools.java_replay_materials import git_source_identity
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.qualify_rust_capsules import source_identity
@@ -31,8 +30,7 @@ from tools.rust_capsule_build import Commands, selected_recipe, build
 from tools.rust_capsule_project import ROOT, canonical, digest, fresh, inventory, read_file, read_json, snapshot, write_json
 
 MATERIALS = ('tools/qualify_rust_wasi_http_inputs.py', 'tools/rust_wasi_http_fixture.py',
-    'tools/guest_emitted_code.py', 'tools/java_replay_materials.py',
-    'tools/wasmtime_48_0_7_native_products.py', 'tools/sdk_native_products_reader.py',
+    'tools/guest_emitted_code.py', 'tools/qualify_sdk_scratch.py',
     'tools/install_guest_bindgen.py', 'tools/toolchain.toml')
 
 
@@ -115,9 +113,7 @@ def qualify(native_directory: Path, output: Path):
             and output not in native_directory.parents, 'rust-http-input-separated-output')
     output = fresh(output)
     before = source_identity(ROOT)
-    require(before == git_source_identity(products.SOURCE), 'rust-http-input-original-native-source')
-    inherited = products.verify_prepared(native_directory)
-    binaries = products.native_products(native_directory)
+    binaries, inherited = native_products(native_directory, 'rust')
     for path in binaries.values():
         path.chmod(0o700)
     materials = {name: file_identity(ROOT / name) for name in dict.fromkeys((*selected_recipe(ROOT), *MATERIALS,
@@ -191,7 +187,7 @@ def qualify(native_directory: Path, output: Path):
         for name, expected in recipe.items():
             data = read_file(ROOT / name)
             require(expected == {'digest': digest(data), 'size': len(data)}, 'rust-http-input-compiler-recipe-drift')
-        require(source_identity(ROOT) == before and products.verify_prepared(native_directory) == inherited
+        require(source_identity(ROOT) == before and native_products(native_directory, 'rust')[1] == inherited
             and {name: file_identity(ROOT / name) for name in materials} == materials
             and [tool_identity(path, name) for name, path in sorted(paths.items())] == tools
             and time.monotonic() < commands.deadline, 'rust-http-input-final-input-integrity')
@@ -207,10 +203,10 @@ def qualify(native_directory: Path, output: Path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--native-products', type=Path, required=True)
+    parser.add_argument('--native-qualification', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args(argv)
-    print(json.dumps({'status': qualify(args.native_products, args.output)['status'], 'signedQualification': False}))
+    print(json.dumps({'status': qualify(args.native_qualification, args.output)['status'], 'signedQualification': False}))
     return 0
 
 

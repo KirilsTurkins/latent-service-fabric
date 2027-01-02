@@ -937,15 +937,23 @@ CHECKPOINT_VALIDATION = '''    private void validateCheckpointCallers() {
         // zero bound uses the induction variable directly. Both forms preserve
         // the direction of the rank; equality and subtraction guards do not.
         int induction = branch.getOperand().getIndex();
+        int testedStep = -1;
         org.teavm.model.Instruction comparison = definitions[induction];
         if (comparison instanceof org.teavm.model.instructions.BinaryInstruction) {
             org.teavm.model.instructions.BinaryInstruction compare =
                     (org.teavm.model.instructions.BinaryInstruction) comparison;
-            if (compare.getOperation() != org.teavm.model.instructions.BinaryOperation.COMPARE_GREATER
-                    || compare.getOperandType() != org.teavm.model.instructions.NumericOperandType.INT
-                    || compare.getBasicBlock() != head) return false;
+            if (compare.getOperandType() != org.teavm.model.instructions.NumericOperandType.INT
+                    || compare.getBasicBlock() != head
+                    || !progressInstructionPrecedes(compare, branch, dominators)) return false;
+            if (compare.getOperation() != org.teavm.model.instructions.BinaryOperation.COMPARE_GREATER) {
+                // A zero test can consume the result of a pre-increment or
+                // pre-decrement in the header. Require that very SSA value
+                // on every returning edge, never a reset or a second step.
+                if (!progressUnitStep(compare, definitions, dominators, increasing)) return false;
+                testedStep = induction;
+            }
             induction = compare.getFirstOperand().getIndex();
-            if (inclusive) {
+            if (inclusive && testedStep < 0) {
                 org.teavm.model.Instruction bound = definitions[compare.getSecondOperand().getIndex()];
                 if (!(bound instanceof org.teavm.model.instructions.IntegerConstantInstruction)
                         || bound.getBasicBlock() != head
@@ -956,6 +964,7 @@ CHECKPOINT_VALIDATION = '''    private void validateCheckpointCallers() {
         }
         org.teavm.model.Instruction origin = definitions[induction];
         if (origin instanceof org.teavm.model.instructions.GetFieldInstruction) {
+            if (testedStep >= 0) return false;
             if (comparison != origin && !progressInstructionPrecedes(origin, comparison, dominators)) return false;
             return finiteFieldCountedLoop(program, graph, loops, dominators, loop, definitions, places,
                     (org.teavm.model.instructions.GetFieldInstruction) origin, continuation, increasing);
@@ -969,10 +978,16 @@ CHECKPOINT_VALIDATION = '''    private void validateCheckpointCallers() {
                 org.teavm.model.Instruction value = definitions[edge.getValue().getIndex()];
                 if (!insideProgressLoop(loops, loop, edge.getSource().getIndex())) {
                     if (insideProgressLoop(loops, loop, places[edge.getValue().getIndex()])) return false;
+                    // The initial step executes before the first test.
+                    // Subsequent steps start on the safe side of zero.
+                    if (testedStep >= 0 && (!(value instanceof org.teavm.model.instructions.IntegerConstantInstruction)
+                            || ((org.teavm.model.instructions.IntegerConstantInstruction) value).getConstant()
+                                    == (increasing ? Integer.MAX_VALUE : Integer.MIN_VALUE))) return false;
                     ++outside;
                 } else {
                     if (edge.getSource() != head && !dominators.dominates(continuation,
                             edge.getSource().getIndex())) return false;
+                    if (testedStep >= 0 && edge.getValue().getIndex() != testedStep) return false;
                     if (!(value instanceof org.teavm.model.instructions.BinaryInstruction)) return false;
                     org.teavm.model.instructions.BinaryInstruction update =
                             (org.teavm.model.instructions.BinaryInstruction) value;

@@ -74,6 +74,12 @@ def stage_native(products, destination, expected=None):
     return binaries
 
 
+def staged_unchanged(products, identity):
+    """Check all executed copies against the original qualification after use."""
+    return identity['nativeProducts'] == {
+        name: file_identity(path, 512 * 1024 * 1024) for name, path in products.items()}
+
+
 def capture(root: Path) -> dict:
     app = create(root / 'application', 'greeting')
     sdk = (app / 'sdk-lock.json').read_bytes()

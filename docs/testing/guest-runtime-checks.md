@@ -25,9 +25,30 @@ A skipped job says nothing about the changed path.
 | C | `test_c_timed_runtime` | [Ordinary waits and sleep](../../.github/workflows/c-timed-runtime.yml) cover the clock, timeout and wake paths. [Guest authoring](../../.github/workflows/c-guest-authoring.yml) also covers standard facilities and filesystem refusals. |
 | Rust | `test_rust_timer_source_controls`, `test_rust_dependency_matrix` | Use [compatibility and dependency builds](../../.github/workflows/rust-capsule-authoring.yml) for Cargo changes. For a worker that drives HTTP, check both [callback progress and worker retirement](rust-owned-thread-source.md). |
 | Go | `test_go_managed_timers`, `test_go_timer_overlap` | Check timer reset, stop, expiry and queued work against the [activation model](../runtime/go-activation.md). Use [the upstream probe and private dependency jobs](../../.github/workflows/go-guest.yml) for compiler and module changes. |
-| TypeScript | `test_typescript_borrow_controls`, `test_typescript_fetch_buffered_current` | [Guest qualification](../../.github/workflows/typescript-guest.yml) separates signed borrow release, published and buffered Fetch, stream reachability and runtime retirement. Exercise cancellation while the body or a timer is outstanding. |
-| Java | `test_java_http_fibers`, `test_java_retained_fibers` | Check the [public provider and fiber assembly](../../.github/workflows/java-guest-feasibility.yml) and [HTTP fiber lifecycle](java-http-fiber-lifecycle.md). Exercise a failed request and a second invocation on the same tenant. |
+| TypeScript | `test_typescript_borrow_current`, `test_typescript_fetch_buffered_current` | [Guest qualification](../../.github/workflows/typescript-guest.yml) separates signed borrow release, published and buffered Fetch, stream reachability and runtime retirement. Exercise cancellation while the body or a timer is outstanding. |
+| Java | `test_java_http_fibers`, `test_java_scheduled_library` | Check the [public provider and fiber assembly](../../.github/workflows/java-guest-feasibility.yml), [scheduled library](../../.github/workflows/java-scheduled-development.yml) and [HTTP fiber lifecycle](java-http-fiber-lifecycle.md). Exercise a failed request and a second invocation on the same tenant. |
 | .NET | `test_dotnet_managed_capacity`, `test_dotnet_managed_timers` | Use [ordinary runtime, published tasks and root return](../../.github/workflows/dotnet-guest.yml). Reach the continuation after a wait, observe cancellation and check that used capacity becomes available again. |
+
+## Reuse the matching build
+
+For checks that accept `--native-qualification`, use the normal template
+qualification for that language from the same checkout. Keep the whole
+directory, including its source inventory, companion packages, node receipt
+and five executables. If the run kept the executables separately,
+[export the bundle](../../tools/qualify_sdk_scratch.py) with
+`--export-bundle`, `--language`, `--native-qualification`,
+`--native-directory` and a fresh `--output` directory. A dependency
+qualification has different inputs.
+
+The [TypeScript checks](../../tools/qualify_typescript_dependencies.py)
+use the maintained TypeScript dependency build. For Fetch and resource
+callbacks, keep the import engine and source splicer from the same workflow
+run in separate `engine` and `splicer` directories, including their receipts.
+The [Java HTTP checks](java-http-fiber-lifecycle.md) build their own tools.
+
+For .NET blocking waits, use the [finite wait check](../../tools/qualify_dotnet_finite_waits.py)
+with the managed template bundle and the pinned compiler directory.
+Add `--aggregate` to exercise the `Task.WaitAll` cases.
 
 ## Check the runtime boundary
 

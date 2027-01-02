@@ -31,7 +31,7 @@ zero. Each peer closed and all four nodes shut down cleanly.
 
 ## Choose a concurrency check
 
-The [ordinary client suite](evidence/rust-wasi-http-signed-2026-10-21.json)
+The [ordinary client suite](rust-wasi-http-runtime.md#verify-an-installed-build)
 covers pending I/O, cancellation, partial bodies, early drop, grants, redirects
 and uncertain POST delivery. A guest dropping a response still needs the
 provider to finish physical cleanup.

@@ -57,10 +57,17 @@ and the Release build's disabled debugger and Weval settings.
 ## Check the runnable result
 
 The [TypeScript guest workflow](../../.github/workflows/typescript-guest.yml)
-links the Promise and clock engine, combines the selected async imports with
-the source-built splicer and packages the verified products for offline use.
-Inspect the library and engine receipts independently. A completed link
-alone cannot verify an application's callback behavior.
+builds the compiler splicer once for both the clock engine and the engine
+with asynchronous imports. Only the latter is packaged for offline use.
+Keep the library, engine and compiler receipts together. Elapsed build time
+is excluded from the library identity so identical builds can be compared.
+
+When compiling an explicit native profile with
+[typescript_capsule.py](../../tools/typescript_capsule.py), pass both
+`--runtime-engine` and `--runtime-engine-receipt`, plus `--runtime-splicer`
+and `--runtime-splicer-receipt` from the same build. The last two select the
+`splicer/` directory and its sibling `splicer-input.json`. The ordinary
+synchronous profile needs none of these inputs.
 
 Run [pending Promise retirement](../testing/typescript-runtime-retirement.md)
 and [published Fetch clients](../testing/typescript-published-fetch.md) on

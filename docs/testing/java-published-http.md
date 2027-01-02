@@ -18,6 +18,6 @@ check that handler state and pending work are local to the original Store.
 Use the [fiber checks](java-http-fiber-lifecycle.md) for progress and
 cancellation while headers or a body are held.
 
-The [replay workflow](../../.github/workflows/java-published-http-replay.yml)
-uses existing inputs. When the application, compiler or provider has changed,
-select a fresh build for the changed part.
+The [Java guest workflow](../../.github/workflows/java-guest-feasibility.yml)
+runs the published clients with the current native runtime and compiler
+cache. It checks the source identities of the selected native products.

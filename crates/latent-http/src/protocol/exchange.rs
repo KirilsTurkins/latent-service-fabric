@@ -8,7 +8,6 @@ use http::{
     Request, Uri,
 };
 use http_body_util::BodyExt;
-use std::sync::atomic::Ordering;
 
 pub(super) async fn run(
     inner: &Inner,
@@ -44,7 +43,7 @@ pub(super) async fn run(
     let network::Network::Http(connection) = connection.resource() else {
         return Err(HttpError::ConnectionFailed.into());
     };
-    connection.wrote.store(false, Ordering::Release);
+    connection.status.begin();
     scope.checkpoint()?;
     before_write()?;
     let sender = &mut connection.sender;
@@ -53,6 +52,7 @@ pub(super) async fn run(
             .send_request(request)
             .await
             .map_err(|_| HttpError::ConnectionFailed)?;
+        connection.status.check_head()?;
         let status = response.status().as_u16();
         let mut headers = Vec::with_capacity(response.headers().len());
         let mut size = 0usize;
@@ -102,7 +102,7 @@ pub(super) async fn run(
         .await
         .and_then(|r| r)
         .and_then(|r| r);
-    let started = connection.wrote.load(Ordering::Acquire);
+    let started = connection.status.wrote();
     // The protocol profile closes each physical connection after its response.
     // No waiter or remote side effect is mistaken for an idle client resource.
     result.map_err(|error| ProtocolFailure {

@@ -119,8 +119,6 @@ pub(crate) struct SharedRuntime {
     pub(crate) invocation_input_observer: InvocationInputObserver,
     #[cfg(feature = "development-test-host")]
     development_trap_observer: crate::development_trap_observer::DevelopmentTrapObserver,
-    #[cfg(feature = "development-test-host")]
-    development_join_cause: crate::development_trap_observer::DevelopmentJoinCauseObserver,
     preparation_context: Arc<PreparationContext>,
 }
 impl SharedRuntime {
@@ -212,8 +210,6 @@ impl SharedRuntime {
                 crate::development_trap_observer::DevelopmentTrapObserver::for_engine_configuration(
                     config.development_numeric_trap_observation,
                 ),
-            #[cfg(feature = "development-test-host")]
-            development_join_cause: Default::default(),
             preparation_context,
             compiler,
         })
@@ -260,21 +256,6 @@ impl WasmtimeBackend {
         &self,
     ) -> Result<crate::DevelopmentTrapGuard<'_>, PlatformError> {
         self.shared.development_trap_observer.arm()
-    }
-
-    /// Explicit test-host arming for one of three closed diagnostic activations.
-    /// The caller supplies the actual signed component digest and exact export.
-    #[cfg(feature = "development-test-host")]
-    pub fn arm_development_join_cause_observation(
-        &self,
-        activation: &str,
-        component: &str,
-        contract: &str,
-        export: &str,
-    ) -> Result<crate::DevelopmentJoinCauseGuard<'_>, PlatformError> {
-        self.shared
-            .development_join_cause
-            .arm(activation, component, contract, export)
     }
 
     /// Bounded stage observations that do not retain a runtime owner.
@@ -627,17 +608,6 @@ impl WasmtimeBackend {
         let contained_execution_started = self.shared.clock.monotonic_now();
         let host_state_guard = self.shared.resources.host_state();
         let store_guard = self.shared.resources.store();
-        #[cfg(feature = "development-test-host")]
-        let development_join_claim = self.shared.development_join_cause.claim(
-            &request.activation.activation_id.0,
-            runtime
-                .descriptor
-                .metadata
-                .get("component-digest")
-                .map(String::as_str),
-            &request.activation.target.contract.0,
-            &request.activation.target.function.0,
-        );
         let mut store = self.invocation_store(
             sample,
             request,
@@ -685,10 +655,6 @@ impl WasmtimeBackend {
         if let Err(error) = &call_result {
             crate::rust_thread_fault::record(&runtime.threading, error);
         }
-        #[cfg(feature = "java-checkpoint-gc-trap-diagnostic")]
-        if let Err(error) = &call_result {
-            crate::java_checkpoint_gc_fault::record(&runtime.threading, error);
-        }
         // Wasmtime 47's safe dynamic call completes canonical ABI post-return
         // before resolving, including propagation of post-return traps.
         let component_post_return_started = Instant::now();
@@ -701,18 +667,6 @@ impl WasmtimeBackend {
         )
         .unwrap_or(u64::MAX);
         let codec_capacity_error = output.finish_lift(call_result.is_ok()).err();
-        #[cfg(feature = "development-test-host")]
-        self.shared.development_join_cause.capture(
-            development_join_claim,
-            call_result.is_ok(),
-            codec_capacity_error.is_none(),
-            &function.results,
-            if call_result.is_ok() && codec_capacity_error.is_none() {
-                output.as_slice()
-            } else {
-                &[]
-            },
-        );
         #[cfg(feature = "development-test-host")]
         self.shared
             .development_trap_observer

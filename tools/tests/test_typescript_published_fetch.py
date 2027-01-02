@@ -1,5 +1,4 @@
 """Source/receipt refusals; these do not replace actual native qualification."""
-from copy import copy, deepcopy
 from contextlib import closing
 import json
 from pathlib import Path
@@ -7,10 +6,8 @@ import tempfile
 import socket
 import time
 import unittest
-import zipfile
 
 from tools import qualify_typescript_published_fetch as qualify
-from tools import typescript_fetch_replay_inputs as inputs
 from tools import typescript_published_fetch_fixture as fixture
 from tools.phase2_operator_process import WorkflowError
 from tools.standard_http.peer import Peer
@@ -37,36 +34,6 @@ class PublishedFetchTests(unittest.TestCase):
         self.assertEqual(qualify.base.OWNER_LIMITS['tasks'],16)
         self.assertEqual(qualify.base.OWNER_LIMITS['queuedWork'],16)
 
-    def test_owner_dimension_probes_change_only_their_named_original_ceiling(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            for probe,key,value in [('task-only','tasks',64),('queue-only','queuedWork',64),('native-only','nativeOwners',256)]:
-                path=Path(temporary)/(probe+'.json')
-                original={'providers':{'activationRuntime':{'limits':dict(qualify.base.OWNER_LIMITS)}}}
-                path.write_text(json.dumps(original))
-                self.assertEqual(qualify.owner_probe_configuration(path,probe),{**qualify.base.OWNER_LIMITS,key:value})
-                self.assertEqual(json.loads(path.read_bytes())['providers']['activationRuntime']['limits'],{**qualify.base.OWNER_LIMITS,key:value})
-            path=Path(temporary)/'unknown.json';path.write_text(json.dumps(original));before=path.read_bytes()
-            with self.assertRaisesRegex(WorkflowError,'probe-selection'):
-                qualify.owner_probe_configuration(path,'arbitrary-profile')
-            self.assertEqual(path.read_bytes(),before)
-
-    def test_owner_probe_is_separate_bounded_and_preserves_every_other_node_setting(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            path=Path(temporary)/'config.json'
-            original={'providers':{'activationRuntime':{'limits':dict(qualify.base.OWNER_LIMITS)}},
-                'execution':{'maximumWallTimeMillis':120000},'budgetProfile':{'maximumOutboundRequests':1}}
-            path.write_text(json.dumps(original))
-            changed=qualify.owner_probe_configuration(path)
-            self.assertEqual(changed,{**qualify.base.OWNER_LIMITS,'tasks':64,'queuedWork':64,'nativeOwners':256})
-            actual=json.loads(path.read_bytes())
-            actual['providers']['activationRuntime']['limits']=dict(qualify.base.OWNER_LIMITS)
-            self.assertEqual(actual,original)
-            with self.assertRaisesRegex(WorkflowError,'original-limits'):
-                qualify.owner_probe_configuration(path)
-        self.assertEqual(qualify.base.OWNER_LIMITS['tasks'],16)
-        self.assertEqual(qualify.base.OWNER_LIMITS['queuedWork'],16)
-        self.assertEqual(qualify.base.OWNER_LIMITS['nativeOwners'],64)
-
     def test_failed_client_is_recorded_as_failure_and_never_relabelled_success(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temporary:
@@ -87,22 +54,6 @@ class PublishedFetchTests(unittest.TestCase):
         self.assertIn(b"labels.get(error.message) ?? 'unknown'",fixture.MAIN)
         self.assertNotIn(b'${error.message}',fixture.MAIN)
         self.assertEqual(qualify.VECTORS[0],('ky-json',0,'/conformance/json','ky:'))
-
-    def test_artifact_run_head_is_distinct_from_exact_compiled_pull_request_merge(self):
-        identity,size,sha=inputs.ARTIFACTS['engine']
-        metadata={'id':identity,'size_in_bytes':size,'digest':'sha256:'+sha,'expired':False,
-                  'workflow_run':{'id':inputs.RUN,'head_sha':inputs.RUN_HEAD}}
-        inputs.artifact_metadata(metadata,identity,size,sha)
-        self.assertNotEqual(inputs.SOURCE,inputs.RUN_HEAD)
-        self.assertEqual(inputs.MERGE_PARENTS[1],inputs.RUN_HEAD)
-        for key,value in (('id',identity+1),('size_in_bytes',size+1),('digest','sha256:'+'0'*64),('expired',True)):
-            changed=deepcopy(metadata); changed[key]=value
-            with self.subTest(key=key),self.assertRaises(WorkflowError):
-                inputs.artifact_metadata(changed,identity,size,sha)
-        for key,value in (('id',inputs.RUN+1),('head_sha',inputs.SOURCE)):
-            changed=deepcopy(metadata); changed['workflow_run'][key]=value
-            with self.subTest(key=key),self.assertRaises(WorkflowError):
-                inputs.artifact_metadata(changed,identity,size,sha)
 
     def test_caller_uses_original_global_clients_and_original_world_limits(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -148,27 +99,6 @@ class PublishedFetchTests(unittest.TestCase):
         self.assertIn("error.message === 'lsf-fetch-buffered-v1:unsupported:response-status-text'", fixture.CLIENT)
         self.assertNotIn('throwHttpErrors: false', fixture.CLIENT)
         self.assertNotIn('ignoreResponseError: true', fixture.CLIENT)
-
-    def test_fixed_archive_members_reject_duplicate_unsafe_and_missing_inputs(self):
-        entries = [zipfile.ZipInfo('engine.wasm'), zipfile.ZipInfo('engine-input.json')]
-        for item in entries: item.file_size=8
-        self.assertEqual(inputs.members('engine', entries), entries)
-        for invalid in (entries[:1], entries+[copy(entries[0])]):
-            with self.assertRaises(WorkflowError): inputs.members('engine', invalid)
-        for field, value in (('external_attr',0o120777 << 16), ('flag_bits',1), ('file_size',0), ('file_size',193*1024**2)):
-            invalid = deepcopy(entries); setattr(invalid[0],field,value)
-            with self.subTest(field=field,value=value), self.assertRaises(WorkflowError):
-                inputs.members('engine',invalid)
-        invalid=[zipfile.ZipInfo('splicer/../escape'),zipfile.ZipInfo('splicer-input.json')]
-        for item in invalid: item.file_size=8
-        with self.assertRaises(WorkflowError): inputs.members('splicer',invalid)
-
-    def test_native_inputs_reject_fabricated_current_receipts_before_using_binaries(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary)
-            (root/'qualification.json').write_text(json.dumps({'status':'passed','source':'current'}))
-            with self.assertRaisesRegex(WorkflowError,'original-normal-preimage'):
-                inputs.native_inputs(root)
 
     def test_peer_requires_all_six_exact_authorized_contacts(self):
         self.assertEqual([row[1] for row in qualify.VECTORS], [0,1,2,3,4,0])

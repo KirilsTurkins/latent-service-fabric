@@ -144,7 +144,6 @@ candidate reaches the same bounded normal parent Clang command; the gate record
 is only a pre-Clang decision, not component acceptance. It selects no compiler
 SDK or alternate application. Existing FULL/O2, native EH/SjLj, 64KiB stack, 64MiB
 maximum memory and the 7654321-byte function parser limit remain unchanged.
-The new JVM cost controls and actual public observation are still unexecuted.
 
 ### Non-suspendable progress classification
 
@@ -157,21 +156,25 @@ codes. An excluded cycle without a supported finite argument refuses with
 `java-checkpoint-nonsuspendable-progress-741`; fuel exhaustion is not its proof.
 Managed loops outside these contexts keep the existing checkpoint transformation.
 
-The generic rule uses a reducible CFG, including exceptional edges, and SSA
-induction. Every entry supplies a signed `int`; every backedge must supply
-exactly `i + 1`; the dominating continuation test is signed `i < limit`, or
-`i <= constant` with a constant strictly below `Integer.MAX_VALUE`.
-For the strict comparison, the limit may be an array length or a getter
-recomputed at the header. Both supported comparisons keep the rank
-`Integer.MAX_VALUE - (long) i` decreasing on every cycle because neither admits
-a cycle at `Integer.MAX_VALUE`. Dynamic inclusive bounds and the inclusive
-maximum-integer boundary remain refused. Header exception paths cannot
-bypass that test, and a body backedge must be dominated by its continuation.
-The increment on a traversed backedge cannot wrap. Mutable
-flag polling, reset/bypassed updates, unsupported exception cycles and unknown
-recursive call components do not acquire this argument. No package name is an
-approval, and calls/inner cycles require their own argument. After removing only
-ranked backedges, a separate acyclicity check rejects residual cycles, including
+The compiler checks a reducible control-flow graph, including exceptional
+edges. A signed integer counter must advance by one on every backedge or
+decrease by one on every backedge. The continuation test compares the
+counter to a signed bound in the direction of travel. An inclusive test
+requires a constant below `Integer.MAX_VALUE` for increments or above
+`Integer.MIN_VALUE` for decrements. A strict bound can be computed at the
+header, for example from an array length. The remaining distance to the
+integer limit decreases on each cycle.
+
+A zero test can also use the updated value directly, as in `while (--i >= 0)`.
+The first step must start from a constant that cannot wrap. Every backedge
+must carry the exact update used by the test. The next step therefore starts
+on the safe side of zero. The continuation must dominate any returning body
+edge, and an exception in the header cannot bypass the test.
+
+The compiler rejects mutable flag polling, reset or bypassed updates,
+unsupported exception cycles and unknown recursion. Calls and inner loops
+each require their own progress check. After removing only the proven
+backedges, a separate acyclicity check rejects remaining cycles, including
 self-edges not enumerated by the pinned loop finder. Existing C `DelegateTo`
 wrappers must have one reachable static sibling with a compatible signature;
 that body is analyzed in the same context. The C object/array header aliases
@@ -285,30 +288,26 @@ service-discovered extensions, the generated identity assignment, and inclusive
 loop boundaries with the actual C frontend. It is separate from the earlier
 analysis-only context control and does not qualify a worker component or guest.
 
-#### Executable qualification and evidence boundary
+#### Run the compiler checks
 
-The existing context control covers checkpoint-absent initializer and unmanaged
-polling negatives, counted/managed positives, and the original GC array body
-versus altered-body/layout controls. Run `41223241737`, job `124601967665`, at
-source `9e7746600ced8c200638eee1c57e013b79f37ebc` passed ten Python source/acquisition
-checks and both original/corrected JVM controls. Its retained `result.json`
-records `status: passed`, both context markers, and both eight-case real
-C-frontend markers; the selected private JAR preserves the other 1,874 entries.
-This supersedes the earlier statement that those controls were unexecuted.
+The context control checks initializers and unmanaged polling, counted
+loops, and the original GC array body against altered bodies and layouts.
+The header-step cases exercise both directions and reject zero increments,
+steps in the wrong direction, first-step overflow and reset backedges.
 
-The current `CheckpointCompilerControl` expands the real frontend to twenty
-cases per mode. Six corrected cases must reach analysis completion: finite array
+The `CheckpointCompilerControl` fixture runs twenty real frontend
+cases per mode. Six corrected cases must reach analysis completion. They cover finite array
 initialization, managed polling outside excluded contexts, finite unmanaged
 counting, nested counted loops, a changing signed bound, and a strict near-maximum
-integer bound. Fourteen must refuse with the owned progress diagnostic: direct,
-transitive and virtual initializer polling; method/class unmanaged polling;
-self/mutual recursion; wrapping or reset induction; exception retries bypassing
-the update; an unbounded inner loop; and the three altered-runtime controls.
+integer bound. The other fourteen must refuse with the progress diagnostic.
+They cover direct, transitive and virtual initializer polling, unmanaged polling,
+recursion, wrapping or reset counters, exceptional retries that bypass the
+update, unbounded inner loops and three altered runtime inputs.
 The original compiler must reach analysis completion for all twenty, exposing
 the missing refusal rather than executing any of the fixture initializers.
 Independent Python checks bind the complete case inventory to the exact marker.
 
-Use the repository-pinned JDK and Python dependencies from the repository root:
+Run the checks from the repository root with the pinned JDK and Python dependencies.
 
 ```sh
 python3 -m pip install --requirement tools/requirements.lock

@@ -4,7 +4,6 @@ Producer receipts/XML below are explicitly synthetic controller fixtures. Only
 the future immutable successful GitHub tuple may admit a real compiler.
 """
 import copy
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,22 +25,6 @@ from tools.java_guest import llvm_ssa_producer as producer, llvm_ssa_results as 
 from tools.ci_lane_inventory import workflow_model
 from tools.build_observation import build_environment
 from tools.build_process import run_bounded_result
-
-
-from tools.tests.test_sdk_scratch_qualification import historical_security_actions
-
-
-def historical_checkout(value):
-    """Authenticate the current action before the exact historical pin inverse."""
-    value = historical_security_actions(value)
-    prefix = 'KirilsTurkins/lsf-checkout@'
-    current = prefix + '4d310727149d3abacc52b5dcb0a1c4d18b345d13'
-    previous = prefix + 'c3024dfac542bb46ebccc7829ddf1f95e0be8da9'
-    if type(value) is bytes:
-        prefix, current, previous = (item.encode('ascii') for item in (prefix, current, previous))
-    if type(value) not in (str, bytes) or not value.count(current) or value.count(prefix) != value.count(current):
-        raise AssertionError('historical-workflow-exact-current-checkout-required')
-    return value.replace(current, previous)
 
 
 class LlvmSsaConsumer(unittest.TestCase):
@@ -75,93 +58,27 @@ class LlvmSsaConsumer(unittest.TestCase):
             consumer.body_inventory(prefix + functions + code
                                     + section(0, b'\4name' + section(1, duplicate)))
 
-    def test_original_public_job_defaults_and_complete_command_recipe_remain_exact(self):
-        model = workflow_model(historical_checkout((patch.ROOT / '.github/workflows/java-guest-feasibility.yml').read_text()))
-        job = copy.deepcopy(model['jobs']['public-fiber-assembly'])
-        from tools.tests.test_java_scratch_wiring import historical_gradle_transport
-        historical_gradle_transport(job, 3)
-        from tools.tests.qualification_selection import unwrap_tooling_gate
-        unwrap_tooling_gate(self, job)
-        # Invert ONLY the explicit R8 additions before the original R7/default
-        # preservation oracle below. Every removed route/pin is asserted first.
-        self.assertEqual(model['on']['workflow_dispatch']['inputs']['public_fiber_private_scalar_llvm'], {
-            'description': 'Compiler-only public fixture using the independently qualified private-scalar backend',
-            'type': 'boolean', 'default': False})
-        self.assertEqual(job['if'], "${{ github.event_name == 'workflow_dispatch' && (inputs.public_fiber_assembly || inputs.public_fiber_derived_llvm || inputs.public_fiber_private_scalar_llvm) }}")
-        job['if'] = "${{ github.event_name == 'workflow_dispatch' && (inputs.public_fiber_assembly || inputs.public_fiber_derived_llvm) }}"
-        mode = job['steps'][0]
-        self.assertEqual(mode['env'].pop('PUBLIC_FIBER_PRIVATE_SCALAR_LLVM'), '${{ inputs.public_fiber_private_scalar_llvm }}')
-        for clause in ("        or os.environ.get('PUBLIC_FIBER_PRIVATE_SCALAR_LLVM', 'false') not in ('true', 'false')\n",
-                "        or (os.environ['PUBLIC_FIBER_DERIVED_LLVM'] == 'true' and os.environ.get('PUBLIC_FIBER_PRIVATE_SCALAR_LLVM', 'false') == 'true')\n"):
-            self.assertEqual(mode['run'].count(clause), 1)
-            mode['run'] = mode['run'].replace(clause, '', 1)
-        selected = "if os.environ['PUBLIC_FIBER_DERIVED_LLVM'] == 'true' or os.environ.get('PUBLIC_FIBER_PRIVATE_SCALAR_LLVM', 'false') == 'true':"
-        self.assertEqual(mode['run'].count(selected), 1)
-        mode['run'] = mode['run'].replace(selected, "if os.environ['PUBLIC_FIBER_DERIVED_LLVM'] == 'true':", 1)
-        added = {'Install the same prerequisites for the separately admitted private-scalar backend',
-                 'Compile the unchanged public C with the independently qualified backend'}
-        self.assertEqual(sum(s.get('name') in added for s in job['steps']), 2)
-        job['steps'] = [s for s in job['steps'] if s.get('name') not in added]
-        for step in job['steps']:
-            if step.get('name') in {'Install only the same pinned normal public component compiler',
-                                   'Prepare only the unchanged public fibers and original JDK controls'}:
-                self.assertEqual(step['if'], '${{ !inputs.public_fiber_derived_llvm && !inputs.public_fiber_private_scalar_llvm }}')
-                step['if'] = '${{ !inputs.public_fiber_derived_llvm }}'
-        for suffix in ('producer-run.json', 'producer-job.json', 'producer-artifact.json', 'derived-sdk-manifest.json',
-                       'products/NOTICE', 'products/LLVM-LICENSE.txt', 'products/LLVM-PATCH.json',
-                       'products/LLVM-PRIVATE-STORES.json'):
-            line = '${{ runner.temp }}/java-llvm-private-stores-inputs/' + suffix + '\n'
-            self.assertEqual(job['steps'][-1]['with']['path'].count(line), 1)
-            job['steps'][-1]['with']['path'] = job['steps'][-1]['with']['path'].replace(line, '', 1)
-        self.assertEqual(model['on']['workflow_dispatch']['inputs']['public_fiber_derived_llvm'], {
-            'description': 'Compiler-only public fixture using one qualified source-bound LLVM candidate',
-            'type': 'boolean', 'default': False})
-        self.assertEqual(job.pop('permissions'), {'contents': 'read', 'actions': 'read'})
-        self.assertEqual(job['if'], "${{ github.event_name == 'workflow_dispatch' && (inputs.public_fiber_assembly || inputs.public_fiber_derived_llvm) }}")
-        job['if'] = "${{ github.event_name == 'workflow_dispatch' && inputs.public_fiber_assembly }}"
-        first = job['steps'][0]
-        self.assertEqual(first['env'].pop('PUBLIC_FIBER_DERIVED_LLVM'), '${{ inputs.public_fiber_derived_llvm }}')
-        clause = "        or os.environ['PUBLIC_FIBER_DERIVED_LLVM'] not in ('true', 'false')\n"
-        self.assertEqual(first['run'].count(clause), 1)
-        first['run'] = first['run'].replace(clause, '', 1)
-        stamp = ("if os.environ['PUBLIC_FIBER_DERIVED_LLVM'] == 'true':\n"
-                 "    if (os.environ.get('GITHUB_EVENT_NAME') != 'workflow_dispatch'\n"
-                 "            or os.environ.get('GITHUB_REF') != 'refs/heads/feat/java-llvm-ssa-consumer-20261025'):\n"
-                 "        raise SystemExit('derived LLVM public compiler requires its explicit feature ref')\n"
-                 "    import time\n"
-                 "    with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:\n"
-                 "        output.write('LSF_JAVA_LLVM_PUBLIC_STARTED=' + str(int(time.time())) + '\\n')\n")
-        self.assertEqual(first['run'].count(stamp), 1)
-        first['run'] = first['run'].replace(stamp, '', 1)
-        defaults = {'Install only the same pinned normal public component compiler',
-                    'Prepare only the unchanged public fibers and original JDK controls'}
-        additions = {'Install the same public compiler prerequisites for the qualified LLVM candidate',
-                     'Compile only the same public fixture using its authenticated LLVM candidate'}
-        self.assertEqual(sum(s.get('name') in additions for s in job['steps']), 2)
-        job['steps'] = [s for s in job['steps'] if s.get('name') not in additions]
-        for step in job['steps']:
-            if step.get('name') in defaults:
-                self.assertEqual(step.pop('if'), '${{ !inputs.public_fiber_derived_llvm }}')
-        retention = job['steps'][-1]['with']
-        for suffix in ('java-activation-fibers/compiler-inputs.json',
-                'java-activation-fibers/build/derived-public-products/**',
-                'java-activation-fibers/compiler/public-copy-cost-candidate.json',
-                'java-activation-fibers/compiler/public-wineh-preclang.json',
-                'java-activation-fibers/compiler/public-copy-cost-Capsule.c',
-                'java-activation-fibers/compiler/coroutine-compiler-preparation.json',
-                'java-activation-fibers/build/project/compiler-patch/loaded.json',
-                'java-activation-fibers/build/coroutine-compiler-profile.json',
-                'java-activation-fibers/src/Capsule.java',
-                'java-activation-fibers/wit/service.wit',
-                'java-llvm-public-inputs/producer-run.json', 'java-llvm-public-inputs/producer-job.json',
-                'java-llvm-public-inputs/producer-artifact.json', 'java-llvm-public-inputs/derived-sdk-manifest.json',
-                'java-llvm-public-inputs/products/NOTICE', 'java-llvm-public-inputs/products/LLVM-LICENSE.txt',
-                'java-llvm-public-inputs/products/LLVM-PATCH.json'):
-            line = '${{ runner.temp }}/' + suffix + '\n'
-            self.assertEqual(retention['path'].count(line), 1)
-            retention['path'] = retention['path'].replace(line, '', 1)
-        baseline = hashlib.sha256(json.dumps(job, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
-        self.assertEqual(baseline, '3c135ea421184dccc318ff57ac3cffd2ade8d5270e4646581e25258a674aa28f')
+    def test_public_job_keeps_compiler_modes_explicit_and_separate(self):
+        model = workflow_model((patch.ROOT / '.github/workflows/java-guest-feasibility.yml').read_text())
+        job = model['jobs']['public-fiber-assembly']
+        self.assertEqual(job['needs'], 'tooling-selection')
+        self.assertEqual(job['permissions'], {'contents': 'read', 'actions': 'read'})
+        self.assertIn("github.event_name == 'workflow_dispatch'", job['if'])
+        for option in ('public_fiber_assembly', 'public_fiber_derived_llvm', 'public_fiber_private_scalar_llvm'):
+            selector = model['on']['workflow_dispatch']['inputs'][option]
+            self.assertEqual(selector['type'], 'boolean')
+            self.assertIs(selector['default'], False)
+            self.assertEqual(job['steps'][0]['env'][option.upper()], '${{ inputs.' + option + ' }}')
+        commands = [step for step in job['steps'] if 'tools/qualify_java_fibers.py' in step.get('run', '')]
+        routes = {
+            '!inputs.public_fiber_derived_llvm && !inputs.public_fiber_private_scalar_llvm': (False, False),
+            'inputs.public_fiber_derived_llvm': (True, False),
+            'inputs.public_fiber_private_scalar_llvm': (False, True),
+        }
+        self.assertCountEqual([step['if'] for step in commands], ['${{ ' + test + ' }}' for test in routes])
+        for step in commands:
+            selected = ('--derived-llvm-public' in step['run'], '--private-scalar-llvm-public' in step['run'])
+            self.assertEqual(selected, routes[step['if'][4:-3]])
 
     def test_actual_workflow_selector_refuses_mixed_or_nonboolean_modes_before_acquisition(self):
         model = workflow_model((patch.ROOT / '.github/workflows/java-guest-feasibility.yml').read_text())
@@ -172,22 +89,28 @@ class LlvmSsaConsumer(unittest.TestCase):
         script = '\n'.join(lines[1:-1])
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            cases = [(p, d, s, h) for p in ('true', 'false') for d in ('true', 'false')
+            cases = [(p, d, 'false', s, h) for p in ('true', 'false') for d in ('true', 'false')
                      for s in ('true', 'false') for h in ('true', 'false')]
-            cases += [('true', value, 'false', 'false') for value in ('1', 'True', 'unknown')]
-            for ordinal, (public, derived, scratch, http) in enumerate(cases):
-                with self.subTest(values=(public, derived, scratch, http)):
+            cases += [('true', 'false', 'true', 'false', 'false'),
+                      ('true', 'true', 'true', 'false', 'false')]
+            for value in ('1', 'True', 'unknown'):
+                cases.extend([('true', value, 'false', 'false', 'false'),
+                              ('true', 'false', value, 'false', 'false')])
+            for ordinal, (public, derived, private, scratch, http) in enumerate(cases):
+                with self.subTest(values=(public, derived, private, scratch, http)):
                     target = root / (str(ordinal) + '.env')
                     env = build_environment(root)
                     env.update(PUBLIC_FIBER_ASSEMBLY=public, PUBLIC_FIBER_DERIVED_LLVM=derived,
+                               PUBLIC_FIBER_PRIVATE_SCALAR_LLVM=private,
                                QUALIFY_SCRATCH_REFUSALS=scratch, JAVA_HTTP_SPI=http, GITHUB_ENV=str(target),
                                GITHUB_EVENT_NAME='workflow_dispatch',
                                GITHUB_REF='refs/heads/' + inputs.CONSUMER_BRANCH)
                     result = run_bounded_result([sys.executable, '-B', '-c', script], cwd=root, env=env,
                                                timeout_seconds=5, max_output_bytes=4096)
-                    accepted = public == 'true' and derived in ('true', 'false') and scratch == http == 'false'
+                    accepted = (public == 'true' and scratch == http == 'false'
+                                and (derived, private) in {('false', 'false'), ('true', 'false'), ('false', 'true')})
                     self.assertEqual(result.returncode == 0, accepted)
-                    if accepted and derived == 'true':
+                    if accepted and 'true' in (derived, private):
                         self.assertRegex(target.read_text(), r'^LSF_JAVA_LLVM_PUBLIC_STARTED=[0-9]{10}\n$')
                     else:
                         self.assertFalse(target.exists())

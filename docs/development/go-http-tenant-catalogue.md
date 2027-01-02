@@ -17,7 +17,10 @@ python3 -B -m unittest tools.tests.test_go_catalogue_free_build \
 
 These tests check source capture, isolation and peer behavior. To check a
 signed guest on Linux, follow [the Go HTTP fixture](../../tools/qualify_go_http_tenants.py)
-with the pinned compiler, Bubblewrap and matching native products.
+with the pinned compiler and Bubblewrap. Pass the current Go template
+qualification directory to `--native-qualification`. It must contain the
+source manifest, native binaries, companion builds and signed node receipt.
+Choose a fresh `--output` directory outside the checkout.
 
 The fixture captures Sling `v1.4.0`, Requests `v0.24.3` and a private
 module with a goroutine, a WaitGroup, a timer and embedded content. It

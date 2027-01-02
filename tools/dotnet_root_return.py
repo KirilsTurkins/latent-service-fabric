@@ -1,23 +1,17 @@
-"""Closed NORMAL experiment plus separately selected auxiliary Join-cause build."""
+"""Exercise the normal managed root with tools built from the current source."""
 from __future__ import annotations
 
 from contextlib import ExitStack
-import copy
 import hashlib
 import json
 import math
-import os
 from pathlib import Path, PurePosixPath
 import re
-import shutil
 import shlex
 import sys
-import stat
-import struct
 import subprocess
 import tempfile
 import time
-import zipfile
 
 from tools.build_observation import build_environment
 from tools.build_process_signals import owned_cancellation
@@ -31,10 +25,7 @@ from tools.phase2_operator_process import require, stopped_record
 from tools.phase2_operator_scenario import connect, stop
 from tools.phase3_resource_identity import file_identity
 from tools.phase3_resource_os import Probe
-from tools.phase3_resource_profile import digest as model_digest
 from tools.qualify_resource_tenants import client_for_foreign, signed_inputs
-from tools.qualify_rust_capsules import inputs
-from tools.qualify_sdk_scratch import _prepared_with_inputs
 from tools.resource_tenant_node import (FOREIGN_TOKEN, SUBJECTS, TENANTS,
     provider_idle, require_denied_before_guest, scoped_deployment)
 from tools.rust_capsule_build import Commands
@@ -46,13 +37,6 @@ DATA = 'sdk/dotnet-guest/tests/fixtures/root-return/'
 DATA_FILES = ('Library.cs', 'world.wit', 'Main-insertion.cs.fragment')
 OWNER_CAPS = {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
               'timers': 8, 'results': 8, 'nativeOwners': 8}
-PREREQUISITE = {'run': 40494544599, 'artifact': 12731925685,
-    'head': '3f1fca4f05e053d59fb690144a887712e6eff29c',
-    'checkout': '13319fe76225d59c5720b1384db20d192cfec5c4',
-    'tree': 'd16aa65ad72f5e81334a032691e80be86677df8a',
-    'bytes': 76670714, 'sha256': 'eab2202cc3522f225624a771bc446c26af3a422ae201abae0784bb3c38a0582e'}
-OLD_BUILD = {'bytes': 18189, 'sha256': 'sha256:d5bb6a74b7a9cdd0c5a6e96a0bb32b6a37c0162027538f526936ef8160eeceed'}
-BRANCH = 'test/sdk-dotnet-root-return-20261027'
 STEPS = (('examples', 1, 'node-stop-pending'), ('foreign', 2, 'node-stop-drain'),
     ('examples', 3, 'ac7-handled-fault'), ('foreign', 4, 'ac7-handled-cancel'),
     ('examples', 5, 'ac7-settled-idle'), ('foreign', 6, 'ac7-fresh-b-first'),
@@ -102,99 +86,6 @@ def source_map():
     require(0 < len(rows) <= 16384 and len({r['path'] for r in rows}) == len(rows), 'root-return-git-count')
     require(all(DATA+name in {r['path'] for r in rows} for name in DATA_FILES), 'root-return-real-fixture-git-inputs')
     return rows
-
-
-def extract_prerequisite(archive, output, deadline):
-    require(file_identity(archive, PREREQUISITE['bytes']) == {
-        'bytes': PREREQUISITE['bytes'], 'sha256': 'sha256:'+PREREQUISITE['sha256']}, 'root-return-official-prerequisite')
-    # Bound central metadata BEFORE ZipFile allocates its entry objects.
-    with archive.open('rb') as stream:
-        stream.seek(max(0, PREREQUISITE['bytes']-65557)); tail = stream.read(65557)
-    offset = tail.rfind(b'PK\x05\x06')
-    require(offset >= 0 and len(tail)-offset >= 22, 'root-return-prerequisite-eocd')
-    end = struct.unpack_from('<4s4H2LH', tail, offset)
-    require(end[1:3] == (0, 0) and end[3] == end[4] and 0 < end[4] <= 4096
-        and end[5] <= 4*1024**2 and len(tail)-offset == 22+end[7], 'root-return-prerequisite-central-bound')
-    selected, total, seen = [], 0, set()
-    with zipfile.ZipFile(archive) as source:
-        members = source.infolist()
-        require(len(members) == end[4], 'root-return-prerequisite-count')
-        for item in members:
-            require(time.monotonic() < deadline, 'root-return-original-deadline')
-            path = PurePosixPath(item.filename)
-            require(item.filename and not path.is_absolute() and not any(x in ('', '.', '..') for x in path.parts)
-                and '\\' not in item.filename and ':' not in item.filename and len(item.filename.encode()) <= 512,
-                'root-return-prerequisite-path')
-            key = item.filename.rstrip('/').casefold()
-            mode = item.external_attr >> 16
-            require(key not in seen and not stat.S_ISLNK(mode) and stat.S_IFMT(mode) in (0, stat.S_IFREG, stat.S_IFDIR)
-                and not item.flag_bits & 1 and item.compress_type in (0, 8), 'root-return-prerequisite-type')
-            seen.add(key)
-            require(0 <= item.file_size <= 192*1024**2, 'root-return-prerequisite-file-bound')
-            total += item.file_size
-            require(total <= 512*1024**2, 'root-return-prerequisite-expanded-bound')
-            selected.append((item, path))
-        output.mkdir(mode=0o700)
-        for item, path in selected:
-            require(time.monotonic() < deadline, 'root-return-original-deadline')
-            target = output.joinpath(*path.parts)
-            if item.is_dir():
-                target.mkdir(parents=True, exist_ok=True)
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with source.open(item) as stream:
-                raw = stream.read(item.file_size+1)
-            require(len(raw) == item.file_size, 'root-return-prerequisite-crc-size')
-            with target.open('xb') as stream:
-                stream.write(raw)
-    return {'official': PREREQUISITE, 'members': len(selected), 'expandedBytes': total}
-
-
-def native_process_compatibility():
-    """Exact dated prerequisite identity only; CURRENT execution stays adaptive.
-
-    The reviewed current Windows backoff specializes to the same fixed10ms
-    sleep/deadline behavior on this Linux-only programme. No source is replaced.
-    """
-    raw = read_file(ROOT/'tools/build_process.py', 16384)
-    current = {'bytes': 9432, 'sha256': 'sha256:3e7f5965d8334ea86e5154fa7fa733d2aa99a994c579e59554ab6a7c3549a93a'}
-    original = {'bytes': 9214, 'sha256': 'sha256:3e462a970e23c127a4e6f0964744d31fad763ed4e9f73fb309e3349db3670497'}
-    require({'bytes': len(raw), 'sha256': digest(raw)} == current, 'root-return-current-adaptive-source')
-    initialization = b'    idle_seconds = 0.0001 if os.name == "nt" else 0.01\n'
-    adaptive = (b'            time.sleep(min(idle_seconds, max(0, deadline - time.monotonic())))\n'
-        b'            if os.name == "nt":\n'
-        b'                idle_seconds = min(idle_seconds * 2, 0.01)\n'
-        b'        elif os.name == "nt":\n'
-        b'            idle_seconds = 0.0001\n')
-    previous = b'            time.sleep(min(0.01, max(0, deadline - time.monotonic())))\n'
-    require(raw.count(initialization) == raw.count(adaptive) == 1, 'root-return-adaptive-exact-blocks')
-    inverse = raw.replace(initialization, b'', 1).replace(adaptive, previous, 1)
-    require({'bytes': len(inverse), 'sha256': digest(inverse)} == original, 'root-return-adaptive-whole-inverse')
-    return original, {'current': current, 'datedPrerequisite': original,
-        'wholeSourceSpecializationInverse': True, 'actualExecutionUsesCurrentSource': True,
-        'scope': 'Linux fixed10ms sleep/deadline behavior; not a new Windows qualification'}
-
-
-def original_native(directory):
-    """Current core is unchanged; date the reused host, not a new host build."""
-    current = inputs('dotnet')
-    expected = copy.deepcopy(current)
-    rows = [row for row in current['sdk']['files'] if not row['path'].startswith('tests/fixtures/root-return/')]
-    require(len(current['sdk']['files'])-len(rows) == len(DATA_FILES), 'root-return-native-sdk-only-data-delta')
-    expected['sdk'] = {'files': rows, 'filesDigest': model_digest(rows), 'bytes': sum(r['bytes'] for r in rows)}
-    expected['helpers']['dotnet_guest/build.py'] = OLD_BUILD
-    dated_process, process_compatibility = native_process_compatibility()
-    require(current['helpers']['build_process.py'] == process_compatibility['current'], 'root-return-current-process-input-map')
-    expected['helpers']['build_process.py'] = dated_process
-    native, _companions, original = _prepared_with_inputs(directory, 'dotnet', expected)
-    require(read_json(directory/'source-inputs.json', 16*1024**2) == expected, 'root-return-dated-native-inputs')
-    for binary in native.values():
-        binary.chmod(0o700)  # ONLY the five receipt-authenticated products.
-    return native, {'official': PREREQUISITE, 'authenticated': original,
-        'sourceComposition': {'current': current, 'original': expected,
-            'onlyChanges': [DATA+name for name in DATA_FILES]+['tools/dotnet_guest/build.py', 'tools/build_process.py'],
-            'processCompatibility': process_compatibility},
-        'nativeBuildsPerformed': 0}
 
 
 def fixture(output):
@@ -250,7 +141,7 @@ def stage_probe_sources(compiled, output, binding, *, compiler_returned):
     return names, records
 
 
-def retain_probe_inputs(compiled, output, binding, compiler, *, _join_cause=False):
+def retain_probe_inputs(compiled, output, binding, compiler):
     """Data-only capture inside original build owner, BEFORE its cleanup."""
     outputs = binding['outputs']
     names, records = stage_probe_sources(compiled, output, binding, compiler_returned=True)
@@ -296,12 +187,10 @@ def retain_probe_inputs(compiled, output, binding, compiler, *, _join_cause=Fals
     receipt = {'formatVersion': 1, 'completeActualGeneratedSources': names,
         'files': records, 'diagnosticRewritePerformed': False, 'normalCompilationCount': 1,
         'actualIlcRoot': file_identity(destination/'application.dll', 8*1024**2)}
-    if _join_cause:
-        receipt.update(diagnosticRewritePerformed=True, normalCompilationCount=0, auxiliaryCompilationCount=1)
     write_json(output/'probe-inputs.json', receipt)
 
 
-def retain_probe_failure(compiled, output, *, _join_cause=False):
+def retain_probe_failure(compiled, output):
     """Keep bounded actual generator bytes if a later compiler phase fails.
 
     These are independently generated inputs, NOT a successful AOT product or
@@ -313,7 +202,7 @@ def retain_probe_failure(compiled, output, *, _join_cause=False):
     binding = read_json(receipt, 4*1024**2)
     _names, records = stage_probe_sources(compiled, output, binding, compiler_returned=False)
     write_json(output/'probe-inputs.json', {'formatVersion': 1, 'files': records,
-        'compilerSucceeded': False, 'actualAotBindingConfirmed': False, 'diagnosticRewritePerformed': _join_cause})
+        'compilerSucceeded': False, 'actualAotBindingConfirmed': False, 'diagnosticRewritePerformed': False})
 
 
 def node_configuration(work, releases):
@@ -487,10 +376,8 @@ def signed_node(native, artifact, output, commands, record):
     require(len(record['cases']) == 11 and len(record['grantDenials']) == 4, 'root-return-finite-invocations')
 
 
-def public_admission(output, *, parent_deadline=None):
+def public_admission(output, *, parent_deadline):
     """Only bounded public source/results; never signing keys or node credentials."""
-    if parent_deadline is None:
-        parent_deadline = float(os.environ['LSF_ROOT_RETURN_DEADLINE'])
     public = output/'public'; public.mkdir(mode=0o700)
     candidates = list(output.glob('*.json')) + list(output.glob('node.stderr.txt'))
     for folder in ('logs', 'examples-controls', 'foreign-controls', 'build/logs', 'build/probe-inputs',
@@ -517,59 +404,6 @@ def public_admission(output, *, parent_deadline=None):
         'maximumBytes': PUBLIC_BYTES, 'productExecutionPermission': False})
 
 
-def qualify(output, tools, archive):
-    require(sys.platform == 'linux' and sys.version_info >= (3, 13), 'root-return-linux-python313')
-    require(output != ROOT and ROOT not in output.parents and output not in ROOT.parents, 'root-return-output-ownership')
-    output = fresh(output)
-    parent_deadline = float(os.environ['LSF_ROOT_RETURN_DEADLINE'])
-    require(math.isfinite(parent_deadline) and time.monotonic() < parent_deadline <= time.monotonic()+1320,
-        'root-return-original-absolute-deadline')
-    commands = Commands(ROOT, output, build_environment(output), deadline_seconds=1320, command_seconds=600)
-    commands.deadline = parent_deadline-5  # One reserve, shared by every child phase.
-    record = {'schemaVersion': 'latent.dotnet.root-return.normal.v1', 'status': 'in-progress',
-        'full746Qualified': False, 'fullAC7Qualified': False, 'originalFaultCauseQualified': False,
-        'opaqueCauseQualified': False, 'lateGenerationQualified': False, 'deadlineCancellationQualified': False,
-        'nativeAccountingComplete': False, 'diagnosticRewritePerformed': False, 'nativeBuildCount': 0,
-        'normalComponentBuildCount': 0, 'parentDeadlineMonotonic': parent_deadline, 'cleanupReserveSeconds': 5, 'ownerCaps': OWNER_CAPS, 'programme': list(STEPS)}
-    stage = 'source-before'
-    try:
-        require(not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, timeout=15), 'root-return-clean-source')
-        before = source_map(); write_json(output/'current-git-inputs.json', before)
-        with tempfile.TemporaryDirectory(prefix='lsf-root-return-prerequisite-') as temporary:
-            directory = Path(temporary)/'normal'
-            stage = 'official-prerequisite'
-            record['prerequisiteArchive'] = extract_prerequisite(archive, directory, commands.deadline)
-            native, original = original_native(directory); record['prerequisite'] = original
-            project = fixture(output/'project')
-            captured = inventory(snapshot(project)); (output/'project-inputs.json').write_bytes(captured)
-            stage = 'one-normal-component-build'
-            record['normalComponentBuildCount'] = 1
-            artifact = build(project, output/'build', native['examples/capsule_contracts'], native['examples/package'],
-                'https://github.com/KirilsTurkins/latent-service-fabric', tools=tools, offline=True,
-                _deadline=parent_deadline, _root_return_capture=(retain_probe_inputs, retain_probe_failure))
-            require(read_file(artifact/'source-inputs.json') == captured, 'root-return-normal-capture-identity')
-            stage = 'signed-two-tenant-node'
-            signed_node(native, artifact, output, commands, record)
-            require(original_native(directory)[1] == original, 'root-return-native-prerequisite-changed')
-        stage = 'source-after'
-        require(source_map() == before and not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, timeout=15),
-            'root-return-current-source-changed')
-        require(inventory(snapshot(project)) == captured, 'root-return-project-source-changed')
-        record.update(status='passed', commands=commands.records, invocations=15,
-            actualGeneratedProbe=file_identity(output/'build/probe-inputs.json', 1024**2),
-            normalComponent=file_identity(output/'build/component.wasm', 64*1024**2))
-        write_json(output/'qualified.json', record)
-        public_admission(output)
-        return record
-    except BaseException as error:
-        record.update(status='failed', stage=stage, errorCategory=type(error).__name__, commands=commands.records)
-        write_json(output/'FAILED.json', record)
-        try:
-            public_admission(output)
-        except BaseException:
-            pass  # Preserve the original failure; absent ADMISSION cannot receive qualification.
-        raise
-
 def current_managed_port(artifact):
     """Require the actual current producer; a dated v2 receipt is not its proof."""
     from tools.qualify_dotnet_task_runtime import require_current_task_wait_binding
@@ -580,18 +414,12 @@ def current_managed_port(artifact):
     return port
 
 
-def qualify_current_products(output, tools, source_commit, *, local=False):
+def qualify_current_products(output, tools, source_commit):
     """One fresh normal v3 component, current default products and original calls."""
     from tools.build_observation import resolve_tools, file_identity as tool_identity
     from tools.qualify_java_server_lifecycle_suite import native as build_native
     import tomllib
-    if local:
-        deadline = time.monotonic() + 1320
-    else:
-        require(os.environ.get('GITHUB_EVENT_NAME') == 'push'
-            and os.environ.get('GITHUB_REF') == 'refs/heads/feat/sdk-dotnet-prefetched-readiness-review-20261028',
-            'root-return-current-closed-push')
-        deadline = float(os.environ['LSF_ROOT_RETURN_DEADLINE'])
+    deadline = time.monotonic() + 1320
     require(sys.platform == 'linux' and sys.version_info >= (3, 13), 'root-return-current-linux-python313')
     require(output != ROOT and ROOT not in output.parents and output not in ROOT.parents,
         'root-return-current-output-ownership')
@@ -608,9 +436,9 @@ def qualify_current_products(output, tools, source_commit, *, local=False):
         CARGO_PROFILE_DEV_DEBUG='0', CARGO_PROFILE_TEST_DEBUG='0', CARGO_PROFILE_DEV_DEBUG_ASSERTIONS='true',
         CARGO_PROFILE_TEST_DEBUG_ASSERTIONS='true', CARGO_PROFILE_DEV_OVERFLOW_CHECKS='true',
         CARGO_PROFILE_TEST_OVERFLOW_CHECKS='true', RUSTUP_TOOLCHAIN='1.97.1', RUSTUP_AUTO_INSTALL='0')
-    commands = JoinCauseCommands(ROOT, output, environment, shared, deadline)
+    commands = RootReturnCommands(ROOT, output, environment, shared, deadline)
     record = {'schemaVersion': 'latent.dotnet.root-return.current-products.v1', 'status': 'in-progress',
-        'sourceCommit': source_commit, 'executionOrigin': 'local' if local else 'github-push',
+        'sourceCommit': source_commit, 'executionOrigin': 'local',
         'full746Qualified': False, 'fullAC7Qualified': False,
         'originalFaultCauseQualified': False, 'opaqueCauseQualified': False, 'lateGenerationQualified': False,
         'deadlineCancellationQualified': False, 'nativeAccountingComplete': False,
@@ -639,7 +467,7 @@ def qualify_current_products(output, tools, source_commit, *, local=False):
         project = fixture(output / 'project'); captured = inventory(snapshot(project))
         (output / 'project-inputs.json').write_bytes(captured)
         def command_owner(root, folder, env):
-            return JoinCauseCommands(root, folder, env, shared, deadline)
+            return RootReturnCommands(root, folder, env, shared, deadline)
         record['normalComponentBuildCount'] = 1
         artifact = build(project, output / 'build', native['examples/capsule_contracts'], native['examples/package'],
             'https://github.com/KirilsTurkins/latent-service-fabric', tools=tools, offline=True,
@@ -675,54 +503,8 @@ def qualify_current_products(output, tools, source_commit, *, local=False):
                 raise
 
 
-
-
-def retain_join_cause_inputs(compiled, output, binding, compiler):
-    """Capture the distinct auxiliary identity; never label it NORMAL or drained."""
-    from tools.dotnet_guest.async_exports import (JOIN_CAUSE_FILE, JOIN_CAUSE_NORMAL,
-        JOIN_CAUSE_SELECTED, JOIN_CAUSE_NORMAL_SHA256)
-    selected = read_file(compiled/'generated'/JOIN_CAUSE_FILE, 1024**2)
-    text = selected.decode('utf-8')
-    require(text.count(JOIN_CAUSE_SELECTED) == 1, 'root-return-auxiliary-selected-shape')
-    normal = text.replace(JOIN_CAUSE_SELECTED, JOIN_CAUSE_NORMAL).encode('utf-8')
-    require(hashlib.sha256(normal).hexdigest() == JOIN_CAUSE_NORMAL_SHA256,
-        'root-return-auxiliary-normal-source-inverse')
-    expected = {'profile': 'dotnet-ac7-join-cause-auxiliary-v1', 'source': JOIN_CAUSE_FILE,
-        'normalSha256': JOIN_CAUSE_NORMAL_SHA256,
-        'selectedSha256': hashlib.sha256(selected).hexdigest(), 'taskReturnOperand': 'int',
-        'diagnosticWords': [0x4A430001, 0x4A430002, 0x4A430003],
-        'physicalRetirementQualified': False, 'originalTrapQualified': False}
-    require(binding.get('developmentJoinCause') == expected, 'root-return-auxiliary-binding-receipt')
-    retain_probe_inputs(compiled, output, binding, compiler, _join_cause=True)
-    write_json(output/'join-cause-auxiliary.json', expected)
-
-
-def retain_join_cause_failure(compiled, output):
-    retain_probe_failure(compiled, output, _join_cause=True)
-
-
-def build_join_cause_variant(project, output, native, tools, parent_deadline, command_owner=None):
-    """Explicit test-only variant. A future reviewed owner must sign/admit it."""
-    require(snapshot(project) == snapshot(fixture(output.parent/'paired-normal-project')),
-        'root-return-auxiliary-exact-normal-fixture')
-    return build(project, output, native['examples/capsule_contracts'], native['examples/package'],
-        'https://github.com/KirilsTurkins/latent-service-fabric', tools=tools, offline=True,
-        _deadline=parent_deadline,
-        _root_return_capture=(retain_join_cause_inputs, retain_join_cause_failure), _root_join_cause=True,
-        _root_return_commands=command_owner)
-
-
-JOIN_BRANCH = 'test/sdk-dotnet-join-cause-20261027'
-JOIN_CASE = 'dotnet_join_cause_borrows_one_word_before_unchanged_native_finalization'
-JOIN_UNIT_PREFIX = 'development_trap_observer::join_cause_tests::'
-JOIN_UNIT_CASES = tuple(JOIN_UNIT_PREFIX + name for name in (
-    'scalar_observer_is_closed_single_claim_and_never_replaces_first',
-    'failed_call_lift_wrong_digest_shape_and_nonword_are_never_causes',
-    'three_words_have_distinct_causes_without_any_frame_or_result_owner'))
-
-
-class JoinCauseCommands(Commands):
-    """One programme's shared16MiB diagnostics and original absolute clock."""
+class RootReturnCommands(Commands):
+    """Share the 16 MiB log budget and deadline across the native and guest builds."""
     def __init__(self, root, output, environment, shared, deadline):
         super().__init__(root, output, environment, deadline_seconds=1320, command_seconds=600)
         self.shared, self.original_deadline = shared, deadline
@@ -731,10 +513,10 @@ class JoinCauseCommands(Commands):
     def run(self, stage, *command):
         from tools.build_process import run_bounded_result
         remaining = 16*1024**2-self.shared['bytes']
-        require(remaining > 0 and len(self.shared['records']) < 128, 'join-cause-command-retention-bound')
+        require(remaining > 0 and len(self.shared['records']) < 128, 'root-return-command-retention-bound')
         timeout = min(self.command_seconds, self.deadline-time.monotonic(),
                       self.original_deadline-5-time.monotonic())
-        require(timeout > 0, 'join-cause-original-deadline')
+        require(timeout > 0, 'root-return-original-deadline')
         start = time.monotonic()
         result = run_bounded_result([str(x) for x in command], cwd=self.root, env=self.environment,
             timeout_seconds=timeout, max_output_bytes=min(4*1024**2, remaining))
@@ -748,477 +530,5 @@ class JoinCauseCommands(Commands):
             'exitCode': result.returncode, 'seconds': time.monotonic()-start, 'logs': logs,
             'completedOwnedProcess': True}
         self.records.append(row); self.shared['records'].append(row)
-        require(result.returncode == 0, 'join-cause-command-nonzero')
+        require(result.returncode == 0, 'root-return-command-nonzero')
         return result.stdout
-
-
-def join_cause_observations(raw, components):
-    require(type(raw) is bytes and len(raw) <= 4*1024**2, 'join-cause-native-output-bound')
-    prefix = 'DOTNET_JOIN_CAUSE_AUX '
-    lines = [s[len(prefix):] for s in raw.decode('utf-8').splitlines() if s.startswith(prefix)]
-    require(len(lines) == 6 and all(len(s) <= 4096 for s in lines), 'join-cause-six-signed-observations')
-    rows = [json.loads(s) for s in lines]
-    expected = [(False, 8, 'quiescence'), (False, 9, 'originalFault'), (False, 10, 'unexpected'),
-                (True, 8, 'quiescence'), (True, 9, 'originalFault'), (True, 10, 'unexpected')]
-    for row, (auxiliary, mode, cause) in zip(rows, expected, strict=True):
-        require(type(row) is dict and set(row) == {'component', 'mode', 'auxiliary', 'observation',
-            'terminalOutcome', 'acceptedCauseEvidence', 'originalTrapQualified', 'physicalRetirementQualified'},
-            'join-cause-closed-observation-fields')
-        require(type(row['auxiliary']) is bool and row['auxiliary'] is auxiliary
-            and type(row['mode']) is int and row['mode'] == mode
-            and row['component'] == components[int(auxiliary)] and row['terminalOutcome'] == 'guest-trap'
-            and row['acceptedCauseEvidence'] is (auxiliary and mode != 10)
-            and row['originalTrapQualified'] is False and row['physicalRetirementQualified'] is False,
-            'join-cause-paired-original-outcomes')
-        if auxiliary:
-            s = row['observation']
-            require(type(s) is dict and set(s) == {'claims', 'invalid', 'cause'}
-                and type(s['claims']) is int and s['claims'] == 1
-                and s['invalid'] is False and s['cause'] == cause, 'join-cause-exact-single-scalar')
-        else:
-            require(row['observation'] is None, 'join-cause-normal-unarmed')
-    return rows
-
-
-def join_native_examples(raw, target):
-    require(len(raw) <= 4*1024**2, 'join-cause-cargo-inventory-bound')
-    found, finished = {}, False
-    for line in raw.splitlines():
-        require(len(line) <= 1024**2 and not finished, 'join-cause-cargo-inventory-shape')
-        item = json.loads(line)
-        if item.get('reason') == 'build-finished':
-            require(item.get('success') is True, 'join-cause-native-build-failed'); finished = True
-        elif item.get('reason') == 'compiler-artifact':
-            if Path(item['manifest_path']).resolve() != (ROOT/'crates/latent-packaging/Cargo.toml').resolve(): continue
-            name = item['target']['name']
-            if item['target']['kind'] != ['example'] or name not in ('capsule_contracts', 'package'): continue
-            path = Path(item['executable']).resolve(strict=True)
-            require(item['profile']['test'] is False and name not in found
-                and path.is_relative_to((target/'debug/examples').resolve())
-                and Path(item['target']['src_path']).resolve() == (ROOT/'crates/latent-packaging/examples'/f'{name}.rs').resolve(),
-                'join-cause-exact-native-example')
-            found[name] = path
-    require(finished and set(found) == {'capsule_contracts', 'package'}, 'join-cause-two-current-examples')
-    return {'examples/'+k: v for k, v in found.items()}
-
-
-def join_public_admission(output):
-    """Same4095-file/64MiB-file/128MiB union; no native binary or key export."""
-    public = output/'public'; public.mkdir(mode=0o700)
-    paths = list(output.glob('*.json'))+list((output/'commands/logs').glob('*.txt'))
-    for name in ('dotnet-root-return-normal', 'dotnet-root-return-join-cause'):
-        folder = output/name
-        paths.extend(folder.glob('*.json'))
-        paths.extend(p for p in (folder/'logs').glob('*.txt') if p.is_file())
-        paths.extend(p for p in (folder/'probe-inputs').glob('*') if p.is_file())
-        if (folder/'component.wasm').exists(): paths.append(folder/'component.wasm')
-    require(len(paths) == len(set(paths)) <= 4095, 'join-cause-public-count')
-    total, rows = 0, []
-    for path in sorted(paths):
-        require(time.monotonic() < float(os.environ['LSF_ROOT_RETURN_DEADLINE']), 'join-cause-public-deadline')
-        require(not path.is_symlink(), 'join-cause-public-symlink')
-        identity = file_identity(path, 64*1024**2); total += identity['bytes']
-        require(total <= PUBLIC_BYTES, 'join-cause-public-union')
-        data = read_file(path, 64*1024**2); require(digest(data) == identity['sha256'], 'join-cause-public-source-changed')
-        name = path.relative_to(output).as_posix(); destination = public/name; destination.parent.mkdir(parents=True, exist_ok=True)
-        with destination.open('xb') as stream: stream.write(data)
-        rows.append({'path': name, **identity})
-    write_json(public/'ADMISSION.json', {'formatVersion': 1, 'files': rows, 'bytes': total,
-        'maximumBytes': PUBLIC_BYTES, 'productExecutionPermission': False})
-
-
-def qualify_join_cause(output, tools, source_commit):
-    from tools import ci_rust_artifacts as artifacts
-    from tools.build_observation import resolve_tools, file_identity as tool_identity
-    import tomllib
-    require(os.environ.get('GITHUB_EVENT_NAME') == 'push'
-        and os.environ.get('GITHUB_REF') == 'refs/heads/'+JOIN_BRANCH, 'join-cause-closed-push-branch')
-    require(sys.platform == 'linux' and sys.version_info >= (3, 13), 'join-cause-linux-python313')
-    require(output != ROOT and ROOT not in output.parents and output not in ROOT.parents, 'join-cause-output-ownership')
-    output = fresh(output); deadline = float(os.environ['LSF_ROOT_RETURN_DEADLINE'])
-    require(math.isfinite(deadline) and time.monotonic() < deadline <= time.monotonic()+1320, 'join-cause-one-original-deadline')
-    shared = {'bytes': 0, 'records': []}; environment = build_environment(output)
-    environment.update(CARGO_TARGET_DIR=str(ROOT/'target'), CARGO_INCREMENTAL='0', CARGO_BUILD_JOBS='2',
-        CARGO_PROFILE_DEV_DEBUG='0', CARGO_PROFILE_TEST_DEBUG='0', CARGO_PROFILE_DEV_DEBUG_ASSERTIONS='true',
-        CARGO_PROFILE_TEST_DEBUG_ASSERTIONS='true', CARGO_PROFILE_DEV_OVERFLOW_CHECKS='true',
-        CARGO_PROFILE_TEST_OVERFLOW_CHECKS='true', RUSTUP_TOOLCHAIN='1.97.1', RUSTUP_AUTO_INSTALL='0')
-    commands = JoinCauseCommands(ROOT, fresh(output/'commands'), environment, shared, deadline)
-    record = {'schemaVersion': 'latent.dotnet.join-cause.auxiliary.v1', 'status': 'in-progress',
-        'fullAC7Qualified': False, 'physicalRetirementQualified': False, 'originalTrapQualified': False,
-        'nativeAccountingComplete': False, 'reusedDatedNativeFive': False, 'runtimePolicyChanged': False,
-        'hermetic': False, 'implicitCompilerInputsAttested': False,
-        'limits': {'absoluteSeconds': 1320, 'cleanupReserveSeconds': 5, 'commandSeconds': 600,
-            'commandCount': 128, 'diagnosticBytes': 16*1024**2, 'publicBytes': PUBLIC_BYTES,
-            'sourceFiles': 8992, 'sourceRawBytes': 75*1024**2, 'sourceArchiveBytes': 82*1024**2},
-        'ownerCaps': OWNER_CAPS, 'signedCalls': 6, 'observerUnitCases': list(JOIN_UNIT_CASES)}
-    try:
-        require(re.fullmatch(r'[0-9a-f]{40}', source_commit), 'join-cause-explicit-source-commit')
-        require(subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, timeout=15).decode().strip() == source_commit
-            and not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, timeout=15), 'join-cause-clean-current-source')
-        before = source_map(); write_json(output/'current-git-inputs.json', before); record['sourceCommit'] = source_commit
-        pins = tomllib.loads(read_file(ROOT/'tools/toolchain.toml', 128*1024).decode())
-        native_tools, identities = resolve_tools(pins, ROOT, environment, _deadline=commands.deadline)
-        record['toolIdentities'] = identities; environment['RUSTC'] = str(native_tools['rustc'])
-        target = ROOT/'target'
-        commands.run('build-current-frontends', native_tools['cargo'], '--config', '.cargo/managed-guest.toml',
-            'build', '--locked', '-p', 'latent-packaging', '--example', 'capsule_contracts', '--example', 'package',
-            '--message-format=json')
-        native = join_native_examples(read_file(commands.output/'logs/00-build-current-frontends.stdout.txt', 4*1024**2), target)
-        record['nativeFrontends'] = {k: file_identity(v, 512*1024**2) for k, v in native.items()}
-        commands.run('build-current-dev-test-host', native_tools['cargo'], '--config', '.cargo/managed-guest.toml',
-            'test', '--locked', '-p', 'latent-wasmtime', '--features', 'development-test-host',
-            '--lib', '--test', 'local_service', '--no-run', '--message-format=json')
-        inventory_path = commands.output/'logs/01-build-current-dev-test-host.stdout.txt'
-        suites = (artifacts.Suite('crates/latent-wasmtime/Cargo.toml', 'latent_wasmtime', 'src/lib.rs',
-                    JOIN_UNIT_PREFIX, frozenset(JOIN_UNIT_CASES), False, kind='lib'),
-                  artifacts.Suite('crates/latent-wasmtime/Cargo.toml', 'local_service', 'tests/local_service.rs',
-                    JOIN_CASE, frozenset({JOIN_CASE}), True, kind='test'))
-        owners = [artifacts.read_inventory(inventory_path, ROOT, s, target=target) for s in suites]
-        record['testExecutables'] = [file_identity(a.executable, 512*1024**2) for a in owners]
-        def command_owner(root, folder, env): return JoinCauseCommands(root, folder, env, shared, deadline)
-        components = []
-        for name, auxiliary in (('dotnet-root-return-normal', False), ('dotnet-root-return-join-cause', True)):
-            project = fixture(output/(name+'-project')); captured = inventory(snapshot(project))
-            if components: require(captured == first_capture, 'join-cause-normal-auxiliary-source-pair')
-            else: first_capture = captured
-            if auxiliary:
-                artifact = build_join_cause_variant(project, output/name, native, tools, deadline, command_owner)
-            else:
-                artifact = build(project, output/name, native['examples/capsule_contracts'], native['examples/package'],
-                    'https://github.com/KirilsTurkins/latent-service-fabric', tools=tools, offline=True,
-                    _deadline=deadline, _root_return_capture=(retain_probe_inputs, retain_probe_failure),
-                    _root_return_commands=command_owner)
-            require(read_file(artifact/'source-inputs.json') == captured, 'join-cause-built-source-inputs')
-            components.append(file_identity(artifact/'component.wasm', 64*1024**2)['sha256'])
-        require(components[0] != components[1], 'join-cause-distinct-components')
-        record['components'] = components
-        def library_probe(argv, *, cwd, env, timeout, maximum):
-            require(argv == ['rustc', '--print', 'target-libdir'] and cwd == ROOT and timeout == 30 and maximum == 4096,
-                'join-cause-library-probe-owner')
-            commands.command_seconds = 25; commands.environment = env
-            value = commands.run('rust-library-path', native_tools['rustc'], *argv[1:]); require(len(value) <= maximum, 'join-cause-library-probe-bound')
-            return 0, value
-        for ordinal, (suite, owner) in enumerate(zip(suites, owners, strict=True)):
-            commands.environment = artifacts.cargo_environment(ROOT, owner, environment, target=target, execute=library_probe)
-            commands.environment.update(LSF_GUEST_SDK_LANGUAGE='dotnet', LSF_GUEST_CAPSULES=str(output))
-            commands.command_seconds = 25
-            selection = (suite.filter, '--exact', '--ignored') if ordinal else (suite.filter,)
-            listed = commands.run('list-'+str(ordinal), owner.executable, *selection, '--list')
-            require(len(listed) <= 65536, 'join-cause-list-bound'); artifacts.validate_listing(listed, suite)
-            commands.command_seconds = 300 if ordinal else 30
-            raw = commands.run('execute-'+str(ordinal), owner.executable, *selection, '--show-output', '--test-threads=1')
-            passed = 1 if ordinal else 3
-            require(re.search(rf'^test result: ok\. {passed} passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out; finished in [0-9.]+s$',
-                raw.decode(), re.M), 'join-cause-exact-native-test-result')
-            if ordinal: record['observations'] = join_cause_observations(raw, components)
-        require(source_map() == before and not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, timeout=15),
-            'join-cause-source-after')
-        require(components == [file_identity(output/name/'component.wasm', 64*1024**2)['sha256']
-            for name in ('dotnet-root-return-normal', 'dotnet-root-return-join-cause')]
-            and identities == [tool_identity(path, name) for name, path in sorted(native_tools.items())],
-            'join-cause-components-tools-after')
-        require(record['testExecutables'] == [file_identity(a.executable, 512*1024**2) for a in owners]
-            and record['nativeFrontends'] == {k: file_identity(v, 512*1024**2) for k, v in native.items()},
-            'join-cause-native-products-after')
-        record.update(status='passed', sourceBeforeEqualsAfter=True, diagnosticBytes=shared['bytes'],
-            commandCount=len(shared['records']))
-        write_json(output/'qualified.json', record)
-        return record
-    except BaseException as error:
-        record.update(status='failed', errorCategory=type(error).__name__)
-        write_json(output/'FAILED.json', record)
-        raise
-    finally:
-        write_json(output/'commands.json', shared['records'])
-        try: join_public_admission(output)
-        except BaseException:
-            if record['status'] == 'passed': raise
-
-
-JOIN_REPLAY = {'artifact': 12759125468, 'run': 40557689997, 'job': 122378040399,
-    'producer': '86d97b84310819f096e406a722423e27b0e793c6', 'bytes': 15120874,
-    'sha256': 'sha256:f542e7493f4b212edc17c06d94a2f2e0a913670b1480a7e062fbeb535091f714',
-    'members': 377, 'expandedBytes': 50623729}
-JOIN_REPLAY_COMPONENTS = (
-    'sha256:e97e968aad905f6c27a31c0a16da15533a3f6a42b0deba2e290c04c881cbd28c',
-    'sha256:891cd60bf016c21637630aadb4e13796b131f9c7b0a3985edcbb91f23fabdc25')
-JOIN_REPLAY_WIT = {
-    'wit/deps/activation-runtime/package.wit': 'wit/platform/activation-runtime/package.wit',
-    'wit/deps/clock/package.wit': 'wit/platform/clock/package.wit',
-    'wit/deps/random/package.wit': 'wit/platform/random/package.wit',
-    'wit/world.wit': DATA+'world.wit'}
-JOIN_REPLAY_FIXTURE_TRANSLATION = {
-    'path': 'crates/latent-wasmtime/tests/local_service/fixture.rs', 'mode': '100644',
-    'producerGitBlob': 'a19dbcdef71bb2147e426753b67bb5b3eebbcb99',
-    'currentGitBlob': '4d4e2ee16abca8713acefaee82a657816c90e795'}
-
-
-def join_replay_extract(archive, output, deadline):
-    """Authenticate the fixed failed attempt before restoring its real packages."""
-    require(file_identity(archive, JOIN_REPLAY['bytes']) ==
-        {'bytes': JOIN_REPLAY['bytes'], 'sha256': JOIN_REPLAY['sha256']}, 'join-replay-official-archive')
-    with archive.open('rb') as stream:
-        stream.seek(-22, 2); end = struct.unpack('<4s4H2LH', stream.read(22))
-        require(end[:5] == (b'PK\x05\x06', 0, 0, 377, 377) and end[7] == 0
-            and end[5] <= 4*1024**2 and end[6]+end[5]+22 == JOIN_REPLAY['bytes'],
-            'join-replay-bounded-central-directory')
-        with zipfile.ZipFile(archive) as source:
-            members = source.infolist()
-            require(len(members) == 377 and source.start_dir == end[6], 'join-replay-fixed-member-count')
-            seen, ranges, total = set(), [], 0
-            for item in members:
-                require(time.monotonic() < deadline-5, 'join-replay-original-deadline')
-                path = PurePosixPath(item.filename); mode = item.external_attr >> 16
-                require(item.filename and not path.is_absolute() and path.as_posix() == item.filename
-                    and not any(v in ('', '.', '..') for v in path.parts)
-                    and '\\' not in item.filename and ':' not in item.filename
-                    and len(item.filename.encode()) <= 512 and not item.is_dir()
-                    and stat.S_IFMT(mode) in (0, stat.S_IFREG) and not item.extra and not item.comment
-                    and item.compress_type == 8 and item.flag_bits == 8,
-                    'join-replay-native-closed-zip-shape')
-                key = item.filename.casefold()
-                require(key not in seen and not any(key.startswith(v+'/') or v.startswith(key+'/')
-                    for v in seen), 'join-replay-unique-path-prefix')
-                seen.add(key); total += item.file_size
-                require(0 <= item.file_size <= 64*1024**2 and total <= PUBLIC_BYTES
-                    and item.compress_size > 0 and item.file_size <= item.compress_size*4096,
-                    'join-replay-member-expansion-bound')
-                stream.seek(item.header_offset); header = stream.read(30)
-                require(len(header) == 30, 'join-replay-local-header-bound')
-                local = struct.unpack('<4s5H3L2H', header)
-                require(local[0] == b'PK\x03\x04' and local[2:4] == (8, 8)
-                    and local[6:9] == (0, 0, 0) and local[10] == 0
-                    and 0 < local[9] <= 512, 'join-replay-local-header-shape')
-                require(stream.read(local[9]) == item.filename.encode('ascii'), 'join-replay-local-central-name')
-                finish = item.header_offset+30+local[9]+item.compress_size
-                require(finish+16 <= end[6], 'join-replay-local-range')
-                stream.seek(finish)
-                require(struct.unpack('<4s3L', stream.read(16)) ==
-                    (b'PK\x07\x08', item.CRC, item.compress_size, item.file_size),
-                    'join-replay-local-central-descriptor')
-                ranges.append((item.header_offset, finish+16))
-            ranges.sort()
-            require(total == JOIN_REPLAY['expandedBytes'] and ranges[0][0] == 0
-                and all(a[1] == b[0] for a, b in zip(ranges, ranges[1:]))
-                and ranges[-1][1] == end[6], 'join-replay-disjoint-complete-local-ranges')
-            require(source.getinfo('ADMISSION.json').file_size <= 128*1024, 'join-replay-admission-byte-bound')
-            admission = json.loads(source.read('ADMISSION.json'))
-            require(set(admission) == {'formatVersion', 'files', 'bytes', 'maximumBytes', 'productExecutionPermission'}
-                and admission['formatVersion'] == 1 and admission['maximumBytes'] == PUBLIC_BYTES
-                and admission['productExecutionPermission'] is False and len(admission['files']) == 376,
-                'join-replay-original-admission')
-            declared = {}
-            for row in admission['files']:
-                require(set(row) == {'path', 'bytes', 'sha256'} and row['path'] not in declared
-                    and type(row['bytes']) is int and 0 <= row['bytes'] <= 64*1024**2
-                    and re.fullmatch(r'sha256:[0-9a-f]{64}', row['sha256']), 'join-replay-admission-row')
-                declared[row['path']] = row
-            require(set(declared) == {i.filename for i in members}-{'ADMISSION.json'}
-                and sum(v['bytes'] for v in declared.values()) == admission['bytes'],
-                'join-replay-no-omitted-original-payload')
-            for item in members:
-                require(time.monotonic() < deadline-5, 'join-replay-extraction-deadline')
-                with source.open(item) as body: raw = body.read(item.file_size+1)
-                require(len(raw) == item.file_size, 'join-replay-crc-size')
-                if item.filename != 'ADMISSION.json':
-                    require(declared[item.filename] == {'path': item.filename,
-                        'bytes': len(raw), 'sha256': digest(raw)}, 'join-replay-original-entry-digest')
-                target = output/item.filename; target.parent.mkdir(parents=True, exist_ok=True)
-                with target.open('xb') as destination: destination.write(raw)
-    return admission
-
-
-def join_replay_source_identity(producer, current):
-    """Check the frozen replay translation, not the evolving working tree.
-
-    A later fixture change requires a new review; it must never refresh the
-    historical experiment's accepted identities merely to keep a unit green.
-    This source-only check grants no package or runtime qualification.
-    """
-    old = {r['path']: r for r in producer}; now = {r['path']: r for r in current}
-    require(len(old) == len(producer) and len(now) == len(current), 'join-replay-unique-git-inputs')
-    def protected(path):
-        return ((path.startswith(('crates/', 'apps/')) and path.endswith(('.rs', '.toml')))
-            or path in ('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'tools/toolchain.toml')
-            or path.startswith(('.cargo/', 'tools/dotnet_guest/', DATA))
-            or path in ('tools/dotnet_guest_bindings.py', 'tools/dotnet_task_runtime_probe.py'))
-    excluded = 'crates/latent-wasmtime/tests/local_service.rs'
-    protected_paths = {p for p in old.keys() | now.keys() if protected(p) and p != excluded}
-    translation = JOIN_REPLAY_FIXTURE_TRANSLATION
-    require(translation['path'] in protected_paths, 'join-replay-explicit-fixture-source')
-    for path in protected_paths:
-        require(path in old and path in now, 'join-replay-protected-source-set')
-        if path == translation['path']:
-            require(old[path] == {'path': path, 'mode': translation['mode'],
-                'gitBlob': translation['producerGitBlob']}
-                and now[path] == {'path': path, 'mode': translation['mode'],
-                    'gitBlob': translation['currentGitBlob']}, 'join-replay-reviewed-fixture-translation')
-        else:
-            require(old[path] == now[path], 'join-replay-original-component-and-observer-implementation')
-    return old, now, protected_paths
-
-
-def join_replay_packages(original, output, current, deadline):
-    producer = read_json(original/'current-git-inputs.json', 4*1024**2)
-    old, now, protected_paths = join_replay_source_identity(producer, current)
-    translation = JOIN_REPLAY_FIXTURE_TRANSLATION
-    restored, components = [], []
-    inputs = [read_json(original/name/'source-inputs.json', 1024**2)
-        for name in ('dotnet-root-return-normal', 'dotnet-root-return-join-cause')]
-    for index, name in enumerate(('dotnet-root-return-normal', 'dotnet-root-return-join-cause')):
-        folder = original/name; files = list(folder.rglob('*'))
-        require(sum(p.is_file() for p in files) == (178, 179)[index], 'join-replay-complete-variant-tree')
-        shutil.copytree(folder, output/name)
-        for relative, git_path in JOIN_REPLAY_WIT.items():
-            require(time.monotonic() < deadline-5, 'join-replay-restore-deadline')
-            raw = read_file(ROOT/git_path, 4096)
-            identity = {'size': len(raw), 'digest': digest(raw)}
-            blob = hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
-            require(all(v[relative] == identity for v in inputs)
-                and old[git_path] == now[git_path] and old[git_path]['gitBlob'] == blob,
-                'join-replay-exact-original-wit-body')
-            target = output/name/relative; target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open('xb') as destination: destination.write(raw)
-            restored.append({'variant': name, 'path': relative, 'gitInput': now[git_path], **identity})
-        package = read_json(output/name/'package-source.json', 65536)
-        require(package['entrypoint'] == 'component.wasm' and len(package['layers']) == 9,
-            'join-replay-original-package-shape')
-        for layer in package['layers']:
-            path = PurePosixPath(layer['source'])
-            require(not path.is_absolute() and path.as_posix() == layer['source']
-                and not any(v in ('', '.', '..') for v in path.parts)
-                and (output/name/path).is_file(), 'join-replay-complete-package-layers')
-        identity = file_identity(output/name/'component.wasm', 64*1024**2)
-        require(identity['sha256'] == JOIN_REPLAY_COMPONENTS[index], 'join-replay-original-component')
-        marker = read_json(output/name/'BUILD-COMPLETE.json', 65536)
-        require(marker['packageAssembled'] is True and marker['componentDigest'] == identity['sha256']
-            and marker['observationDigest'] == digest(read_file(output/name/'build-observation.json', 65536))
-            and marker['sourceDigest'] == digest(read_file(output/name/'source-inputs.json', 1024**2)),
-            'join-replay-original-build-receipt')
-        components.append(identity['sha256'])
-    return {'originalProducer': JOIN_REPLAY['producer'], 'protectedGitPaths': len(protected_paths),
-        'reviewedNativeHarnessTranslation': translation,
-        'restoredOriginalWitBodies': restored, 'components': components,
-        'datedObserverUnitsPassed': list(JOIN_UNIT_CASES), 'observerUnitsExecutedAgain': False}
-
-
-def join_replay_variant_map(output):
-    rows = []
-    for name, count in (('dotnet-root-return-normal', 182), ('dotnet-root-return-join-cause', 183)):
-        files = [p for p in (output/name).rglob('*') if p.is_file()]
-        require(len(files) == count and all(not p.is_symlink() for p in files), 'join-replay-variant-count-type')
-        rows.extend({'path': p.relative_to(output).as_posix(), **file_identity(p, 64*1024**2)}
-            for p in sorted(files))
-    return rows
-
-
-def qualify_join_cause_replay(output, archive, source_commit):
-    """Reuse actual components; compile only the tenant-correct native harness."""
-    from tools import ci_rust_artifacts as artifacts
-    from tools.build_observation import resolve_tools, file_identity as tool_identity
-    import tomllib
-    require(os.environ.get('GITHUB_EVENT_NAME') == 'push'
-        and os.environ.get('GITHUB_REF') == 'refs/heads/'+JOIN_BRANCH, 'join-replay-closed-push')
-    require(sys.platform == 'linux' and sys.version_info >= (3, 13), 'join-replay-platform')
-    require(output != ROOT and ROOT not in output.parents and output not in ROOT.parents,
-        'join-replay-output-ownership')
-    output = fresh(output); deadline = float(os.environ['LSF_ROOT_RETURN_DEADLINE'])
-    require(math.isfinite(deadline) and time.monotonic() < deadline <= time.monotonic()+1320,
-        'join-replay-one-original-clock')
-    shared = {'bytes': 0, 'records': []}; environment = build_environment(output)
-    environment.update(CARGO_TARGET_DIR=str(ROOT/'target'), CARGO_INCREMENTAL='0', CARGO_BUILD_JOBS='2',
-        CARGO_PROFILE_DEV_DEBUG='0', CARGO_PROFILE_TEST_DEBUG='0', CARGO_PROFILE_DEV_DEBUG_ASSERTIONS='true',
-        CARGO_PROFILE_TEST_DEBUG_ASSERTIONS='true', CARGO_PROFILE_DEV_OVERFLOW_CHECKS='true',
-        CARGO_PROFILE_TEST_OVERFLOW_CHECKS='true', RUSTUP_TOOLCHAIN='1.97.1', RUSTUP_AUTO_INSTALL='0')
-    commands = JoinCauseCommands(ROOT, fresh(output/'commands'), environment, shared, deadline)
-    record = {'schemaVersion': 'latent.dotnet.join-cause.replay.v1', 'status': 'in-progress',
-        'originalArtifact': JOIN_REPLAY, 'signedCalls': 6, 'observerUnitsExecutedAgain': False,
-        'fullAC7Qualified': False, 'physicalRetirementQualified': False, 'originalTrapQualified': False,
-        'nativeAccountingComplete': False, 'runtimePolicyChanged': False, 'ownerCaps': OWNER_CAPS}
-    original = output/'original-attempt'; original.mkdir()
-    try:
-        require(re.fullmatch(r'[0-9a-f]{40}', source_commit), 'join-replay-source-commit')
-        require(subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, timeout=15).decode().strip() == source_commit
-            and not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, timeout=15),
-            'join-replay-clean-source')
-        before = source_map(); write_json(output/'current-git-inputs.json', before)
-        admission = join_replay_extract(archive, original, deadline)
-        record['originalAdmission'] = {'files': len(admission['files']), 'bytes': admission['bytes']}
-        record['provenance'] = join_replay_packages(original, output, before, deadline)
-        variants_before = join_replay_variant_map(output)
-        expected_variants = {r['path']: r for r in admission['files'] if r['path'].startswith(
-            ('dotnet-root-return-normal/', 'dotnet-root-return-join-cause/'))}
-        require(len(expected_variants) == 357, 'join-replay-original-variant-set')
-        for row in record['provenance']['restoredOriginalWitBodies']:
-            name = row['variant']+'/'+row['path']
-            require(name not in expected_variants, 'join-replay-only-missing-wit')
-            expected_variants[name] = {'path': name, 'bytes': row['size'], 'sha256': row['digest']}
-        require(len(expected_variants) == len(variants_before) and all(
-            expected_variants.get(r['path']) == r for r in variants_before), 'join-replay-staged-exact-payloads')
-        record['provenance']['retainedVariantIdentities'] = variants_before
-        write_json(output/'replay-provenance.json', record['provenance'])
-        pins = tomllib.loads(read_file(ROOT/'tools/toolchain.toml', 128*1024).decode())
-        native_tools, identities = resolve_tools(pins, ROOT, environment, _deadline=commands.deadline)
-        record['toolIdentities'] = identities; environment['RUSTC'] = str(native_tools['rustc'])
-        commands.run('build-current-local-service', native_tools['cargo'], '--config', '.cargo/managed-guest.toml',
-            'test', '--locked', '-p', 'latent-wasmtime', '--features', 'development-test-host',
-            '--test', 'local_service', '--no-run', '--message-format=json')
-        suite = artifacts.Suite('crates/latent-wasmtime/Cargo.toml', 'local_service', 'tests/local_service.rs',
-            JOIN_CASE, frozenset({JOIN_CASE}), True, kind='test')
-        owner = artifacts.read_inventory(commands.output/'logs/00-build-current-local-service.stdout.txt',
-            ROOT, suite, target=ROOT/'target')
-        executable_before = file_identity(owner.executable, 512*1024**2)
-        def library_probe(argv, *, cwd, env, timeout, maximum):
-            require(argv == ['rustc', '--print', 'target-libdir'] and cwd == ROOT and timeout == 30 and maximum == 4096,
-                'join-replay-library-probe')
-            commands.command_seconds = 25; commands.environment = env
-            value = commands.run('rust-library-path', native_tools['rustc'], *argv[1:])
-            require(len(value) <= maximum, 'join-replay-library-bound')
-            return 0, value
-        commands.environment = artifacts.cargo_environment(ROOT, owner, environment,
-            target=ROOT/'target', execute=library_probe)
-        commands.environment.update(LSF_GUEST_SDK_LANGUAGE='dotnet', LSF_GUEST_CAPSULES=str(output))
-        commands.command_seconds = 25
-        selection = (JOIN_CASE, '--exact', '--ignored')
-        listed = commands.run('list-signed', owner.executable, *selection, '--list')
-        require(len(listed) <= 65536, 'join-replay-list-bound'); artifacts.validate_listing(listed, suite)
-        commands.command_seconds = 300
-        raw = commands.run('execute-signed', owner.executable, *selection, '--show-output', '--test-threads=1')
-        require(re.search(r'^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out; finished in [0-9.]+s$',
-            raw.decode(), re.M), 'join-replay-exact-native-result')
-        record['observations'] = join_cause_observations(raw, JOIN_REPLAY_COMPONENTS)
-        require(source_map() == before and not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, timeout=15)
-            and executable_before == file_identity(owner.executable, 512*1024**2)
-            and identities == [tool_identity(path, name) for name, path in sorted(native_tools.items())]
-            and file_identity(archive, JOIN_REPLAY['bytes']) ==
-                {'bytes': JOIN_REPLAY['bytes'], 'sha256': JOIN_REPLAY['sha256']}
-            and join_replay_variant_map(output) == variants_before
-            and list(JOIN_REPLAY_COMPONENTS) == [file_identity(output/name/'component.wasm', 64*1024**2)['sha256']
-                for name in ('dotnet-root-return-normal', 'dotnet-root-return-join-cause')],
-            'join-replay-current-code-products-after')
-        record.update(status='passed', sourceCommit=source_commit, sourceBeforeEqualsAfter=True,
-            testExecutable=executable_before, commandCount=len(shared['records']), diagnosticBytes=shared['bytes'])
-        write_json(output/'qualified.json', record)
-        return record
-    except BaseException as error:
-        record.update(status='failed', errorCategory=type(error).__name__)
-        write_json(output/'FAILED.json', record)
-        raise
-    finally:
-        write_json(output/'commands.json', shared['records'])
-        # Retain the complete authenticated prior trees, restored WIT and old
-        # failed attempt as dated input, alongside this attempt's own results.
-        public = output/'public'; public.mkdir()
-        paths = [p for p in output.rglob('*') if p.is_file() and public not in p.parents]
-        require(len(paths) <= 4095, 'join-replay-public-count')
-        total, rows = 0, []
-        for path in sorted(paths):
-            require(time.monotonic() < deadline and not path.is_symlink(), 'join-replay-public-clock-type')
-            identity = file_identity(path, 64*1024**2); total += identity['bytes']
-            require(total <= PUBLIC_BYTES, 'join-replay-public-union')
-            name = path.relative_to(output).as_posix(); target = public/name; target.parent.mkdir(parents=True, exist_ok=True)
-            raw = read_file(path, 64*1024**2); require(digest(raw) == identity['sha256'], 'join-replay-public-source-after')
-            with target.open('xb') as stream: stream.write(raw)
-            rows.append({'path': name, **identity})
-        write_json(public/'ADMISSION.json', {'formatVersion': 1, 'files': rows, 'bytes': total,
-            'maximumBytes': PUBLIC_BYTES, 'productExecutionPermission': False})

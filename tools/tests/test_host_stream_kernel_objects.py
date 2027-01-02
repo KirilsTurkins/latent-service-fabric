@@ -8,22 +8,6 @@ from unittest.mock import patch
 from tools import qualify_host_stream_kernel_objects as candidate
 
 
-from tools.tests.test_sdk_scratch_qualification import historical_security_actions
-
-
-def historical_checkout(value):
-    """Authenticate the current action before the exact historical pin inverse."""
-    value = historical_security_actions(value)
-    prefix = 'KirilsTurkins/lsf-checkout@'
-    current = prefix + '4d310727149d3abacc52b5dcb0a1c4d18b345d13'
-    previous = prefix + 'c3024dfac542bb46ebccc7829ddf1f95e0be8da9'
-    if type(value) is bytes:
-        prefix, current, previous = (item.encode('ascii') for item in (prefix, current, previous))
-    if type(value) not in (str, bytes) or not value.count(current) or value.count(prefix) != value.count(current):
-        raise AssertionError('historical-workflow-exact-current-checkout-required')
-    return value.replace(current, previous)
-
-
 class KernelObjectSelection(unittest.TestCase):
     def baseline(self):
         return {**dict.fromkeys(candidate.REQUIRED, 'y'), candidate.SELECTED: 'n', 'CONFIG_MEMCG': 'y'}
@@ -366,16 +350,6 @@ class KernelRouteObjectSelection(unittest.TestCase):
         self.assertIn('/FAILED.json',artifact['path']);self.assertEqual(artifact['retention-days'],3)
         self.assertEqual(workflow['concurrency']['cancel-in-progress'],False)
 
-    def test_all_seven_original_job_bodies_remain_exact_except_exclusive_if(self):
-        import json,yaml
-        expected={'selected-objects': '50fe8df77a665b6a0673553cf8bbd021b776182753b5b102e3e500445eb6a7ea', 'netlabel-objects': 'bfdd31b2d7c7e40fdd35470f98b7058645dff7b827976afede0be993fb0e295f', 'netport-objects': 'f9b966a58808852d962115725ba63ea78a6b592fa59a6d9409ff281e46716c14', 'sidcache-objects': '070f0c4d60889107a93294b83eedfb2bd2493bf57fec39ab34ecaa8842db8eb2', 'avc-objects': 'eb25239e907205154198221bb747da3b0e7e56fe6a6d095de892b5e260400bff', 'audit-objects': 'f29312267d32a37e3f3f453eb2a36cfc043447b52cf35a48047a27356dd8652e', 'bind-objects': '8919f5589d33ec01cd5f378dd8d140b41d5d7d79821eaf2f6f21eac42373eff9'}
-        workflow=yaml.safe_load(historical_checkout((candidate.ROOT/'.github/workflows/stream-kernel-objects.yml').read_bytes()))
-        self.assertEqual((set(workflow['jobs'])-{'firmware-objects','registration-objects','recipient-objects'})-{'route-cache-objects','packet-objects','device-objects'},set(expected)|{'route-objects'})
-        for name,digest in expected.items():
-            body={k:v for k,v in workflow['jobs'][name].items() if k!='if'}
-            actual=hashlib.sha256(json.dumps(body,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-            self.assertEqual(actual,digest,name)
-
 
 class KernelAuditObjectSelection(unittest.TestCase):
     def test_twenty_objects_keep_all_sixty_one_avc_definitions_and_add_eight(self):
@@ -555,27 +529,6 @@ class KernelRouteCacheObjectSelection(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'hosted-linux-only'):candidate.run(None,None,route_cache=True)
             read.assert_not_called()
 
-    def test_all_eight_previous_profiles_retain_their_exact_symbol_oracles(self):
-        import json
-        expected={0: '583f9f80e46a57df8938f6f3ce8f300dc2fc43890bf921e6ab4f53c98eeb793e', 1: 'bc7d04ee56cf5a404fe198bd4475ee950b504ebf2420a79ed1e9047f7e6702bc', 2: '47e69130d5456fe8cbae8a78435c3a8487e16589141ebf5b03da789db3738d97', 3: 'fa33596a99f0d8d1581cdec1bf07ac65fc4ae107d58efc662d6487b94925d048', 4: 'ceba030e26252eea55f7871aa74f6051523e3d5e07c25ccb35d1891e4c71263d', 5: '0fa4e5760772ab0ad5f38abf11209260c1f050283606f6aefaf6b8106272137c', 6: '0ed44f5276d265d7a51410c4431b8f6f7940bbfc1e9e9c881ea4695bcaf9fcc2', 7: 'dac5c792097f8b2a38b8743e3d3cb3a3ede96c6edec224efa8f56723cf2eb62f'}
-        for index,digest in expected.items():
-            flags=[False]*7
-            if index:flags[index-1]=True
-            actual=hashlib.sha256(json.dumps(candidate.object_selection(*flags),sort_keys=True,separators=(',',':')).encode()).hexdigest()
-            self.assertEqual(actual,digest,index)
-
-    def test_all_eight_prior_job_bodies_remain_exact_with_only_closed_cache_exclusion(self):
-        import json,yaml
-        expected={'selected-objects': '50fe8df77a665b6a0673553cf8bbd021b776182753b5b102e3e500445eb6a7ea', 'netlabel-objects': 'bfdd31b2d7c7e40fdd35470f98b7058645dff7b827976afede0be993fb0e295f', 'netport-objects': 'f9b966a58808852d962115725ba63ea78a6b592fa59a6d9409ff281e46716c14', 'sidcache-objects': '070f0c4d60889107a93294b83eedfb2bd2493bf57fec39ab34ecaa8842db8eb2', 'avc-objects': 'eb25239e907205154198221bb747da3b0e7e56fe6a6d095de892b5e260400bff', 'audit-objects': 'f29312267d32a37e3f3f453eb2a36cfc043447b52cf35a48047a27356dd8652e', 'bind-objects': '8919f5589d33ec01cd5f378dd8d140b41d5d7d79821eaf2f6f21eac42373eff9', 'route-objects': '14a4de0397e26ac85ba229c309ee07abe89df5551cdbc41b99ba1b2d3e908aad'}
-        workflow=yaml.safe_load(historical_checkout((candidate.ROOT/'.github/workflows/stream-kernel-objects.yml').read_bytes()))
-        self.assertEqual((set(workflow['jobs'])-{'firmware-objects','registration-objects','recipient-objects'})-{'packet-objects','device-objects'},set(expected)|{'route-cache-objects'})
-        for name,digest in expected.items():
-            body={k:v for k,v in workflow['jobs'][name].items() if k!='if'}
-            self.assertEqual(hashlib.sha256(json.dumps(body,sort_keys=True,separators=(',',':')).encode()).hexdigest(),digest,name)
-            guard=workflow['jobs'][name]['if']
-            self.assertIn('inputs.route_cache != true',guard)
-            self.assertIn("github.ref_name == 'feat/stream-kernel-route-cache-20261021'",guard)
-
     def test_exclusive_cache_job_keeps_closed_eight_inputs_config_and_original_bounds(self):
         import yaml
         workflow=yaml.safe_load((candidate.ROOT/'.github/workflows/stream-kernel-objects.yml').read_bytes())
@@ -629,23 +582,6 @@ class KernelPacketObjectSelection(unittest.TestCase):
         with patch.dict(candidate.os.environ,{},clear=True),patch.object(candidate.maintained,'authenticate_archive') as read:
             with self.assertRaisesRegex(ValueError,'hosted-linux-only'):candidate.run(None,None,packet=True)
             read.assert_not_called()
-
-    def test_all_nine_old_profiles_and_job_bodies_remain_exact(self):
-        import json,yaml
-        expected_profiles={0: '583f9f80e46a57df8938f6f3ce8f300dc2fc43890bf921e6ab4f53c98eeb793e', 1: 'bc7d04ee56cf5a404fe198bd4475ee950b504ebf2420a79ed1e9047f7e6702bc', 2: '47e69130d5456fe8cbae8a78435c3a8487e16589141ebf5b03da789db3738d97', 3: 'fa33596a99f0d8d1581cdec1bf07ac65fc4ae107d58efc662d6487b94925d048', 4: 'ceba030e26252eea55f7871aa74f6051523e3d5e07c25ccb35d1891e4c71263d', 5: '0fa4e5760772ab0ad5f38abf11209260c1f050283606f6aefaf6b8106272137c', 6: '0ed44f5276d265d7a51410c4431b8f6f7940bbfc1e9e9c881ea4695bcaf9fcc2', 7: 'dac5c792097f8b2a38b8743e3d3cb3a3ede96c6edec224efa8f56723cf2eb62f', 8: '48679915e3472b4a34d4c48b9ecbe14b55b00ed0aaa25814641eaf761c3f8154'}
-        expected_jobs={'selected-objects': '50fe8df77a665b6a0673553cf8bbd021b776182753b5b102e3e500445eb6a7ea', 'netlabel-objects': 'bfdd31b2d7c7e40fdd35470f98b7058645dff7b827976afede0be993fb0e295f', 'netport-objects': 'f9b966a58808852d962115725ba63ea78a6b592fa59a6d9409ff281e46716c14', 'sidcache-objects': '070f0c4d60889107a93294b83eedfb2bd2493bf57fec39ab34ecaa8842db8eb2', 'avc-objects': 'eb25239e907205154198221bb747da3b0e7e56fe6a6d095de892b5e260400bff', 'audit-objects': 'f29312267d32a37e3f3f453eb2a36cfc043447b52cf35a48047a27356dd8652e', 'bind-objects': '8919f5589d33ec01cd5f378dd8d140b41d5d7d79821eaf2f6f21eac42373eff9', 'route-objects': '14a4de0397e26ac85ba229c309ee07abe89df5551cdbc41b99ba1b2d3e908aad', 'route-cache-objects': '5af7e1ba0f90a42757a65e855198d2dc0326adbbe97ac4eeb49c77627661e5ef'}
-        for index,digest in expected_profiles.items():
-            flags=[False]*8
-            if index:flags[index-1]=True
-            actual=hashlib.sha256(json.dumps(candidate.object_selection(*flags),sort_keys=True,separators=(',',':')).encode()).hexdigest()
-            self.assertEqual(actual,digest,index)
-        workflow=yaml.safe_load(historical_checkout((candidate.ROOT/'.github/workflows/stream-kernel-objects.yml').read_bytes()))
-        self.assertEqual((set(workflow['jobs'])-{'firmware-objects','registration-objects','recipient-objects'})-{'device-objects'},set(expected_jobs)|{'packet-objects'})
-        for name,digest in expected_jobs.items():
-            body={key:value for key,value in workflow['jobs'][name].items() if key!='if'}
-            self.assertEqual(hashlib.sha256(json.dumps(body,sort_keys=True,separators=(',',':')).encode()).hexdigest(),digest,name)
-            self.assertIn('inputs.packet != true',workflow['jobs'][name]['if'])
-            self.assertIn("github.ref_name == 'feat/stream-kernel-packet-prefix-20261021'",workflow['jobs'][name]['if'])
 
     def test_exclusive_packet_job_preserves_original_config_bounds_and_all_artifacts(self):
         import yaml
@@ -719,23 +655,6 @@ class KernelDeviceObjectSelection(unittest.TestCase):
         with patch.dict(candidate.os.environ,{},clear=True),patch.object(candidate.maintained,'authenticate_archive') as read:
             with self.assertRaisesRegex(ValueError,'hosted-linux-only'):candidate.run(None,None,device=True)
             read.assert_not_called()
-
-    def test_all_ten_previous_profiles_and_job_bodies_remain_exact(self):
-        import json,yaml
-        expected_profiles={0: '583f9f80e46a57df8938f6f3ce8f300dc2fc43890bf921e6ab4f53c98eeb793e', 1: 'bc7d04ee56cf5a404fe198bd4475ee950b504ebf2420a79ed1e9047f7e6702bc', 2: '47e69130d5456fe8cbae8a78435c3a8487e16589141ebf5b03da789db3738d97', 3: 'fa33596a99f0d8d1581cdec1bf07ac65fc4ae107d58efc662d6487b94925d048', 4: 'ceba030e26252eea55f7871aa74f6051523e3d5e07c25ccb35d1891e4c71263d', 5: '0fa4e5760772ab0ad5f38abf11209260c1f050283606f6aefaf6b8106272137c', 6: '0ed44f5276d265d7a51410c4431b8f6f7940bbfc1e9e9c881ea4695bcaf9fcc2', 7: 'dac5c792097f8b2a38b8743e3d3cb3a3ede96c6edec224efa8f56723cf2eb62f', 8: '48679915e3472b4a34d4c48b9ecbe14b55b00ed0aaa25814641eaf761c3f8154', 9: '511b9d5b722502603d6fbddfa9940a19a9aac12639784544c19931096efd149b'}
-        expected_jobs={'selected-objects': '50fe8df77a665b6a0673553cf8bbd021b776182753b5b102e3e500445eb6a7ea', 'netlabel-objects': 'bfdd31b2d7c7e40fdd35470f98b7058645dff7b827976afede0be993fb0e295f', 'netport-objects': 'f9b966a58808852d962115725ba63ea78a6b592fa59a6d9409ff281e46716c14', 'sidcache-objects': '070f0c4d60889107a93294b83eedfb2bd2493bf57fec39ab34ecaa8842db8eb2', 'avc-objects': 'eb25239e907205154198221bb747da3b0e7e56fe6a6d095de892b5e260400bff', 'audit-objects': 'f29312267d32a37e3f3f453eb2a36cfc043447b52cf35a48047a27356dd8652e', 'bind-objects': '8919f5589d33ec01cd5f378dd8d140b41d5d7d79821eaf2f6f21eac42373eff9', 'route-objects': '14a4de0397e26ac85ba229c309ee07abe89df5551cdbc41b99ba1b2d3e908aad', 'route-cache-objects': '5af7e1ba0f90a42757a65e855198d2dc0326adbbe97ac4eeb49c77627661e5ef', 'packet-objects': '8a2f5a67569edcad43927a1c59c11ee56c8dfeb1fdbe0d932d2064879cacbc4b'}
-        for index,digest in expected_profiles.items():
-            flags=[False]*9
-            if index:flags[index-1]=True
-            actual=hashlib.sha256(json.dumps(candidate.object_selection(*flags),sort_keys=True,separators=(',',':')).encode()).hexdigest()
-            self.assertEqual(actual,digest,index)
-        workflow=yaml.safe_load(historical_checkout((candidate.ROOT/'.github/workflows/stream-kernel-objects.yml').read_bytes()))
-        self.assertEqual((set(workflow['jobs'])-{'firmware-objects','registration-objects','recipient-objects'})-{'device-objects'},set(expected_jobs))
-        for name,digest in expected_jobs.items():
-            body={k:v for k,v in workflow['jobs'][name].items() if k!='if'}
-            self.assertEqual(hashlib.sha256(json.dumps(body,sort_keys=True,separators=(',',':')).encode()).hexdigest(),digest,name)
-            self.assertIn('inputs.device != true',workflow['jobs'][name]['if'])
-            self.assertIn("github.ref_name == 'feat/stream-kernel-device-closure-20261021'",workflow['jobs'][name]['if'])
 
     def test_device_job_has_ten_closed_inputs_same_deadlines_security_and_all_products(self):
         import yaml
@@ -852,22 +771,28 @@ class KernelFirmwareObjectSelection(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'hosted-linux-only'):candidate.run(None,None,firmware=True)
             read.assert_not_called()
 
-    def test_all_eleven_old_profiles_and_complete_job_bodies_remain_exact(self):
-        import json,yaml
-        expected_profiles={0: '583f9f80e46a57df8938f6f3ce8f300dc2fc43890bf921e6ab4f53c98eeb793e', 1: 'bc7d04ee56cf5a404fe198bd4475ee950b504ebf2420a79ed1e9047f7e6702bc', 2: '47e69130d5456fe8cbae8a78435c3a8487e16589141ebf5b03da789db3738d97', 3: 'fa33596a99f0d8d1581cdec1bf07ac65fc4ae107d58efc662d6487b94925d048', 4: 'ceba030e26252eea55f7871aa74f6051523e3d5e07c25ccb35d1891e4c71263d', 5: '0fa4e5760772ab0ad5f38abf11209260c1f050283606f6aefaf6b8106272137c', 6: '0ed44f5276d265d7a51410c4431b8f6f7940bbfc1e9e9c881ea4695bcaf9fcc2', 7: 'dac5c792097f8b2a38b8743e3d3cb3a3ede96c6edec224efa8f56723cf2eb62f', 8: '48679915e3472b4a34d4c48b9ecbe14b55b00ed0aaa25814641eaf761c3f8154', 9: '511b9d5b722502603d6fbddfa9940a19a9aac12639784544c19931096efd149b', 10: 'ee2710036b7356fa4948e705f40d03d791450029b503beaff469dc19d36177dd'}
-        expected_jobs={'selected-objects': '50fe8df77a665b6a0673553cf8bbd021b776182753b5b102e3e500445eb6a7ea', 'netlabel-objects': 'bfdd31b2d7c7e40fdd35470f98b7058645dff7b827976afede0be993fb0e295f', 'netport-objects': 'f9b966a58808852d962115725ba63ea78a6b592fa59a6d9409ff281e46716c14', 'sidcache-objects': '070f0c4d60889107a93294b83eedfb2bd2493bf57fec39ab34ecaa8842db8eb2', 'avc-objects': 'eb25239e907205154198221bb747da3b0e7e56fe6a6d095de892b5e260400bff', 'audit-objects': 'f29312267d32a37e3f3f453eb2a36cfc043447b52cf35a48047a27356dd8652e', 'bind-objects': '8919f5589d33ec01cd5f378dd8d140b41d5d7d79821eaf2f6f21eac42373eff9', 'route-objects': '14a4de0397e26ac85ba229c309ee07abe89df5551cdbc41b99ba1b2d3e908aad', 'route-cache-objects': '5af7e1ba0f90a42757a65e855198d2dc0326adbbe97ac4eeb49c77627661e5ef', 'packet-objects': '8a2f5a67569edcad43927a1c59c11ee56c8dfeb1fdbe0d932d2064879cacbc4b', 'device-objects': '44cbc26957d3a35d34bbba52493c15fcc9c6cf4d00f02a3147aad6bf63425105'}
-        for index,digest in expected_profiles.items():
-            flags=[False]*10
-            if index:flags[index-1]=True
-            value=hashlib.sha256(json.dumps(candidate.object_selection(*flags),sort_keys=True,separators=(',',':')).encode()).hexdigest()
-            self.assertEqual(value,digest,index)
-        workflow=yaml.safe_load(historical_checkout((candidate.ROOT/'.github/workflows/stream-kernel-objects.yml').read_bytes()))
-        self.assertEqual(set(workflow['jobs'])-{'firmware-objects','registration-objects','recipient-objects'},set(expected_jobs))
-        for name,digest in expected_jobs.items():
-            body={k:v for k,v in workflow['jobs'][name].items() if k!='if'}
-            self.assertEqual(hashlib.sha256(json.dumps(body,sort_keys=True,separators=(',',':')).encode()).hexdigest(),digest,name)
-            self.assertIn('inputs.firmware != true',workflow['jobs'][name]['if'])
-            self.assertIn("github.ref_name == 'feat/stream-kernel-device-setup-20261021'",workflow['jobs'][name]['if'])
+    def test_kernel_object_and_symbol_selections_are_exact(self):
+        import json
+        expected = {
+            'default': '583f9f80e46a57df8938f6f3ce8f300dc2fc43890bf921e6ab4f53c98eeb793e',
+            'netlabel': 'bc7d04ee56cf5a404fe198bd4475ee950b504ebf2420a79ed1e9047f7e6702bc',
+            'netport': '47e69130d5456fe8cbae8a78435c3a8487e16589141ebf5b03da789db3738d97',
+            'sidcache': 'fa33596a99f0d8d1581cdec1bf07ac65fc4ae107d58efc662d6487b94925d048',
+            'avc': 'ceba030e26252eea55f7871aa74f6051523e3d5e07c25ccb35d1891e4c71263d',
+            'audit': '0fa4e5760772ab0ad5f38abf11209260c1f050283606f6aefaf6b8106272137c',
+            'bind': '0ed44f5276d265d7a51410c4431b8f6f7940bbfc1e9e9c881ea4695bcaf9fcc2',
+            'route': 'dac5c792097f8b2a38b8743e3d3cb3a3ede96c6edec224efa8f56723cf2eb62f',
+            'route_cache': '48679915e3472b4a34d4c48b9ecbe14b55b00ed0aaa25814641eaf761c3f8154',
+            'packet': '511b9d5b722502603d6fbddfa9940a19a9aac12639784544c19931096efd149b',
+            'device': 'ee2710036b7356fa4948e705f40d03d791450029b503beaff469dc19d36177dd',
+        }
+        for selector, digest in expected.items():
+            with self.subTest(selector=selector):
+                flags = {selector: True} if selector != 'default' else {}
+                flags.setdefault('netlabel', False)
+                objects = candidate.object_selection(**flags)
+                encoded = json.dumps(objects, sort_keys=True, separators=(',', ':')).encode()
+                self.assertEqual(hashlib.sha256(encoded).hexdigest(), digest)
 
     def test_fixed_thirteen_post_extraction_members_are_anchored_and_fully_authenticated(self):
         original=dict.fromkeys(set(candidate.maintained.manifest()['source'])|{'net/Kconfig','net/Makefile'}|

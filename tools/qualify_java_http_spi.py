@@ -1,9 +1,6 @@
 """Build one optional public-SPI component normally; default evidence is separate."""
 from __future__ import annotations
 
-import argparse
-import importlib
-import os
 from pathlib import Path
 import sys
 import time
@@ -11,22 +8,19 @@ import time
 if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.build_observation import build_environment
 from tools.java_capsule_build import build, FIBER_IO_PROFILE
 from tools.java_http_spi_fixture import project, SOURCE, WORLD
 from tools.java_http_spi_node import run as node_controls
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.qualify_java_http_phases import (MATERIALS as PHASE_MATERIALS, resolve_review,
-    native_source, component_profile)
+    component_profile, main)
 from tools.java_standard_http_library import compiler_cache
-from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, fresh, read_json, write_json
 
-MAX_SECONDS = 1500
 MATERIALS = tuple(dict.fromkeys((*PHASE_MATERIALS, SOURCE, WORLD,
     'tools/java_http_spi_fixture.py', 'tools/java_http_spi_node.py',
-    'tools/qualify_java_http_spi.py', 'tools/http_tenant_native_products.py')))
+    'tools/qualify_java_http_spi.py')))
 
 
 def execute(commands, binaries, wasi_sdk, output, selected_cache=None):
@@ -83,32 +77,5 @@ def execute(commands, binaries, wasi_sdk, output, selected_cache=None):
         raise
 
 
-def run(output, prepared, wasi_sdk, selected_cache=None):
-    # This separate authenticator is supplied only after the nominal packaging
-    # producer actually passes. Never silently substitute the historical77 tuple.
-    require((ROOT/'tools/wait_runtime_native_products.py').is_file(),
-        'java-spi-authenticated-nominal-products-helper-required')
-    products = importlib.import_module('tools.wait_runtime_native_products')
-    history = products.verify_prepared(prepared);source = native_source(prepared)
-    output = fresh(output);environment = build_environment(output)
-    if 'JAVA_HOME' in os.environ: environment['JAVA_HOME'] = os.environ['JAVA_HOME']
-    commands = Commands(ROOT, fresh(output/'commands'), environment,
-        deadline_seconds=MAX_SECONDS, command_seconds=300)
-    result = execute(commands, products.native_products(prepared), wasi_sdk, output/'campaign', selected_cache)
-    require(history == products.verify_prepared(prepared) and source == native_source(prepared),
-        'java-spi-final-prepared-source-drift')
-    return result
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--prepared', type=Path, required=True)
-    parser.add_argument('--wasi-sdk', type=Path, required=True)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--compiler-cache', type=Path)
-    arguments = parser.parse_args()
-    run(arguments.output, arguments.prepared, arguments.wasi_sdk, arguments.compiler_cache)
-
-
 if __name__ == '__main__':
-    main()
+    main(execute, __doc__, compiler_cache_option=True)

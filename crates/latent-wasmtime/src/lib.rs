@@ -30,8 +30,6 @@ mod development_trap_observer;
 mod factory;
 mod host;
 mod invocation_input_observer;
-#[cfg(feature = "java-checkpoint-gc-trap-diagnostic")]
-mod java_checkpoint_gc_fault;
 mod native_stacks;
 mod native_tables;
 mod phase0;
@@ -75,7 +73,6 @@ pub use containment::RuntimeResourceSnapshot;
 pub use development_borrow_admission::DevelopmentBorrowAdmissionSnapshot;
 #[cfg(feature = "development-test-host")]
 pub use development_trap_observer::{
-    DevelopmentJoinCause, DevelopmentJoinCauseGuard, DevelopmentJoinCauseSnapshot,
     DevelopmentTrapFrame, DevelopmentTrapGuard, DevelopmentTrapSnapshot,
 };
 pub use factory::WasmtimeComponentEngineFactory;

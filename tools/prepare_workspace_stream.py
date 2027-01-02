@@ -13,8 +13,20 @@ import tomllib
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.qualify_stream_outers import WAT, fixture_identity
 from tools.rust_capsule_project import ROOT, checked_path, fresh, read_file, write_json
+
+
+WAT = "crates/latent-wasmtime/src/host/native-stream-outers.wat"
+FIXTURE_ENV = "LSF_TEST_STREAM_OUTERS_COMPONENT"
+
+
+def fixture_identity(path: Path) -> dict:
+    if not path.is_file() or path.is_symlink():
+        raise ValueError("canonical-stream-outers-fixture-file")
+    data = read_file(path, 64 * 1024)
+    if len(data) <= 8 or not data.startswith(b"\0asm"):
+        raise ValueError("canonical-stream-outers-fixture-wasm")
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
 def stream_component(directory: Path, *, prepare: bool) -> Path:

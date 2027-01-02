@@ -23,7 +23,8 @@ from tools import typescript_fetch_conformance as calls
 from tools.build_observation import build_environment
 from tools.build_process import run_bounded_result
 from tools.build_process_signals import owned_cancellation
-from tools.http_tenant_native_products import _git_materials, native_products, verify_prepared
+from tools.qualify_typescript_dependencies import prepared_native, stage_native, staged_unchanged
+from tools.typescript_guest.borrow_current_controls import source_products
 from tools.phase2_operator_process import require, write_json
 from tools.phase2_operator_scenario import connect
 from tools.phase3_resource_identity import file_identity
@@ -33,7 +34,6 @@ from tools.rust_capsule_node import RecordingClient, deploy
 from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_file, read_json, snapshot
 from tools.standard_http.observations import validate as validate_peer
 from tools.standard_http.vectors import DOMAIN, json_bytes
-from tools.typescript_resource_runtime_inputs import verify as verify_compiler
 
 PRIVATE_NAME='outside-fetch-catalogue-free-7b2'
 PRIVATE_VERSION='3.7.2'
@@ -43,8 +43,8 @@ SOURCES=(
     'tools/typescript_published_fetch_fixture.py','tools/typescript_fetch_phase_fixture.py',fixture.SOURCE,
     'tools/qualify_typescript_fetch_phases.py','tools/qualify_typescript_published_fetch.py',
     'tools/qualify_typescript_fetch_runtime.py','tools/typescript_fetch_conformance.py',
-    'tools/qualify_typescript_fetch_conformance.py','tools/http_tenant_native_products.py', 'tools/sdk_native_products_reader.py',
-    'tools/typescript_resource_runtime_inputs.py','tools/typescript_fetch_replay_inputs.py',
+    'tools/qualify_typescript_fetch_conformance.py',
+    'tools/qualify_typescript_dependencies.py', 'tools/typescript_guest/borrow_current_controls.py',
     'tools/rust_capsule_node.py','tools/phase2_operator_process.py','tools/phase2_operator_scenario.py',
     'tools/standard_http/peer.py','tools/standard_http/protocol.py','tools/standard_http/vectors.py',
     'tools/standard_http/observations.py','tools/http_phase_wit.py')
@@ -131,16 +131,12 @@ def qualify(acquired,native_input,tools,output):
         'applicationFetchInjection':False,'packageSourceChanges':False,'commands':[]}
     stage='authenticate-existing-native-and-compiler-inputs'
     try:
-        native_before=verify_prepared(native_input);native=native_products(native_input)
-        binary_before={name:file_identity(path,512*1024**2) for name,path in native.items()}
-        compiler_before=verify_compiler(acquired)
-        materials=_git_materials()
-        auxiliary={name:row for name,row in materials.items() if name.startswith(('wit/','schemas/','examples/echo-contract/wit/'))}
-        require(auxiliary and all(file_identity(ROOT/name)==row for name,row in auxiliary.items()),
-            'catalogue-free-native-producer-ABI-or-schema-drift')
+        originals, native_before = prepared_native(native_input)
+        native = stage_native(originals, output/'selected-native', native_before['nativeProducts'])
+        compiler_before = source_products(acquired/'engine', acquired/'splicer')
         sources={name:file_identity(ROOT/name,2*1024**2) for name in SOURCES}
         record.update(nativeProducer=native_before,compilerInputs=compiler_before,
-                      nativeAuxiliaryCompileInputs=auxiliary,sourceMaterials=sources)
+                      sourceMaterials=sources)
         write_json(output/'qualification-source-inputs.json',sources)
         stage='ordinary-private-and-published-package-capture'
         app=project(output/'application')
@@ -176,8 +172,8 @@ def qualify(acquired,native_input,tools,output):
         execution=execute(output/'build',native,output/'node')
         require(execution['cases']==[name for name,_mode,_prefix in VECTORS]
             and before==inventory(snapshot(app)) and catalogue.verify(staged_root)==staged
-            and native_before==verify_prepared(native_input) and compiler_before==verify_compiler(acquired)
-            and binary_before=={name:file_identity(path,512*1024**2) for name,path in native.items()}
+            and native_before == prepared_native(native_input)[1] and staged_unchanged(native, native_before)
+            and compiler_before == source_products(acquired/'engine', acquired/'splicer')
             and sources=={name:file_identity(ROOT/name,2*1024**2) for name in SOURCES}
             and time.monotonic()<deadline,'catalogue-free-final-source-native-and-compiler-freeze')
         record.update(status='passed',guestComponentsCompiled=1,build=build,source=digest(before),

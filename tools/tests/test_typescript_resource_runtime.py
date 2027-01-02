@@ -1,17 +1,13 @@
 """Refuse false pending/retirement and compiler provenance observations."""
 import copy
-import hashlib
-import io
-import json
 from pathlib import Path
 import tempfile
 import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
-import zipfile
 
-from tools import resource_runtime_node as runtime, typescript_resource_runtime_inputs as inputs
+from tools import resource_runtime_node as runtime
 from tools.phase2_operator_process import WorkflowError
 from tools.rust_capsule_node import configure
 
@@ -234,43 +230,5 @@ class ResourceRuntimeBoundaries(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError,'owned-drain-control'):
             runtime.wait_pending(client,pending,None,None,None,'source-control')
         self.assertEqual(client.deadline,original)
-
-    def test_compiler_metadata_refuses_foreign_run_digest_and_native_input_kind(self):
-        identity,size,sha=inputs.original.ARTIFACTS['engine']
-        metadata={'id':identity,'size_in_bytes':size,'digest':'sha256:'+sha,'expired':False,
-            'workflow_run':{'id':inputs.original.RUN,'head_sha':inputs.original.RUN_HEAD,
-                            'repository_id':1337591365,'head_repository_id':1337591365}}
-        self.assertEqual(inputs.metadata('engine',metadata)['source'],inputs.original.SOURCE)
-        for field,value in [('id',identity+1),('digest','sha256:'+'0'*64),('expired',True)]:
-            changed=copy.deepcopy(metadata);changed[field]=value
-            with self.subTest(field=field),self.assertRaises(WorkflowError):inputs.metadata('engine',changed)
-        with self.assertRaises(WorkflowError):inputs.metadata('native',metadata)
-
-    def test_self_rehashed_compiler_member_cannot_replace_the_pinned_archive(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary);pins={};record={'schemaVersion':'latent.typescript.resource-runtime-compiler.v1',
-                'credentialsRetained':False,'nativeHostsDownloaded':0,'inputs':{}}
-            for kind,files in [('engine',{'engine.wasm':b'public-unit-engine','engine-input.json':b'{}'}),
-                               ('splicer',{'splicer-input.json':b'{}','splicer/unit.mjs':b'public-unit-splicer'})]:
-                buffer=io.BytesIO()
-                with zipfile.ZipFile(buffer,'w') as archive:
-                    for name,body in files.items():archive.writestr(name,body)
-                raw=buffer.getvalue();sha=hashlib.sha256(raw).hexdigest();identity=1 if kind=='engine' else 2
-                pins[kind]=(identity,len(raw),sha);(root/('archive-'+kind+'.zip')).write_bytes(raw)
-                members=[]
-                for name,body in files.items():
-                    path=root/kind/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(body)
-                    members.append({'path':name,'sha256':'sha256:'+hashlib.sha256(body).hexdigest(),'bytes':len(body)})
-                record['inputs'][kind]={'artifact':identity,'bytes':len(raw),'digest':'sha256:'+sha,
-                    'run':inputs.original.RUN,'source':inputs.original.SOURCE,'workflowHead':inputs.original.RUN_HEAD,
-                    'wholeArchiveDigestVerified':True,'members':members}
-            receipt=root/'acquisition.json';receipt.write_bytes(json.dumps(record).encode())
-            with patch.object(inputs.original,'ARTIFACTS',pins):
-                self.assertEqual(inputs.verify(root),record)
-                changed=b'self-rehashed-foreign-engine';(root/'engine/engine.wasm').write_bytes(changed)
-                record['inputs']['engine']['members'][0].update(sha256='sha256:'+hashlib.sha256(changed).hexdigest(),bytes=len(changed))
-                receipt.write_bytes(json.dumps(record).encode())
-                with self.assertRaisesRegex(WorkflowError,'cannot-rebind-archive-members'):inputs.verify(root)
-
 
 if __name__=='__main__':unittest.main()

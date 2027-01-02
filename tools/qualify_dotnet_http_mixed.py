@@ -1,4 +1,4 @@
-"""One normal managed HTTP component, finite content/task controls, frozen native provenance."""
+"""One normal managed HTTP component, finite content/task controls, current native inputs."""
 from __future__ import annotations
 import argparse
 import json
@@ -14,7 +14,7 @@ if __package__ in {None, ''}:
 from tools import dotnet_catalogue_free_build as staging
 from tools import dotnet_http_mixed_fixture as fixture, dotnet_http_mixed_node as node
 from tools import dotnet_http_tenant_node as tenants
-from tools import release_preparation_cli_native_products as products
+from tools.qualify_sdk_scratch import native_products
 from tools.build_observation import build_environment
 from tools.build_process import run_bounded_result
 from tools.dotnet_dependency_authoring import source_files
@@ -34,7 +34,7 @@ MATERIALS = (
     'tools/standard_http/peer.py', 'tools/standard_http/protocol.py', 'tools/standard_http/vectors.py',
     'tools/standard_http/observations.py', 'tools/java_http_mixed_node.py',
     'tools/java_http_tenant_node.py', 'tools/java_http_release_preparation.py',
-    'tools/release_preparation_cli_native_products.py', 'tools/sdk_native_products_reader.py',
+    'tools/qualify_sdk_scratch.py',
     'tools/rust_capsule_node.py', 'tools/phase2_operator_process.py', 'tools/phase2_operator_scenario.py',
     'tools/phase3_resource_identity.py', 'tools/phase3_resource_os.py', 'tools/phase3_resource_profile.py')
 REFERENCE = b'managed-reference:incomplete-producer:4096:borrowed-output:owned-dispose:late-cancel-preserved'
@@ -122,8 +122,7 @@ def qualify(native_directory, tools, output):
         and all(output != path and output not in path.parents and path not in output.parents
             for path in (native_directory, tools)), 'managed-mixed-separated-owned-inputs')
     output = fresh(output);deadline = time.monotonic()+1800
-    native_record = products.verify_prepared(native_directory)
-    native = products.native_products(native_directory)
+    native, native_record = native_products(native_directory, 'dotnet')
     for path in native.values():path.chmod(0o700)
     original_products = {name: file_identity(path, 512*1024**2) for name, path in native.items()}
     materials = {name: file_identity(ROOT/name) for name in MATERIALS}
@@ -135,7 +134,7 @@ def qualify(native_directory, tools, output):
         for name in ('INSTALL-COMPLETE.json', 'runtime-inputs.json', 'wasi-sdk.json')}
     record = {'schemaVersion': 'latent.dotnet.http-mixed-campaign.v1', 'status': 'in-progress',
         'fixtureSource': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-        'compiledNativeSource': products.SOURCE, 'nativeProducer': native_record,
+        'nativeProducer': native_record,
         'consumerNativeSourceObservation': consumer_native, 'consumerNativeCompiledByThisCampaign': False,
         'materials': materials, 'sdkSources': json.loads(sdk), 'runtimeInputsDigest': digest(runtime),
         'installation': installation, 'newNativeProductsBuilt': 0, 'newGuestComponentsCompiled': 0,
@@ -175,7 +174,7 @@ def qualify(native_directory, tools, output):
         require(isolated['status'] == 'passed' and isolated['invocations'] == 10
             and isolated['preEntryRefusals'] == isolated['credentialRefusals'] == 1
             and isolated['httpContacts'] == 8, 'managed-mixed-all-independent-tenant-outcomes')
-        require(time.monotonic() < deadline and products.verify_prepared(native_directory) == native_record
+        require(time.monotonic() < deadline and native_products(native_directory, 'dotnet')[1] == native_record
             and original_products == {name: file_identity(path, 512*1024**2) for name, path in native.items()}
             and materials == {name: file_identity(ROOT/name) for name in MATERIALS}
             and inventory(snapshot(ROOT/'sdk/dotnet-guest')) == sdk and runtime_inputs(ROOT) == runtime
@@ -186,9 +185,7 @@ def qualify(native_directory, tools, output):
         record.update(status='passed', invocations=30, mixedInvocations=20, tenantInvocations=10, httpContacts=34,
             tenantReceipt=file_identity(output/'tenants/qualification.json'),
             catalogueDataPresent=False, publisherAuthenticated=False, hermetic=False,
-            limitations=['Native execution uses the exact historical6fd producer and134materials; current consumer native bytes are only observed, not recompiled or relabelled.',
-                'Late completion is after logical task cancellation but before activation retirement; no post-retired Store callback is claimed.',
-                'Original Flurl/Refit, HTTPS and Task campaigns retain their own exact source attribution.'])
+            limitations=['The late response arrives after logical cancellation and before activation retirement.'])
         write_json(output/'qualification.json', record)
         return record
     except BaseException:
@@ -199,6 +196,6 @@ def qualify(native_directory, tools, output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('native', 'tools', 'output'):parser.add_argument('--'+name, type=Path, required=True)
+    for name in ('native-qualification', 'tools', 'output'):parser.add_argument('--'+name, type=Path, required=True)
     args = parser.parse_args()
-    print(qualify(args.native, args.tools, args.output)['status'])
+    print(qualify(args.native_qualification, args.tools, args.output)['status'])

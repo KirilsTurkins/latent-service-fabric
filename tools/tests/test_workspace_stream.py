@@ -25,6 +25,17 @@ class WorkspaceStreamTests(unittest.TestCase):
                                                       side_effect=self.compile_fixture))
         self.version = "wasm-tools 1.256.0 (build)"
 
+    def test_fixture_identity_is_bounded_and_changes_are_observed(self):
+        path = self.root / "fixture.wasm"
+        for raw in (b"", b"not-a-wasm-component", b"\0asm" + b"0" * 65536):
+            path.write_bytes(raw)
+            with self.assertRaises((ValueError, OSError)):
+                stream.fixture_identity(path)
+        path.write_bytes(b"\0asm" + b"\x00" * 12)
+        first = stream.fixture_identity(path)
+        path.write_bytes(b"\0asm" + b"\x01" * 12)
+        self.assertNotEqual(stream.fixture_identity(path), first)
+
     def probe(self, argv, **kwargs):
         if argv == ["git", "cat-file", "blob", "HEAD:" + stream.WAT]:
             return b"(component)"

@@ -35,7 +35,7 @@ FEATURES = ("aot-test-timings", "development-c-library-verification", "developme
             "development-local-service-fixture",
             "development-rust-http-combined", "development-rust-worker-http",
             "development-stack-custody-witness",
-            "development-test-host", "java-checkpoint-gc-trap-diagnostic", "java-guest-diagnostic",
+            "development-test-host", "java-guest-diagnostic",
             "rust-thread-trap-diagnostic")
 MAX_FILE = 512 * 1024 * 1024
 MAX_MANIFEST = 64 * 1024

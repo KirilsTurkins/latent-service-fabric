@@ -5,12 +5,12 @@ import subprocess
 import unittest
 
 from tools import host_codec_linear_memory_native_products_reader as owner
-from tools import host_codec_funcrefs_native_products_reader as previous
+from tools import host_codec_native_products_reader as previous
 from tools import sdk_native_products_reader as fixed
 from tools.phase2_operator_process import WorkflowError
 from tools.rust_capsule_project import ROOT
-from tools.tests.test_host_codec_funcrefs_native_products_reader import model as previous_model
-from tools.tests.test_host_codec_funcrefs_native_products_reader import source_model as previous_source
+from tools.tests.test_host_codec_native_products_reader import model as previous_model
+from tools.tests.test_host_codec_native_products_reader import contract as previous_contract
 
 SOURCE_MODEL = 'f5351a9331ed954c49ae83f2f4004e0f96d25d0e'
 PREVIOUS_UNFROZEN_MODEL = 'ea118974d93843265a504f5d30571ed7cfe8a7d2'
@@ -44,14 +44,12 @@ def model():
 
 
 class HostCodecLinearMemoryProductsReaderControls(unittest.TestCase):
-    # Historical case identifiers remain append-only; the unfrozen literals
-    # and all assertions below are retargeted to the reviewed v7 contract.
-    def test_exact_v6_literal_contract_keeps_the_original_prefix_and_three_audit_cases(self):
+    def test_exact_v7_literal_contract_keeps_the_original_prefix_and_three_audit_cases(self):
         raw = source_model()
         controls, recipe = owner.producer_contract(raw)
-        old, old_recipe = previous.producer_contract(previous_source())
+        old, old_recipe = previous_contract()
         self.assertEqual((len(controls), sum(len(row[3]) for row in controls), len(recipe)), (24, 114, 22))
-        self.assertEqual(controls[:20], old)
+        self.assertEqual(controls[:14], old)
         raw103 = subprocess.check_output(['git', 'show', PREVIOUS_UNFROZEN_MODEL + ':tools/qualify_host_codec_native.py'], cwd=ROOT)
         from tools.host_codec_native_products_reader import _producer_contract
         old103, _ = _producer_contract(raw103, 23, 103)
@@ -79,7 +77,7 @@ class HostCodecLinearMemoryProductsReaderControls(unittest.TestCase):
         with self.assertRaises(WorkflowError):
             previous.producer_contract(raw)
 
-    def test_whole_v6_model_refuses_partial_records_wrong_sources_cohorts_and_command_claims(self):
+    def test_whole_v7_model_refuses_partial_records_wrong_sources_cohorts_and_command_claims(self):
         reader, record, snapshot, native, materials = model()
         reader.validate_record(record, snapshot, native, materials)
         for kind in ('old-cohort', 'old-scope', 'old-count', 'count-bool', 'missing-control',

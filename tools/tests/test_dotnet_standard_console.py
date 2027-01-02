@@ -269,7 +269,7 @@ class StandardConsole(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'native-tuple-mismatch'): inherited(root)
 
 
-    def test_development_workflow_matches_pull_request_inputs_and_preserves_diagnostic_pushes(self):
+    def test_development_workflow_matches_pull_request_inputs_and_runs_normal_toolchain(self):
         import re
         import shlex
         from tools.ci_lane_inventory import workflow_model
@@ -292,18 +292,13 @@ class StandardConsole(unittest.TestCase):
 
         original = workflow_model((ROOT / '.github/workflows/dotnet-guest.yml').read_text(encoding='utf-8'))
         wrapper = workflow_model((ROOT / '.github/workflows/dotnet-guest-development.yml').read_text(encoding='utf-8'))
-        diagnostic_branches = [
-            'test/sdk-dotnet-root-return-20261027',
-            'test/sdk-dotnet-join-cause-20261027',
-            'feat/sdk-dotnet-prefetched-readiness-review-20261028',
-        ]
-        self.assertEqual(original['on']['push'], {'branches': diagnostic_branches})
+        self.assertNotIn('push', original['on'])
         self.assertIn('workflow_dispatch', original['on'])
         self.assertIn('workflow_call', original['on'])
         self.assertEqual(wrapper['on']['push']['branches'], ['development'])
         paths = wrapper['on']['push']['paths']
         self.assertEqual(paths, original['on']['pull_request']['paths'])
-        self.assertEqual(wrapper['permissions'], {'contents': 'read', 'actions': 'read'})
+        self.assertEqual(wrapper['permissions'], {'contents': 'read'})
         levels = {'none': 0, 'read': 1, 'write': 2}
         for job, config in original['jobs'].items():
             permissions = config.get('permissions', original['permissions'])
@@ -336,10 +331,7 @@ class StandardConsole(unittest.TestCase):
             with self.subTest(unrelated=path):
                 self.assertFalse(any(matches(path, pattern) for pattern in paths))
 
-        for branch in diagnostic_branches:
-            self.assertIn("github.ref != 'refs/heads/" + branch + "'", original['jobs']['toolchain']['if'])
-            self.assertIn("github.ref == 'refs/heads/" + branch + "'", original['jobs']['root-return']['if'])
-
+        self.assertNotIn('if', original['jobs']['toolchain'])
         capture = next(step for step in original['jobs']['toolchain']['steps']
             if step.get('name') == 'Capture immutable qualification source inputs')
         archive = shlex.split(capture['run'].replace('\\\n', ' ').splitlines()[0])

@@ -14,8 +14,7 @@ from tools import ci_suite_discovery as discovery, ci_suite_inventory as registr
 from tools.build_observation import build_environment
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity, source_identity
-from tools.qualify_typescript_standard_clocks import engine_inputs
-from tools.replay_typescript_standard_entropy import historical
+from tools.qualify_typescript_standard_clocks import check_inputs, compiler_inputs
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, fresh, read_file, read_json, write_json
 
@@ -143,17 +142,15 @@ def build_proof(directory):
             'packageInputs': file_identity(directory/'package-inputs.json')}
 
 
-def qualify(acquired, engine, tools, output):
+def qualify(prepared, engine, splicer, tools, output):
     require(sys.platform == 'linux' and sys.version_info >= (3, 13), 'typescript-retirement-Linux-Python313')
     output = fresh(output)
-    record = {'schemaVersion': 'latent.typescript.runtime-retirement-qualification.v1', 'status': 'incomplete',
-        'engineRebuilt': False, 'historicalNativeProductsRebuilt': False, 'currentNativeTestTarget': True,
-        'normalReceiptRewritten': False, 'fullTicketQualification': False}
-    stage, commands = 'authenticated-original-compiler', None
+    record = {'schemaVersion': 'latent.typescript.runtime-retirement-qualification.v2',
+              'status': 'incomplete', 'currentNativeTestTarget': True}
+    stage, commands = 'compiler-inputs', None
     try:
-        products, _normal, inherited = historical(acquired)
-        core, envelope, original_engine = engine_inputs(engine)
-        record.update(historicalCompiler=inherited, originalEngine=original_engine)
+        products, core, envelope, identity = compiler_inputs(prepared, engine, splicer, output)
+        record['compiler'] = identity
         source = source_identity(ROOT)
         material = {name: file_identity(ROOT/name) for name in MATERIALS}
         write_json(output/'native-test-source.json', source)
@@ -166,8 +163,8 @@ def qualify(acquired, engine, tools, output):
         stage = 'fresh-ordinary-caller-and-callee'
         inputs = output/'compiler'
         commands.run(stage, sys.executable, '-B', ROOT/'tools/typescript_runtime_retirement_fixture.py',
-            '--output', inputs, '--tools', tools, '--contracts', products['examples/capsule_contracts'],
-            '--packager', products['examples/package'], '--engine', core, '--envelope', envelope)
+            '--output', inputs, '--tools', tools, '--contracts', products['capsule_contracts'],
+            '--packager', products['package'], '--engine', core, '--envelope', envelope, '--splicer', splicer)
         record['builds'] = {name: build_proof(inputs/name)
                            for name in ('typescript-runtime-retirement', 'typescript-service-callee')}
         commands.environment.update(LSF_GUEST_SDK_LANGUAGE='typescript', LSF_GUEST_CAPSULES=str(inputs),
@@ -183,6 +180,7 @@ def qualify(acquired, engine, tools, output):
         witness = witness_output(output, len(commands.records)-1, stage)
         observed = observation(raw, len(available) - 1, witness)
         write_json(output/'native-observation.json', observed)
+        check_inputs(prepared, engine, splicer, products, identity)
         require(source_identity(ROOT) == source
                 and {name: file_identity(ROOT/name) for name in MATERIALS} == material,
                 'typescript-retirement-source-changed')
@@ -201,7 +199,7 @@ def qualify(acquired, engine, tools, output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('acquired', 'engine', 'tools', 'output'):
+    for name in ('prepared-qualification', 'engine', 'splicer', 'tools', 'output'):
         parser.add_argument('--'+name, type=Path, required=True)
     args = parser.parse_args()
-    print(json.dumps(qualify(args.acquired, args.engine, args.tools, args.output)))
+    print(json.dumps(qualify(args.prepared_qualification, args.engine, args.splicer, args.tools, args.output)))

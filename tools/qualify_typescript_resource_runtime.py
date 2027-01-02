@@ -9,10 +9,11 @@ import tempfile
 import time
 
 if __package__ in {None, ''}:sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import java_phase_native_products as products
+from tools.qualify_typescript_dependencies import prepared_native, stage_native, staged_unchanged
+from tools.typescript_guest.borrow_current_controls import source_products
 from tools import go_node_stop_timer_observer as timer_observer
 from tools import resource_runtime_node as runtime, resource_tenant_node as tenants
-from tools import typescript_resource_runtime_fixture as fixture, typescript_resource_runtime_inputs as compiler_inputs
+from tools import typescript_resource_runtime_fixture as fixture
 from tools.build_observation import build_environment
 from tools.build_process_signals import owned_cancellation
 from tools.phase2_operator_process import require, stopped_record
@@ -30,12 +31,12 @@ from tools.typescript_guest.build import build
 from tools.typescript_guest.runtime_profile import scoped_selected_world
 
 MATERIALS = ('tools/qualify_typescript_resource_runtime.py','tools/resource_runtime_node.py',
-    'tools/typescript_resource_runtime_fixture.py','tools/typescript_resource_runtime_inputs.py',
-    'tools/typescript_fetch_replay_inputs.py','tools/java_phase_native_products.py', 'tools/sdk_native_products_reader.py','tools/java_replay_materials.py',
+    'tools/typescript_resource_runtime_fixture.py',
+    'tools/qualify_typescript_dependencies.py', 'tools/typescript_guest/borrow_current_controls.py',
     'tools/resource_tenant_node.py','tools/qualify_resource_tenants.py','tools/rust_capsule_node.py',
     'tools/phase2_operator_process.py','tools/phase2_operator_scenario.py','tools/phase3_resource_os.py',
     'tools/phase3_resource_identity.py','tools/sdk_provider_scenario.py','tools/typescript_guest/console.mjs',
-    'tools/go_node_stop_timer_observer.py','tools/go_node_stop_probe.py','tools/go_entropy_replay_inputs.py',
+    'tools/go_node_stop_timer_observer.py','tools/go_node_stop_probe.py',
     'tools/qualify_typescript_fetch_runtime.py','tools/run_rust_capsule_workflow.py',
     'tools/rust_capsule_build.py','tools/rust_capsule_project.py','tools/build_observation.py',
     'tools/build_process_signals.py','tools/typescript_guest/runtime_profile.py')
@@ -180,11 +181,11 @@ def qualify(native_directory, compiler_directory, tools, output):
     require(output!=ROOT and ROOT not in output.parents and output not in ROOT.parents
             and all(output!=p and output not in p.parents and p not in output.parents for p in paths),
             'resource-runtime-separated-owned-inputs')
-    native_record=products.verify_prepared(native_directory)
-    compiler_record=compiler_inputs.verify(compiler_directory)
-    native=products.native_products(native_directory)
-    for path in native.values():path.chmod(0o700)
-    output=fresh(output);source=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,timeout=10).decode().strip()
+    originals, native_record = prepared_native(native_directory)
+    compiler_record = source_products(compiler_directory/'engine', compiler_directory/'splicer')
+    output = fresh(output)
+    native = stage_native(originals, output/'selected-native', native_record['nativeProducts'])
+    source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, timeout=10).decode().strip()
     materials={name:file_identity(ROOT/name) for name in MATERIALS};consumer_native=source_identity(ROOT)
     record={'schemaVersion':'latent.typescript.resource-runtime-qualification.v1','status':'incomplete',
         'source':source,'materials':materials,'compiledNative':native_record,'consumerNativeSource':consumer_native,
@@ -206,8 +207,9 @@ def qualify(native_directory, compiler_directory, tools, output):
         stage='signed-node-resource-callback-programme'
         observed=execute(artifact,native,output/'node')
         require(observed['status']=='passed' and inventory(snapshot(app))==before
-                and products.verify_prepared(native_directory)==native_record
-                and compiler_inputs.verify(compiler_directory)==compiler_record
+                and prepared_native(native_directory)[1] == native_record
+                and staged_unchanged(native, native_record)
+                and source_products(compiler_directory/'engine', compiler_directory/'splicer') == compiler_record
                 and source_identity(ROOT)==consumer_native
                 and materials=={name:file_identity(ROOT/name) for name in MATERIALS},
                 'resource-runtime-final-compiler-source-and-native-identities')

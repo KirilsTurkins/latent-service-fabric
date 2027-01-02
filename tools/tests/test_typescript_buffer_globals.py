@@ -10,29 +10,44 @@ import unittest
 
 from tools.rust_capsule_project import ROOT, inventory
 from tools.typescript_guest import buffer_profile
-BEFORE_GLOBAL_BUFFER = '95b8d8b16c29d94755262345a305401ee99a801f'
-GLOBAL_BUFFER_INTRODUCED = '570ab481ad0d802704cf3c553f520eb1be20af04'
-SHARED_SOCKET_BUFFER = '53d7752544408a9ce8344b8fbf3846f84a3027c1'
-
-
-def historical_bundler(directory, revision):
-    directory.mkdir()
-    source = 'tools/typescript_guest'
-    names = subprocess.check_output(
-        ['git', '--no-lazy-fetch', 'ls-tree', '-r', '--name-only', revision, '--', source],
-        cwd=ROOT, text=True,
-    ).splitlines()
-    for name in names:
-        if name.endswith('.mjs'):
-            target = directory / Path(name).relative_to(source)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(subprocess.check_output(
-                ['git', '--no-lazy-fetch', 'show', revision + ':' + name], cwd=ROOT,
-            ))
-    return directory / 'bundle.mjs'
 
 
 class BufferGlobalControls(unittest.TestCase):
+    def test_normal_project_exact_sources_limits_and_actual_strict_types(self):
+        from tools import typescript_buffer_globals_fixture as fixture
+        from tools.rust_capsule_project import read_json, write_json
+        node, tools = self.tools()
+        with tempfile.TemporaryDirectory() as temporary:
+            app=fixture.project(Path(temporary)/'application')
+            files=fixture.verify(app)
+            self.assertEqual({name:files['src/'+name] for name in fixture.SOURCES},
+                {name:(ROOT/fixture.FIXTURE/name).read_bytes() for name in fixture.SOURCES})
+            config=read_json(app/'capsule-project.json')
+            self.assertEqual(config['limits'],fixture.LIMITS)
+            generated=app/'generated';generated.mkdir()
+            for source,destination in (
+                ('sdk/typescript-guest/runtime/buffer.d.ts','buffer-runtime.d.ts'),
+                ('sdk/typescript-guest/runtime/buffer-globals.d.ts','buffer-runtime-globals.d.ts'),
+                ('sdk/typescript-guest/activation/runtime-globals.d.ts','runtime-globals.d.ts')):
+                (generated/destination).write_bytes((ROOT/source).read_bytes())
+            write_json(app/'tsconfig.json',{'compilerOptions':{'target':'ES2022','module':'ESNext',
+                'moduleResolution':'Bundler','strict':True,'noEmit':True,'lib':['ES2022'],'types':[],
+                'paths':{'buffer':['./generated/buffer-runtime.d.ts'],'node:buffer':['./generated/buffer-runtime.d.ts']}},
+                'include':['src/**/*.ts','generated/*.d.ts']})
+            result=subprocess.run([node,tools/'node_modules/typescript/bin/tsc','--project',app/'tsconfig.json'],
+                capture_output=True,text=True,timeout=30)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            # Remove test-only generated files before normal capture verification.
+            for path in generated.iterdir():path.unlink()
+            generated.rmdir();(app/'tsconfig.json').unlink()
+            original=(app/'src/main.ts').read_bytes()
+            (app/'src/main.ts').write_bytes(original+b'\nexport const foreign=true;')
+            with self.assertRaisesRegex(ValueError,'probe-drift'):fixture.verify(app)
+            (app/'src/main.ts').write_bytes(original)
+            config['limits']['cpuFuel']=config['limits']['cpuFuel']+1
+            (app/'capsule-project.json').write_bytes((json.dumps(config,indent=2)+'\n').encode())
+            with self.assertRaisesRegex(ValueError,'closed-project'):fixture.verify(app)
+
     def tools(self):
         selected = os.environ.get('LSF_TYPESCRIPT_FRONTEND')
         node = shutil.which('node')
@@ -52,11 +67,11 @@ class BufferGlobalControls(unittest.TestCase):
         result = subprocess.run([node, '--input-type=module', '-e', source+body], capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
 
-    def bundle(self, project, *, script=None):
+    def bundle(self, project):
         node, tools = self.tools()
         (project/'imports.json').write_text('[]')
         (project/'configuration.json').write_text(json.dumps({'moduleRoot':'dependencies/npm/node_modules'}))
-        result = subprocess.run([node, script or ROOT/'tools/typescript_guest/bundle.mjs',
+        result = subprocess.run([node, ROOT/'tools/typescript_guest/bundle.mjs',
             tools/'node_modules/esbuild/lib/main.js', project, project/'main.ts', project/'out.mjs',
             project/'imports.json', project/'configuration.json', tools/'node_modules/acorn/dist/acorn.mjs'],
             capture_output=True, text=True, timeout=30)
@@ -127,37 +142,35 @@ export function check(){
                     self.assertNotEqual(actual.returncode,0)
                     self.assertIn('snapshot-time-clock-observation-unsupported',actual.stderr)
 
-    def test_unselected_shadowed_and_erased_bundles_are_byte_identical_to_original(self):
-        self.tools()
+    def test_unselected_bundles_do_not_install_a_global(self):
+        cases = {
+            'unselected': ('export function run(){return 42}', 42),
+            'shadowed': ('function unused(){return Buffer.alloc(1)};export function run(Buffer){return Buffer+1}', 8),
+            'explicit-module': ('import {Buffer} from "node:buffer";export function run(){return Buffer.from([1])[0]}', 1),
+        }
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            compilers = {
-                'before-global': historical_bundler(root / 'before-global', BEFORE_GLOBAL_BUFFER),
-                'global': historical_bundler(root / 'global', GLOBAL_BUFFER_INTRODUCED),
-                'shared-socket': historical_bundler(root / 'shared-socket', SHARED_SOCKET_BUFFER),
-                'current': ROOT / 'tools/typescript_guest/bundle.mjs',
-            }
-            cases = {
-                'unselected': 'export function run(){return 42}',
-                'shadowed-or-erased': 'function unused(){return Buffer.alloc(1)};export function run(Buffer){return Buffer+1}',
-                'explicit-module': 'import {Buffer} from "node:buffer";export function run(){return Buffer.from([1])[0]}',
-            }
-            for case, body in cases.items():
+            for case, (body, expected) in cases.items():
                 with self.subTest(case=case):
-                    project = root / case
+                    project = Path(temporary) / case
                     project.mkdir()
-                    (project / 'main.ts').write_text(body)
-                    results = {}
-                    for label, script in compilers.items():
-                        bundle, metadata = self.bundle(project, script=script)
-                        self.assertFalse(any(key.startswith('standardBufferGlobal') for key in metadata))
-                        results[label] = (bundle, metadata)
-                        for name in ('out.mjs', 'out.mjs.map', 'out.mjs.inputs.json'):
-                            (project / name).unlink()
-                    # Global selection itself must leave all three historical bundles byte-identical.
-                    self.assertEqual(results['global'], results['before-global'])
-                    # The reviewed Date.now guard and shared Socket buffer independently changed the output.
-                    self.assertEqual(results['current'], results['shared-socket'])
+                    entry = project / 'main.ts'
+                    entry.write_text(body)
+                    bundle, metadata = self.bundle(project)
+                    self.assertFalse(any(key.startswith('standardBufferGlobal') for key in metadata))
+                    url = json.dumps((project / 'out.mjs').as_uri())
+                    self.javascript(f"""
+delete globalThis.Buffer;
+const app = await import({url});
+assert.equal(app.run(7), {expected});
+assert.equal(Object.hasOwn(globalThis, 'Buffer'), false);
+""")
+                    # An erased reference must leave the emitted program untouched.
+                    for name in ('out.mjs', 'out.mjs.map', 'out.mjs.inputs.json'):
+                        (project / name).unlink()
+                    entry.write_text('function erased(){return globalThis.Buffer.alloc(1)};' + body)
+                    erased, selected = self.bundle(project)
+                    self.assertFalse(any(key.startswith('standardBufferGlobal') for key in selected))
+                    self.assertEqual(erased, bundle)
 
     def test_selected_declaration_reaches_real_strict_tsc_and_leaves_unselected_bytes(self):
         node,tools=self.tools()

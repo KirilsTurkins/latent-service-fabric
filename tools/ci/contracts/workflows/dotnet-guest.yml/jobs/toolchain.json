@@ -3,7 +3,6 @@
     "env": {
       "PYTHONDONTWRITEBYTECODE": "1"
     },
-    "if": "github.ref != 'refs/heads/test/sdk-dotnet-root-return-20261027' && github.head_ref != 'test/sdk-dotnet-root-return-20261027' && github.ref != 'refs/heads/test/sdk-dotnet-join-cause-20261027' && github.head_ref != 'test/sdk-dotnet-join-cause-20261027' && github.ref != 'refs/heads/feat/sdk-dotnet-prefetched-readiness-review-20261028' && github.head_ref != 'feat/sdk-dotnet-prefetched-readiness-review-20261028'",
     "name": "NativeAOT component qualification",
     "runs-on": "ubuntu-24.04",
     "steps": [

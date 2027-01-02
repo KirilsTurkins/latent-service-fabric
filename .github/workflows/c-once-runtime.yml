@@ -7,7 +7,6 @@ on:
     paths:
       - '.cargo/config.toml'
       - '.github/workflows/c-once-runtime.yml'
-      - '.github/workflows/c-thread-runtime.yml'
       - 'Cargo.lock'
       - 'Cargo.toml'
       - 'api/proto/**'

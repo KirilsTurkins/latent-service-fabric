@@ -11,7 +11,7 @@ import time
 if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools import release_preparation_cli_native_products as products
+from tools.qualify_sdk_scratch import native_products
 from tools import resource_late_facilities as late
 from tools import application_dependencies as inputs
 from tools.build_observation import build_environment
@@ -23,7 +23,7 @@ from tools.run_rust_capsule_workflow import write_workflow_receipt
 
 SOURCES = ('tools/qualify_resource_late_facilities.py', 'tools/resource_late_facilities.py',
     'tools/fixtures/java-resource-late/Library.java', 'tools/fixtures/dotnet-resource-late/Library.cs',
-    'tools/release_preparation_cli_native_products.py', 'tools/sdk_native_products_reader.py',
+    'tools/qualify_sdk_scratch.py',
     'tools/dotnet_http_mixed_node.py', 'tools/java_http_release_preparation.py', *late.ACCOUNTING)
 
 
@@ -45,8 +45,7 @@ def qualify(language, native_directory, tools, output):
         from tools.dotnet_guest.build import build
         from tools.dotnet_guest.compiler import runtime_inputs
         material_names = base.MATERIALS
-    compiled = products.verify_prepared(native_directory)
-    native = products.native_products(native_directory)
+    native, compiled = native_products(native_directory, language)
     for path in native.values():
         path.chmod(0o700)
     native_before = {name: file_identity(path, 512*1024**2) for name, path in native.items()}
@@ -54,13 +53,13 @@ def qualify(language, native_directory, tools, output):
     materials = {name: file_identity(ROOT/name) for name in dict.fromkeys((*material_names, *SOURCES))}
     sdk_before = inventory(snapshot(ROOT/('sdk/'+language+'-guest')))
     consumer_native = source_identity(ROOT)
-    accounting = late.accounting_sources(products.SOURCE)
+    accounting = late.accounting_sources(source)
     output = fresh(output)
     commands = Commands(ROOT, fresh(output/'commands'), build_environment(output),
         deadline_seconds=1500, command_seconds=600)
     record = {'schemaVersion': 'latent.'+language+'.resource-late-qualification.v1', 'status': 'incomplete',
         'source': source, 'materials': materials, 'sdkSources': json.loads(sdk_before),
-        'compiledNativeSource': products.SOURCE, 'compiledNative': compiled,
+        'compiledNative': compiled,
         'consumerNativeSourceObservation': consumer_native, 'consumerNativeCompiledByThisCampaign': False,
         'frozenLogAccountingSources': accounting, 'newNativeProductsBuilt': 0,
         'newGuestComponentsCompiled': 0, 'fullTicketQualification': False}
@@ -115,11 +114,11 @@ def qualify(language, native_directory, tools, output):
             and observed['programme']['status'] == 'passed' and len(observed['programme']['cases']) == 4
             and inventory(snapshot(app)) == before
             and inventory(snapshot(ROOT/('sdk/'+language+'-guest'))) == sdk_before
-            and products.verify_prepared(native_directory) == compiled
+            and native_products(native_directory, language)[1] == compiled
             and {name: file_identity(path, 512*1024**2) for name, path in native.items()} == native_before
             and source_identity(ROOT) == consumer_native and time.monotonic() < commands.deadline
             and {name: file_identity(ROOT/name) for name in materials} == materials
-            and late.accounting_sources(products.SOURCE) == accounting
+            and late.accounting_sources(source) == accounting
             and subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, timeout=10).decode().strip() == source,
             'resource-late-final-cases-source-build-native-and-retirement-fences')
         record.update(status='passed', outcomes=6, signedAndAdmitted=True,
@@ -135,7 +134,7 @@ def qualify(language, native_directory, tools, output):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--language', choices=sorted(late.EXPECTED), required=True)
-    for name in ('native', 'tools', 'output'):
+    for name in ('native-qualification', 'tools', 'output'):
         parser.add_argument('--'+name, type=Path, required=True)
     args = parser.parse_args()
-    print(qualify(args.language, args.native, args.tools, args.output)['status'])
+    print(qualify(args.language, args.native_qualification, args.tools, args.output)['status'])

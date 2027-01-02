@@ -56,16 +56,15 @@ def package_identity(directory, marker):
     return {name: {'sha256': digest(raw), 'bytes': len(raw)} for name, raw in observed.items()}
 
 
+def native_products(directory, language):
+    """Use only the five executable roles from a verified same-source guest bundle."""
+    binaries, _, receipt = prepared(directory, language)
+    return {Path(role).name: path for role, path in binaries.items()}, receipt
+
+
 def prepared(directory, language, native_directory=None):
-    return _prepared_with_inputs(directory, language, current_inputs(language), native_directory)
-
-
-def _prepared_with_inputs(directory, language, expected_source, native_directory=None):
-    """Validate all tuple bytes against an independently authenticated source closure.
-
-    The normal entry above always requires current_inputs. A source-specific
-    historical consumer must establish its exact compatibility before this seam.
-    """
+    """Validate the normal build, signed companions and clean shutdown against current inputs."""
+    expected_source = current_inputs(language)
     receipt_path = directory/'qualification.json'
     receipt = read_json(receipt_path)
     require(receipt.get('schemaVersion') == 'latent.'+language+'-capsule.qualification.v1'

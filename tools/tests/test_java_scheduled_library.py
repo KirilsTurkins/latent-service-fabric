@@ -44,9 +44,6 @@ class ScheduledLibraryOwnership(unittest.TestCase):
             self.assertEqual((root / 'observed/compiler/615-stage.log').read_bytes(), b'log')
             self.assertFalse((root / 'observed/compiler/private.txt').exists())
 
-            with self.assertRaisesRegex(ValueError, 'compiler-log-count'):
-                owner.workers.retain(prepared, root / 'published-worker-over-limit')
-
             for index in range(616, owner.MAX_COMPILER_FILES // 2):
                 (compiler / f'{index}-stage.command.json').write_bytes(b'{}')
                 (compiler / f'{index}-stage.log').write_bytes(b'log')
@@ -161,10 +158,10 @@ class ScheduledLibraryOwnership(unittest.TestCase):
 
     def test_mutually_exclusive_fixture_selector_is_refused_before_output_or_capture(self):
         revision = 'a' * 40
-        environment = {'GITHUB_ACTIONS': 'true', 'GITHUB_REPOSITORY': owner.identities.REPOSITORY,
+        environment = {'GITHUB_ACTIONS': 'true', 'GITHUB_REPOSITORY': owner.observed.REPOSITORY,
             'GITHUB_REF_NAME': owner.BRANCH, 'GITHUB_EVENT_NAME': 'push',
             'GITHUB_SHA': revision, 'GITHUB_WORKFLOW_SHA': revision, 'GITHUB_WORKSPACE': str(owner.ROOT),
-            'GITHUB_WORKFLOW_REF': owner.identities.REPOSITORY + '/' + owner.WORKFLOW + '@refs/heads/' + owner.BRANCH,
+            'GITHUB_WORKFLOW_REF': owner.observed.REPOSITORY + '/' + owner.WORKFLOW + '@refs/heads/' + owner.BRANCH,
             'LSF_JAVA_WORKER_LIBRARIES_FIXTURE': 'old-programme'}
         with patch.dict(os.environ, environment, clear=True), patch.object(owner.sys, 'platform', 'linux'), \
                 patch.object(owner, 'fresh', side_effect=AssertionError('output opened')):
@@ -178,7 +175,7 @@ class ScheduledLibraryOwnership(unittest.TestCase):
                                  (owner.CANCEL_POLICY_BRANCH, owner.WORKFLOW),
                                  (owner.DEVELOPMENT_BRANCH, owner.DEVELOPMENT_WORKFLOW)):
             selected = {**environment, 'GITHUB_REF_NAME': branch,
-                'GITHUB_WORKFLOW_REF': owner.identities.REPOSITORY + '/' + workflow + '@refs/heads/' + branch}
+                'GITHUB_WORKFLOW_REF': owner.observed.REPOSITORY + '/' + workflow + '@refs/heads/' + branch}
             with self.subTest(branch=branch), patch.dict(os.environ, selected, clear=True), \
                     patch.object(owner.sys, 'platform', 'linux'), \
                     patch.object(owner, 'fresh', side_effect=RuntimeError('identity accepted')) as fresh:
@@ -186,12 +183,12 @@ class ScheduledLibraryOwnership(unittest.TestCase):
                     owner.qualify(Path('absent'), revision)
                 fresh.assert_called_once()
         development = {**environment, 'GITHUB_REF_NAME': owner.DEVELOPMENT_BRANCH,
-            'GITHUB_WORKFLOW_REF': owner.identities.REPOSITORY + '/' + owner.DEVELOPMENT_WORKFLOW
+            'GITHUB_WORKFLOW_REF': owner.observed.REPOSITORY + '/' + owner.DEVELOPMENT_WORKFLOW
                 + '@refs/heads/' + owner.DEVELOPMENT_BRANCH}
         for key, value in (('GITHUB_EVENT_NAME', 'pull_request'), ('GITHUB_REPOSITORY', 'elsewhere/repo'),
                            ('GITHUB_REF_NAME', 'release'), ('GITHUB_SHA', 'b' * 40),
                            ('GITHUB_WORKFLOW_SHA', 'b' * 40), ('GITHUB_WORKSPACE', 'elsewhere'),
-                           ('GITHUB_WORKFLOW_REF', owner.identities.REPOSITORY + '/' + owner.WORKFLOW
+                           ('GITHUB_WORKFLOW_REF', owner.observed.REPOSITORY + '/' + owner.WORKFLOW
                                + '@refs/heads/' + owner.DEVELOPMENT_BRANCH)):
             with self.subTest(key=key), patch.dict(os.environ, {**development, key: value}, clear=True), \
                     patch.object(owner.sys, 'platform', 'linux'), \
@@ -300,10 +297,10 @@ class TaskShutdownNowOwnership(unittest.TestCase):
 
     def test_shutdown_mode_has_exclusive_hosted_identity_before_any_io(self):
         revision = 'a' * 40
-        environment = {'GITHUB_ACTIONS': 'true', 'GITHUB_REPOSITORY': owner.identities.REPOSITORY,
+        environment = {'GITHUB_ACTIONS': 'true', 'GITHUB_REPOSITORY': owner.observed.REPOSITORY,
             'GITHUB_REF_NAME': owner.SHUTDOWN_BRANCH, 'GITHUB_EVENT_NAME': 'push',
             'GITHUB_SHA': revision, 'GITHUB_WORKFLOW_SHA': revision, 'GITHUB_WORKSPACE': str(owner.ROOT),
-            'GITHUB_WORKFLOW_REF': owner.identities.REPOSITORY + '/' + owner.WORKFLOW + '@refs/heads/' + owner.SHUTDOWN_BRANCH,
+            'GITHUB_WORKFLOW_REF': owner.observed.REPOSITORY + '/' + owner.WORKFLOW + '@refs/heads/' + owner.SHUTDOWN_BRANCH,
             'LSF_JAVA_COMPLETABLE_FIXTURE': 'old-programme'}
         with patch.dict(os.environ, environment, clear=True), patch.object(owner.sys, 'platform', 'linux'), \
                 patch.object(owner, 'fresh', side_effect=AssertionError('output opened')):
@@ -313,10 +310,10 @@ class TaskShutdownNowOwnership(unittest.TestCase):
     def test_cached_handoff_push_keeps_exact_hosted_source_and_fixture_selection(self):
         revision = 'a' * 40
         branch = owner.CACHED_HANDOFF_BRANCH
-        environment = {'GITHUB_ACTIONS': 'true', 'GITHUB_REPOSITORY': owner.identities.REPOSITORY,
+        environment = {'GITHUB_ACTIONS': 'true', 'GITHUB_REPOSITORY': owner.observed.REPOSITORY,
             'GITHUB_REF_NAME': branch, 'GITHUB_EVENT_NAME': 'push',
             'GITHUB_SHA': revision, 'GITHUB_WORKFLOW_SHA': revision, 'GITHUB_WORKSPACE': str(owner.ROOT),
-            'GITHUB_WORKFLOW_REF': owner.identities.REPOSITORY + '/' + owner.WORKFLOW + '@refs/heads/' + branch}
+            'GITHUB_WORKFLOW_REF': owner.observed.REPOSITORY + '/' + owner.WORKFLOW + '@refs/heads/' + branch}
         with patch.dict(os.environ, environment, clear=True), patch.object(owner.sys, 'platform', 'linux'), \
                 patch.object(owner, 'fresh', side_effect=AssertionError('admitted-before-output')):
             with self.assertRaisesRegex(AssertionError, 'admitted-before-output'):
@@ -403,10 +400,10 @@ class TaskShutdownNowSourceCapture(unittest.TestCase):
         self.assertEqual((actual_limits.max_entries, actual_limits.max_file_bytes, actual_limits.max_total_bytes),
                          (16384, 4 * 1024**2, 128 * 1024**2))
         native = [f'tools/capture-{index:04d}.py' for index in range(100)]
-        supplemental = set(owner.observed.EXTRA_SOURCES) | {owner.workers.WORKFLOW, owner.WORKFLOW,
+        supplemental = set(owner.observed.EXTRA_SOURCES) | {owner.WORKFLOW,
             owner.DEVELOPMENT_WORKFLOW, 'sdk/java-guest/fibers/conformance/scheduled-library/Capsule.java'}
         calls, changed = [], {}
-        allowed = {*native, *supplemental, owner.observed.WORKFLOW}
+        allowed = {*native, *supplemental}
         def command(stage, *argv, max_output_bytes):
             self.assertEqual(max_output_bytes, owner.observed.MAX_SOURCE_LISTING_BYTES)
             calls.append((stage, argv))
@@ -425,57 +422,50 @@ class TaskShutdownNowSourceCapture(unittest.TestCase):
         with patch.object(owner.time, 'monotonic', return_value=100), \
                 patch.object(owner.observed, 'SnapshotLimits', return_value=limits), \
                 patch.object(owner.observed, 'read_file', side_effect=read):
-            before = owner.shutdown_sources(commands)
+            before = owner.sources(commands)
             self.assertEqual(set(before['native']), set(native))
             self.assertEqual(set(before['supplementary']), supplemental)
-            self.assertEqual((len(before['native']), len(before['supplementary']), len(calls)), (100, 18, 1))
-            self.assertEqual(owner.shutdown_sources(commands, before['native']), before)
+            self.assertEqual((len(before['native']), len(before['supplementary']), len(calls)), (100, 17, 1))
+            self.assertEqual(owner.sources(commands, before['native']), before)
             self.assertEqual(len(calls), 1)
-            for capture, workflow in ((owner.workers.sources, owner.workers.WORKFLOW),
-                    (owner.observed.source_inputs, owner.observed.WORKFLOW), (owner.sources, owner.WORKFLOW)):
-                actual = capture(commands)
-                self.assertEqual(actual['native'], before['native'])
-                expected = supplemental if workflow == owner.WORKFLOW else set(owner.observed.EXTRA_SOURCES) | {workflow}
-                self.assertEqual(set(actual['supplementary']), expected)
-                self.assertEqual(capture(commands, before['native']), actual)
             changed[native[0]] = b'changed-native'
-            after = owner.shutdown_sources(commands, before['native'])
+            after = owner.sources(commands, before['native'])
             self.assertNotEqual(after['native'], before['native'])
             self.assertEqual(after['supplementary'], before['supplementary'])
             changed.clear(); changed[min(supplemental)] = b'changed-supplement'
-            after = owner.shutdown_sources(commands, before['native'])
+            after = owner.sources(commands, before['native'])
             self.assertEqual(after['native'], before['native'])
             self.assertNotEqual(after['supplementary'], before['supplementary'])
             changed.clear()
             # The injected envelope is already at its entry limit.
             native.append('tools/overflow.py')
             with self.assertRaisesRegex(ValueError, 'native-source-count'):
-                owner.shutdown_sources(commands)
+                owner.sources(commands)
             native.pop()
             changed[native[0]] = b'x' * (4 * 1024**2 + 1)
             with self.assertRaisesRegex(ValueError, 'file-bound'):
-                owner.shutdown_sources(commands, before['native'])
+                owner.sources(commands, before['native'])
             changed.clear()
             full = b'x' * (4 * 1024**2)
             count, remainder = divmod(limits.max_total_bytes, limits.max_file_bytes)
             changed.update(dict.fromkeys(native[:count], full))
             changed[native[count]] = b'x' * (remainder - (len(native) - count - 1))
-            exact = owner.shutdown_sources(commands, before['native'])
+            exact = owner.sources(commands, before['native'])
             self.assertEqual(sum(row['bytes'] for row in exact['native'].values()), limits.max_total_bytes)
             changed[native[count]] += b'x'
             with self.assertRaisesRegex(ValueError, 'native-source-total'):
-                owner.shutdown_sources(commands, before['native'])
+                owner.sources(commands, before['native'])
             changed.clear()
             overflow_count = limits.max_total_bytes // limits.max_file_bytes + 1
             changed.update(dict.fromkeys(native[:overflow_count], full))
             with self.assertRaisesRegex(ValueError, 'native-source-total'):
-                owner.shutdown_sources(commands, before['native'])
+                owner.sources(commands, before['native'])
             changed.clear(); changed.update(dict.fromkeys(sorted(supplemental)[:5], full))
             with self.assertRaisesRegex(ValueError, 'supplement-total'):
-                owner.shutdown_sources(commands, before['native'])
+                owner.sources(commands, before['native'])
             changed.clear(); commands.deadline = 100
             with self.assertRaisesRegex(ValueError, 'source-deadline'):
-                owner.shutdown_sources(commands, before['native'])
+                owner.sources(commands, before['native'])
 
 
 class TaskStandardFutureQueueOwnership(unittest.TestCase):
@@ -529,10 +519,10 @@ class TaskStandardFutureQueueOwnership(unittest.TestCase):
 
     def test_future_branch_cannot_reuse_shutdown_selector_or_an_ambient_fixture(self):
         revision = 'a' * 40
-        environment = {'GITHUB_ACTIONS': 'true', 'GITHUB_REPOSITORY': owner.identities.REPOSITORY,
+        environment = {'GITHUB_ACTIONS': 'true', 'GITHUB_REPOSITORY': owner.observed.REPOSITORY,
             'GITHUB_REF_NAME': owner.FUTURE_BRANCH, 'GITHUB_EVENT_NAME': 'push',
             'GITHUB_SHA': revision, 'GITHUB_WORKFLOW_SHA': revision, 'GITHUB_WORKSPACE': str(owner.ROOT),
-            'GITHUB_WORKFLOW_REF': owner.identities.REPOSITORY + '/' + owner.WORKFLOW + '@refs/heads/' + owner.FUTURE_BRANCH}
+            'GITHUB_WORKFLOW_REF': owner.observed.REPOSITORY + '/' + owner.WORKFLOW + '@refs/heads/' + owner.FUTURE_BRANCH}
         with patch.dict(os.environ, environment, clear=True), patch.object(owner.sys, 'platform', 'linux'), \
                 patch.object(owner, 'fresh', side_effect=AssertionError('output opened')):
             with self.assertRaisesRegex(ValueError, 'fixed-hosted-push'):

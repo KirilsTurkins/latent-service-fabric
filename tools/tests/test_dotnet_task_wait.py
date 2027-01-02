@@ -247,6 +247,7 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
     def test_managed_programme_retains_full_records_under_its_bounded_writer(self):
         from tools.phase2_operator_process import WorkflowError
         from tools.run_rust_capsule_workflow import MANAGED_TASK_RECEIPT_BYTES, WORKFLOW_RECEIPT_BYTES, write_workflow_receipt
+        self.assertEqual((WORKFLOW_RECEIPT_BYTES, MANAGED_TASK_RECEIPT_BYTES), (1024 * 1024, 1152 * 1024))
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / 'workflow.json'
             record = {'sample': 'x' * WORKFLOW_RECEIPT_BYTES}
@@ -257,6 +258,23 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
             record['sample'] = 'x' * MANAGED_TASK_RECEIPT_BYTES
             with self.assertRaisesRegex(WorkflowError, 'authoring-workflow-receipt-bound'):
                 write_workflow_receipt(path.with_name('FAILED.json'), record, maximum_bytes=MANAGED_TASK_RECEIPT_BYTES)
+
+    def test_larger_failure_receipt_requires_the_managed_reset_probe(self):
+        from tools import run_rust_capsule_workflow as workflow
+
+        for options, limit in (({}, workflow.WORKFLOW_RECEIPT_BYTES),
+                               ({'dotnet_task_reset_witness': True}, workflow.MANAGED_TASK_RECEIPT_BYTES)):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as base:
+                evidence = Path(base) / 'run'
+                with patch.object(workflow.sys, 'platform', 'linux'), \
+                        patch.object(workflow.sys, 'version_info', (3, 13)), \
+                        patch.object(workflow, 'source_identity', side_effect=ValueError('bad-source')), \
+                        patch.object(workflow, 'write_workflow_receipt', wraps=workflow.write_workflow_receipt) as write, \
+                        self.assertRaisesRegex(ValueError, 'bad-source'):
+                    workflow.run(None, None, None, evidence, language='dotnet', dotnet_task_runtime=True, **options)
+                write.assert_called_once()
+                self.assertEqual(write.call_args.kwargs, {'maximum_bytes': limit})
+                self.assertEqual(json.loads((evidence/'FAILED.json').read_bytes())['reason'], 'bad-source')
 
     def test_runtime_selector_adds_the_selected_bounded_probes(self):
         from tools import dotnet_task_runtime_fixture as fixture, dotnet_task_runtime_probe as probe

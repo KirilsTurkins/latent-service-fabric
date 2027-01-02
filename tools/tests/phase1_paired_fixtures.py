@@ -156,9 +156,17 @@ def suite(root: Path):
         save(directory + "plan.json", plan())
         if arm == "control":
             raw = control(plan(), observed, built)
-            from tools.run_phase1_paired import control_command
-            # Runner imports script helpers by direct path; tests set sys.path.
-            command = control_command(Path("control"), Path("capsule"), Path("out"), plan())
+            command = [
+                "control", "--capsule", "capsule",
+                "--executable-harness-probe", "out/not-applicable-targeted-probe.json",
+                "--parent-launch-unix-micros", "1000000",
+                "--output-json", "out/baseline.json", "--output-report", "out/BASELINE.md",
+                "--mode", "full", "--profile-workload", "warm-execution", "--warm-samples", "6",
+                "--fuel", "10000000000", "--memory-bytes", "16777216", "--pool-capacity", "2",
+                "--pool-queue-capacity", "3", "--runtime-workers", "2",
+                "--wasmtime-allocator", "on-demand", "--wasmtime-copy-on-write-images", "true",
+                "--prepared-cache-enabled", "true",
+            ]
         else:
             release = observed["fixtures"][0]["sha256"]
             documents = {"capsule": {"metadata": {"tenant": "examples", "name": "measurement-echo"}, "component": {"digest": release}, "exports": ["examples:echo/api@0.1.0"]},

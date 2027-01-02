@@ -1,4 +1,4 @@
-"""One fresh two-phase GC witness component on separately authenticated native products."""
+"""One fresh two-phase GC witness component on this checkout's ordinary native products."""
 from __future__ import annotations
 import argparse
 import re
@@ -10,11 +10,12 @@ import time
 if __package__ in (None, ''):
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
-from tools import java_checkpoint_gc_fixture as fixture, rust_thread_native_products as products
+from tools import java_checkpoint_gc_fixture as fixture
 from tools.application_dependencies import verify_inputs
 from tools.build_observation import build_environment
 from tools.java_capsule_build import RECIPE, FIBER_IO_PROFILE, build
 from tools.java_checkpoint_gc_node import execute
+from tools.qualify_java_server_lifecycle_suite import build_current_native
 from tools.java_guest.c_failure_context import GC_ROOT_SOURCES, GC_ROOT_JAVA
 from tools.java_guest.coroutine_patch import PATCH_CLASSES, ASYNC_CLASSES, ASYNC_SOURCE_SHA256
 from tools.java_standard_http_library import compiler_cache
@@ -25,17 +26,14 @@ from tools.rust_capsule_project import ROOT, fresh, inventory, read_file, read_j
 
 MATERIALS=tuple(sorted(set((*RECIPE,fixture.SOURCE,fixture.REFERENCE,fixture.CONTROL,fixture.DEPENDENCY_CONTROL,
     'tools/java_checkpoint_gc_fixture.py','tools/java_checkpoint_gc_node.py',
-    'tools/java_checkpoint_gc_fault_frames.py',
-    'tools/tests/test_java_checkpoint_gc_fault_frames.py',
     'tools/qualify_java_checkpoint_gc.py','tools/java_standard_http_library.py',
-    'tools/qualify_java_fibers.py','tools/rust_thread_native_products.py',
-    'tools/sdk_native_products_reader.py','tools/host_codec_native_products_reader.py',
-    'tools/host_codec_owned_reply_native_products_reader.py','tools/java_replay_materials.py',
+    'tools/qualify_java_fibers.py','tools/qualify_java_server_lifecycle.py',
+    'tools/qualify_java_server_lifecycle_suite.py',
     'tools/resource_tenant_node.py','tools/resource_runtime_node.py','tools/java_resource_runtime_node.py',
     'tools/qualify_resource_tenants.py','tools/java_http_release_preparation.py',
     'tools/rust_capsule_node.py','tools/phase3_resource_profile.py','tools/phase3_resource_os.py',
     'tools/phase2_operator_process.py','tools/phase2_operator_scenario.py','tools/sdk_provider_scenario.py',
-    'tools/run_rust_capsule_workflow.py','crates/latent-wasmtime/src/java_checkpoint_gc_fault.rs',
+    'tools/run_rust_capsule_workflow.py',
     'crates/latent-wasmtime/src/config/engine.rs','crates/latent-wasmtime/src/backend.rs',
     'crates/latent-wasmtime/src/lib.rs','crates/latent-wasmtime/Cargo.toml','apps/latent/Cargo.toml',
     'apps/latent/src/management/phase2/projection/capability.rs',
@@ -196,91 +194,29 @@ def build_evidence(artifact):
         'actualGcMechanism':mechanism,'signedQualification':False}
 
 
-def diagnostic_pair(native, diagnostic_node, diagnostic_client):
-    require((diagnostic_node is None) == (diagnostic_client is None),
-        'java-checkpoint-diagnostic-pair-required')
-    if diagnostic_node is None:
-        return native, None, None
-    node,client=(Path(path).resolve(strict=True) for path in (diagnostic_node,diagnostic_client))
-    require(node!=client,'java-checkpoint-diagnostic-products-distinct')
-    for path in (node,client):path.chmod(0o700)
-    return {**native,'latentd':node,'latent':client},node,client
-
-
-CURRENT_NATIVE_SOURCE='678b19d42b26a12ac35f3d6de525029b82e169f7'
-
-
-def native_materials(reader):
-    """Keep the historical default and admit one explicit current native reader."""
-    if reader is products:
-        return MATERIALS
-    from tools import wasmtime_48_0_8_678b_native_products as current
-    require(reader is current and current.SOURCE==CURRENT_NATIVE_SOURCE,
-        'java-checkpoint-current-native-reader')
-    return tuple(sorted(set((*MATERIALS,'tools/qualify_java_checkpoint_gc_current.py',
-        'tools/wasmtime_48_0_8_678b_native_products.py','.github/workflows/java-checkpoint-current.yml',
-        'tools/tests/test_java_progress_workflow.py','tools/tests/test_java_progress_current_workflow.py',
-        'tools/tests/test_java_checkpoint_gc.py','tools/tests/test_java_checkpoint_gc_current.py'))))
-
-
-def require_current_native_source(reader,consumer):
-    """A current-host receipt must match the consumer's actual native inputs."""
-    if reader is products:
-        return
-    from tools.java_replay_materials import git_source_identity
-    require(consumer==git_source_identity(CURRENT_NATIVE_SOURCE),
-        'java-checkpoint-current-native-source-mismatch')
-
-
-def qualify(native_directory,wasi_sdk,output,*,read_only_cache=None,diagnostic_node=None,
-        diagnostic_client=None,native_reader=products,build_native=False):
-    from functools import partial
-    from tools.qualify_java_dependency_checkpoints import build_current_native
-
-    require(build_native == (native_directory is None), 'java-checkpoint-select-one-native-origin')
-    require(not build_native or (native_reader is products and diagnostic_node is None and diagnostic_client is None),
-            'java-checkpoint-default-build-requires-ordinary-products')
+def qualify(wasi_sdk,output,*,read_only_cache=None):
     require(sys.platform=='linux' and sys.version_info>=(3,13),'java-checkpoint-linux-python313')
     wasi_sdk = Path(wasi_sdk).resolve(strict=True)
     inputs = [wasi_sdk]
-    if native_directory is not None:
-        native_directory = Path(native_directory).resolve(strict=True)
-        inputs.append(native_directory)
     output=Path(output).absolute()
     require(output!=ROOT and ROOT not in output.parents and output not in ROOT.parents
         and all(output!=p and output not in p.parents and p not in output.parents for p in inputs),
         'java-checkpoint-separated-inputs')
-    materials=native_materials(native_reader)
-    if build_native:
-        materials = (*materials, 'tools/qualify_java_dependency_checkpoints.py',
-                     'tools/qualify_java_server_lifecycle.py', 'tools/qualify_java_server_lifecycle_suite.py')
     output=fresh(output)
-    before={name:file_identity(ROOT/name) for name in materials};consumer=source_identity(ROOT)
-    require_current_native_source(native_reader,consumer)
+    before={name:file_identity(ROOT/name) for name in MATERIALS};consumer=source_identity(ROOT)
     commands=Commands(ROOT,fresh(output/'commands'),build_environment(output),deadline_seconds=1800,command_seconds=600)
     record={'schemaVersion':'lsf.java.checkpoint-gc-qualification.v1','status':'incomplete',
         'source':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,timeout=10).decode().strip(),
         'consumerSource':consumer,'materials':before,'nativeProductsBuilt':0,
         'guestComponentsCompiled':0,'targetComponentsCompiled':0,'fullTicketQualification':False,
-        'garbageCollectionObserved':False,'historicalGuestQualificationRelabelled':False,
-        'diagnosticRuntimeQualification':False}
-    stage = 'build-current-default-native' if build_native else 'authenticate-retained-native'
+        'garbageCollectionObserved':False,'historicalGuestQualificationRelabelled':False}
+    stage = 'build-current-default-native'
     try:
-        if build_native:
-            native, origin, verify_native = build_current_native(commands, output)
-            require(origin['sourceHead'] == record['source']
-                    and read_json(output/'native/native-tuple.json')['sourceIdentity'] == consumer,
-                    'java-checkpoint-current-native-source-mismatch')
-            record['nativeProductsBuilt'] = len(native)
-        else:
-            verify_native = partial(native_reader.verify_prepared, native_directory)
-            origin = verify_native()
-            native = native_reader.native_products(native_directory)
-            for path in native.values():
-                path.chmod(0o700)
-        native, diagnostic_node, diagnostic_client = diagnostic_pair(native, diagnostic_node, diagnostic_client)
-        record['diagnosticNode'] = file_identity(diagnostic_node, 256*1024**2) if diagnostic_node else None
-        record['diagnosticClient'] = file_identity(diagnostic_client, 128*1024**2) if diagnostic_client else None
+        native, origin, verify_native = build_current_native(commands, output)
+        require(origin['sourceHead'] == record['source']
+                and read_json(output/'native/native-tuple.json')['sourceIdentity'] == consumer,
+                'java-checkpoint-current-native-source-mismatch')
+        record['nativeProductsBuilt'] = len(native)
         record['nativeOrigin'] = origin
         stage='normal-pinned-commons-capture'
         app,selected,original,record['capture']=fixture.capture(output/'project')
@@ -308,7 +244,7 @@ def qualify(native_directory,wasi_sdk,output,*,read_only_cache=None,diagnostic_n
         require((artifact/'source-inputs.json').read_bytes()==source,'java-checkpoint-exact-compiled-source')
         stage='signed-two-tenant-dependency-checkpoint-programme'
         record['node']=execute(artifact,native,output/'node',commands.deadline,
-            record['build']['component']['sha256'],diagnostic=diagnostic_node is not None)
+            record['build']['component']['sha256'])
         require(build_evidence(artifact)==record['build'] and inventory(snapshot(app))==source
             and verify_inputs(app,'java').identity==record['capture']['capturedInputIdentity']
             and origin==verify_native() and consumer==source_identity(ROOT)
@@ -323,13 +259,7 @@ def qualify(native_directory,wasi_sdk,output,*,read_only_cache=None,diagnostic_n
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    native = parser.add_mutually_exclusive_group(required=True)
-    native.add_argument('--native', type=Path)
-    native.add_argument('--build-native', action='store_true')
     for name in ('wasi-sdk','output'):parser.add_argument('--'+name,type=Path,required=True)
     parser.add_argument('--read-only-cache',type=Path)
-    parser.add_argument('--diagnostic-node',type=Path)
-    parser.add_argument('--diagnostic-client',type=Path)
     args=parser.parse_args()
-    print(qualify(args.native,args.wasi_sdk,args.output,read_only_cache=args.read_only_cache,
-        diagnostic_node=args.diagnostic_node,diagnostic_client=args.diagnostic_client,build_native=args.build_native)['status'])
+    print(qualify(args.wasi_sdk,args.output,read_only_cache=args.read_only_cache)['status'])

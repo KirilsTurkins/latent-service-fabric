@@ -3,7 +3,7 @@
     "env": {
       "PYTHONDONTWRITEBYTECODE": "1"
     },
-    "if": "${{ !inputs.qualify-current-borrow && !inputs.qualify-current-published-fetch && !inputs.qualify-current-buffered-fetch && !inputs.qualify-stream-reachability }}",
+    "if": "${{ !inputs.qualify-current-borrow && !inputs.qualify-current-published-fetch && !inputs.qualify-current-buffered-fetch && !inputs.qualify-stream-reachability && !inputs.qualify-standard-clocks && !inputs.qualify-runtime-retirement && !inputs.qualify-scratch-refusals }}",
     "name": "Actual source-owned Fetch component construction",
     "needs": [
       "source-splicer",

@@ -118,35 +118,24 @@ class InstalledRustHttp(unittest.TestCase):
             control.write_bytes(b'controlled unexecuted recipe')
             (payload/'guest-tools.json').write_bytes(raw)
 
-    def test_fixed_source_and_all_auxiliary_inputs_precede_installed_product_use(self):
-        from unittest.mock import Mock, patch
-        from tools import activation_stack_native_source as guard
-        products = Mock(SOURCE=guard.SOURCE)
-        products.verify_prepared.return_value = {'original': 'authenticated receipt'}
-        products.native_products.return_value = {'contracts': 'unexecuted'}
-        proof = {'compiledSourceRevision': guard.SOURCE, 'compiledNativeSource': guard.COMPILED,
-                 'consumerNativeSource': guard.TEST_DEFAULTS}
-        auxiliary = {'input-'+str(i): {'sha256': 'exact', 'bytes': i} for i in range(134)}
-        manifest = {'native': copy.deepcopy(guard.COMPILED), 'materials': copy.deepcopy(auxiliary)}
-        with patch.object(inputs, 'products', products), \
-                patch.object(inputs, 'assert_current', return_value=proof), \
-                patch.object(inputs, 'read_json', return_value=manifest), \
-                patch.object(inputs, 'file_identity', side_effect=lambda path: auxiliary[path.name]):
-            self.assertEqual(inputs.native_evidence(Path('prepared')),
-                (products.verify_prepared.return_value, proof, auxiliary, products.native_products.return_value))
-            products.native_products.reset_mock()
-            manifest['materials']['input-0'] = {'sha256': 'different', 'bytes': 0}
-            with self.assertRaisesRegex(RuntimeError, 'native-auxiliary-exact'):
-                inputs.native_evidence(Path('prepared'))
-            products.native_products.assert_not_called()
-            products.SOURCE = 'f' * 40
-            with self.assertRaisesRegex(RuntimeError, 'exact-native-origin'):
-                inputs.native_evidence(Path('prepared'))
-            products.native_products.assert_not_called()
-            products.verify_prepared.side_effect = RuntimeError('original producer drift')
-            with patch.object(inputs, 'assert_current', side_effect=AssertionError('receipt must precede guard')), \
-                    self.assertRaisesRegex(RuntimeError, '^original producer drift$'):
-                inputs.native_evidence(Path('prepared'))
+    def test_signed_run_must_use_the_same_products_as_the_installed_compiler(self):
+        from unittest.mock import patch
+        receipt = {'compiledSource': 'a'*40, 'products': {'latent': {'sha256': digest(b'node')}}}
+        proof = {'compiledSourceRevision': 'a'*40, 'compiledSourceByteExact': True}
+        native = {'latent': Path('verified-binaries/latent')}
+        directory = Path('prepared')
+        assembled = {'nativeProducer': receipt, 'nativeSourceCompatibility': proof}
+        with patch.object(inputs, 'native_evidence', return_value=(receipt, proof, native)) as verify:
+            self.assertEqual(owning.selected_products(directory, assembled), native)
+            verify.assert_called_once_with(directory)
+            for changed in (dict(receipt, products={}), dict(receipt, compiledSource='b'*40)):
+                with self.assertRaisesRegex(RuntimeError, 'native-selection-changed'):
+                    owning.selected_products(directory, dict(assembled, nativeProducer=changed))
+            with self.assertRaisesRegex(RuntimeError, 'native-selection-changed'):
+                owning.selected_products(directory, dict(assembled, nativeSourceCompatibility={}))
+            verify.side_effect = RuntimeError('invalid native input')
+            with self.assertRaisesRegex(RuntimeError, 'invalid native input'):
+                owning.selected_products(directory, assembled)
 
     def test_cleanup_failure_never_masks_original_and_cannot_turn_success_into_pass(self):
         original=RuntimeError('original controlled failure')

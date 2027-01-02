@@ -5,19 +5,6 @@ from tools.ci_lane_inventory import workflow_model
 from tools.rust_capsule_project import ROOT
 
 
-def historical_gradle_transport(job, count):
-    """Match only the bounded Gradle retry change before historical comparisons."""
-    prefix = 'curl --fail --location --retry 3 '
-    extra = '--retry-all-errors --retry-max-time 240 '
-    suffix = '--max-time 180 \\\n  https://services.gradle.org/distributions/gradle-'
-    current = prefix + extra + suffix
-    downloads = [step for step in job['steps'] if 'services.gradle.org/distributions/' in step.get('run', '')]
-    if len(downloads) != count or any(step['run'].count(current) != 1 for step in downloads):
-        raise AssertionError('java-gradle-download-retry-selection')
-    for step in downloads:
-        step['run'] = step['run'].replace(current, prefix + suffix, 1)
-
-
 def model():
     return workflow_model((ROOT/'.github/workflows/java-guest-feasibility.yml').read_text(encoding='utf-8'))
 

@@ -222,10 +222,7 @@ class RepositoryInventoryTests(unittest.TestCase):
     def test_python_preservation_inputs_fetch_only_exact_frozen_source_commits(self):
         import shlex
         from tools.ci_lane_inventory import workflow_model
-        from tools import go_http_tenant_native_products, http_phase_native_products
-        from tools import http_tenant_native_products, java_phase_native_products
-        from tools import wait_runtime_native_products, wasmtime_48_0_7_native_products
-        from tools import qualify_go_write_progress, activation_stack_native_source
+        from tools import qualify_go_write_progress
         import ast
         # The frozen Rust reader authenticates historical producer source on import.
         # This inventory check runs before the Python lane fetches that source, so
@@ -248,39 +245,22 @@ class RepositoryInventoryTests(unittest.TestCase):
         self.assertEqual(len([line for line in logical.splitlines() if line.strip()]), 1)
         words = shlex.split(logical)
         self.assertEqual(words[:5], ['git', 'fetch', '--no-tags', '--depth=1', 'origin'])
-        expected = {module.SOURCE for module in (go_http_tenant_native_products,
-            http_phase_native_products, http_tenant_native_products, java_phase_native_products,
-            wait_runtime_native_products, wasmtime_48_0_7_native_products)}
-        expected.add(rust_thread_source)
-        # Rust thread products no longer share the C/ordinary-worker origin.
-        # Its independently frozen source still needs the historical object.
-        expected.add(activation_stack_native_source.SOURCE)
+        expected = {rust_thread_source}
         expected.update((qualify_go_write_progress.BASELINE,
-            qualify_go_write_progress.CLOSE_BASELINE, 'aa56bdebad8c12f20acce4ec4ecfeca73cf554be'))
-        # These exact additional C/codec/Buffer origins are needed by the preservation
+            qualify_go_write_progress.CLOSE_BASELINE))
+        # These exact additional C, Java and codec origins are needed by the preservation
         # controls. Keep the set closed: unrelated history must not be fetched.
         expected.update((
             'f6251df89851de98cb869784d095ad5cc2e5b385',
-            'f244b81f14abad5d4dc4984cb842aaf1d9076e23',
             '7b6365ee39dea9770591a931b96711965f8a1aaf',
-            '050b9e71ba04a4bdc559f4a7fa48d6bd94c2ff38',
-            'de0aed36f0b135d6d88fb536484e60aee978f218',
-            '3e4178271b4b7fe75a69c8f0665dbe275b41d7c3',
-            '173ccd9c096e4db643aa9627bd4550cef27fb922',
             'ea118974d93843265a504f5d30571ed7cfe8a7d2',
             'f5351a9331ed954c49ae83f2f4004e0f96d25d0e',
             'ff5aadaecd11874f53aa80e56ffdfff0efda312b',
             '4ed0db7f07245732d07f867e95ec008a804485e5',
             'cb8ceefc5f6343301871dbde1d8a853d3581cc30',
-            '1d5062ee63c0d5ff202d47e21793f6fb9bb8a21a',
-            '597ef2bc0db168d4aee1c2416c38f9a8b9fef9e8',
-            'ce8c04a7d9fdf3be79e16b2f9a26803b97a7e3e1',
             'b606b1402961593dd918722a66fe293bfab9b319',
-            'c802283a5546620f071bd02ec01c410696893c5b',
             'b422af24d86344ac7abb8b8fa56c3782aab63915',
-            '95b8d8b16c29d94755262345a305401ee99a801f',
             'e3f0edf822c10e84bbeede276174ac3217542afc',
-            'c7134289f446cb3171eb0ffd800a94afc2a5209f',
         ))
         self.assertEqual(len(words[5:]), len(expected))
         self.assertEqual(set(words[5:]), expected)

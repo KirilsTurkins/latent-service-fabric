@@ -1,15 +1,10 @@
-"""Run the original signed buffered Fetch vectors with same-workflow products.
-
-This is a new current-source qualification; historical replay and receipts are
-unchanged.  The source controls here do not themselves prove signed execution.
-"""
+"""Qualify signed buffered Fetch clients with same-workflow compiler and native products."""
 from __future__ import annotations
 
 import argparse
 import json
 from pathlib import Path
 import platform
-import shutil
 import sys
 
 if __package__ in (None, ''):
@@ -20,6 +15,7 @@ from tools import qualify_typescript_fetch_runtime as base
 from tools import typescript_fetch_buffered as buffered
 from tools.phase2_operator_process import require, write_json
 from tools.phase3_resource_identity import file_identity
+from tools.qualify_typescript_dependencies import stage_native, staged_unchanged
 from tools.qualify_typescript_published_fetch_current import selected_build, source_identity
 from tools.rust_capsule_project import ROOT, digest, fresh, inventory, snapshot
 from tools.typescript_guest.borrow_current_controls import source_products
@@ -34,8 +30,7 @@ RECIPE = tuple(dict.fromkeys((*BUILD_RECIPE, *conformance.SOURCES,
     'tools/tests/test_typescript_fetch_buffered.py',
     'tools/tests/test_typescript_fetch_buffered_current.py',
     'docs/testing/typescript-fetch-buffered.md',
-    '.github/workflows/typescript-guest.yml',
-    '.github/workflows/typescript-fetch-buffered.yml')))
+    '.github/workflows/typescript-guest.yml')))
 
 
 def require_execution(value):
@@ -83,15 +78,7 @@ def qualify(tools, engine, splicer, prepared, output):
         originals, native_identity = base.prepared_native(prepared)
         record.update(source=source, recipe=recipe, compilerProducts=compiler,
                       nativeProducts=native_identity, ownerLimits=dict(base.OWNER_LIMITS))
-        selected = fresh(output/'selected-native')
-        native = {}
-        for name, original in originals.items():
-            native[name] = selected/name
-            shutil.copyfile(original, native[name])
-            native[name].chmod(0o700)
-        copied = {name: file_identity(path, 512*1024**2) for name, path in native.items()}
-        require(copied == {name: file_identity(path, 512*1024**2) for name, path in originals.items()},
-                'buffered-fetch-current-native-copy-changed')
+        native = stage_native(originals, output/'selected-native', native_identity['nativeProducts'])
         stage = 'application'
         app = buffered.project(output/'application')
         before = inventory(snapshot(app))
@@ -110,7 +97,7 @@ def qualify(tools, engine, splicer, prepared, output):
         require(source == source_identity() and recipe == {name: file_identity(ROOT/name) for name in RECIPE}
                 and compiler == source_products(engine, splicer)
                 and native_identity == base.prepared_native(prepared)[1]
-                and copied == {name: file_identity(path, 512*1024**2) for name, path in native.items()},
+                and staged_unchanged(native, native_identity),
                 'buffered-fetch-current-inputs-changed')
         record.update(status='passed', signedExecution='passed', providerExecution='passed',
                       sourceDigest=digest(before), build=proof, cases=cases,

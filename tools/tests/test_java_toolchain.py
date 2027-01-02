@@ -194,7 +194,7 @@ class BuildWiringTests(unittest.TestCase):
         self.assertIn("ci.yml", java_workflows)
         self.assertEqual(java_workflows, [
             "ci.yml", "developer-tools.yml", "java-guest-feasibility.yml",
-            "java-published-workers.yml", "java-scheduled-library.yml",
+            "java-scheduled-library.yml",
         ])
         self.assertIn(sdk["java"], (ROOT / ".github/workflows/ci.yml").read_text())
 

@@ -95,34 +95,36 @@ if (engine || selectionPath) {
       selection.engineInput.coreDigest !== actual || selection.engineInput.coreBytes !== raw.byteLength) {
     throw new Error('selected-native-engine-identity-or-qualification-changed');
   }
-  if (selection.profile === importProfile) {
-    if (!sourceSplicer || !selection.compilerSplicerInput ||
-        selection.compilerSplicerInput.qualification !== 'unknown' || selection.compilerSplicerInput.apiSupport !== 'not-evaluated') {
-      throw new Error('source-bound-import-compiler-inputs-required');
+  // Every source-built engine and its splicer share the same private
+  // binding slots. The bundled synchronous compiler uses a different ABI.
+  if (!sourceSplicer || !selection.compilerSplicerInput ||
+      selection.compilerSplicerInput.qualification !== 'unknown' || selection.compilerSplicerInput.apiSupport !== 'not-evaluated') {
+    throw new Error('source-bound-native-compiler-inputs-required');
+  }
+  for (const row of selection.compilerSplicerInput.files) {
+    const raw = await readFile(join(dirname(sourceSplicer),row.path));
+    if (raw.byteLength !== row.size || 'sha256:' + createHash('sha256').update(raw).digest('hex') !== row.digest) {
+      throw new Error('source-built-splicer-byte-identity-changed');
     }
-    for (const row of selection.compilerSplicerInput.files) {
-      const raw = await readFile(join(dirname(sourceSplicer),row.path));
-      if (raw.byteLength !== row.size || 'sha256:' + createHash('sha256').update(raw).digest('hex') !== row.digest) {
-        throw new Error('source-built-splicer-byte-identity-changed');
-      }
-    }
-    selectedSplicer = selectedSourceSplicer(await import(pathToFileURL(sourceSplicer)));
-  } else if (sourceSplicer) throw new Error('source-splicer-requires-import-profile');
+  }
+  selectedSplicer = selectedSourceSplicer(await import(pathToFileURL(sourceSplicer)));
   selectedEngine = { digest: actual, size: raw.byteLength, profile: selection.profile,
     qualification: 'unknown', apiSupport: 'not-evaluated' };
 }
 let parseBindings;
-if (selectedSplicer) {
+if (sourceSplicer && !selectedSplicer) throw new Error('source-splicer-requires-native-engine');
+const nativeImports = selectedEngine?.profile === importProfile;
+if (nativeImports) {
   if (!bindingParser) throw new Error('source-owned-binding-parser-required');
   ({parse: parseBindings} = await import(pathToFileURL(bindingParser)));
   if (typeof parseBindings !== 'function') throw new Error('source-owned-binding-parser-required');
 }
-if (diagnosticProfile !== undefined && (!selectedSplicer || diagnosticProfile !== borrowProbeProfile)) {
+if (diagnosticProfile !== undefined && (!nativeImports || diagnosticProfile !== borrowProbeProfile)) {
   throw new Error('compiler-owned-borrow-probe-runtime');
 }
 let netSelection, netExports;
 if (netSelectionPath !== undefined) {
-  if (!selectedSplicer || diagnosticProfile !== undefined) throw new Error('compiler-owned-node-net-runtime');
+  if (!nativeImports || diagnosticProfile !== undefined) throw new Error('compiler-owned-node-net-runtime');
   const raw = await readFile(netSelectionPath);
   if (raw.byteLength > 65536) throw new Error('compiler-owned-node-net-selection-bound');
   netSelection = JSON.parse(raw);
@@ -162,10 +164,10 @@ const result = await componentize({
   } : diagnosticTap,
   lsfBindings(source) {
     generatedBindings = explicitResourceOwners(coreIntegerLowering(source));
-    if (selectedEngine) {
+    if (selectedSplicer) {
       generatedBindings = retireGeneratedTaskSlots(lazySyncImportWaiters(generatedBindings));
     }
-    if (selectedSplicer) {
+    if (nativeImports) {
       generatedBindings = directIdleTaskSlots(generatedBindings);
       generatedBindings = fuseNativeImportAwaits(generatedBindings, parseBindings);
       generatedBindings = nativeCarrierImports(generatedBindings, parseBindings);

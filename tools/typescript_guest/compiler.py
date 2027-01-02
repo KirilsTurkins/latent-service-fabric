@@ -272,9 +272,9 @@ class Compiler:
         self.engine_metadata = None
         self.runtime_observation = None
         self.source_splicer = self.source_splicer_metadata = self.source_splicer_original = None
-        if runtime_profile == IMPORT_PROFILE:
+        if runtime_profile in NATIVE_PROFILES:
             if splicer is None or splicer_receipt is None or isolated_workspace is None:
-                raise ValueError('selected TypeScript import candidate requires actual source-bound compiler inputs')
+                raise ValueError('selected TypeScript native engine requires the matching source-built splicer')
             from tools.typescript_guest.import_profile import splicer_files, validate_splicer
             splicer, splicer_receipt = map(checked_path, (splicer, splicer_receipt))
             captured = splicer_files(splicer)
@@ -282,7 +282,7 @@ class Compiler:
             self.source_splicer_metadata = validate_splicer(json.loads(raw),captured,ROOT)
             self.source_splicer_original = (splicer,splicer_receipt,captured,raw)
         elif splicer is not None or splicer_receipt is not None:
-            raise ValueError('source-built splicer requires the explicit TypeScript import candidate')
+            raise ValueError('source-built splicer requires a native TypeScript profile')
         if runtime_profile == SYNC_PROFILE and (engine is not None or engine_receipt is not None):
             raise ValueError('native engine input requires an explicit TypeScript runtime selection')
         if runtime_profile in NATIVE_PROFILES:
@@ -358,7 +358,7 @@ class Compiler:
             if read_file(self.tools / name) != data:
                 raise ValueError("compiler lock differs from captured project")
         commands.run("prepare-compiler-adapter", self.node, self.recipe / "componentize.mjs", self.compiler,
-                     *(["--source-import-adapter"] if runtime_profile == IMPORT_PROFILE else []))
+                     *(["--source-import-adapter"] if runtime_profile in NATIVE_PROFILES else []))
         self.before = self.identity()
         if isolated_workspace is not None:
             from tools.captured_compiler_isolation import Isolation

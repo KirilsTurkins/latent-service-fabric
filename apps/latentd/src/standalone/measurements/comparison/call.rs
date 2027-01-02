@@ -7,10 +7,6 @@ use serde_json::{json, Value};
 use super::super::soak;
 use super::{evidence, node::Node, writer::Writer, Result, INPUT};
 
-pub(super) async fn run(node: &mut Node, writer: &mut Writer, iteration: u32) -> Result<()> {
-    run_with_cold_start(node, writer, iteration, false).await
-}
-
 pub(super) async fn run_with_cold_start(
     node: &mut Node,
     writer: &mut Writer,

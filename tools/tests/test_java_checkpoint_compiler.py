@@ -122,8 +122,10 @@ class CheckpointCompiler(unittest.TestCase):
 
     def test_fast_qualification_runs_and_retains_both_production_monitor_controls(self):
         source = Path(probe.__file__).read_text()
-        self.assertIn('CONTROL, COMPILER_CONTROL, MONITOR_CONTROL, CLASSLOADER_CONTROL, raw_finder', source)
-        self.assertIn("'-d', model, *sources, CONTROL, COMPILER_CONTROL, MONITOR_CONTROL, CLASSLOADER_CONTROL)", source)
+        self.assertEqual(probe.CONTROL_SOURCES, (probe.CONTROL, probe.COMPILER_CONTROL,
+            probe.MONITOR_CONTROL, probe.CLASSLOADER_CONTROL, probe.SELF_LOOP_CONTROL))
+        self.assertIn('observed = [*sources, *CONTROL_SOURCES, raw_finder', source)
+        self.assertIn("'-d', model, *sources, *CONTROL_SOURCES)", source)
         self.assertIn("commands.run('checkpoint-monitor-'+mode,", source)
         self.assertIn("'org.teavm.dependency.MonitorAsyncControl', mode)", source)
         self.assertIn("'java-checkpoint-monitor-control'", source)
@@ -171,7 +173,7 @@ class CheckpointCompiler(unittest.TestCase):
         self.assertIn("commands.run('checkpoint-classloader-'+mode,", runner)
         self.assertIn('classloaderControls=classloader_results', runner)
         self.assertIn('classloader_results.append', runner)
-        self.assertIn('MONITOR_CONTROL, CLASSLOADER_CONTROL, raw_finder', runner)
+        self.assertIn(probe.CLASSLOADER_CONTROL, probe.CONTROL_SOURCES)
         self.assertIn("'java-checkpoint-classloader-control'", runner)
 
     def test_retained_inputs_are_deterministic_and_exclude_unselected_files(self):

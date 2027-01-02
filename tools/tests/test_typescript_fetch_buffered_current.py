@@ -75,7 +75,7 @@ class CurrentBufferedFetchTests(unittest.TestCase):
         self.assertTrue(all('run-id' not in step.get('with', {}) for step in job['steps']))
         commands = '\n'.join(step.get('run', '') for step in job['steps'])
         self.assertIn('tools/qualify_typescript_fetch_buffered_current.py', commands)
-        for unwanted in ('typescript_fetch_replay_inputs.py', 'qualify_host_codec_native.py',
+        for unwanted in ('qualify_host_codec_native.py',
                          'test_typescript_dom_exception_ownership', 'test_rust_thread_object_graph'):
             self.assertNotIn(unwanted, commands)
         owner = next(step for step in workflow['jobs']['boundary']['steps']
@@ -102,7 +102,8 @@ class CurrentBufferedFetchTests(unittest.TestCase):
                 originals[name] = prepared/name
                 originals[name].write_bytes(('native-' + name).encode())
             source = {'commit': 'a'*40, 'tree': 'b'*40, 'workflowOrigin': {}}
-            compiler, native_identity = {'engine': 'current'}, {'native': 'current'}
+            compiler, native_identity = {'engine': 'current'}, {
+                'nativeProducts': {name: current.file_identity(path) for name, path in originals.items()}}
             calls = []
             valid = self.execution()
 
@@ -134,6 +135,12 @@ class CurrentBufferedFetchTests(unittest.TestCase):
                     patch.object(current.buffered, 'project', side_effect=project), \
                     patch.object(current, 'build', side_effect=build), \
                     patch.object(current.conformance, 'execute', side_effect=execute) as run:
+                with patch.object(current, 'build', side_effect=ValueError('component-build-failed')), \
+                        self.assertRaisesRegex(ValueError, 'component-build-failed'):
+                    current.qualify(tools, engine, splicer, prepared, root/'build-refused')
+                run.assert_not_called()
+                failed = json.loads((root/'build-refused/FAILED.json').read_bytes())
+                self.assertEqual(failed['stage'], 'normal-build')
                 result = current.qualify(tools, engine, splicer, prepared, root/'output')
                 def incomplete(*args, **kwargs):
                     value = execute(*args, **kwargs)

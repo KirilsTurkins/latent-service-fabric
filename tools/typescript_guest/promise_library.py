@@ -282,12 +282,13 @@ def build(output: Path) -> dict:
         write_json(output/'build-command.json', {'command': command, 'maximumSeconds': 1800,
             'configurationIdentity': file_identity(config), 'sdkHeaderIdentity': file_identity(header_path)})
         stage = 'normal-mach-build'
-        started = time.monotonic()
         result = run_bounded_result(command, firefox, environment,
             timeout_seconds=min(1800, deadline-time.monotonic()), max_output_bytes=4*1024*1024)
         for name in ('stdout', 'stderr'):
             (output/('mach.'+name+'.log')).write_bytes(getattr(result, name))
-        record.update(machSeconds=round(time.monotonic()-started, 6), machReturnCode=result.returncode)
+        # The engine binds the complete library receipt. Elapsed time is
+        # run-specific and would give byte-identical builds different inputs.
+        record['machReturnCode'] = result.returncode
         if result.returncode:
             raise ValueError('promise-library-normal-mach-build-failed')
         stage = 'emitted-product-integrity'

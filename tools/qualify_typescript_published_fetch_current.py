@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Run the existing published Fetch programme with same-workflow source products.
-
-This is a new qualification, not a replacement for the historical replay or
-its receipts.  A successful run establishes only the selected client cases.
-"""
+"""Qualify signed published Fetch clients with same-workflow compiler and native products."""
 from __future__ import annotations
 
 import argparse
@@ -12,7 +8,6 @@ import os
 from pathlib import Path
 import platform
 import re
-import shutil
 import subprocess
 import sys
 
@@ -24,6 +19,7 @@ from tools import qualify_typescript_published_fetch as published
 from tools import typescript_published_fetch_fixture as fixture
 from tools.phase2_operator_process import require, write_json
 from tools.phase3_resource_identity import file_identity
+from tools.qualify_typescript_dependencies import stage_native, staged_unchanged
 from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_json, snapshot
 from tools.typescript_guest.borrow_current_controls import source_products, workflow_origin
 from tools.typescript_guest.build import RECIPE as BUILD_RECIPE, build
@@ -106,15 +102,7 @@ def qualify(tools, engine, splicer, prepared, output):
         record.update(source=source, recipe=recipe, compilerProducts=compiler, nativeProducts=native_identity,
             ownerProfile=published.CLIENT_OWNER_PROFILE, limits=dict(published.CLIENT_OWNER_LIMITS),
             originalOwnerLimits=dict(base.OWNER_LIMITS))
-        selected = fresh(output/'selected-native')
-        native = {}
-        for name, original in originals.items():
-            native[name] = selected/name
-            shutil.copyfile(original, native[name])
-            native[name].chmod(0o700)
-        copied = {name: file_identity(path, 512*1024**2) for name, path in native.items()}
-        require(copied == {name: file_identity(path, 512*1024**2) for name, path in originals.items()},
-                'published-fetch-current-native-copy-changed')
+        native = stage_native(originals, output/'selected-native', native_identity['nativeProducts'])
         for index, (name, version) in enumerate(published.IDENTITIES, 1):
             variant = fresh(output/f'variant-{index}')
             app = fixture.project(variant/'application', name)
@@ -139,7 +127,7 @@ def qualify(tools, engine, splicer, prepared, output):
         require(source == source_identity() and recipe == {name: file_identity(ROOT/name) for name in RECIPE}
                 and compiler == source_products(engine, splicer)
                 and native_identity == base.prepared_native(prepared)[1]
-                and copied == {name: file_identity(path, 512*1024**2) for name, path in native.items()},
+                and staged_unchanged(native, native_identity),
                 'published-fetch-current-inputs-changed')
         record.update(status='passed', signedExecution='passed', providerExecution='passed')
         write_json(output/'PUBLISHED-FETCH-CURRENT.json', record)

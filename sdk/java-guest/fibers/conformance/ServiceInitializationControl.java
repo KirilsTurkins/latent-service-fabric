@@ -56,7 +56,9 @@ public final class ServiceInitializationControl {
         for (int n : new int[]{Integer.MIN_VALUE, -10, -1, 0, 9, 10, 100, Integer.MAX_VALUE}) {
             require(ServiceRuntime.decimal(n).equals(Integer.toString(n)));
         }
-        require(ServiceRuntime.charset("UTF-8") == java.nio.charset.StandardCharsets.UTF_8);
+        for (String name : new String[] { "UTF-8", "US-ASCII", "ISO-8859-1", "UTF-16", "UTF-16BE", "UTF-16LE" }) {
+            require(ServiceRuntime.charset(name) == java.nio.charset.Charset.forName(name));
+        }
         require(ServiceRuntime.charset("unknown") == null);
     }
 }

@@ -13,7 +13,7 @@ use latent_capabilities::broker::{
 use latent_core::measurement::{Sample, Stage};
 use latent_core::BudgetDimension;
 use latent_policy::capability::ResourceTarget;
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::Arc;
 pub(crate) mod request;
 pub(crate) mod response;
 
@@ -163,7 +163,7 @@ async fn exchange(
     destination: &Destination,
     credentials_allowed: bool,
 ) -> Result<HttpResponse, HttpError> {
-    let mut wrote = None;
+    let mut dispatch = None;
     let mut received = false;
     let result = async {
         let sample = Sample::current();
@@ -197,8 +197,8 @@ async fn exchange(
         let Network::Http(connection) = socket.resource() else {
             unreachable!("HTTP connection")
         };
-        connection.wrote.store(false, Ordering::Release);
-        wrote = Some(Arc::clone(&connection.wrote));
+        connection.status.begin();
+        dispatch = Some(Arc::clone(&connection.status));
         connection.input = Some(memory.clone());
         let reply = call
             .io()
@@ -208,6 +208,7 @@ async fn exchange(
             ))
             .await??
             .map_err(|_| HttpError::ConnectionFailed)?;
+        connection.status.check_head()?;
         if !(200..=599).contains(&reply.status().as_u16()) {
             return Err(HttpError::ConnectionFailed);
         }
@@ -244,7 +245,7 @@ async fn exchange(
     }
     .await;
     if !received {
-        let possible = wrote.is_some_and(|w| w.load(Ordering::Acquire));
+        let possible = dispatch.is_some_and(|status| status.wrote());
         call.io_mut().record_provider_outcome(if possible {
             AuditProviderOutcome::Unknown
         } else {

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from itertools import chain, islice
 import os
 from pathlib import Path
 import re
@@ -17,13 +18,11 @@ if __package__ in (None, ''):
 from tools import ci_rust_artifacts as artifacts, ci_suite_inventory as registry, ci_suite_discovery as discovery
 from tools import java_capsule_project, java_fiber_library_inputs, qualify_java_fibers
 from tools import qualify_java_retained_fibers as observed
-from tools import qualify_java_published_workers as workers
 from tools.build_observation import build_environment, file_identity, resolve_tools
 from tools.build_snapshot import SOURCE_ALLOWLIST, SnapshotLimits
 from tools.java_guest import compiler_profile_distribution as distribution
-from tools.java_guest import retained_fiber_inputs as identities
 from tools.native_runtime import files
-from tools.rust_capsule_build import Commands
+from tools.rust_capsule_build import Commands, SOURCE_LISTING_DIAGNOSTIC_BYTES
 from tools.rust_capsule_project import ROOT, fresh, read_file, write_json
 
 BRANCH = 'feat/java-scheduled-executor-20261026'
@@ -32,15 +31,76 @@ DEVELOPMENT_BRANCH = 'development'
 WORKFLOW = '.github/workflows/java-scheduled-library.yml'
 DEVELOPMENT_WORKFLOW = '.github/workflows/java-scheduled-development.yml'
 CASE = observed.WORKER_CASE
-GRADLE_SHA = workers.GRADLE_SHA
-java_sources = workers.java_sources
+GRADLE_SHA = '4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b'
+PUBLIC_FILES = ('src/Capsule.java', 'wit/service.wit', 'build/component.wasm',
+                'FIBERS-COMPILE.json', 'compiler-inputs.json',
+                'library-inputs/receipts/capture.json', 'library-inputs/receipts/java-classpath.json',
+                'library-inputs/candidate.json', 'library-inputs/application/java-dependencies.json',
+                'library-inputs/application/java-resolved.lock.json',
+                'library-inputs/application/latent.dependencies.json',
+                'library-inputs/application/latent.dependencies.lock.json')
 # The normal scheduled build executes 616 compiler commands and retains a
 # separate log and command record for each. The shared byte limits still apply.
 MAX_COMPILER_FILES = 2 * 768
 
 
+def java_sources():
+    # Existing normal Java authoring input domain, separate from the native tar.
+    values = java_capsule_project.authoring_inputs(ROOT)
+    need(len(values) <= 4096 and sum(map(len, values.values())) <= 32 * 1024**2,
+         'java-source-bound')
+    return {name: observed.identity(value) for name, value in values.items()}
+
+
 def retain(prepared, output):
-    return workers.retain(prepared, output, max_compiler_files=MAX_COMPILER_FILES)
+    """Closed public products only; no private Maven/SDK/key directory upload."""
+    result = {}
+    for name in PUBLIC_FILES:
+        source = prepared / name
+        if source.is_file():
+            maximum = 64 * 1024**2 if name.endswith('.wasm') else 8 * 1024**2
+            raw = read_file(source, maximum)
+            target = output / 'component' / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(raw)
+            result['component/' + name] = observed.identity(raw)
+    captured = prepared / 'library-inputs/receipts/capture.json'
+    if captured.is_file():
+        report = json.loads(read_file(captured, 8 * 1024**2))
+        java_fiber_library_inputs.check(prepared / 'library-inputs', report)
+        accepted = java_fiber_library_inputs.verify_inputs(prepared / 'library-inputs/application', 'java')
+        need(accepted is not None and len(report['selectedJars']) == 2, 'retained-library-closure')
+        artifacts_by_id = {row['id']: row for row in accepted.lock['artifacts']
+                           if row['id'] in java_fiber_library_inputs.LIBRARIES}
+        need(set(artifacts_by_id) == set(java_fiber_library_inputs.LIBRARIES), 'retained-library-set')
+        for index, row in enumerate(report['selectedJars']):
+            original = prepared / 'library-inputs/offline-inputs' / artifacts_by_id[row['id']]['mount']
+            selected = prepared / f'library-inputs/selected-application-jars/{index:04d}.jar'
+            for kind, source, digest in (('original', original, row['originalDigest']),
+                                         ('selected', selected, row['selectedDigest'])):
+                raw = read_file(source, 64 * 1024**2)
+                identity = observed.identity(raw)
+                need('sha256:' + identity['sha256'] == digest, 'retained-library-digest')
+                name = f'libraries/{index}.{kind}.jar'
+                target = output / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(raw)
+                result[name] = identity
+    compiler = prepared / 'compiler'
+    # The normal compiler's own top-level public command metadata and logs.
+    candidates = chain(compiler.glob('*.command.json'), compiler.glob('*.log'))
+    selected = sorted(islice(candidates, MAX_COMPILER_FILES + 1))
+    need(len(selected) <= MAX_COMPILER_FILES, 'compiler-log-count')
+    total = 0
+    for source in selected:
+        raw = read_file(source, 16 * 1024**2)
+        total += len(raw)
+        need(total <= 64 * 1024**2, 'compiler-log-total')
+        target = output / 'compiler' / source.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+        result['compiler/' + source.name] = observed.identity(raw)
+    return result
 
 
 def need(value, reason):
@@ -49,7 +109,7 @@ def need(value, reason):
 
 
 def sources(commands, names=None):
-    return observed.source_domains(commands, 'scheduled', names)
+    return observed.source_domains(commands, names)
 
 
 def observations(raw, filtered=51):
@@ -83,7 +143,7 @@ def observations(raw, filtered=51):
         need(all(row[field] == 0 for field in observed.ZERO_FIELDS), 'actual-idle-counters')
         created = row['storesCreated']
     return {'case': case, 'passed': 1, 'failed': 0, 'ignored': 0, 'filteredOut': filtered,
-            'setupMicroseconds': int(setup[0]), 'calls': rows, 'stdout': identities.identity(raw)}
+            'setupMicroseconds': int(setup[0]), 'calls': rows, 'stdout': observed.identity(raw)}
 
 
 SOURCE_CONTROL_CASES = (
@@ -106,20 +166,20 @@ def source_control_observation(raw):
         and re.findall(rb'^Ran (\d+) tests in [0-9.]+s\r?$', raw, re.M) == [b'7']
         and re.findall(rb'^(OK)\r?$', raw, re.M) == [b'OK']
         and raw.rstrip().endswith(b'OK'), 'seven-controls-no-skip')
-    return {'passed': 7, 'skipped': 0, 'stderr': identities.identity(raw)}
+    return {'passed': 7, 'skipped': 0, 'stderr': observed.identity(raw)}
 
 
 def qualify(output, revision):
     branch = os.environ.get('GITHUB_REF_NAME')
     workflow = DEVELOPMENT_WORKFLOW if branch == DEVELOPMENT_BRANCH else WORKFLOW
     need(sys.platform == 'linux' and os.environ.get('GITHUB_ACTIONS') == 'true'
-        and os.environ.get('GITHUB_REPOSITORY') == identities.REPOSITORY
+        and os.environ.get('GITHUB_REPOSITORY') == observed.REPOSITORY
         and branch in {BRANCH, CANCEL_POLICY_BRANCH, DEVELOPMENT_BRANCH}
         and os.environ.get('GITHUB_EVENT_NAME') == 'push'
         and os.environ.get('GITHUB_SHA') == revision
         and os.environ.get('GITHUB_WORKFLOW_SHA') == revision
         and os.environ.get('GITHUB_WORKSPACE') == str(ROOT)
-        and os.environ.get('GITHUB_WORKFLOW_REF') == identities.REPOSITORY + '/'
+        and os.environ.get('GITHUB_WORKFLOW_REF') == observed.REPOSITORY + '/'
             + workflow + '@refs/heads/' + branch, 'fixed-hosted-push')
     need('LSF_JAVA_WORKER_LIBRARIES_FIXTURE' not in os.environ, 'exclusive-fixture-selector')
     need(output != ROOT and ROOT not in output.parents and output not in ROOT.parents, 'owned-output')
@@ -133,7 +193,7 @@ def qualify(output, revision):
     logs = output / 'commands'
     logs.mkdir()
     commands = Commands(ROOT, logs, environment, deadline_seconds=2395, command_seconds=895,
-                        max_retained_bytes=observed.SOURCE_LISTING_DIAGNOSTIC_BYTES)
+                        max_retained_bytes=SOURCE_LISTING_DIAGNOSTIC_BYTES)
     receipt = {'schemaVersion': 'lsf.java-scheduled-library.v1', 'status': 'in-progress',
         'sourceRevision': revision, 'case': CASE, 'javaComponentRecompiled': False,
         'llvmBuilt': False, 'nativeHarnessBuilt': False, 'fullJavaProfileQualified': False,
@@ -172,7 +232,7 @@ def qualify(output, revision):
         commands.run('gradle-download', 'curl', '--fail', '--location', '--proto', '=https',
             '--max-time', '175', '--output', archive,
             'https://services.gradle.org/distributions/gradle-9.9.3-bin.zip')
-        gradle_identity = identities.identity(read_file(archive, 160 * 1024**2))
+        gradle_identity = observed.identity(read_file(archive, 160 * 1024**2))
         need(gradle_identity['sha256'] == GRADLE_SHA, 'gradle-identity')
         commands.command_seconds = 25
         commands.run('gradle-unpack', 'unzip', '-q', archive, '-d', private)
@@ -294,10 +354,6 @@ FUTURE_CASE = 'runtime::signed_java_future_tasks_retain_result_ownership_across_
 
 
 
-def shutdown_sources(commands, names=None):
-    return observed.source_domains(commands, 'scheduled', names)
-
-
 def shutdown_observations(raw, filtered):
     """Read only the four current normal signed activations, never source-ledger credit."""
     need(type(filtered) is int and filtered >= 0, 'shutdown-registry-count')
@@ -330,7 +386,7 @@ def shutdown_observations(raw, filtered):
         created = row['storesCreated']
     return {'case': SHUTDOWN_CASE, 'passed': 1, 'failed': 0, 'ignored': 0,
         'filteredOut': filtered, 'setupMicroseconds': int(setup[0]), 'calls': rows,
-        'stdout': identities.identity(raw)}
+        'stdout': observed.identity(raw)}
 
 
 
@@ -366,7 +422,7 @@ def future_observations(raw, filtered):
         created = row['storesCreated']
     return {'case': FUTURE_CASE, 'passed': 1, 'failed': 0, 'ignored': 0,
         'filteredOut': filtered, 'setupMicroseconds': int(setup[0]), 'calls': rows,
-        'stdout': identities.identity(raw)}
+        'stdout': observed.identity(raw)}
 
 
 def qualify_shutdown(output, revision, *, future_queue=False):
@@ -376,12 +432,12 @@ def qualify_shutdown(output, revision, *, future_queue=False):
     case = FUTURE_CASE if future_queue else SHUTDOWN_CASE
     fixture = 'future-queue' if future_queue else 'shutdown-now'
     need(sys.platform == 'linux' and os.environ.get('GITHUB_ACTIONS') == 'true'
-        and os.environ.get('GITHUB_REPOSITORY') == identities.REPOSITORY
+        and os.environ.get('GITHUB_REPOSITORY') == observed.REPOSITORY
         and branch in allowed_branches
         and os.environ.get('GITHUB_EVENT_NAME') == 'push'
         and os.environ.get('GITHUB_SHA') == revision and os.environ.get('GITHUB_WORKFLOW_SHA') == revision
         and os.environ.get('GITHUB_WORKSPACE') == str(ROOT)
-        and os.environ.get('GITHUB_WORKFLOW_REF') == identities.REPOSITORY + '/' + WORKFLOW
+        and os.environ.get('GITHUB_WORKFLOW_REF') == observed.REPOSITORY + '/' + WORKFLOW
             + '@refs/heads/' + branch, 'shutdown-fixed-hosted-push')
     need(not any(key.startswith('LSF_JAVA_') and key.endswith('_FIXTURE') for key in os.environ),
         'shutdown-exclusive-fixture-selector')
@@ -397,7 +453,7 @@ def qualify_shutdown(output, revision, *, future_queue=False):
         CARGO_PROFILE_DEV_OVERFLOW_CHECKS='true', CARGO_PROFILE_TEST_OVERFLOW_CHECKS='true')
     logs = output / 'commands'; logs.mkdir()
     commands = Commands(ROOT, logs, environment, deadline_seconds=1315, command_seconds=25,
-                        max_retained_bytes=observed.SOURCE_LISTING_DIAGNOSTIC_BYTES)
+                        max_retained_bytes=SOURCE_LISTING_DIAGNOSTIC_BYTES)
     commands.deadline = end - 5
     receipt = {'schemaVersion': 'lsf.java-future-queue.v1' if future_queue else 'lsf.java-cf-shutdown-now.v1', 'status': 'in-progress',
         'sourceRevision': revision, 'case': case, 'javaComponentRecompiled': False,
@@ -422,7 +478,7 @@ def qualify_shutdown(output, revision, *, future_queue=False):
             'rev-parse', '--verify', 'HEAD').strip() == revision.encode(), 'shutdown-current-source')
     try:
         current_source('source-head-before')
-        before, java_before = shutdown_sources(commands), java_sources()
+        before, java_before = sources(commands), java_sources()
         receipt.update(sourceBefore=before['native'], supplementarySourceBefore=before['supplementary'],
             javaSourceBefore=java_before)
         write_json(output / 'source-inputs.json', {**before, 'java': java_before})
@@ -434,7 +490,7 @@ def qualify_shutdown(output, revision, *, future_queue=False):
         commands.run('gradle-download', 'curl', '--fail', '--location', '--proto', '=https',
             '--max-time', '175', '--output', archive,
             'https://services.gradle.org/distributions/gradle-9.9.3-bin.zip')
-        receipt['gradle'] = identities.identity(read_file(archive, 160 * 1024**2))
+        receipt['gradle'] = observed.identity(read_file(archive, 160 * 1024**2))
         need(receipt['gradle']['sha256'] == GRADLE_SHA, 'gradle-identity')
         commands.command_seconds = 25
         commands.run('gradle-unpack', 'unzip', '-q', archive, '-d', private)
@@ -491,7 +547,7 @@ def qualify_shutdown(output, revision, *, future_queue=False):
         commands.command_seconds = 480
         raw = commands.run('execute-exact-case', artifact.executable, case, '--exact', '--ignored', '--show-output', '--test-threads=1')
         receipt['observation'] = (future_observations if future_queue else shutdown_observations)(raw, len(available) - 1)
-        need(shutdown_sources(commands, before['native']) == before and java_sources() == java_before, 'final-source')
+        need(sources(commands, before['native']) == before and java_sources() == java_before, 'final-source')
         need(file_identity(artifact.executable, 'local-service-java-shutdown-now', 512 * 1024**2) == receipt['executable'], 'final-executable')
         need([file_identity(tools[name], name) for name in sorted(tools)] == pins, 'final-tools')
         current_source('source-head-after')

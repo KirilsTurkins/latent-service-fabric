@@ -16,15 +16,16 @@ from tools.tests import test_dotnet_task_wait as controls
 
 
 class FiniteWaitProgramme(unittest.TestCase):
-    def test_current_native_source_requires_full_identity_of_the_authenticated_producer(self):
-        expected={'sha256':'sha256:'+'a'*64,'files':3315,'bytes':26086384}
-        with patch.object(qualification,'git_source_identity',return_value=expected) as original:
-            for observed in (expected,{**expected,'files':3316},{**expected,'sha256':'sha256:'+'b'*64}):
-                with self.subTest(observed=observed),patch.object(qualification,'source_identity',return_value=observed):
-                    if observed==expected:self.assertEqual(qualification.current_native_source(),expected)
-                    else:
-                        with self.assertRaisesRegex(WorkflowError,'must-match-producer'):qualification.current_native_source()
-            original.assert_called_with(qualification.products.SOURCE)
+    def test_native_inputs_are_the_same_verified_bundle_as_the_managed_template(self):
+        from tools import qualify_sdk_scratch as sdk
+        binaries = {name: Path("prepared")/name for name in sdk.PRODUCTS}
+        receipt = {"sourceInputs": {"sha256": "sha256:" + "a" * 64}}
+        with patch.object(sdk, "prepared", return_value=(binaries, {}, receipt)) as verify:
+            products, identity = qualification.native_products(Path("bundle"), "dotnet")
+        verify.assert_called_once_with(Path("bundle"), "dotnet")
+        self.assertEqual(set(products), {"latent", "latentd", "capsule_contracts", "capsule_authoring", "package"})
+        self.assertEqual(products["package"], binaries["examples/package"])
+        self.assertEqual(identity, receipt)
 
     def row(self,mode):
         revision={'releaseDigest':'sha256:'+'a'*64}

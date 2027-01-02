@@ -1,24 +1,16 @@
-"""Normal captured build and six signed unchanged published CommonJS cases.
-
-No compiler/runtime success is inferred from capture, source controls or a lock.
-Strict normal typechecking precedes componentization, signing and invocation.
-The original failed compiler-product producer retains that status. Retried
-engine/splicer inputs must match the current captured SDK through unchanged
-normal validators; producer status alone supplies no CommonJS qualification.
-"""
+"""Typecheck, package and run six signed cases using unchanged published CommonJS modules."""
 from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-import shutil
 import sys
 if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import java_phase_native_products as host
+from tools.qualify_typescript_dependencies import prepared_native, stage_native, staged_unchanged
 from tools import typescript_buffer_commonjs_fixture as fixture
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
-from tools.qualify_typescript_buffer import PRODUCTS, build_evidence, execute
+from tools.qualify_typescript_buffer import build_evidence, execute
 from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_file, read_json, snapshot, write_json
 from tools.typescript_guest.build import build
 from tools.typescript_guest.runtime_profile import IMPORT_PROFILE
@@ -92,12 +84,12 @@ def standard_type_evidence(artifact, project):
     return identity
 
 
-def qualify(project, output, tools, engine, splicer, prepared_native):
-    project, output, tools, engine, splicer, prepared_native = (
-        Path(path).resolve() for path in (project, output, tools, engine, splicer, prepared_native))
+def qualify(project, output, tools, engine, splicer, prepared):
+    project, output, tools, engine, splicer, prepared = (
+        Path(path).resolve() for path in (project, output, tools, engine, splicer, prepared))
     require(output != ROOT and ROOT not in output.parents, 'cjs-output-outside-checkout')
     require(all(output != path and output not in path.parents and path not in output.parents
-        for path in (project, tools, engine, splicer, prepared_native)), 'cjs-input-output-separation')
+        for path in (project, tools, engine, splicer, prepared)), 'cjs-input-output-separation')
     output = fresh(output)
     stage = 'verify-normal-captured-published-inputs'
     try:
@@ -105,18 +97,10 @@ def qualify(project, output, tools, engine, splicer, prepared_native):
         fixture.verify_probe(files)
         source = inventory(files)
         original_dependencies = fixture.provenance(project)
-        original_native = host.verify_prepared(prepared_native)
-        originals = host.native_products(prepared_native)
-        require(set(originals) == set(PRODUCTS), 'cjs-normal-five-host-products')
+        originals, original_native = prepared_native(prepared)
         write_json(output/'native-inputs.json', original_native)
         write_json(output/'published-inputs.json', original_dependencies)
-        selected = fresh(output/'selected-native')
-        binaries = {name: selected/name for name in PRODUCTS}
-        identities = {name: file_identity(path, 512*1024**2) for name, path in originals.items()}
-        for name, original in originals.items():
-            shutil.copyfile(original, binaries[name]); binaries[name].chmod(0o700)
-        require(identities == {name: file_identity(path, 512*1024**2) for name, path in binaries.items()},
-                'cjs-host-copy-byte-identity')
+        binaries = stage_native(originals, output/'selected-native', original_native['nativeProducts'])
         # This maintained build performs the actual strict tsc check, esbuild,
         # componentization and normal packaging in order. A type failure raises
         # here; it cannot reach signing, admission or any host invocation below.
@@ -132,8 +116,8 @@ def qualify(project, output, tools, engine, splicer, prepared_native):
         actual_types = standard_type_evidence(artifact, project)
         stage = 'six-signed-published-commonjs-cases'
         observed = execute(artifact, binaries, output/'node', cases=fixture.CASES, scope=fixture.SCOPE)
-        require(host.verify_prepared(prepared_native) == original_native
-            and identities == {name: file_identity(path, 512*1024**2) for name, path in binaries.items()}
+        require(prepared_native(prepared)[1] == original_native
+            and staged_unchanged(binaries, original_native)
             and source == inventory(snapshot(project)) and fixture.provenance(project) == original_dependencies,
             'cjs-all-original-inputs-unchanged')
         require(dependency_build_evidence(artifact, original_dependencies, source) == actual_dependencies,

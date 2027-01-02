@@ -1,5 +1,4 @@
 """Real reviewed Node24 declarations and strict TSC; no package execution."""
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,7 +11,6 @@ from tools.rust_capsule_project import ROOT, read_file, read_json
 from tools.typescript_application_dependencies import npm_archive_files
 from tools.typescript_guest import buffer_profile, net_profile, standard_global_types as types
 
-BASELINE = '570ab481ad0d802704cf3c553f520eb1be20af04'
 NODE_SRI = 'sha512-93d49wCWJkCyN87MxLpNN6KXPCwFw7bVUg79mGUV1OS40JGWwVCr8n61DXCSqz7CV6/VfPkb7xec7uP2M+QHWQ=='
 
 
@@ -91,20 +89,9 @@ export async function run(): Promise<string> {
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             closure.check_unchanged()
 
-            # Compare actual prior helper outputs, not a handwritten model.
-            baseline = root/'original_helper.py'
-            baseline.write_bytes(subprocess.check_output(['git','--no-lazy-fetch','show',
-                BASELINE+':tools/typescript_guest/standard_global_types.py'],cwd=ROOT))
-            spec = importlib.util.spec_from_file_location('original_standard_global_types',baseline)
-            prior = importlib.util.module_from_spec(spec);spec.loader.exec_module(prior)
             classic = StandardGlobalTypes();classic.original = npm_archive_files(
                 read_file(ROOT/'tools/tests/fixtures/npm-types-node-26.6.5.tgz'))
-            classic_root = root/'classic';classic_root.mkdir()
-            _owner, classic_closure = classic.captured(classic_root)
-            old_selected = prior.select(classic_closure)
-            self.assertEqual(types.select(classic_closure),old_selected)
-            self.assertEqual(types.compose(old_selected,runtime,clock),prior.compose(old_selected,runtime,clock))
-            self.assertEqual(types.compose(None,runtime,clock),prior.compose(None,runtime,clock))
+            self.assertEqual(types.compose(None,runtime,clock), (runtime,clock,None))
 
             # Real default declarations still accept the owned encoding union,
             # and actual TSC rejects a value outside it, without Node globals.

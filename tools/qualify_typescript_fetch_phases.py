@@ -1,4 +1,4 @@
-"""One fresh phase Fetch component; shared source-bound V7 native products."""
+"""Build and run the Fetch phase cases with current source products."""
 from __future__ import annotations
 import argparse
 from contextlib import ExitStack
@@ -25,6 +25,8 @@ from tools.phase2_operator_process import read_json, require, write_json
 from tools.phase2_operator_scenario import connect
 from tools.phase3_resource_identity import file_identity
 from tools.phase3_resource_os import Probe
+from tools.qualify_typescript_dependencies import prepared_native, stage_native, staged_unchanged
+from tools.typescript_guest.borrow_current_controls import source_products
 from tools.qualify_typescript_fetch_conformance import shutdown_owned_node
 from tools.rust_capsule_node import RecordingClient, deploy, start_call, sample
 from tools.rust_capsule_project import ROOT, digest, fresh, inventory, snapshot
@@ -40,8 +42,8 @@ SOURCES = (fixture.SOURCE,
     'tools/rust_capsule_node.py',
     'tools/typescript_published_fetch_fixture.py', 'tools/qualify_typescript_published_fetch.py',
     'tools/qualify_typescript_fetch_runtime.py', 'tools/typescript_fetch_conformance.py',
-    'tools/qualify_typescript_fetch_conformance.py', 'tools/http_phase_native_products.py',
-    'tools/http_tenant_native_products.py', 'tools/sdk_native_products_reader.py',
+    'tools/qualify_typescript_fetch_conformance.py',
+    'tools/qualify_typescript_dependencies.py', 'tools/typescript_guest/borrow_current_controls.py',
     'tools/standard_http/peer.py', 'tools/standard_http/vectors.py',
     'tools/standard_http/protocol.py', 'tools/standard_http/observations.py')
 
@@ -339,15 +341,14 @@ def execute(artifact, native, output):
 
 def qualify(acquired: Path, native_input: Path, tools: Path, output: Path, *,
             private_name: str = fixture.PRIVATE_NAME, private_version: str = '1.0.0'):
-    from tools.http_tenant_native_products import native_products, verify_prepared
     acquired, native_input, tools, output = (path.resolve() for path in (acquired, native_input, tools, output))
     require(ROOT != output and ROOT not in output.parents
         and all(output != path and output not in path.parents and path not in output.parents
                 for path in (acquired, native_input, tools)), 'phase-fetch-separated-inputs')
     output = fresh(output)
-    identity = verify_prepared(native_input)
-    native = native_products(native_input)
-    before_native = {name: file_identity(path, 512*1024**2) for name, path in native.items()}
+    originals, identity = prepared_native(native_input)
+    native = stage_native(originals, output/'selected-native', identity['nativeProducts'])
+    compiler = source_products(acquired/'engine', acquired/'splicer')
     source_before = {name: file_identity(ROOT/name, 2*1024**2) for name in SOURCES}
     write_json(output/'qualification-source-inputs.json', source_before)
     app = fixture.project(output/'application', private_name)
@@ -363,11 +364,12 @@ def qualify(acquired: Path, native_input: Path, tools: Path, output: Path, *,
     execution = execute(artifact, native, output/'node')
     require(before == inventory(snapshot(app)) and source_before == {
         name: file_identity(ROOT/name, 2*1024**2) for name in SOURCES}, 'phase-fetch-source-changed')
-    require(identity == verify_prepared(native_input) and before_native == {
-        name: file_identity(path, 512*1024**2) for name, path in native.items()}, 'phase-fetch-native-changed')
+    require(identity == prepared_native(native_input)[1] and staged_unchanged(native, identity),
+            'phase-fetch-native-changed')
+    require(compiler == source_products(acquired/'engine', acquired/'splicer'), 'phase-fetch-compiler-changed')
     record = {'schemaVersion': 'latent.typescript.phase-fetch.v1', 'status': 'passed',
         'executionProfile': fixture.EXECUTION_PROFILE, 'initialCpuFuel': fixture.INITIAL_CPU_FUEL,
-        'qualificationSources': source_before, 'nativeProducer': identity, 'source': digest(before),
+        'qualificationSources': source_before, 'nativeProducer': identity, 'compilerInputs': compiler, 'source': digest(before),
         'build': base.build_evidence(artifact), 'execution': file_identity(output/'node/qualification.json'),
         'cases': execution['cases'], 'invocationOutcomes':31,'guestExecutions':27,'preIoRefusals':4,
         'tenantIsolation':file_identity(output/'node/tenant-isolation/qualification.json'),

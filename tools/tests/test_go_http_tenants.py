@@ -11,7 +11,6 @@ from unittest.mock import patch
 from tools import go_http_tenant_fixture as fixture, go_http_tenant_node as node
 from tools.go_standard_http_node import configuration
 from tools.phase2_operator_process import WorkflowError
-from tools.qualify_go_http_tenants import CONSUMER_NATIVE, NATIVE_TEST_ONLY, validate_native_delta
 from tools.rust_capsule_project import ROOT
 from tools.standard_http.peer import Peer
 
@@ -127,13 +126,6 @@ class GoHttpTenantControls(unittest.TestCase):
         self.assertEqual(called.call_args.args,('client',{'service':node.SERVICE},'go-standard-http','run',[300,'http://owned'],'label'))
         self.assertEqual(node.original.SERVICE,'examples/go-standard-http')
 
-    def test_closed_native_compatibility_refuses_any_product_change_or_extra_test(self):
-        self.assertEqual(CONSUMER_NATIVE,'0c31349294b74da6620f67994f1e21fba58c3454')
-        validate_native_delta(sorted(NATIVE_TEST_ONLY))
-        for changed in ([],sorted(NATIVE_TEST_ONLY)*2,sorted(NATIVE_TEST_ONLY)+['crates/latent-http/src/lib.rs'],
-                ['crates/latent-wasmtime/tests/new.rs']):
-            with self.assertRaises(WorkflowError):validate_native_delta(changed)
-
     def test_programme_requires_delegated_authority_refusals_and_both_cross_tenant_retirement_directions(self):
         cases = node.cases()
         self.assertEqual(len(cases),19)
@@ -189,29 +181,25 @@ class GoHttpTenantControls(unittest.TestCase):
 
 
 class FutureGoHttpNativeTests(unittest.TestCase):
-    def test_future_profile_checks_its_own_producer_source_and_auxiliary_inputs(self):
-        from tools import wait_runtime_native_products as future
-        from tools import qualify_go_http_tenants as q
-        self.assertEqual(future.SOURCE,'f9192fb5785ca7bed8b33dbb869b3d775b72ab4b')
-        self.assertEqual(q.SOURCE,'6f5f180136d140ac670561695260f71514781015')
-        historical = {'source': future.SOURCE}
-        proof={'compiledSource':future.SOURCE,'signedQualification':False}
-        auxiliary={'wit/host-abi-phase3-v7.json':q.file_identity(q.ROOT/'wit/host-abi-phase3-v7.json')}
-        with patch.object(q, 'git_source_identity', return_value=historical) as identity, \
-                patch.object(future,'verify_prepared',return_value=proof), \
-                patch.object(future.READER,'_git_materials',return_value=auxiliary), \
-                patch.object(q,'source_identity',return_value=historical):
-            result=q.future_native_compatibility(Path('prepared'))
-            self.assertEqual(result['compiledSource'],future.SOURCE)
-            self.assertEqual(result['reviewedUncompiledTestDelta'],[])
-            identity.assert_called_once_with(future.SOURCE)
-            self.assertIs(result['currentNativeCompilationClaimed'],False)
-            with patch.object(q,'source_identity',return_value={'unreviewed':'source'}), \
-                    self.assertRaisesRegex(WorkflowError,'future-native-source-drift'):
-                q.future_native_compatibility(Path('prepared'))
-            with patch.object(future.READER,'_git_materials',return_value={}), \
-                    self.assertRaisesRegex(WorkflowError,'future-producer-abi-or-schema-drift'):
-                q.future_native_compatibility(Path('prepared'))
+    def test_signed_run_rejects_mismatched_template_before_installing_compiler(self):
+        from tools import qualify_go_http_tenants as qualifier
+        from tools import qualify_sdk_scratch as scratch
+
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            prepared = root / 'wrong-bundle'
+            prepared.mkdir()
+            (prepared / 'qualification.json').write_text(json.dumps({
+                'schemaVersion': 'latent.rust-capsule.qualification.v1', 'status': 'passed'}))
+            with patch.object(qualifier.sys, 'platform', 'linux'), \
+                    patch.object(scratch, 'current_inputs', return_value={}) as inputs, \
+                    patch.object(qualifier.shutil, 'which') as compiler, \
+                    self.assertRaisesRegex(WorkflowError, 'scratch-original-normal-qualification-required'):
+                qualifier.qualify(prepared, root / 'attempt', managed_runtime=True)
+            inputs.assert_called_once_with('go')
+            compiler.assert_not_called()
+            self.assertEqual(json.loads((root / 'attempt/FAILED.json').read_text())['stage'],
+                             'authenticate-five-native-products')
 
 
 if __name__ == '__main__':unittest.main()

@@ -1,35 +1,30 @@
 """Fresh captured published Java client on the existing fiber-I/O implementation."""
 from __future__ import annotations
 
-import argparse
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 import time
 
 if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.build_observation import build_environment
 from tools.java_capsule_build import RECIPE, FIBER_IO_PROFILE, build
 from tools.java_guest.c_failure_context import FIXTURE_SOURCES
 from tools.java_standard_http_library import (COORDINATE, ORIGINAL_JAR, CANDIDATE,
     compiler_cache, project as library_project)
 from tools.java_http_fiber_node import run as node_controls, CASES
-from tools.java_fiber_native_products import prepare, verify_prepared, native_products
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
-from tools.rust_capsule_build import Commands
+from tools.qualify_java_http_phases import main
 from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
 
 SOURCE = 'examples/java-http-fiber-lifecycle/Capsule.java'
 WORLD = 'examples/java-standard-http/world.wit'
-MAX_SECONDS = 1800
 MATERIALS = tuple(dict.fromkeys((*RECIPE, SOURCE, WORLD, 'tools/java_standard_http_library.py',
     'tools/java_standard_http_project.py', 'tools/java_standard_http_node.py', 'tools/java_public_maven_fixture.py',
     'tools/java_http_fiber_node.py', 'tools/qualify_java_http_fibers.py',
-    'tools/java_replay_materials.py', 'tools/java_fiber_native_products.py',
+    'tools/java_replay_materials.py', 'tools/qualify_java_http_phases.py',
+    'tools/qualify_java_server_lifecycle.py', 'tools/qualify_java_server_lifecycle_suite.py',
     'tools/java_http_refusal_diagnostic.py', 'tools/standard_http/peer.py', 'tools/standard_http/protocol.py',
     'tools/standard_http/vectors.py', 'tools/standard_http/observations.py',
     'tools/rust_capsule_node.py', 'tools/phase3_resource_profile.py', 'tools/phase3_resource_os.py',
@@ -130,40 +125,5 @@ def execute(commands, binaries, wasi_sdk, output, *, read_only_cache=None):
         raise
 
 
-def run(output, prepared, wasi_sdk):
-    require(sys.platform == 'linux', 'java-http-fiber-linux-required')
-    require(output != ROOT and ROOT not in output.parents, 'java-http-fiber-output-outside-source')
-    history = verify_prepared(prepared)
-    binaries = native_products(prepared)
-    output = fresh(output)
-    environment = build_environment(output)
-    if 'JAVA_HOME' in os.environ:
-        environment['JAVA_HOME'] = os.environ['JAVA_HOME']
-    commands = Commands(ROOT, fresh(output/'commands'), environment,
-                        deadline_seconds=MAX_SECONDS, command_seconds=300)
-    result = execute(commands, binaries, wasi_sdk, output/'campaign')
-    require(history == verify_prepared(prepared), 'java-http-fiber-retained-native-material-drift')
-    result.update(schemaVersion='latent.java.http-fiber-replay.v1', nativeSource=history,
-        nativeRecompiled=False, productionNativeTupleCreated=False,
-        fixtureSource=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip())
-    write_json(output/'qualification.json', result)
-    return result
-
-
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--prepare', action='store_true')
-    parser.add_argument('--prepared', type=Path)
-    parser.add_argument('--wasi-sdk', type=Path)
-    args = parser.parse_args()
-    require(sys.platform == 'linux', 'java-http-fiber-linux-required')
-    output = args.output.resolve()
-    require(output != ROOT and ROOT not in output.parents, 'java-http-fiber-output-outside-source')
-    if args.prepare:
-        require(args.prepared is None and args.wasi_sdk is None, 'java-http-fiber-prepare-only')
-        prepare(output)
-    else:
-        require(args.prepared is not None and args.wasi_sdk is not None, 'java-http-fiber-explicit-tools-required')
-        value = run(output, args.prepared.resolve(strict=True), args.wasi_sdk.resolve(strict=True))
-        print(json.dumps({'status': value['status'], 'invocations': value['lifecycleInvocations']}))
+    main(execute, __doc__)

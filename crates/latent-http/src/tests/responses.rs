@@ -35,6 +35,25 @@ async fn reason_call(
         .unwrap()
 }
 
+fn parse_reason(
+    call: &latent_capabilities::broker::pools::PoolCall,
+    wire: &[u8],
+    status: u16,
+) -> Result<latent_capabilities::broker::io::IoBuffer, HttpError> {
+    use crate::reason::{Parser, Reason};
+    use latent_capabilities::broker::http::MAXIMUM_HTTP_REASON_BYTES;
+    use std::sync::{Arc, Mutex};
+
+    let buffer = call.io().buffer(MAXIMUM_HTTP_REASON_BYTES, 128).unwrap();
+    let slot = Arc::new(Mutex::new(Some(Reason::new(buffer))));
+    let mut parser = Parser::default();
+    for byte in wire {
+        parser.read(std::slice::from_ref(byte), Some(&slot))?;
+    }
+    let reason = slot.lock().unwrap().take().unwrap();
+    reason.finish(status)
+}
+
 #[tokio::test]
 async fn reason_phrase_keeps_complete_prepaid_capacity_after_its_admission_and_session_close() {
     use latent_capabilities::broker::http::{HttpResponseHead, MAXIMUM_HTTP_REASON_BYTES};
@@ -43,9 +62,7 @@ async fn reason_phrase_keeps_complete_prepaid_capacity_after_its_admission_and_s
     let observer = session.observer();
     let call = reason_call(&f, &session).await;
     let headers = call.io().buffer(64, 128).unwrap();
-    let mut reason = call.io().buffer(MAXIMUM_HTTP_REASON_BYTES, 128).unwrap();
-    reason.spare_mut().unwrap()[..3].copy_from_slice(b"raw");
-    reason.advance_written(3).unwrap();
+    let reason = parse_reason(&call, b"HTTP/1.1 200 raw\r\n\r\n", 200).unwrap();
     let head = HttpResponseHead::with_reason_phrase(200, headers, Some(reason)).unwrap();
     assert_eq!(head.reason_phrase(), Some(&b"raw"[..]));
     assert_eq!(f.io.snapshot().result_bytes, 64 + MAXIMUM_HTTP_REASON_BYTES);
@@ -71,6 +88,16 @@ async fn reason_metadata_distinguishes_empty_absent_and_invalid_without_leaking_
     let (session, _) = f.session(5000);
     let call = reason_call(&f, &session).await;
     let baseline = f.io.snapshot();
+    for (wire, status) in [
+        (&b"HTTP/1.1 200 incomplete\r\n"[..], 200),
+        (&b"HTTP/1.1 201 wrong-status\r\n\r\n"[..], 200),
+    ] {
+        assert!(matches!(
+            parse_reason(&call, wire, status),
+            Err(HttpError::ConnectionFailed)
+        ));
+        assert_eq!(f.io.snapshot(), baseline);
+    }
     let headers = call.io().buffer(64, 128).unwrap();
     let head = HttpResponseHead::new(200, headers).unwrap();
     assert_eq!(head.reason_phrase(), None);
@@ -133,6 +160,31 @@ async fn reply(raw: Vec<u8>, limit: usize) -> Result<Vec<u8>, HttpError> {
     result
 }
 #[tokio::test]
+async fn conflicting_response_framing_is_rejected_before_delivering_a_valid_chunked_body() {
+    use latent_capabilities::broker::streaming_http::StreamingHttpError as Stream;
+
+    // The chunk stream is complete, so a body decoding error cannot hide
+    // acceptance of conflicting fields in the response head.
+    for fields in [
+        "Content-Length: 1\r\nTransfer-Encoding: chunked",
+        "tRaNsFeR-eNcOdInG: chunked\r\ncOnTeNt-LeNgTh: 1",
+    ] {
+        let wire = format!("HTTP/1.1 200 OK\r\n{fields}\r\nConnection: close\r\n\r\n0\r\n\r\n");
+        // The buffered API cannot confirm the outcome after dispatch.
+        assert_eq!(
+            reply(wire.as_bytes().to_vec(), 32).await,
+            Err(HttpError::Uncertain)
+        );
+        for phase in [false, true] {
+            assert!(matches!(
+                captured_wire_reason(wire.as_bytes(), phase).await,
+                Err(Stream::Http(HttpError::ConnectionFailed))
+            ));
+        }
+    }
+}
+
+#[tokio::test]
 async fn lengths_framing_and_compression_are_bounded() {
     assert_eq!(
         reply(
@@ -144,7 +196,6 @@ async fn lengths_framing_and_compression_are_bounded() {
     );
     for invalid in [
         "Content-Length: 1\r\nContent-Length: 2",
-        "Content-Length: 1\r\nTransfer-Encoding: chunked",
         "X-Bad : value",
         "Transfer-Encoding: weird",
     ] {

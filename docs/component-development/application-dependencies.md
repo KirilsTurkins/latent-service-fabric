@@ -294,7 +294,7 @@ the linked records.
 
 | Language | Clients called through their ordinary APIs | Runtime and signed results |
 | --- | --- | --- |
-| Rust | Waki 0.5.1 and golem-wasi-http 0.2.0 | [WASI HTTP requests, response parsing and pending operations](../testing/evidence/rust-wasi-http-signed-2026-10-21.json) |
+| Rust | Waki 0.5.1 and golem-wasi-http 0.2.0 | [WASI HTTP requests, response parsing and pending operations](../testing/rust-wasi-http-runtime.md#verify-an-installed-build) |
 | C | FreeBSD libfetch and libucl's URL includes, at the two pinned upstream commits | [libfetch reads and libucl parsing on the same C backend](../testing/evidence/c-http-pair-signed-2026-10-31.json) |
 | TypeScript | Ky 2.2.0 and Wretch 3.0.9 | [Global Fetch, JSON parsing and each client's 404 behavior](../testing/typescript-published-fetch.md) |
 | Go | Sling 1.4.0 and Requests 0.24.3 | [Default HTTP clients, domain results and private workers](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-http-tenant-catalogue-signed-2026-10-20.json) |

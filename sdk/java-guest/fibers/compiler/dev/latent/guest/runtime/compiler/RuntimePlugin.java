@@ -120,6 +120,7 @@ public final class RuntimePlugin implements TeaVMPlugin {
             if (managed != null) ServiceReflection.transform(cls);
             InitializerActions.specialize(cls, context);
         }
+        ServiceClassLibrary.charsets(cls);
         if (managed != null) {
             ServiceClassLibrary.specialize(cls, context);
             managed.transform(cls, context);

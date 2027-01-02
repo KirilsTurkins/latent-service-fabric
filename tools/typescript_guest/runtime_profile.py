@@ -317,13 +317,12 @@ def compiled_world_matches(selected: dict, component: dict, world: str, *, profi
                 or engine_input.get('compilerSplicerInputDigest') != source_splicer_digest):
             return False
     elif profile == CLOCK_PROFILE:
-        # Actual e611 parser graphs show the same exclusive readiness pruning.
-        # Bind the complete canonical input envelope, not a nearby engine or
-        # caller-chosen core hash. Constructor validation also binds real core
-        # bytes, all 31 current SDK files and the complete runtime WIT.
-        if (source_splicer_digest is not None
+        # Bind the complete, reproducible clock receipt. Only the reviewed
+        # core, splicer, source recipe, SDK and WIT may omit unused readiness members.
+        if (source_splicer_digest !=
+                'sha256:8d768604d13a25dbf6e36534f62efc8e0f225cf9a83538f54bde863272fe3e4e'
                 or digest(json.dumps(engine_input, sort_keys=True, separators=(',', ':')).encode()) !=
-                'sha256:4cdd6eba211801cadf004786959694db855d40e44dd84c8a1553f041818faaf6'):
+                'sha256:8e48bcf28750ddc8111a4f5e19255fd7dc65b86011a6cf61ff0b40cc2061b0e4'):
             return False
     else:
         return False
@@ -355,7 +354,7 @@ def compiled_world_matches(selected: dict, component: dict, world: str, *, profi
                 'observe', 'wait-for', 'wait-until', 'timer-start', 'timer-next', 'timer-stop'}
             or set(activation['types']) != {'owner-kind', 'token', 'error', 'phase', 'observation'}):
         return False
-    # Complete, ID-independent maintained ABI observed by wasm-tools 1.254.0.
+    # Complete, ID-independent maintained ABI observed by wasm-tools 1.256.0.
     # Even a change to an omitted legacy member requires a fresh source review.
     if digest(json.dumps(activation, sort_keys=True, separators=(',', ':')).encode()) != (
             'sha256:42ad98c8a5e38b069ee74926e54dcd710e26b8898792fefbe8baea9cccfc8539'):

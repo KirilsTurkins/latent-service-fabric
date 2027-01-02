@@ -54,9 +54,7 @@ class JavaResourceConformance(unittest.TestCase):
                 run_bounded_result([str(contracts)], cwd=root, env=dict(os.environ), timeout_seconds=5, max_output_bytes=1024)
             # Keep real receipt/companion/product validation. Only the selected
             # source fixture replaces repository inputs; chmod/exec are real.
-            def prepared(directory, language):
-                return scratch._prepared_with_inputs(directory, language, source)
-            with patch.object(qualification, 'prepared', side_effect=prepared):
+            with patch.object(scratch, 'current_inputs', return_value=source):
                 binaries, _, _ = qualification.prepared_executables(root)
             self.assertEqual({name:file_identity(path) for name,path in binaries.items()}, receipt['binaries'])
             self.assertTrue(all(path.stat().st_mode & 0o777 == 0o700 for path in binaries.values()))
@@ -65,7 +63,7 @@ class JavaResourceConformance(unittest.TestCase):
             self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'resource-native-ready\n', b''))
             for path in binaries.values(): path.chmod(0o644)
             binaries['latent'].write_bytes(b'changed after original observation')
-            with patch.object(qualification, 'prepared', side_effect=prepared), \
+            with patch.object(scratch, 'current_inputs', return_value=source), \
                     self.assertRaisesRegex(RuntimeError, 'scratch-original-native-tuple-mismatch'):
                 qualification.prepared_executables(root)
             self.assertTrue(all(path.stat().st_mode & 0o777 == 0o644 for path in binaries.values()))
